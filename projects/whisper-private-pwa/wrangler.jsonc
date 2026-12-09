@@ -1,0 +1,15 @@
+{
+  // 私人 Whisper 逐字稿 PWA（原 yukidu 帳號的 Cloudflare Pages 專案 whisper-private-pwa）。
+  // 2026-12-09 搬到 starry.phd 帳號，改以 Worker + 靜態資源部署，名稱為 amway-whisper-private-pwa。
+  // 建置：bash scripts/build-cloudflare.sh（編譯 whisper.cpp WASM 並組出 dist/），再 npx wrangler deploy。
+  "name": "amway-whisper-private-pwa",
+  "compatibility_date": "2026-10-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    // dist/_headers 內的 COOP/COEP 等標頭會照常套用（WASM 多執行緒需要）。
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "whisper.starry.phd", "custom_domain": true }]
+}
