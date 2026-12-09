@@ -68,7 +68,7 @@ test('v181 production dislikes persist per authenticated member while preserving
 });
 
 test('v181 preview testing stays isolated from production D1', () => {
-  assert.match(client, /host !== PRODUCTION_HOST && host\.endsWith\('-echostars\.yukidu\.workers\.dev'\)/);
+  assert.match(client, /host !== PRODUCTION_HOST && host\.endsWith\('-echostars\.starry-phd\.workers\.dev'\)/);
   assert.match(client, /PREVIEW_STORAGE_PREFIX/);
   assert.match(client, /if \(isPreviewHost\(\)\)[\s\S]*writePreviewHiddenSpeakers/);
   assert.match(main, /import '\.\/v181HomeToolbarDislike';/);

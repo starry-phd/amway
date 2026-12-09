@@ -1,9 +1,9 @@
-const PRODUCTION_ORIGIN = 'https://echostars.yukidu.workers.dev';
-const PRODUCTION_HOST = 'echostars.yukidu.workers.dev';
+const PRODUCTION_ORIGIN = 'https://echostars.starry-phd.workers.dev';
+const PRODUCTION_HOST = 'echostars.starry-phd.workers.dev';
 
 function isEchoStarsPreviewHost() {
   const host = window.location.hostname;
-  return host !== PRODUCTION_HOST && host.endsWith('-echostars.yukidu.workers.dev');
+  return host !== PRODUCTION_HOST && host.endsWith('-echostars.starry-phd.workers.dev');
 }
 
 function requestMethod(input: RequestInfo | URL, init?: RequestInit) {

@@ -2,6 +2,7 @@ import appWorker from './adminUserDeleteRouter';
 import sessionWorker from './sessionCookieRouter';
 import { issueEchoIosLoginHandoff } from './starryIdCentralRouter';
 import type { Env } from './index';
+import { isLegacyStandaloneHost } from '../shared/legacyStandaloneHosts';
 
 const LOGIN_PATH = '/';
 const USER_KEY = 'sq_current_user_v1';
@@ -162,10 +163,10 @@ async function handleGoogleRedirect(request: Request, env: Env) {
     body: JSON.stringify({ credential })
   });
 
-  // The workers.dev fallback belongs to the legacy EchoStars account, whose
-  // Starry ID D1 binding is the authoritative member profile store.
+  // Every host of the legacy EchoStars Worker uses its own Starry ID D1
+  // binding as the authoritative member profile store.
   // Reject a partial login if that legacy central database is unavailable.
-  const legacyStandaloneHost = new URL(request.url).hostname === 'echostars.yukidu.workers.dev';
+  const legacyStandaloneHost = isLegacyStandaloneHost(new URL(request.url).hostname);
   if (legacyStandaloneHost && !(env as any).STARRY_ID_DB) {
     return failurePage('舊版中央會員資料庫尚未連線，請稍後重試。', 503);
   }

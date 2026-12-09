@@ -4,10 +4,11 @@
 
 - **GitHub Repository**: `yukidu/Echo-Starry`
 - **正式網址**: [https://echo.starry.phd](https://echo.starry.phd)
-- **Cloudflare Workers 備援網址**: [https://echostars.yukidu.workers.dev](https://echostars.yukidu.workers.dev)
-- **已綁定 R2 儲存桶**: `echoes-audio-bucket`
-- **已綁定 D1 資料庫**: `echoes_db` (ID: `e0a696a9-0233-4186-be4d-229435b19a27`)
-- **已綁定 KV 命名空間**: `KV` (ID: `a2e345e244cb40b4a804be3f89584b90`)
+- **Cloudflare 帳號**: starry.phd（2026-12-09 自 yukidu 帳號整套搬遷）
+- **Cloudflare Workers 網址**: [https://echostars.starry-phd.workers.dev](https://echostars.starry-phd.workers.dev)
+- **已綁定 R2 儲存桶**: `echo-starry`
+- **已綁定 D1 資料庫**: `echoes_db` (ID: `1348a77d-8c20-41e2-aa18-692847e18b1f`)、`starry_id_db` (ID: `85d09ab9-a3bc-4d03-ba44-ea111e7a8b01`)
+- **已綁定 KV 命名空間**: `KV` (ID: `0e2af992ed6e4f338f744407625e38af`)
 
 ## 2026-10-14 v212 正式部署重新觸發
 
