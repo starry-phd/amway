@@ -1,0 +1,281 @@
+name: Deploy Starry.phd
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'apps/gratitude-starry/**'
+      - '.github/workflows/gratitude-starry.yml'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare static site
+        run: |
+          mkdir -p dist
+          cp index.html styles.css app.js app-v5.js manifest.webmanifest sw.js icon-192.png icon-512.png icon-192.svg icon-512.svg dist/
+          cat meteor-reward-bands-v41.js meteor-v14.js visual-v15.js interaction-v16.js starry-battery-charge-v1.js battery-game-v18.js site-meta-v24.js pwa-v25.js meteor-feedback-v27.js meteor-density-v28.js rapid-tap-guard-v30.js solid-planets-v32.js universe-readability-v41.js navigation-safe-v44.js solar-hero-v51.js >> dist/app-v5.js
+
+      - name: Verify bundle
+        run: |
+          node --check dist/app-v5.js
+          node --test tests/*.test.mjs
+          grep -F 'starryMeteorRewardTier' dist/app-v5.js
+          grep -F 'universe-readability-v41' dist/app-v5.js
+          grep -F 'starrySafePlanetPosition' dist/app-v5.js
+          grep -F 'window.starryPerformance' dist/app-v5.js
+          grep -F "quality === 'eco'" dist/app-v5.js
+          grep -F 'primaryStarFraction' dist/app-v5.js
+          grep -F 'lastRenderedPlanetYaw' dist/app-v5.js
+          grep -F 'starrySolarParallaxX' dist/app-v5.js
+          grep -F 'let cameraYaw = 80' dist/app-v5.js
+          grep -F 'planetMap' dist/app-v5.js
+          grep -F "starry:meteor-blasted" dist/app-v5.js
+          grep -F "https://id.starry.phd/api/starry-game/battery" dist/app-v5.js
+          grep -F "https://id.starry.phd/api/google-sync" dist/app-v5.js
+          grep -F "https://id.starry.phd/starry-main-login" dist/app-v5.js
+          grep -F "use_fedcm_for_prompt" dist/app-v5.js
+          grep -F "starry-login-sheet" dist/app-v5.js
+          grep -F -- "--rock-poly" dist/app-v5.js
+          grep -F "#immersiveToggle{display:none!important}" dist/app-v5.js
+          grep -F "reward.toFixed(2)" dist/app-v5.js
+          grep -F "battery-reward-instant" dist/app-v5.js
+          grep -F "獎勵 +" dist/app-v5.js
+          grep -F "polygon(50% 0,100% 88%,6% 100%)" dist/app-v5.js
+          grep -F ".status-pill{display:none!important}" dist/app-v5.js
+          grep -F "v28DensityChecked" dist/app-v5.js
+          grep -F 'font-feature-settings:"zero" 0' dist/app-v5.js
+          grep -F ".click-burst{contain:layout style;overflow:visible!important}" dist/app-v5.js
+          grep -F "limitEffects('.click-burst', 2)" dist/app-v5.js
+          grep -F "limitEffects('.meteor-hit-explosion', 1)" dist/app-v5.js
+          grep -F "const shardCount = quality === 'eco' ? 2" dist/app-v5.js
+          grep -F "if (!meteorNoiseBuffer)" dist/app-v5.js
+          grep -F "box-shadow:none!important;" dist/app-v5.js
+          grep -F "if (now - lastMeteorBlastAt < 220) return;" dist/app-v5.js
+          grep -F 'currentClickRing=ring;' dist/app-v5.js
+          grep -F 'if(now-lastClickSoundAt>=80)' dist/app-v5.js
+          grep -F 'html[data-starry-quality="eco"] .milky-way{filter:none!important;animation:none!important' dist/app-v5.js
+          ! grep -F 'html[data-starry-interacting="1"] .milky-way' dist/app-v5.js
+          grep -F '.click-spark{display:none!important}' dist/index.html
+          grep -F '.click-burst::before,.click-burst::after{content:none!important}' dist/index.html
+          grep -F "forget(item);" dist/app-v5.js
+          grep -F '.universe > #meteorLayer{position:absolute;inset:0;z-index:1' dist/index.html
+          grep -F '.universe > .planet-lane{z-index:2;pointer-events:none}' dist/index.html
+          grep -F '.universe,.universe .planet-lane,.universe .planet-wrap,.universe .planet-wrap *{-webkit-user-select:none!important;user-select:none!important}' dist/index.html
+          grep -F '.universe .planet-wrap a{-webkit-user-drag:none!important}' dist/index.html
+          grep -F 'nativeLink.draggable = false' dist/app-v5.js
+          grep -F "event.pointerType !== 'touch' && event.pointerType !== 'mouse'" dist/app-v5.js
+          grep -F "if (touchPress.pointerType === 'mouse' && travel >= 12)" dist/app-v5.js
+          grep -F "e.pointerType === 'mouse' && e.target instanceof Element" dist/app-v5.js
+          grep -F ".planet-wrap{filter:none!important;backface-visibility:visible!important;opacity:1!important;transition:none!important}" dist/app-v5.js
+          ! grep -F "rewardInstantPulse" dist/app-v5.js
+          grep -F "data-starry-quality" dist/app-v5.js
+          grep -F "navigator.serviceWorker.register('/sw.js'" dist/app-v5.js
+          grep -F "繁星生態系 Starry.phd" dist/app-v5.js
+          grep -F 'starry-battery-account-menu' dist/app-v5.js
+          grep -F 'https://id.starry.phd/api/logout' dist/app-v5.js
+          grep -F 'if (rewardDrainPromise) await rewardDrainPromise;' dist/app-v5.js
+          grep -F 'disableAutoSelect' dist/app-v5.js
+          grep -F 'const optimisticAwards = new Map();' dist/app-v5.js
+          grep -F 'rewardQueue.push({ rock, x, y, id });' dist/app-v5.js
+          grep -F 'currentBalance = number; // Always display the confirmed server ledger.' dist/app-v5.js
+          grep -F 'flashBattery();' dist/app-v5.js
+          grep -F 'starry-battery-charge-bolt' dist/app-v5.js
+          grep -F 'width:124px;height:144px' dist/app-v5.js
+          grep -F 'starryAdaptivePlanetScale' dist/app-v5.js
+          grep -F -- 'text-shadow:none!important' dist/app-v5.js
+          grep -F 'battery-charge-bolt' dist/app-v5.js
+          grep -F 'battery-value:not(.login-ready)' dist/app-v5.js
+          grep -F -- '-webkit-appearance:none!important;appearance:none!important' dist/app-v5.js
+          grep -F '#starryBatteryCenter{filter:none!important}' dist/app-v5.js
+          ! grep -F '#starryBatteryCenter{filter:drop-shadow(' dist/app-v5.js
+          grep -F '"display": "standalone"' dist/manifest.webmanifest
+          grep -F '"src": "/icon-192.png"' dist/manifest.webmanifest
+          grep -F '"src": "/icon-512.png"' dist/manifest.webmanifest
+          ! grep -F "starry-login-frame" dist/app-v5.js
+          ! grep -F "點擊隕石爆破 +0.01" dist/app-v5.js
+          ! grep -F "STARRY 電池" dist/app-v5.js
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.151.0"
+          command: deploy
+
+      - name: Verify production website
+        shell: bash
+        run: |
+          set -euo pipefail
+          verified=0
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/?verify=${GITHUB_SHA}" -o /tmp/starry.html \
+              && curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/app-v5.js?verify=${GITHUB_SHA}" -o /tmp/starry-app.js \
+              && curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/manifest.webmanifest?verify=${GITHUB_SHA}" -o /tmp/starry-manifest.json \
+              && curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/sw.js?verify=${GITHUB_SHA}" -o /tmp/starry-sw.js \
+              && curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/icon-192.png?verify=${GITHUB_SHA}" -o /tmp/starry-icon-192.png \
+              && curl -fsS --connect-timeout 10 --max-time 20 "https://starry.phd/icon-512.png?verify=${GITHUB_SHA}" -o /tmp/starry-icon-512.png \
+              && grep -F "https://id.starry.phd/api/google-sync" /tmp/starry-app.js >/dev/null \
+              && grep -F "use_fedcm_for_prompt" /tmp/starry-app.js >/dev/null \
+              && grep -F "starry-login-sheet" /tmp/starry-app.js >/dev/null \
+              && grep -F -- "--rock-poly" /tmp/starry-app.js >/dev/null \
+              && grep -F "#immersiveToggle{display:none!important}" /tmp/starry-app.js >/dev/null \
+              && grep -F "battery-reward-instant" /tmp/starry-app.js >/dev/null \
+              && grep -F "polygon(50% 0,100% 88%,6% 100%)" /tmp/starry-app.js >/dev/null \
+              && grep -F ".status-pill{display:none!important}" /tmp/starry-app.js >/dev/null \
+              && grep -F "v28DensityChecked" /tmp/starry-app.js >/dev/null \
+              && grep -F 'font-feature-settings:"zero" 0' /tmp/starry-app.js >/dev/null \
+              && grep -F ".click-burst{contain:layout style;overflow:visible!important}" /tmp/starry-app.js >/dev/null \
+              && grep -F "limitEffects('.click-burst', 2)" /tmp/starry-app.js >/dev/null \
+              && grep -F "limitEffects('.meteor-hit-explosion', 1)" /tmp/starry-app.js >/dev/null \
+              && grep -F "const shardCount = quality === 'eco' ? 2" /tmp/starry-app.js >/dev/null \
+              && grep -F "if (!meteorNoiseBuffer)" /tmp/starry-app.js >/dev/null \
+              && grep -F "box-shadow:none!important;" /tmp/starry-app.js >/dev/null \
+              && grep -F "if (now - lastMeteorBlastAt < 220) return;" /tmp/starry-app.js >/dev/null \
+              && grep -F 'currentClickRing=ring;' /tmp/starry-app.js >/dev/null \
+              && grep -F 'if(now-lastClickSoundAt>=80)' /tmp/starry-app.js >/dev/null \
+              && grep -F 'html[data-starry-quality="eco"] .milky-way{filter:none!important;animation:none!important' /tmp/starry-app.js >/dev/null \
+              && ! grep -F 'html[data-starry-interacting="1"] .milky-way' /tmp/starry-app.js >/dev/null \
+              && grep -F '.click-spark{display:none!important}' /tmp/starry.html >/dev/null \
+              && grep -F '.click-burst::before,.click-burst::after{content:none!important}' /tmp/starry.html >/dev/null \
+              && grep -F '.universe > #meteorLayer{position:absolute;inset:0;z-index:1' /tmp/starry.html >/dev/null \
+              && grep -F '.universe > .planet-lane{z-index:2;pointer-events:none}' /tmp/starry.html >/dev/null \
+              && grep -F '.universe,.universe .planet-lane,.universe .planet-wrap,.universe .planet-wrap *{-webkit-user-select:none!important;user-select:none!important}' /tmp/starry.html >/dev/null \
+              && grep -F '.universe .planet-wrap a{-webkit-user-drag:none!important}' /tmp/starry.html >/dev/null \
+              && grep -F 'nativeLink.draggable = false' /tmp/starry-app.js >/dev/null \
+              && grep -F "event.pointerType !== 'touch' && event.pointerType !== 'mouse'" /tmp/starry-app.js >/dev/null \
+              && grep -F "if (touchPress.pointerType === 'mouse' && travel >= 12)" /tmp/starry-app.js >/dev/null \
+              && grep -F "e.pointerType === 'mouse' && e.target instanceof Element" /tmp/starry-app.js >/dev/null \
+              && grep -F ".planet-wrap{filter:none!important;backface-visibility:visible!important;opacity:1!important;transition:none!important}" /tmp/starry-app.js >/dev/null \
+              && ! grep -F "rewardInstantPulse" /tmp/starry-app.js >/dev/null \
+              && grep -F "data-starry-quality" /tmp/starry-app.js >/dev/null \
+              && grep -F "navigator.serviceWorker.register('/sw.js'" /tmp/starry-app.js >/dev/null \
+              && grep -F '"display": "standalone"' /tmp/starry-manifest.json >/dev/null \
+              && grep -F '"src": "/icon-192.png"' /tmp/starry-manifest.json >/dev/null \
+              && grep -F '"src": "/icon-512.png"' /tmp/starry-manifest.json >/dev/null \
+              && grep -F 'id="starrySolarHero"' /tmp/starry.html >/dev/null \
+              && grep -F 'class="solar-hero__disc"' /tmp/starry.html >/dev/null \
+              && ! grep -F 'solar-hero__prominences' /tmp/starry.html >/dev/null \
+              && ! grep -F 'solar-hero__flare--1' /tmp/starry.html >/dev/null \
+              && ! grep -F 'planet-wrap p10' /tmp/starry.html >/dev/null \
+              && grep -F 'translate3d(calc(-50% + var(--starry-solar-x,0px)),-67.5%,0)' /tmp/starry-app.js >/dev/null \
+              && ! grep -F 'starrySolarPlasma' /tmp/starry-app.js >/dev/null \
+              && grep -F 'Hold Earth at the landing angle' /tmp/starry-app.js >/dev/null \
+              && grep -F 'starry-shell-v42' /tmp/starry-sw.js >/dev/null \
+              && grep -F 'starry-battery-account-menu' /tmp/starry-app.js >/dev/null \
+              && grep -F 'https://id.starry.phd/api/logout' /tmp/starry-app.js >/dev/null \
+              && grep -F 'if (rewardDrainPromise) await rewardDrainPromise;' /tmp/starry-app.js >/dev/null \
+              && grep -F 'const optimisticAwards = new Map();' /tmp/starry-app.js >/dev/null \
+              && grep -F 'rewardQueue.push({ rock, x, y, id });' /tmp/starry-app.js >/dev/null \
+              && grep -F 'currentBalance = number; // Always display the confirmed server ledger.' /tmp/starry-app.js >/dev/null \
+              && grep -F 'flashBattery();' /tmp/starry-app.js >/dev/null \
+              && grep -F 'starry-battery-charge-bolt' /tmp/starry-app.js >/dev/null \
+              && grep -F 'width:124px;height:144px' /tmp/starry-app.js >/dev/null \
+              && grep -F 'starryAdaptivePlanetScale' /tmp/starry-app.js >/dev/null \
+              && grep -F -- 'text-shadow:none!important' /tmp/starry-app.js >/dev/null \
+              && grep -F 'battery-charge-bolt' /tmp/starry-app.js >/dev/null \
+              && grep -F 'battery-value:not(.login-ready)' /tmp/starry-app.js >/dev/null \
+              && grep -F -- '-webkit-appearance:none!important;appearance:none!important' /tmp/starry-app.js >/dev/null \
+              && grep -F '#starryBatteryCenter{filter:none!important}' /tmp/starry-app.js >/dev/null \
+              && ! grep -F '#starryBatteryCenter{filter:drop-shadow(' /tmp/starry-app.js >/dev/null \
+              && grep -F 'window.starryPerformance' /tmp/starry-app.js >/dev/null \
+              && grep -F 'primaryStarFraction' /tmp/starry-app.js >/dev/null \
+              && grep -F "quality === 'eco'" /tmp/starry-app.js >/dev/null \
+              && grep -F 'rgba(255,241,166,.88)' /tmp/starry-app.js >/dev/null \
+              && grep -F 'filter:blur(12px)' /tmp/starry-app.js >/dev/null \
+              && grep -F '已安裝繁星艦長' /tmp/starry-app.js >/dev/null \
+              && grep -F 'color:#fff4a9' /tmp/starry-app.js >/dev/null \
+              && grep -F 'return baseY-upperRaise;' /tmp/starry-app.js >/dev/null \
+              && grep -F 'content:none!important;display:none!important' /tmp/starry-app.js >/dev/null; then
+              verified=1
+              break
+            fi
+            echo "Waiting for matching production HTML, app and PWA version (attempt ${attempt}/12)..."
+            sleep 5
+          done
+          test "$verified" = "1"
+          grep -F 'starryMeteorRewardTier' /tmp/starry-app.js
+          grep -F 'universe-readability-v41' /tmp/starry-app.js
+          grep -F 'starrySafePlanetPosition' /tmp/starry-app.js
+          grep -F "app-v5.js" /tmp/starry.html
+          grep -F 'id="starrySolarHero"' /tmp/starry.html
+          grep -F 'class="solar-hero__disc"' /tmp/starry.html
+          ! grep -F 'solar-hero__prominences' /tmp/starry.html
+          ! grep -F 'solar-hero__flare--1' /tmp/starry.html
+          ! grep -F 'planet-wrap p10' /tmp/starry.html
+          grep -F 'starrySolarParallaxX' /tmp/starry-app.js
+          grep -F 'translate3d(calc(-50% + var(--starry-solar-x,0px)),-67.5%,0)' /tmp/starry-app.js
+          ! grep -F 'starrySolarPlasma' /tmp/starry-app.js
+          grep -F 'Hold Earth at the landing angle' /tmp/starry-app.js
+          ! grep -F '繁星主站' /tmp/starry.html
+          grep -F 'let cameraYaw = 80' /tmp/starry-app.js
+          grep -F "starry:meteor-blasted" /tmp/starry-app.js
+          grep -F "https://id.starry.phd/api/starry-game/battery" /tmp/starry-app.js
+          grep -F "reward.toFixed(2)" /tmp/starry-app.js
+          grep -F "battery-reward-instant" /tmp/starry-app.js
+          grep -F "獎勵 +" /tmp/starry-app.js
+          grep -F "v28DensityChecked" /tmp/starry-app.js
+          grep -F 'font-feature-settings:"zero" 0' /tmp/starry-app.js
+          grep -F ".click-burst{contain:layout style;overflow:visible!important}" /tmp/starry-app.js
+          grep -F "limitEffects('.click-burst', 2)" /tmp/starry-app.js
+          grep -F "limitEffects('.meteor-hit-explosion', 1)" /tmp/starry-app.js
+          grep -F "const shardCount = quality === 'eco' ? 2" /tmp/starry-app.js
+          grep -F "if (!meteorNoiseBuffer)" /tmp/starry-app.js
+          grep -F 'currentClickRing=ring;' /tmp/starry-app.js
+          grep -F 'if(now-lastClickSoundAt>=80)' /tmp/starry-app.js
+          grep -F '.click-spark{display:none!important}' /tmp/starry.html
+          grep -F "box-shadow:none!important;" /tmp/starry-app.js
+          grep -F '.universe > #meteorLayer{position:absolute;inset:0;z-index:1' /tmp/starry.html
+          grep -F '.universe,.universe .planet-lane,.universe .planet-wrap,.universe .planet-wrap *{-webkit-user-select:none!important;user-select:none!important}' /tmp/starry.html
+          grep -F 'nativeLink.draggable = false' /tmp/starry-app.js
+          grep -F ".planet-wrap{filter:none!important;backface-visibility:visible!important;opacity:1!important;transition:none!important}" /tmp/starry-app.js
+          ! grep -F "rewardInstantPulse" /tmp/starry-app.js
+          grep -F "繁星生態系 Starry.phd" /tmp/starry-app.js
+          grep -F 'const optimisticAwards = new Map();' /tmp/starry-app.js
+          grep -F 'rewardQueue.push({ rock, x, y, id });' /tmp/starry-app.js
+          grep -F 'starry-battery-account-menu' /tmp/starry-app.js
+          grep -F 'https://id.starry.phd/api/logout' /tmp/starry-app.js
+          grep -F 'starry-battery-charge-bolt' /tmp/starry-app.js
+          grep -F 'width:124px;height:144px' /tmp/starry-app.js
+          grep -F 'starryAdaptivePlanetScale' /tmp/starry-app.js
+          grep -F 'battery-charge-bolt' /tmp/starry-app.js
+          grep -F 'battery-value:not(.login-ready)' /tmp/starry-app.js
+          grep -F -- '-webkit-appearance:none!important;appearance:none!important' /tmp/starry-app.js
+          grep -F '#starryBatteryCenter{filter:none!important}' /tmp/starry-app.js
+          grep -F "starry-shell-v42" /tmp/starry-sw.js
+          test -s /tmp/starry-icon-192.png
+          test -s /tmp/starry-icon-512.png
+          ! grep -F "starry-login-frame" /tmp/starry-app.js
+          ! grep -F "點擊隕石爆破 +0.01" /tmp/starry-app.js
+          ! grep -F "STARRY 電池" /tmp/starry-app.js
+
+          status="$(curl -sS --connect-timeout 10 --max-time 20 -o /tmp/battery-api.json -w '%{http_code}' "https://id.starry.phd/api/starry-game/battery")"
+          test "$status" = "401"
+          grep -F '"authenticated":false' /tmp/battery-api.json
+
+          curl -fsS --connect-timeout 10 --max-time 20 "https://id.starry.phd/starry-main-login" -o /tmp/starry-login.html
+          grep -F "登入 Starry ID" /tmp/starry-login.html
+          grep -F "appId: 'starryphd'" /tmp/starry-login.html
+
+          curl -sS --connect-timeout 10 --max-time 20 -D /tmp/google-sync-headers.txt -o /tmp/google-sync-options.txt \
+            -X OPTIONS \
+            -H "Origin: https://starry.phd" \
+            -H "Access-Control-Request-Method: POST" \
+            -H "Access-Control-Request-Headers: content-type" \
+            "https://id.starry.phd/api/google-sync"
+          grep -Fi "access-control-allow-origin: https://starry.phd" /tmp/google-sync-headers.txt
+          grep -Fi "access-control-allow-credentials: true" /tmp/google-sync-headers.txt
+          # Verify Starry ID logout returns a readable credentialed response for starry.phd.
+          curl -fsS --connect-timeout 10 --max-time 20 -D /tmp/logout-headers.txt -o /dev/null -X OPTIONS -H 'Origin: https://starry.phd' -H 'Access-Control-Request-Method: POST' 'https://id.starry.phd/api/logout'
+          grep -Fi "access-control-allow-origin: https://starry.phd" /tmp/logout-headers.txt
+          grep -Fi "access-control-allow-credentials: true" /tmp/logout-headers.txt

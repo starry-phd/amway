@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#03030b" />
+  <meta name="description" content="Starry.phd — 360°穿梭繁星、行星與未知文明。" />
+  <title>Starry.phd｜繁星宇宙</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Orbitron:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    html,body{touch-action:none;overscroll-behavior:none}
+    button{touch-action:manipulation}
+    .cockpit,.cockpit-top,.cockpit-left,.cockpit-right,.cockpit-bottom,.reticle,.hud{display:none!important}
+    .nav-data{display:none!important}
+    .planet-wrap{animation:none!important;will-change:transform;transition:none!important;transform-origin:center;gap:5px!important}
+    .planet-wrap .planet{will-change:transform;transition:transform .12s linear}
+    .universe{overflow:hidden!important;perspective:none!important}
+    /* V65: orbit is a drag surface, not selectable document text.
+       Keep all dialogs, form inputs and unrelated page text selectable. */
+    .universe,.universe .planet-lane,.universe .planet-wrap,.universe .planet-wrap *{-webkit-user-select:none!important;user-select:none!important}
+    .universe .planet-wrap a{-webkit-user-drag:none!important}
+    /* V59: one scene stacking context: Sun (0) < clickable meteors (1) < planets/cards (2). */
+    .universe > #meteorLayer{position:absolute;inset:0;z-index:1;overflow:visible;pointer-events:none}
+    .universe > .planet-lane{z-index:2;pointer-events:none}
+    .milky-way{position:fixed;inset:-34%;z-index:1;pointer-events:none;opacity:.7;transform:rotate(-18deg) scale(1.14);mix-blend-mode:screen;filter:blur(.45px);background:radial-gradient(ellipse at 49% 52%,rgba(255,255,255,.2) 0 1%,rgba(179,211,255,.16) 2% 5%,transparent 14%),linear-gradient(90deg,transparent 14%,rgba(84,103,190,.05) 24%,rgba(169,194,255,.12) 35%,rgba(248,238,255,.28) 49%,rgba(120,154,255,.12) 63%,rgba(83,78,167,.06) 75%,transparent 87%);animation:galaxyFlow 46s linear infinite}
+    .milky-way::before{content:"";position:absolute;inset:25% -5%;background:radial-gradient(circle at 6% 52%,rgba(255,255,255,.9) 0 1px,transparent 1.7px),radial-gradient(circle at 19% 47%,rgba(193,221,255,.75) 0 1px,transparent 1.6px),radial-gradient(circle at 34% 55%,rgba(255,224,253,.7) 0 1.1px,transparent 1.8px),radial-gradient(circle at 51% 44%,rgba(255,255,255,.95) 0 1px,transparent 1.9px),radial-gradient(circle at 68% 53%,rgba(181,211,255,.78) 0 1px,transparent 1.7px),radial-gradient(circle at 82% 46%,rgba(255,236,255,.72) 0 1px,transparent 1.6px),radial-gradient(circle at 94% 56%,rgba(255,255,255,.82) 0 1px,transparent 1.8px);background-size:11% 26%,13% 22%,17% 28%,19% 25%,14% 24%,12% 27%,15% 23%;opacity:.78;filter:drop-shadow(0 0 4px rgba(173,206,255,.52));animation:galaxySparkle 8s ease-in-out infinite alternate}
+    .milky-way::after{content:"";position:absolute;inset:36% -3%;background:linear-gradient(90deg,transparent,rgba(85,114,228,.12) 16%,rgba(196,214,255,.2) 36%,rgba(255,236,255,.34) 50%,rgba(157,188,255,.18) 66%,rgba(74,90,201,.08) 84%,transparent);filter:blur(18px);opacity:.88}
+    @keyframes galaxyFlow{to{transform:rotate(342deg) scale(1.14)}}
+    @keyframes galaxySparkle{to{opacity:.46;transform:translate3d(2.5%,1.5%,0) scale(1.03)}}
+    .free-look-hint{position:fixed;z-index:18;left:50%;top:max(166px,calc(env(safe-area-inset-top) + 154px));transform:translateX(-50%);padding:7px 12px;border:1px solid rgba(145,220,255,.16);border-radius:999px;background:rgba(4,10,24,.28);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:rgba(214,241,255,.7);font-size:10px;letter-spacing:.12em;pointer-events:none;transition:opacity .6s ease,transform .6s ease;animation:hintFloat 2.4s ease-in-out infinite}
+    .free-look-hint.hidden{opacity:0;transform:translate(-50%,-8px)}
+    @keyframes hintFloat{50%{transform:translateX(-50%) translateY(3px)}}
+    .store-zone{position:fixed!important;left:50%!important;bottom:max(26px,calc(env(safe-area-inset-bottom) + 12px))!important;transform:translateX(-50%)!important;z-index:24!important;width:min(560px,calc(100vw - 28px))!important;margin:0!important;display:flex!important;flex-direction:row!important;justify-content:center!important;gap:10px!important;animation:none!important;pointer-events:auto!important}
+    .store-zone .portal-btn{flex:1 1 0!important;min-width:0!important;height:58px!important}
+    .store-zone .portal-icon{display:grid!important;place-items:center!important;padding:0!important;overflow:visible!important}
+    .store-zone .portal-icon.play-icon,.store-zone .portal-icon.apple-icon{background:none!important;border:none!important;box-shadow:none!important;color:inherit!important}
+    .store-zone .portal-icon svg{display:block;width:100%;height:100%;overflow:visible}
+    .status-pill{bottom:calc(max(26px,calc(env(safe-area-inset-bottom) + 12px)) + 68px)!important}
+    .hero{padding-bottom:max(150px,19vh)!important}
+    .brand-mark{position:fixed!important;z-index:20!important;left:50%!important;top:max(70px,calc(env(safe-area-inset-top) + 58px))!important;transform:translateX(-50%)!important;margin:0!important;width:min(94vw,920px)!important;text-align:center!important;animation:none!important;pointer-events:none!important}
+    .planet-wrap em.service-label{position:relative!important;z-index:7!important;display:block!important;min-width:126px!important;margin-top:4px!important;padding:7px 9px 8px!important;border:1px solid rgba(125,249,255,.22)!important;border-radius:10px!important;background:rgba(3,9,24,.82)!important;box-shadow:0 0 18px rgba(72,153,255,.1)!important;backdrop-filter:blur(8px)!important;-webkit-backdrop-filter:blur(8px)!important;text-align:center!important;letter-spacing:0!important;text-transform:none!important;white-space:nowrap!important;transform:none!important}
+    .p5 em.service-label{margin-top:30px!important}
+    .p6 em.service-label{margin-top:24px!important}
+    .service-name{display:block;color:rgba(240,249,255,.97);font:700 15px/1.25 "Noto Sans TC",system-ui,sans-serif!important;text-shadow:0 0 10px rgba(125,249,255,.32)}
+    .service-host{display:block;margin-top:4px;color:rgba(147,222,255,.72);font:600 10px/1 "Orbitron",sans-serif!important;letter-spacing:.08em;text-transform:lowercase}
+    .celestial-name{order:-1;position:relative;z-index:8;display:block;margin:0 0 1px;padding:2px 5px;color:rgba(221,239,255,.46);font:500 9px/1 "Noto Sans TC",system-ui,sans-serif;letter-spacing:.14em;text-shadow:0 0 7px rgba(125,249,255,.25);white-space:nowrap;pointer-events:none}
+    .earth-moon-companion{position:absolute;z-index:4;left:calc(50% + 40px);top:18px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;filter:drop-shadow(0 0 6px rgba(205,222,255,.18))}
+    .earth-moon-companion .celestial-name{order:0;margin-bottom:1px;font-size:9px;color:rgba(225,238,255,.62)}
+    .moon{width:24px!important;height:24px!important;background:radial-gradient(circle at 34% 28%,#f3f2e9,#aeb0ae 52%,#4d5155 100%)!important}
+    .moon>span::before{width:5px;height:5px;left:5px;top:7px;background:#74797c;box-shadow:8px -3px 0 -1px #85898a,7px 8px 0 -1px #666b6e,-1px 9px 0 -1px #929596}
+    #immersiveToggle{position:fixed;z-index:26;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));min-height:38px;padding:0 13px;border:1px solid rgba(160,223,255,.22);border-radius:999px;color:rgba(229,247,255,.86);background:rgba(5,11,28,.38);box-shadow:0 8px 30px rgba(0,0,0,.16);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:600 10px/1 "Noto Sans TC",system-ui,sans-serif;letter-spacing:.08em;cursor:pointer}
+    #immersiveToggle.active{border-color:rgba(125,249,255,.55);color:#eaffff;box-shadow:0 0 18px rgba(75,175,255,.18)}
+    .click-burst{position:fixed;z-index:60;left:0;top:0;width:24px;height:24px;pointer-events:none;transform:translate3d(-50%,-50%,0);border-radius:50%;border:2px solid rgba(164,244,255,.9);background:radial-gradient(circle,rgba(189,252,255,.52) 0 15%,rgba(86,197,255,.17) 34%,transparent 68%);box-shadow:none!important;filter:none!important;animation:burstRing .32s ease-out forwards}
+    .click-burst::before,.click-burst::after{content:none!important}
+    .click-burst::after{display:none!important}
+    .click-spark{display:none!important}
+    .space-rock{position:absolute;z-index:4;display:block;border-radius:50%;pointer-events:none;will-change:transform,opacity;transform:translate(-50%,-50%)}
+    .space-rock.small{width:var(--rock-size);height:var(--rock-size);background:radial-gradient(circle at 34% 28%,#d6d1c8 0 12%,#716c68 34%,#343236 68%,#15151a 100%);box-shadow:0 0 10px rgba(255,194,126,.48),inset -3px -3px 6px rgba(0,0,0,.55)}
+    .space-rock.giant{width:var(--rock-size);height:var(--rock-size);background:radial-gradient(circle at 31% 27%,#8e8177 0 7%,transparent 8%),radial-gradient(circle at 67% 57%,#403a39 0 10%,transparent 11%),radial-gradient(circle at 47% 78%,#594f4b 0 7%,transparent 8%),radial-gradient(circle at 35% 30%,#b29b88,#66554c 35%,#332d2c 70%,#17171b 100%);box-shadow:0 0 28px rgba(255,142,58,.58),0 0 80px rgba(255,75,20,.2),inset -20px -17px 28px rgba(0,0,0,.6)}
+    .space-rock::after{content:"";position:absolute;right:50%;top:50%;width:var(--tail-size);height:var(--tail-thickness);transform-origin:100% 50%;transform:translateY(-50%) rotate(var(--tail-angle));background:linear-gradient(90deg,transparent,rgba(118,183,255,.05) 25%,rgba(255,128,47,.32) 68%,rgba(255,238,185,.82));filter:blur(.4px);border-radius:999px;box-shadow:0 0 16px rgba(255,130,52,.34)}
+    @keyframes burstRing{0%{opacity:1;transform:translate3d(-50%,-50%,0) scale(.45)}100%{opacity:0;transform:translate3d(-50%,-50%,0) scale(2.1)}}
+    @keyframes burstCore{to{opacity:0;transform:translate(-50%,-50%) scale(3)}}
+    @keyframes burstCross{to{opacity:0;transform:translate(-50%,-50%) rotate(180deg) scaleX(3)}}
+    @keyframes sparkFly{0%{opacity:1;transform:rotate(var(--a)) translateY(-4px) scaleY(.4)}100%{opacity:0;transform:rotate(var(--a)) translateY(-58px) scaleY(1.2)}}
+    @media(max-width:760px){.free-look-hint{top:max(150px,calc(env(safe-area-inset-top) + 138px));font-size:9px}.store-zone{width:calc(100vw - 18px)!important;gap:7px!important;bottom:max(18px,calc(env(safe-area-inset-bottom) + 9px))!important}.store-zone .portal-btn{height:54px!important;padding:0 10px!important;gap:8px!important;border-radius:14px!important}.store-zone .portal-icon{width:30px!important;height:30px!important;flex-basis:30px!important}.store-zone .portal-copy small{display:none!important}.store-zone .portal-copy strong{font-size:11px!important;white-space:nowrap}.status-pill{bottom:calc(max(18px,calc(env(safe-area-inset-bottom) + 9px)) + 62px)!important;max-width:74vw!important}#immersiveToggle{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));min-height:34px;padding:0 10px;font-size:9px}.hero{padding-bottom:max(136px,18vh)!important}.brand-mark{top:max(58px,calc(env(safe-area-inset-top) + 48px))!important;width:92vw!important}.planet-wrap em.service-label{min-width:126px!important;padding:7px 9px 8px!important}.p5 em.service-label{margin-top:27px!important}.p6 em.service-label{margin-top:22px!important}.service-name{font-size:15px!important}.service-host{font-size:10px!important}.celestial-name{font-size:9px!important}.earth-moon-companion{left:calc(50% + 34px);top:17px}.earth-moon-companion .celestial-name{font-size:9px!important}.moon{width:19px!important;height:19px!important}}
+  </style>
+</head>
+<body>
+  <canvas id="starfield" aria-hidden="true"></canvas>
+  <div class="milky-way" aria-hidden="true"></div>
+  <div class="nebula nebula-a" aria-hidden="true"></div>
+  <div class="nebula nebula-b" aria-hidden="true"></div>
+  <div class="universe">
+    <!-- V51: a single enormous background sun behind the title and planets. -->
+    <div id="starrySolarHero" class="solar-hero" aria-hidden="true">
+      <div class="solar-hero__body">
+        <div class="solar-hero__corona"></div>
+        <div class="solar-hero__disc"></div>
+      </div>
+    </div>
+    <!-- V59: meteors pass in front of the Sun, but never cover planet cards. -->
+    <div class="meteor-layer" id="meteorLayer" aria-hidden="true"></div>
+    <div class="planet-lane" id="planetLane">
+      <div class="planet-wrap p1"><span class="celestial-name">水星</span><div class="planet mercury"><span></span></div></div>
+      <div class="planet-wrap p2"><span class="celestial-name">金星</span><div class="planet venus"><span></span></div><em class="service-label"><b class="service-name">Starry ID 中央會員</b><small class="service-host">id.starry.phd</small></em></div>
+      <div class="planet-wrap p3"><span class="celestial-name">地球</span><div class="planet earth"><span></span></div><div class="earth-moon-companion"><span class="celestial-name">月亮</span><div class="planet moon"><span></span></div></div><em class="service-label"><b class="service-name">繁星回聲</b><small class="service-host">echo.starry.phd</small></em></div>
+      <div class="planet-wrap p4"><span class="celestial-name">火星</span><div class="planet mars"><span></span></div><em class="service-label"><b class="service-name">繁星下載</b><small class="service-host">download.starry.phd</small></em></div>
+      <div class="planet-wrap p5"><span class="celestial-name">木星</span><div class="planet jupiter"><span></span></div><em class="service-label"><b class="service-name">繁星任意門</b><small class="service-host">go.starry.phd</small></em></div>
+      <div class="planet-wrap p6"><span class="celestial-name">土星</span><div class="planet saturn"><span></span><i class="ring"></i></div><em class="service-label"><b class="service-name">繁星膠囊</b><small class="service-host">box.starry.phd</small></em></div>
+      <div class="planet-wrap p7"><span class="celestial-name">天王星</span><div class="planet uranus"><span></span></div></div>
+      <div class="planet-wrap p8"><span class="celestial-name">海王星</span><div class="planet neptune"><span></span></div><em class="service-label"><b class="service-name">影片同步</b><small class="service-host">sync.starry.phd</small></em></div>
+      <div class="planet-wrap p9"><span class="celestial-name">冥王星</span><div class="planet pluto"><span></span></div><em class="service-label"><b class="service-name">繁星語錄</b><small class="service-host">quotes.starry.phd</small></em></div>
+    </div>
+  </div>
+
+  <div class="nav-data" aria-hidden="true"><span id="velocity">08.6c</span><span id="sector">ORION-09</span></div>
+  <div class="free-look-hint" id="freeLookHint">↔ 左右拖曳 360° 探索 Starry 星系</div>
+
+  <main class="hero">
+    <div class="brand-mark" aria-label="Starry.phd">
+      <span class="brand-kicker">ENTER THE STARRY UNIVERSE</span>
+      <h1>STARRY<span>.PHD</span></h1>
+    </div>
+    <section class="store-zone" aria-label="應用商店入口">
+      <button class="portal-btn" type="button" data-store="Google Play">
+        <span class="portal-icon play-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img" aria-label="Google Play">
+            <path fill="#34A853" d="M7.4 5.2c-.65.72-1.04 1.84-1.04 3.25v31.1c0 1.41.39 2.53 1.04 3.25L26.1 24 7.4 5.2Z"/>
+            <path fill="#FBBC04" d="m26.1 24-18.7 18.8c1.02 1.12 2.67 1.25 4.53.2l21.9-12.48L26.1 24Z"/>
+            <path fill="#EA4335" d="m33.83 17.47-21.9-12.48C10.07 3.94 8.42 4.07 7.4 5.2L26.1 24l7.73-6.53Z"/>
+            <path fill="#4285F4" d="m41.2 21.66-7.37-4.19L26.1 24l7.73 6.52 7.37-4.19c2.53-1.44 2.53-3.23 0-4.67Z"/>
+          </svg>
+        </span>
+        <span class="portal-copy"><small>EXPLORE ON</small><strong>Google Play</strong></span>
+        <span class="portal-shimmer"></span>
+      </button>
+      <button class="portal-btn" type="button" data-store="App Store">
+        <span class="portal-icon apple-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" role="img" aria-label="App Store">
+            <defs><linearGradient id="appStoreBlue" x1="8" y1="5" x2="40" y2="43" gradientUnits="userSpaceOnUse"><stop stop-color="#17A9F5"/><stop offset="1" stop-color="#0677E9"/></linearGradient></defs>
+            <rect x="3" y="3" width="42" height="42" rx="10" fill="url(#appStoreBlue)"/>
+            <path d="M17 33.5h-4.2M35.2 33.5H23M17.7 28.7 28.3 10.4M30.3 28.7 20.2 11.2M14.4 26.8h19.2" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="portal-copy"><small>DISCOVER ON</small><strong>App Store</strong></span>
+        <span class="portal-shimmer"></span>
+      </button>
+    </section>
+  </main>
+
+  <div class="status-pill" aria-live="polite"><span class="status-dot"></span> 360° 星際導航啟動</div>
+  <div class="portal-modal" id="portalModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="portal-card"><div class="portal-core"><span></span><span></span><span></span></div><p class="modal-label">TRANSMISSION RECEIVED</p><h2 id="portalMessage">量子航道準備中</h2><p class="modal-sub">訊號正在穿越未知維度，敬請期待。</p><button id="closeModal" type="button">返回宇宙</button></div>
+  </div>
+  <script src="./app-v5.js"></script>
+  <script>
+    (()=>{
+      const startMusicNow=()=>{
+        const btn=document.getElementById('immersiveToggle');
+        if(btn&&btn.getAttribute('aria-pressed')!=='true')btn.click();
+      };
+      startMusicNow();
+      addEventListener('pageshow',startMusicNow,{once:true});
+    })();
+  </script>
+</body>
+</html>
