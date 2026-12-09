@@ -35,11 +35,11 @@ test('custom domain and workers.dev backup both keep iOS Google redirect support
 test('custom domain uses shared Starry ID client while workers.dev keeps legacy client', () => {
   const auth = read('src/config/auth.ts');
   const workerAuth = read('worker/authRouter.ts');
-  assert.match(auth, new RegExp(STARRY_CLIENT_ID.replaceAll('.', '\\.')));
-  assert.match(auth, new RegExp(LEGACY_CLIENT_ID.replaceAll('.', '\\.')));
+  assert.ok(auth.includes(STARRY_CLIENT_ID));
+  assert.ok(auth.includes(LEGACY_CLIENT_ID));
   assert.match(auth, /hostname === 'echostars\.yukidu\.workers\.dev'/);
-  assert.match(workerAuth, new RegExp(STARRY_CLIENT_ID.replaceAll('.', '\\.')));
-  assert.match(workerAuth, new RegExp(LEGACY_CLIENT_ID.replaceAll('.', '\\.')));
+  assert.ok(workerAuth.includes(STARRY_CLIENT_ID));
+  assert.ok(workerAuth.includes(LEGACY_CLIENT_ID));
   assert.match(workerAuth, /audience: \[\.\.\.GOOGLE_CLIENT_IDS\]/);
 });
 
