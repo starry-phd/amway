@@ -1,0 +1,8 @@
+Python: runtime/LICENSE.txt
+Python packages: runtime/Lib/site-packages/*.dist-info/licenses and METADATA
+FFmpeg (Gyan): runtime/ffmpeg/LICENSE.txt; https://github.com/GyanD/codexffmpeg
+Deno: runtime/deno/LICENSE.txt; https://github.com/denoland/deno
+WeChat engine: wechat-channels/engine/LICENSE.upstream.txt; https://github.com/ltaoo/wx_channels_download
+WeChat engine MIT + Commons Clause: functionality may not be sold.
+Threads yt-dlp plugin: yt-dlp-threads 0.1.0, Unlicense; https://github.com/tribixbite/yt-dlp-threads
+Facebook photo/album downloader: gallery-dl 1.32.16, GPL-2.0-only; https://github.com/mikf/gallery-dl
