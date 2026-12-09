@@ -1,0 +1,11 @@
+/* Newly written local-only controls. No network calls or old-site code. */
+'use strict';
+document.getElementById('layout-toggle')?.addEventListener('click',function(){const on=document.body.classList.toggle('reading');this.textContent=on?'原站樣式':'閱讀模式';this.setAttribute('aria-pressed',String(on));});
+document.querySelectorAll('.original-menu details').forEach(item=>item.addEventListener('toggle',()=>{if(item.open)document.querySelectorAll('.original-menu details').forEach(other=>{if(other!==item)other.open=false;});}));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.original-menu details').forEach(x=>x.open=false);});
+const search=document.getElementById('search');
+if(search){let filter='all';const records=new Map((window.HGLOBAL_SEARCH||[]).map(x=>[x.id,x]));const cards=[...document.querySelectorAll('.content-card')];const apply=()=>{const q=search.value.trim().toLocaleLowerCase();let count=0;cards.forEach(card=>{const r=records.get(card.dataset.id);const type=card.dataset.type;const match=filter==='all'||filter===type||filter==='other'&&!['page','post'].includes(type);const text=r?(r.title+' '+r.text).toLocaleLowerCase():card.textContent.toLocaleLowerCase();card.hidden=!(match&&(!q||text.includes(q)));if(!card.hidden)count++;});document.getElementById('result-count').textContent='顯示 '+count+' / '+cards.length+' 筆內容';document.getElementById('no-results').hidden=count>0;};search.addEventListener('input',apply);document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{filter=button.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===button));apply();}));apply();}
+
+/* Collapsible primary navigation */
+const primaryDrawer=document.querySelector('.nav-drawer');
+if(primaryDrawer){document.addEventListener('pointerdown',event=>{if(primaryDrawer.open&&!primaryDrawer.contains(event.target))primaryDrawer.open=false;});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&primaryDrawer.open){primaryDrawer.open=false;primaryDrawer.querySelector('summary').focus();}});primaryDrawer.querySelector('nav')?.addEventListener('click',event=>{if(event.target.closest('a[href]'))primaryDrawer.open=false;});}

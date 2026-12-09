@@ -1,5 +1,6 @@
 # Worker 內部名稱暫時保留 box-starry，避免既有 Secrets、D1 與 YouTube 授權失效；公開品牌與正式網址已統一為 Starry Eye／繁星視界。
-name = "box-starry"
+# 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+name = "amway-box-starry"
 main = "worker/studioRouter.ts"
 compatibility_date = "2026-10-01"
 workers_dev = true
@@ -21,14 +22,14 @@ custom_domain = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "box-starry-db"
-database_id = "ea7955f4-22fa-4435-8182-81f35c0fc4a9"
+database_name = "amway-box-starry-db"
+database_id = "548c0279-aa60-4d3b-9600-0ede759d6029"
 migrations_dir = "migrations"
 
 [[d1_databases]]
 binding = "STARRY_ID_DB"
 database_name = "starry_id_db"
-database_id = "01195c92-555e-4816-bddc-5b8cb2e795db"
+database_id = "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
 
 [ai]
 binding = "AI"
@@ -44,13 +45,13 @@ YOUTUBE_CLIENT_ID = "preview-disabled"
 
 [[previews.d1_databases]]
 binding = "DB"
-database_name = "box-starry-preview-db"
-database_id = "8ec130e9-c16d-4b76-b3e1-87718cb2280f"
+database_name = "amway-box-starry-preview-db"
+database_id = "afd0ed75-5aff-4283-a23b-09f2d48e562d"
 
 [[previews.d1_databases]]
 binding = "STARRY_ID_DB"
-database_name = "box-starry-preview-id-db"
-database_id = "cc5f5aa8-e078-4399-88e6-8a149cf77562"
+database_name = "amway-box-starry-preview-id-db"
+database_id = "3e4ac504-fc8b-47d2-b739-c3c78eb5b882"
 
 [previews.ai]
 binding = "AI"

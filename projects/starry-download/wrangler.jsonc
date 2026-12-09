@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "download",
+  // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+  "name": "amway-download",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-10-10",
   "routes": [{
@@ -10,14 +11,15 @@
   "d1_databases": [{
     "binding": "STARRY_ID_DB",
     "database_name": "starry_id_db",
-    "database_id": "01195c92-555e-4816-bddc-5b8cb2e795db"
+    "database_id": "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
   }],
+  // 新帳號的 Email Routing 尚未驗證原本的收件地址，先不限定 destination_address（否則無法部署）。
+  // 要恢復「無法下載回報」通知信：到 Cloudflare → Email Routing → Destination addresses 驗證收件信箱。
   "send_email": [{
-    "name": "REPORT_EMAIL",
-    "destination_address": "yukidu@gmail.com"
+    "name": "REPORT_EMAIL"
   }],
   "containers": [{
-    "name": "savevideo-videodownloader",
+    "name": "amway-download-videodownloader",
     "class_name": "VideoDownloader",
     "image": "./Dockerfile",
     "instance_type": "basic",

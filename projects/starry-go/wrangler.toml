@@ -1,12 +1,13 @@
-name = "go-starry"
+# 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+name = "amway-go-starry"
 main = "src/ecosystemSso.ts"
 compatibility_date = "2026-10-01"
 workers_dev = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "go-starry-db"
-database_id = "6e023536-5f23-47d3-b18c-027e5ca09311"
+database_name = "amway-go-starry-db"
+database_id = "7ca0982d-cc57-46cd-9497-af48b3b4a923"
 migrations_dir = "migrations"
 
 # 中央會員資料庫用於 Starry ID 身份驗證、App membership 與中央角色權限；
@@ -14,7 +15,7 @@ migrations_dir = "migrations"
 [[d1_databases]]
 binding = "STARRY_ID_DB"
 database_name = "starry_id_db"
-database_id = "01195c92-555e-4816-bddc-5b8cb2e795db"
+database_id = "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
 
 [[routes]]
 pattern = "go.starry.phd"

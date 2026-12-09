@@ -1,15 +1,16 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "gratitude-starry",
+  // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+  "name": "amway-gratitude-starry",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-20",
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/auth/callback"] },
   "observability": { "enabled": true, "head_sampling_rate": 0.1 },
   "d1_databases": [
-    { "binding": "DB", "database_name": "gratitude-starry-db", "database_id": "6188f205-5185-4597-9986-018cefeafc9b", "migrations_dir": "./migrations" },
-    { "binding": "STARRY_ID_DB", "database_name": "starry_id_db", "database_id": "01195c92-555e-4816-bddc-5b8cb2e795db" }
+    { "binding": "DB", "database_name": "amway-gratitude-starry-db", "database_id": "14d5a51a-89ee-4702-84ec-f7f72eb4c5ec", "migrations_dir": "./migrations" },
+    { "binding": "STARRY_ID_DB", "database_name": "starry_id_db", "database_id": "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01" }
   ],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "gratitude-starry-media" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "amway-gratitude-starry-media" }],
   "routes": [{ "pattern": "gratitude.starry.phd", "custom_domain": true }]
 }

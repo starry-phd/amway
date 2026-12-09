@@ -1,7 +1,8 @@
 # Formal production: deploy the exact same self-contained Worker built for v1.4.
 # Intentionally no [assets] block: existing production serves gzip-bundled static files
 # from scripts/generate-worker.mjs, not a second ASSETS binding.
-name = "life-starry"
+# 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+name = "amway-life-starry"
 main = "./.deploy/worker.mjs"
 compatibility_date = "2026-10-22"
 workers_dev = true

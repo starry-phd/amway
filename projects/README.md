@@ -33,6 +33,13 @@ repo 根目錄仍是「繁星回聲」（原 `yukidu/Echo-Starry`）；其餘專
 
 `leanlearn` 的預設分支已被原作者清空（0 個檔案），因此沒有子資料夾，原始碼只存在於 bundle 的歷史中。
 
+另外有兩個資料夾不是從 GitHub 匯入，而是直接從舊 Cloudflare 帳號上的 Worker 取回（原本沒有 repo）：
+
+| 資料夾 | 原 Worker | 說明 |
+|---|---|---|
+| `projects/hglobal-restored/` | `hglobal-restored` | 寰宇舊站靜態還原版（圖片與影片放在 R2，不在 git） |
+| `projects/quotes-starry-phd/` | `quotes-starry-phd` | 「改變生命未來式」金句頁（單一 HTML） |
+
 ## 取回某個未合併的分支
 
 ```bash
