@@ -27,5 +27,9 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
+          # projects/ holds imported, separately maintained projects.
+          config: |
+            paths-ignore:
+              - projects
       - name: Analyze
         uses: github/codeql-action/analyze@v3
