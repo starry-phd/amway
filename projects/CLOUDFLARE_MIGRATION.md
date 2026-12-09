@@ -108,7 +108,7 @@ D1 無法跨帳號搬移，也無法改名，所以是在新帳號建立新資�
 
 | 項目 | 原因 |
 |---|---|
-| 25 個名稱帶 `20261024` 的 Worker（`starry-battery-*-20261024`、`hglobal-central-*-20261024`、`central-id-acceptance-20261024`）與 8 個同日期的 D1 | 2026-10-24 當天做端對端測試用的一次性沙盒，不是正式服務 |
+| 22 個名稱帶 `20261024` 的 Worker（`starry-battery-*-20261024`、`hglobal-central-*-20261024`、`central-id-acceptance-20261024`）與 10 個同日期的 D1 | 2026-10-24 當天做端對端測試用的一次性沙盒，不是正式服務 |
 | `life-api`、`life-api-staging` 及其 D1／KV | starry.phd 帳號已有同名的正式版本（`life.starry.phd`） |
 | `ios_hglobal_appstore`、`ios_starry_appstore`（D1） | 空資料庫，沒有任何資料表 |
 | 舊帳號 R2 裡的檔案（`gratitude-starry-media`、`starry-battery-ledger-production`） | 舊帳號的 R2 訂閱已於 2026-11-27 終止，API 無法讀取 |
