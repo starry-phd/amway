@@ -89,23 +89,20 @@ D1 無法跨帳號搬移，也無法改名，所以是在新帳號建立新資�
 | Queue | `starry-recorder-ai-lab-jobs`、`-dlq` | `amway-starry-recorder-ai-lab-jobs`、`-dlq` |
 | Container | `savevideo-videodownloader` | `amway-download-videodownloader` |
 
-## 需要重新輸入的密鑰（Secrets）
+## 密鑰（Secrets）
 
-Cloudflare 的密鑰只能寫入、不能讀出，所以**無法從舊帳號複製**。以下功能要等密鑰補上才會恢復：
+舊帳號各 Worker 的 20 把密鑰已**原樣複製**到新帳號對應的 Worker（過程中密鑰內容沒有顯示或留存在任何地方），不需要重新輸入。
 
-| Worker | 需要補的密鑰 | 沒補之前的狀況 |
-|---|---|---|
-| `amway-echostars` | `OPENAI_API_KEY` | 錄音可正常播放；AI 逐字稿／摘要無法產生 |
-| `amway-go-starry` | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | 短網址轉址正常；Google 登入無法使用 |
-| `amway-box-starry` | `YOUTUBE_CLIENT_SECRET`、`YOUTUBE_TOKEN_ENCRYPTION_KEY` | 網站可開；YouTube 連結功能停用 |
-| `amway-starsvideosync` | `GJW_CLIENT_ID`、`GJW_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`META_APP_ID`、`META_APP_SECRET`、`THREADS_APP_ID`、`THREADS_APP_SECRET`、`TOKEN_ENCRYPTION_KEY` | 網站可開；各平台授權與發佈無法使用 |
-| `amway-download` | `AUTH_PASSWORD`（至少 20 字元）、`VAPID_PRIVATE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_SUBJECT`、`YUANBAO_COOKIE` | 整站回覆「服務尚未完成安全設定」 |
-| `amway-starry-gcloud-management` | `CONFIG_KEY` | 管理功能無法使用 |
+| Worker | 已複製的密鑰 |
+|---|---|
+| `amway-echostars` | `OPENAI_API_KEY` |
+| `amway-go-starry` | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` |
+| `amway-box-starry` | `YOUTUBE_CLIENT_SECRET`、`YOUTUBE_TOKEN_ENCRYPTION_KEY` |
+| `amway-starsvideosync` | `GJW_CLIENT_ID`、`GJW_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`META_APP_ID`、`META_APP_SECRET`、`THREADS_APP_ID`、`THREADS_APP_SECRET`、`TOKEN_ENCRYPTION_KEY` |
+| `amway-download` | `AUTH_PASSWORD`、`VAPID_PRIVATE_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_SUBJECT`、`YUANBAO_COOKIE` |
+| `amway-starry-gcloud-management` | `CONFIG_KEY` |
 
-設定位置：Cloudflare 控制台 → Workers & Pages → 點該 Worker → Settings → Variables and Secrets → Add → Type 選 **Secret**。
-
-兩個「加密金鑰」（`YOUTUBE_TOKEN_ENCRYPTION_KEY`、`TOKEN_ENCRYPTION_KEY`）若無法找回原值，就產生新的；
-代價是資料庫裡用舊金鑰加密過的授權（YouTube、Meta 等）會失效，使用者需要重新連結一次。
+之後要更換某一把：Cloudflare 控制台 → Workers & Pages → 點該 Worker → Settings → Variables and Secrets → 該密鑰右側 Edit（或 Add → Type 選 **Secret**）。
 
 ## 沒有搬的項目
 
@@ -117,9 +114,25 @@ Cloudflare 的密鑰只能寫入、不能讀出，所以**無法從舊帳號複�
 | 舊帳號 R2 裡的檔案（`gratitude-starry-media`、`starry-battery-ledger-production`） | 舊帳號的 R2 訂閱已於 2026-11-27 終止，API 無法讀取 |
 | Durable Object 內部儲存、Worker 版本歷史 | Cloudflare 不提供跨帳號匯出 |
 
+## 舊帳號（yukidu）目前剩下什麼
+
+已搬完並驗證的資源都已從舊帳號刪除（20 個 Worker、2 個 Pages 專案、18 個 D1、4 個 KV、2 個 Queue）。剩下：
+
+| 項目 | 用途 |
+|---|---|
+| Worker `echostars` | 只做轉址：`echostars.yukidu.workers.dev` → `echo.starry.phd` |
+| Worker `hglobal-restored` | 只做轉址：`hglobal-restored.yukidu.workers.dev` → `amway-hglobal-restored.starry-phd.workers.dev` |
+| 上表「沒有搬的項目」 | 原樣保留，未更動（僅停掉其中一個每分鐘執行的排程） |
+
 ## 其他注意事項
 
+- **舊版 App 的「繁星通行證」登入**：go／eye／gratitude／sync／download 的登入按鈕會導向 `id.starry.phd/auth/<app>`。
+  這個網域現在由新版 Starry ID（Worker `starry-id`）使用，沒有舊版的登入入口，所以這些 App 目前可以開啟、
+  公開功能正常，但**會員登入走不通**。這在搬遷前就是如此（網域改給新版 ID 之後），不是這次搬遷造成的。
+  繁星回聲（`echo.starry.phd`）使用自己的登入，不受影響。
 - **`amway-download` 的回報通知信**：新帳號的 Email Routing 尚未驗證原本的收件信箱，因此通知信暫時寄不出去
   （其餘功能不受影響）。到 Email Routing → Destination addresses 驗證該信箱即可恢復。
-- **登入**：各 App 的登入狀態存在瀏覽器 cookie，搬遷後使用者需要重新登入一次。
-- **舊網址**：`echostars.yukidu.workers.dev` 與 `hglobal-restored.yukidu.workers.dev` 會自動轉址到新網址。
+- **登入狀態**：各 App 的登入狀態存在瀏覽器 cookie，搬遷後使用者需要重新登入一次。
+- **GitHub Actions**：repo 根目錄 `.github/workflows/` 裡的 `starry-id-*.yml`、`starbeauty-deploy.yml` 仍讀取
+  `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID` 這兩個 repo secret。部署本身已改由 Cloudflare Workers Builds 負責，
+  不依賴它們；若要讓這些 workflow 也能跑，需把兩個 secret 換成 starry.phd 帳號的值。
