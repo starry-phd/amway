@@ -1,0 +1,11 @@
+{
+  "name":"繁星視界 Starry Eye",
+  "short_name":"繁星視界",
+  "description":"會員專屬 YouTube 影片上傳、整理與分享權限管理。",
+  "start_url":"/",
+  "display":"standalone",
+  "background_color":"#fffaf5",
+  "theme_color":"#fff7ed",
+  "lang":"zh-Hant",
+  "icons":[{"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
