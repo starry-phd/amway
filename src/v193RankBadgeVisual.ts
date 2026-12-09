@@ -1,6 +1,6 @@
 import './v193RankBadgeVisual.css';
 
-const PROD_ORIGIN = 'https://echostars.starry-phd.workers.dev';
+const PROD_ORIGIN = 'https://amway-echostars.starry-phd.workers.dev';
 const runtime = window as Window & typeof globalThis & {
   __ECHOSTARS_V193_RANK_BADGE_VISUAL__?: boolean;
 };

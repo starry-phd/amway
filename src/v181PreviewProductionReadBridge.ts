@@ -1,9 +1,9 @@
-const PRODUCTION_ORIGIN = 'https://echostars.starry-phd.workers.dev';
-const PRODUCTION_HOST = 'echostars.starry-phd.workers.dev';
+const PRODUCTION_ORIGIN = 'https://amway-echostars.starry-phd.workers.dev';
+const PRODUCTION_HOST = 'amway-echostars.starry-phd.workers.dev';
 
 function isEchoStarsPreviewHost() {
   const host = window.location.hostname;
-  return host !== PRODUCTION_HOST && host.endsWith('-echostars.starry-phd.workers.dev');
+  return host !== PRODUCTION_HOST && host.endsWith('-amway-echostars.starry-phd.workers.dev');
 }
 
 function requestMethod(input: RequestInfo | URL, init?: RequestInit) {

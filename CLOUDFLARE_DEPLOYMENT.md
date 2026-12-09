@@ -2,10 +2,10 @@
 
 本專案已完整支援以 **Cloudflare Workers (後端執行環境) + D1 (分散式 SQLite 資料庫) + R2 (音訊與圖檔物件儲存) + KV (極速鍵值快取)** 架構部署。
 
-- **GitHub Repository**: `yukidu/Echo-Starry`
+- **GitHub Repository**: `starry-phd/amway`（原 `yukidu/Echo-Starry`，2026-12-09 轉移）
 - **正式網址**: [https://echo.starry.phd](https://echo.starry.phd)
 - **Cloudflare 帳號**: starry.phd（2026-12-09 自 yukidu 帳號整套搬遷）
-- **Cloudflare Workers 網址**: [https://echostars.starry-phd.workers.dev](https://echostars.starry-phd.workers.dev)
+- **Cloudflare Workers 網址**: [https://amway-echostars.starry-phd.workers.dev](https://amway-echostars.starry-phd.workers.dev)
 - **已綁定 R2 儲存桶**: `echo-starry`
 - **已綁定 D1 資料庫**: `echoes_db` (ID: `1348a77d-8c20-41e2-aa18-692847e18b1f`)、`starry_id_db` (ID: `85d09ab9-a3bc-4d03-ba44-ea111e7a8b01`)
 - **已綁定 KV 命名空間**: `KV` (ID: `0e2af992ed6e4f338f744407625e38af`)

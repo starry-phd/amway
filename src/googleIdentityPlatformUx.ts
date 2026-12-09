@@ -9,7 +9,7 @@ const AUTH_RETURN_KEY = 'echostars_auth_return_v1';
 const AUTH_RESTORE_KEY = 'echostars_auth_restore_v1';
 const SKIP_FORCED_PROFILE_KEY = 'echostars_skip_forced_profile_once';
 const PROFILE_AUTO_OPEN_DISABLED_KEY = 'echostars_profile_auto_open_disabled_v1';
-const PROD_HOSTS = new Set(['echo.starry.phd', 'echostars.starry-phd.workers.dev', 'echostars.yukidu.workers.dev']);
+const PROD_HOSTS = new Set(['echo.starry.phd', 'amway-echostars.starry-phd.workers.dev', 'echostars.yukidu.workers.dev']);
 
 let patched = false;
 let oneTapPrompted = false;

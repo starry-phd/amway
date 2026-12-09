@@ -2,7 +2,7 @@ import './v181HomeToolbarDislike.css';
 import './v183DislikeFavoritesPolish';
 import { speakerMatchesAnyHiddenEntry } from './v184SpeakerRelationship';
 
-const PRODUCTION_HOST = 'echostars.starry-phd.workers.dev';
+const PRODUCTION_HOST = 'amway-echostars.starry-phd.workers.dev';
 const PREVIEW_STORAGE_PREFIX = 'preview-disliked-speakers-v2';
 const hiddenSpeakers = new Set<string>();
 const trackSpeakerById = new Map<string, string>();
@@ -13,7 +13,7 @@ let syncQueued = false;
 
 function isPreviewHost() {
   const host = window.location.hostname;
-  return host !== PRODUCTION_HOST && host.endsWith('-echostars.starry-phd.workers.dev');
+  return host !== PRODUCTION_HOST && host.endsWith('-amway-echostars.starry-phd.workers.dev');
 }
 
 function readMemberIdentity() {

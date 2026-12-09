@@ -52,7 +52,7 @@ test('public rename preserves legacy internal identity keys and Cloudflare resou
   assert.match(index, /echostars_user_font_zoom_v1/);
   assert.match(navbar, /echostars_user_font_zoom_v1/);
   assert.match(googleUx, /echostars_auth_return_v1/);
-  assert.match(wrangler, /name = \"echostars\"/);
+  assert.match(wrangler, /name = \"amway-echostars\"/);
   assert.match(wrangler, /workers_dev = true/);
   assert.doesNotMatch(wrangler, /^\[\[routes\]\]/m);
 });

@@ -26,7 +26,7 @@ test('v227 final override removes viewport translation overflow and preserves ac
 });
 
 test('wrangler keeps the privacy crawler chain on legacy workers.dev without claiming v2 domains', () => {
-  assert.match(wrangler, /name = "echostars"/);
+  assert.match(wrangler, /name = "amway-echostars"/);
   assert.match(wrangler, /main = "worker\/starryMainInlineLoginRouter\.ts"/);
   assert.match(inlineLoginRouter, /import appWorker from '\.\/starryMainBatteryGameRouter'/);
   assert.match(batteryRouter, /import appWorker from '\.\/privacyCrawlerRouter'/);

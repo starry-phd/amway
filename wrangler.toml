@@ -1,5 +1,5 @@
 #:schema node_modules/wrangler/config-schema.json
-name = "echostars"
+name = "amway-echostars"
 main = "worker/starryMainInlineLoginRouter.ts"
 compatibility_date = "2026-10-16"
 compatibility_flags = ["nodejs_compat"]
@@ -13,9 +13,9 @@ preview_urls = true
 # Storage bindings are omitted here so preview branches cannot read/write production D1, KV or R2.
 previews = { }
 
-# 2026-12-09: echostars 已整套搬到 starry.phd Cloudflare 帳號
+# 2026-12-09: echostars 已整套搬到 starry.phd Cloudflare 帳號，Worker 名稱為 amway-echostars
 # （yukidu 帳號的 Workers / R2 付費訂閱已於 2026-11-27 取消，R2 無法讀取）。
-# 入口為 echostars.starry-phd.workers.dev；id.starry.phd 由新版 Starry ID 專案管理。
+# 入口為 amway-echostars.starry-phd.workers.dev；id.starry.phd 由新版 Starry ID 專案管理。
 # 不在此聲明 Custom Domains：echo.starry.phd 是否改指向本 Worker 由後台手動切換，
 # 避免部署時自動搶走其他 Worker 已綁定的網域。
 

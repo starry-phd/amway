@@ -37,12 +37,12 @@ test('iOS on the workers.dev legacy host creates only first-party secure session
 
 test('every host of the migrated legacy Worker stays on first-party login', async () => {
   const { isLegacyStandaloneHost } = await import('../shared/legacyStandaloneHosts.ts');
-  assert.equal(isLegacyStandaloneHost('echostars.starry-phd.workers.dev'), true);
+  assert.equal(isLegacyStandaloneHost('amway-echostars.starry-phd.workers.dev'), true);
   assert.equal(isLegacyStandaloneHost('echo.starry.phd'), true);
   assert.equal(isLegacyStandaloneHost('ECHO.STARRY.PHD'), true);
   assert.equal(isLegacyStandaloneHost('echostars.yukidu.workers.dev'), true);
   assert.equal(isLegacyStandaloneHost('id.starry.phd'), false);
-  assert.equal(isLegacyStandaloneHost('abc123-echostars.starry-phd.workers.dev'), false);
+  assert.equal(isLegacyStandaloneHost('abc123-amway-echostars.starry-phd.workers.dev'), false);
   assert.match(code('../src/ecosystemSsoClient.ts'), /isLegacyStandaloneHost\(window\.location\.hostname\)/);
   assert.match(code('../worker/iosGoogleRedirectRouter.ts'), /isLegacyStandaloneHost\(new URL\(request\.url\)\.hostname\)/);
 });
