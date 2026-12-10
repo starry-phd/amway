@@ -126,10 +126,19 @@ D1 無法跨帳號搬移，也無法改名，所以是在新帳號建立新資�
 
 ## 其他注意事項
 
-- **舊版 App 的「繁星通行證」登入**：go／eye／gratitude／sync／download 的登入按鈕會導向 `id.starry.phd/auth/<app>`。
-  這個網域現在由新版 Starry ID（Worker `starry-id`）使用，沒有舊版的登入入口，所以這些 App 目前可以開啟、
-  公開功能正常，但**會員登入走不通**。這在搬遷前就是如此（網域改給新版 ID 之後），不是這次搬遷造成的。
-  繁星回聲（`echo.starry.phd`）使用自己的登入，不受影響。
+- **舊版 App 的「繁星通行證」登入（2026-12-10 修復）**：go／eye／box／gratitude／sync／ai／download 及 starry.phd 首頁
+  的 Google 登入會呼叫 `id.starry.phd` 上的舊版 API（`/api/google-sync`、`/api/ecosystem/session`、
+  `/api/apps/<app>/ticket`、`/auth/<app>` 等）。自 2026-11-09 這個網域改由新版 Starry ID（Worker `starry-id`）
+  使用後，這些路徑一律回 404，瀏覽器顯示「Failed to fetch」，會員無法登入。
+  舊版 API 的程式其實一直在 `amway-echostars` 裡（依 hostname `id.starry.phd` 分流），因此在 starry.phd zone
+  加了以下 **Workers Routes → `amway-echostars`**，只接走舊路徑，其餘路徑仍由新版 `starry-id` 處理
+  （Route 會先於 Custom Domain 執行）：
+  `id.starry.phd/api/google-sync*`、`/api/ecosystem/*`、`/api/apps/*`、`/api/logout*`、`/api/session*`、
+  `/api/mobile-login/*`、`/api/starry-game/*`、`/starry-main-login*`，以及
+  `/auth/{echostars,gostarry,downloadstarry,boxstarry,starry-eye,starry-sync,starry-ai,gratitude}*`。
+  這些 Route 是以 API 建立，未寫進 `wrangler.toml`（避免部署時改動 `echo.starry.phd` 的 Custom Domain）。
+  新版 `starry-id` 目前沒有使用 `/api/*`（只有 `/api` 與 `/api/openapi.json` 文件頁），若日後新版要用上述路徑，
+  需先移除對應 Route。
 - **`amway-download` 的回報通知信**：新帳號的 Email Routing 尚未驗證原本的收件信箱，因此通知信暫時寄不出去
   （其餘功能不受影響）。到 Email Routing → Destination addresses 驗證該信箱即可恢復。
 - **登入狀態**：各 App 的登入狀態存在瀏覽器 cookie，搬遷後使用者需要重新登入一次。
