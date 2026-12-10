@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, urlunparse
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -39,6 +40,10 @@ def post_json(url, payload, headers):
         if not isinstance(result, dict):
             raise ValueError('invalid response')
         return result
+    except HTTPError as exc:
+        if exc.code in (401, 403) and urlparse(url).hostname == 'yuanbao.tencent.com':
+            raise WeChatError('微信解析用的騰訊元寶登入已過期，請管理員重新登入元寶並更新 YUANBAO_COOKIE') from None
+        raise WeChatError('微信解析服務暫時無法連線，請稍後再試') from None
     except Exception:
         raise WeChatError('微信解析服務暫時無法連線，請稍後再試') from None
 

@@ -126,3 +126,18 @@ def test_decrypt_file_restores_mp4_prefix(tmp_path):
 
     assert wechat.decrypt_file(target, '12345', encrypted_len) is True
     assert target.read_bytes() == plain
+
+
+def test_expired_yuanbao_login_is_reported_clearly(monkeypatch):
+    from urllib.error import HTTPError
+
+    def fail(*args, **kwargs):
+        raise HTTPError('https://yuanbao.tencent.com/api/weixin/get_parse_result', 401, 'Authorization Required', {}, None)
+
+    monkeypatch.setattr(wechat, 'urlopen', fail)
+    try:
+        wechat.post_json('https://yuanbao.tencent.com/api/weixin/get_parse_result', {}, {})
+    except wechat.WeChatError as exc:
+        assert 'YUANBAO_COOKIE' in str(exc)
+    else:
+        raise AssertionError('expected WeChatError')
