@@ -1,3 +1,4 @@
+import { isLegacyStandaloneHost } from '../shared/legacyStandaloneHosts';
 const CENTRAL_SESSION_URL = 'https://id.starry.phd/api/ecosystem/session';
 const CENTRAL_TICKET_URL = 'https://id.starry.phd/api/apps/echostars/ticket';
 const CENTRAL_LOGOUT_URL = 'https://id.starry.phd/api/logout';
@@ -201,7 +202,7 @@ function installLogoutBridge() {
 // Legacy EchoStars uses its own Starry ID D1 database. Never query the newer
 // account's session, overwrite a legacy login, or log out the newer account.
 const legacyStandaloneHost = typeof window !== 'undefined' &&
-  window.location.hostname === 'echostars.yukidu.workers.dev';
+  isLegacyStandaloneHost(window.location.hostname);
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && !legacyStandaloneHost) {
   window.setTimeout(() => {

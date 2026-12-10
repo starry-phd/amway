@@ -1,0 +1,9 @@
+# 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+name = "amway-starry-ai"
+main = "worker.js"
+compatibility_date = "2026-10-17"
+workers_dev = true
+
+[[routes]]
+pattern = "ai.starry.phd"
+custom_domain = true

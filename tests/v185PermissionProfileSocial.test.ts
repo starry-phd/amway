@@ -31,9 +31,9 @@ test('舊音檔未設定新旗標時維持原本顯示行為', () => {
 test('Preview storage 綁定依環境分流：一般 PR 隔離、固定 Preview 共用正式資料', () => {
   const wrangler = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
   const isFixedPreview = /\[previews\.vars\]/.test(wrangler);
-  const productionDbCount = (wrangler.match(/database_id = "e0a696a9-0233-4186-be4d-229435b19a27"/g) || []).length;
-  const productionR2Count = (wrangler.match(/bucket_name = "echoes-audio-bucket"/g) || []).length;
-  const productionKvCount = (wrangler.match(/id = "a2e345e244cb40b4a804be3f89584b90"/g) || []).length;
+  const productionDbCount = (wrangler.match(/database_id = "1348a77d-8c20-41e2-aa18-692847e18b1f"/g) || []).length;
+  const productionR2Count = (wrangler.match(/bucket_name = "echo-starry"/g) || []).length;
+  const productionKvCount = (wrangler.match(/id = "0e2af992ed6e4f338f744407625e38af"/g) || []).length;
 
   if (isFixedPreview) {
     assert.match(wrangler, /\[previews\.vars\][\s\S]*ENVIRONMENT\s*=\s*"preview"/);

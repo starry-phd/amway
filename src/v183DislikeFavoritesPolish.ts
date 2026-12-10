@@ -1,6 +1,6 @@
 import { isCombinedSpeakerName, speakerMatchesHiddenEntry, speakerMatchesAnyHiddenEntry } from './v184SpeakerRelationship';
 
-const PRODUCTION_HOST = 'echostars.yukidu.workers.dev';
+const PRODUCTION_HOST = 'amway-echostars.starry-phd.workers.dev';
 const PREVIEW_STORAGE_PREFIX = 'preview-disliked-speakers-v2';
 const REOPEN_FAVORITES_KEY = 'v183-reopen-favorites';
 const hiddenSpeakers = new Set<string>();
@@ -12,7 +12,7 @@ let trackSpeakersLoaded = false;
 
 function isPreviewHost() {
   const host = window.location.hostname;
-  return host !== PRODUCTION_HOST && host.endsWith('-echostars.yukidu.workers.dev');
+  return host !== PRODUCTION_HOST && host.endsWith('-amway-echostars.starry-phd.workers.dev');
 }
 
 function readMemberIdentity() {

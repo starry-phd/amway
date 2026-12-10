@@ -1,0 +1,17 @@
+*
+!app.py
+!wechat.py
+!wechat_cloud.py
+!facebook_gallery.py
+!VERSION
+!requirements.txt
+!deployment/
+!deployment/requirements.txt
+!deployment/server.py
+!deployment/__init__.py
+!templates/
+!templates/**
+!static/
+!static/**
+!yt_dlp_plugins/
+!yt_dlp_plugins/**

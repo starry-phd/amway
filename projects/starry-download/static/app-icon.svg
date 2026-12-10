@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="繁星捕手">
+  <defs>
+    <linearGradient id="bg" x1="72" y1="54" x2="438" y2="462" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2f49d8"/>
+      <stop offset="0.58" stop-color="#2433a8"/>
+      <stop offset="1" stop-color="#101b58"/>
+    </linearGradient>
+    <linearGradient id="play" x1="214" y1="199" x2="318" y2="302" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#29c8ff"/>
+      <stop offset="1" stop-color="#315cff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+
+  <path id="download-arrow" d="M218 112h76v151h55c16 0 25 19 14 31l-91 96c-9 10-25 10-34 0l-91-96c-11-12-2-31 14-31h57V112Z" fill="#fff"/>
+  <path id="download-tray" d="M145 368v28c0 13 10 23 23 23h176c13 0 23-10 23-23v-28" fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round"/>
+
+  <path id="play-mark" d="M229 210v88c0 13 14 21 25 14l66-44c10-7 10-22 0-29l-66-44c-11-7-25 1-25 15Z" fill="url(#play)"/>
+
+  <path id="star-mark" d="m381 102 9 25 25 9-25 9-9 25-9-25-25-9 25-9 9-25Z" fill="#ffd86b"/>
+</svg>

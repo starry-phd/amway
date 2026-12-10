@@ -1,13 +1,13 @@
 import './v193RankBadgeVisual.css';
 
-const PROD_ORIGIN = 'https://echostars.yukidu.workers.dev';
+const PROD_ORIGIN = 'https://amway-echostars.starry-phd.workers.dev';
 const runtime = window as Window & typeof globalThis & {
   __ECHOSTARS_V193_RANK_BADGE_VISUAL__?: boolean;
 };
 
 function syncPreviewBadgeSources() {
   for (const image of document.querySelectorAll<HTMLImageElement>('img.v190-rank-badge-image')) {
-    if (window.location.origin === PROD_ORIGIN || !window.location.hostname.endsWith('yukidu.workers.dev')) continue;
+    if (window.location.origin === PROD_ORIGIN || !window.location.hostname.endsWith('starry-phd.workers.dev')) continue;
     try {
       const current = new URL(image.src, window.location.origin);
       if (current.pathname.startsWith('/api/r2/file/')) {

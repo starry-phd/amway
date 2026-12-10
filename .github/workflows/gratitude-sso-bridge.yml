@@ -51,7 +51,9 @@ jobs:
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # starry.phd Cloudflare account (account IDs are not secret). The API
+          # token secret must be allowed to deploy Workers in this account.
+          accountId: 9ff1b4c261141730ac2fe0683f730062
           wranglerVersion: "4.151.0"
           command: deploy
       - name: Verify legacy EchoStars and separate v2 Starry ID health
@@ -59,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            if curl -fsS --connect-timeout 10 --max-time 20 https://echostars.yukidu.workers.dev/api/cloudflare/status | grep -F '"status":"online"' \
+            if curl -fsS --connect-timeout 10 --max-time 20 https://amway-echostars.starry-phd.workers.dev/api/cloudflare/status | grep -F '"status":"online"' \
               && curl -fsS --connect-timeout 10 --max-time 20 https://id.starry.phd/v1/health | grep -F '"status":"ok"'; then
               echo 'Legacy EchoStars and independent v2 Starry ID verified.'
               exit 0

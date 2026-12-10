@@ -1,5 +1,5 @@
 #:schema node_modules/wrangler/config-schema.json
-name = "echostars"
+name = "amway-echostars"
 main = "worker/starryMainInlineLoginRouter.ts"
 compatibility_date = "2026-10-16"
 compatibility_flags = ["nodejs_compat"]
@@ -13,10 +13,11 @@ preview_urls = true
 # Storage bindings are omitted here so preview branches cannot read/write production D1, KV or R2.
 previews = { }
 
-# 2026-11-04: 舊版 echostars 僅提供 yukidu.workers.dev 入口。
-# echo.starry.phd 目前由另一個 Cloudflare 帳號的 302 暫時轉址指向這裡；
-# id.starry.phd 由新版 Starry ID 專案管理。
-# 不在此跨帳號聲明 Custom Domains，避免部署時重新綁定或覆蓋它們。
+# 2026-12-09: echostars 已整套搬到 starry.phd Cloudflare 帳號，Worker 名稱為 amway-echostars
+# （yukidu 帳號的 Workers / R2 付費訂閱已於 2026-11-27 取消，R2 無法讀取）。
+# 入口為 amway-echostars.starry-phd.workers.dev；id.starry.phd 由新版 Starry ID 專案管理。
+# 不在此聲明 Custom Domains：echo.starry.phd 是否改指向本 Worker 由後台手動切換，
+# 避免部署時自動搶走其他 Worker 已綁定的網域。
 
 # 保留原本 Cloudflare 建置流程；回歸測試由 GitHub Actions額外把關。
 [build]
@@ -34,24 +35,24 @@ run_worker_first = ["/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "echoes_db"
-database_id = "e0a696a9-0233-4186-be4d-229435b19a27"
+database_id = "1348a77d-8c20-41e2-aa18-692847e18b1f"
 
 # 繁星通行證中央會員資料庫。只同步跨 App 共用的身份與固定基本資料；
 # 中央電池帳本亦由此 D1 統一保存；繁星回聲專屬解鎖等行為資料仍留在 Echo DB。
 [[d1_databases]]
 binding = "STARRY_ID_DB"
 database_name = "starry_id_db"
-database_id = "01195c92-555e-4816-bddc-5b8cb2e795db"
+database_id = "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
 
 # 2. Cloudflare R2 物件儲存桶 (音檔、圖檔與逐字稿 JSON)
 [[r2_buckets]]
 binding = "R2_BUCKET"
-bucket_name = "echoes-audio-bucket"
+bucket_name = "echo-starry"
 
 # 3. Cloudflare KV 快取與連線狀態儲存庫
 [[kv_namespaces]]
 binding = "KV"
-id = "a2e345e244cb40b4a804be3f89584b90"
+id = "0e2af992ed6e4f338f744407625e38af"
 
 # 4. Cloudflare Workers AI：只用於產生繁體中文逐字稿，不做外語翻譯。
 [ai]
