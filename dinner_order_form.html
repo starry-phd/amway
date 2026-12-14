@@ -251,9 +251,9 @@
         </div>
 
         <!-- Live Price Breakdown -->
-        <div id="price-preview" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-base sm:text-lg font-semibold text-amber-900 flex items-center justify-between gap-2">
-          <span id="price-preview-detail" class="whitespace-nowrap">小計 $0 + 服務費 $0</span>
-          <span id="price-preview-total" class="text-lg sm:text-xl font-bold whitespace-nowrap">合計 $0</span>
+        <div id="price-preview" data-fit-row class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-base sm:text-lg font-semibold text-amber-900 flex items-center justify-between gap-2">
+          <span id="price-preview-detail" class="whitespace-nowrap shrink-0">小計 $0 + 服務費 $0</span>
+          <span id="price-preview-total" class="text-lg sm:text-xl font-bold whitespace-nowrap shrink-0">合計 $0</span>
         </div>
         <p class="text-base text-stone-500 text-center">以上餐點另加收 10% 服務費</p>
 
@@ -717,6 +717,7 @@
       detailEl.textContent = `小計 $${base} + 服務費 $${fee}`;
       totalEl.textContent = `合計 $${total}`;
       previewEl.classList.remove('hidden');
+      scheduleFitSafe();
     }
 
     function renderMenu() {
