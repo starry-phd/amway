@@ -728,7 +728,7 @@
 
       emptyEl.classList.add('hidden');
       listEl.classList.remove('hidden');
-      listEl.innerHTML = myOrders.map((order, idx) => renderOrderItem(order, idx, true, true, false)).reverse().join('');
+      listEl.innerHTML = myOrders.map((order, idx) => renderOrderItem(order, idx, true, true, false, false)).reverse().join('');
     }
 
     // 訂單編號的前段就是建立當下的時間（Date.now() 轉 36 進位），可直接還原點餐時間
@@ -752,7 +752,7 @@
     }
 
     // 每人一行（最新在上）：序號、姓名、餐點、升級標籤、金額、編輯／移除
-    function renderOrderItem(order, idx, showPrice, showActions, showReferrer = true) {
+    function renderOrderItem(order, idx, showPrice, showActions, showReferrer = true, showTime = true) {
       const { total } = getOrderAmounts(order);
       const refName = order.referrer && order.referrer.trim() ? order.referrer.trim() : '無';
       const nameCls = 'block truncate text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight';
@@ -764,7 +764,7 @@
         : `<span class="shrink-0 max-w-[5.5em] ${nameCls}">${escapeHtml(order.name)}</span>`;
       return `
         <li class="py-2.5 flex items-center gap-1.5 sm:gap-2">
-          ${formatOrderTime(order)}
+          ${showTime ? formatOrderTime(order) : ''}
           <div class="min-w-0 flex-1 flex items-center gap-1.5">
             ${nameHtml}
             <span class="shrink min-w-0 truncate text-[15px] min-[380px]:text-base sm:text-lg font-semibold text-amber-800">${escapeHtml(order.dishName)}</span>
