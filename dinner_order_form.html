@@ -482,10 +482,11 @@
     const SERVICE_RATE = 0.1;
 
     const MENU = [
-      { id: 'dish-1', name: '三杯杏鮑菇', price: 280 },
+      // note：只在選擇餐點時顯示的備註，不屬於正式餐點名稱，也不會寫入紀錄
+      { id: 'dish-1', name: '三杯杏鮑菇', note: '素食可', price: 280 },
       { id: 'dish-2', name: '小卷米粉湯', price: 330 },
-      { id: 'dish-3', name: '素紅燒牛肉麵(五辛)', price: 360 },
-      { id: 'dish-4', name: '西京燒鮭魚(健管可)', price: 390 }
+      { id: 'dish-3', name: '素紅燒牛肉麵', note: '五辛素', price: 360 },
+      { id: 'dish-4', name: '西京燒鮭魚', note: '健管可', price: 390 }
     ];
 
     let orders = [];
@@ -596,7 +597,7 @@
     }
 
     // 餐點改名前的舊名稱，讀到舊資料時對應回同一道餐點
-    const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3', '西京燒鮭魚': 'dish-4' };
+    const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3', '素紅燒牛肉麵(五辛)': 'dish-3', '西京燒鮭魚(健管可)': 'dish-4' };
 
     function normalizeOrders(list) {
       return list.map((o) => {
@@ -724,7 +725,7 @@
           <label for="${item.id}" class="dish-label flex items-center justify-between gap-2.5 px-3 py-3.5 sm:p-5 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
             <div class="flex items-center gap-2.5 min-w-0">
               <span class="check-dot w-6 h-6 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-              <span data-fit-group="dish" class="min-w-0 whitespace-nowrap overflow-hidden text-lg min-[380px]:text-xl sm:text-2xl font-bold text-stone-900 leading-snug">${item.name}</span>
+              <span data-fit-group="dish" class="min-w-0 whitespace-nowrap overflow-hidden text-lg min-[380px]:text-xl sm:text-2xl font-bold text-stone-900 leading-snug">${item.name}${item.note ? `<span class="font-semibold text-stone-500">(${item.note})</span>` : ''}</span>
             </div>
             <span data-fit-follow="dish" class="text-lg min-[380px]:text-xl sm:text-2xl font-bold text-amber-800 shrink-0 whitespace-nowrap">$${item.price}</span>
           </label>
@@ -737,7 +738,7 @@
 
       const editSelect = document.getElementById('edit-dish');
       editSelect.innerHTML = MENU.map((item) => `
-        <option value="${item.id}">${item.name} ($${item.price})</option>
+        <option value="${item.id}">${item.name}${item.note ? `(${item.note})` : ''} ($${item.price})</option>
       `).join('');
     }
 
