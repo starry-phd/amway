@@ -58,21 +58,10 @@
         </div>
         <div class="flex items-start gap-3">
           <span class="shrink-0 font-bold text-amber-800">🚗 交通</span>
-          <span>可停火車站停車場・球場開車 20 分鐘內抵達</span>
+          <span>可停火車站停車場・球場開車 15~20 分鐘抵達</span>
         </div>
       </div>
 
-      <a
-        id="nav-map-btn"
-        href="https://www.google.com/maps/search/?api=1&query=%E5%A5%95%E5%AE%B6%E8%A6%AA%E9%A4%90%E5%BB%B3%20%E7%AB%B9%E5%8C%97%E5%B8%82%E6%96%B0%E6%B3%B0%E8%B7%AF122%E8%99%9F"
-        class="w-full flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-900 border-2 border-amber-300 text-lg sm:text-xl font-bold py-3.5 px-3 rounded-xl transition whitespace-nowrap"
-      >
-        <svg class="w-5 h-5 shrink-0 text-amber-800" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-          <circle cx="12" cy="10" r="3"></circle>
-        </svg>
-        <span>開啟餐廳導航</span>
-      </a>
       </div>
     </section>
 
@@ -173,7 +162,7 @@
         class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
       >
         <div class="flex items-center gap-2 min-w-0">
-          <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">我的點餐紀錄</h2>
+          <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">恭喜點餐完成</h2>
           <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-800 whitespace-nowrap">
             <span id="my-total-count">0</span> 份・<span id="my-total-amount">$0</span>
           </span>
@@ -193,11 +182,12 @@
 
     <!-- Collapsible Summary & Order List -->
     <section class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <div class="flex items-stretch">
       <button
         type="button"
         id="summary-toggle"
         aria-expanded="false"
-        class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
+        class="flex-1 min-w-0 p-4 sm:p-6 pr-2 sm:pr-3 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
       >
         <div class="flex items-center gap-2 min-w-0">
           <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">大家都點什麼？</h2>
@@ -209,10 +199,23 @@
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
+      <button
+        type="button"
+        id="admin-btn"
+        aria-label="管理員"
+        title="管理員"
+        class="shrink-0 self-center mr-3 sm:mr-5 w-11 h-11 flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+      >
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      </div>
 
       <div id="summary-body" class="hidden px-5 pb-6 sm:px-6 space-y-5 border-t border-stone-100 pt-5">
         <!-- Toolbar -->
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="admin-toolbar" class="hidden flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -220,13 +223,6 @@
               class="hidden text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               複製明細
-            </button>
-            <button
-              type="button"
-              id="admin-btn"
-              class="text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-stone-100 text-stone-700 hover:bg-stone-200 transition cursor-pointer"
-            >
-              我是管理員
             </button>
           </div>
           <button
@@ -601,6 +597,8 @@
       `).join('');
     }
 
+    const ADMIN_BTN_BASE = 'shrink-0 self-center mr-3 sm:mr-5 w-11 h-11 flex items-center justify-center rounded-xl transition cursor-pointer';
+
     function renderAdminUI() {
       const adminBtn = document.getElementById('admin-btn');
       const copyBtn = document.getElementById('copy-btn');
@@ -608,15 +606,19 @@
       const totalAmountWrap = document.getElementById('total-amount-wrap');
       const feeBreakdown = document.getElementById('fee-breakdown');
       if (isAdmin) {
-        adminBtn.textContent = '管理員已解鎖（鎖定）';
-        adminBtn.className = 'text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-emerald-100 text-emerald-900 hover:bg-emerald-200 transition cursor-pointer';
+        adminBtn.className = ADMIN_BTN_BASE + ' text-emerald-700 bg-emerald-100 hover:bg-emerald-200';
+        adminBtn.setAttribute('aria-label', '管理員已解鎖，點擊鎖定');
+        adminBtn.title = '管理員已解鎖，點擊鎖定';
+        document.getElementById('admin-toolbar').classList.remove('hidden');
         copyBtn.classList.remove('hidden');
         clearBtn.classList.remove('hidden');
         totalAmountWrap.classList.remove('hidden');
         feeBreakdown.classList.remove('hidden');
       } else {
-        adminBtn.textContent = '我是管理員';
-        adminBtn.className = 'text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-stone-100 text-stone-700 hover:bg-stone-200 transition cursor-pointer';
+        adminBtn.className = ADMIN_BTN_BASE + ' text-stone-400 hover:text-stone-700 hover:bg-stone-100';
+        adminBtn.setAttribute('aria-label', '管理員');
+        adminBtn.title = '管理員';
+        document.getElementById('admin-toolbar').classList.add('hidden');
         copyBtn.classList.add('hidden');
         clearBtn.classList.add('hidden');
         totalAmountWrap.classList.add('hidden');
@@ -981,7 +983,7 @@
       selectedRadio.checked = false;
       document.getElementById('upgrade-no').checked = true;
       updatePricePreview();
-      // Auto-expand "我的點餐紀錄" and scroll to it
+      // Auto-expand "恭喜點餐完成" and scroll to it
       isMyOrdersOpen = true;
       document.getElementById('my-orders-body').classList.remove('hidden');
       document.getElementById('my-orders-chevron').classList.add('rotate-180');
@@ -1132,6 +1134,7 @@
         adminModal.classList.remove('flex');
         renderAdminUI();
         renderSummary();
+        if (!isSummaryOpen) document.getElementById('summary-toggle').click();
         showToast('已解鎖管理員模式');
       } else {
         err.classList.remove('hidden');
@@ -1168,38 +1171,6 @@
       confirmModal.classList.remove('flex');
       showToast('已清空全部點餐');
     });
-
-    // 導航按鈕：LINE 等 App 內建瀏覽器會擋 target="_blank" / window.open，
-    // 改為在同一視窗直接跳轉，避免點擊沒反應
-    (function setupMapNav() {
-      const btn = document.getElementById('nav-map-btn');
-      const MAP_QUERY = '奕家親餐廳 竹北市新泰路122號';
-      const webUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(MAP_QUERY);
-      const ua = navigator.userAgent || '';
-      const isLine = /\bLine\//i.test(ua);
-      const isInApp = isLine || /FBAN|FBAV|Instagram|MicroMessenger|WhatsApp/i.test(ua);
-      const isAndroid = /Android/i.test(ua);
-
-      if (isLine) {
-        // LINE 會把帶有 openExternalBrowser=1 的網址交給手機預設瀏覽器開啟
-        btn.href = webUrl + '&openExternalBrowser=1';
-      } else if (isInApp && isAndroid) {
-        // 其他 Android App 內建瀏覽器：用 intent 直接叫起 Google 地圖 App，找不到則回退網頁版
-        btn.href = 'intent://maps.google.com/maps?q=' + encodeURIComponent(MAP_QUERY) +
-          '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' +
-          encodeURIComponent(webUrl) + ';end';
-      } else if (!isInApp) {
-        // 一般瀏覽器：另開分頁，保留點餐頁面
-        btn.target = '_blank';
-        btn.rel = 'noopener noreferrer';
-      }
-
-      btn.addEventListener('click', (e) => {
-        if (!isInApp) return; // 一般瀏覽器走預設行為
-        e.preventDefault();
-        window.location.href = btn.href;
-      });
-    })();
 
     initClientIdentity();
     renderMenu();
