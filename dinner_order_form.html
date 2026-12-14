@@ -31,13 +31,26 @@
 <body class="bg-stone-50 text-stone-900 min-h-screen antialiased">
   <div class="max-w-xl mx-auto px-2.5 py-4 sm:px-4 sm:py-8 space-y-4 sm:space-y-6">
     <!-- Event Header -->
-    <header class="bg-amber-800 text-white rounded-2xl p-4 sm:p-6 shadow-sm">
+    <header class="sticky top-0 z-40 bg-amber-800 text-white rounded-2xl p-4 sm:p-6 shadow-md">
       <h1 class="text-2xl sm:text-3xl font-bold leading-snug mb-2">與王老師共進晚餐交流</h1>
       <p class="text-base sm:text-xl text-amber-100 font-semibold">12/15 (二) 17:30｜奕家親餐廳 2F</p>
     </header>
 
     <!-- Venue & Dining Info -->
-    <section class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+    <section class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <button
+        type="button"
+        id="venue-toggle"
+        aria-expanded="false"
+        class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
+      >
+        <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">📍 地址與交通</h2>
+        <svg id="venue-chevron" class="w-6 h-6 text-stone-500 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <div id="venue-body" class="hidden px-5 pb-5 sm:px-6 sm:pb-6 border-t border-stone-100 pt-4 space-y-4">
       <div class="space-y-3 text-lg sm:text-xl text-stone-800">
         <div class="flex items-start gap-3">
           <span class="shrink-0 font-bold text-amber-800">📍 地址</span>
@@ -60,6 +73,7 @@
         </svg>
         <span>開啟餐廳導航</span>
       </a>
+      </div>
     </section>
 
     <!-- Order Form -->
@@ -151,7 +165,7 @@
     </section>
 
     <!-- Collapsible My Orders -->
-    <section id="my-orders-section" class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+    <section id="my-orders-section" class="scroll-mt-32 sm:scroll-mt-40 bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
       <button
         type="button"
         id="my-orders-toggle"
@@ -837,6 +851,15 @@
     document.getElementById('menu-options').addEventListener('change', updatePricePreview);
     document.getElementById('upgrade-no').addEventListener('change', updatePricePreview);
     document.getElementById('upgrade-yes').addEventListener('change', updatePricePreview);
+
+    // Venue (address & transport) collapse toggle, collapsed by default
+    document.getElementById('venue-toggle').addEventListener('click', () => {
+      const toggle = document.getElementById('venue-toggle');
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      document.getElementById('venue-body').classList.toggle('hidden', !open);
+      document.getElementById('venue-chevron').classList.toggle('rotate-180', open);
+    });
 
     // My orders collapse toggle
     document.getElementById('my-orders-toggle').addEventListener('click', () => {
