@@ -18,6 +18,10 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap');
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
     body {
       font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
@@ -44,8 +48,8 @@
   <div class="max-w-xl mx-auto px-2.5 py-4 sm:px-4 sm:py-8 space-y-4 sm:space-y-6">
     <!-- Event Header -->
     <header class="sticky top-0 z-40 bg-amber-800 text-white rounded-2xl p-4 sm:p-6 shadow-md">
-      <h1 class="font-bold leading-snug mb-1.5 sm:mb-2 whitespace-nowrap overflow-hidden text-ellipsis" style="font-size: clamp(1rem, 5.4vw, 1.875rem);">新竹PGC試營運 球敘晚餐交流</h1>
-      <p class="text-base sm:text-xl text-amber-100 font-semibold">12/15 (二) 17:30｜奕家親餐廳 2F</p>
+      <h1 data-fit class="font-bold leading-snug mb-1.5 sm:mb-2 whitespace-nowrap overflow-hidden" style="font-size: clamp(1rem, 5.4vw, 1.875rem);">新竹PGC試營運 球敘晚餐交流</h1>
+      <p data-fit class="text-base sm:text-xl text-amber-100 font-semibold whitespace-nowrap overflow-hidden">12/15 (二) 17:30｜奕家親餐廳 2F</p>
     </header>
 
     <!-- Collapsible My Orders (shown at top only when the user has orders) -->
@@ -56,9 +60,9 @@
         aria-expanded="false"
         class="w-full p-4 sm:p-6 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white transition cursor-pointer"
       >
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+        <div data-fit-row class="flex flex-nowrap items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <h2 class="text-xl sm:text-2xl font-bold text-white whitespace-nowrap">🎉 恭喜點餐完成</h2>
-          <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-white text-emerald-700 whitespace-nowrap">
+          <span class="text-sm sm:text-base font-bold px-[0.65em] py-[0.15em] rounded-full shrink-0 bg-white text-emerald-700 whitespace-nowrap">
             <span id="my-total-count">0</span> 份・<span id="my-total-amount">$0</span>
           </span>
         </div>
@@ -255,10 +259,10 @@
         aria-expanded="false"
         class="flex-1 min-w-0 p-4 sm:p-6 pr-2 sm:pr-3 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
       >
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+        <div data-fit-row class="flex flex-nowrap items-center gap-2 min-w-0 flex-1 overflow-hidden">
           <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">大家都點什麼？</h2>
           <span id="sync-status" class="hidden text-sm text-stone-400 animate-pulse whitespace-nowrap">更新中…</span>
-          <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 whitespace-nowrap">
+          <span class="text-sm sm:text-base font-bold px-[0.65em] py-[0.15em] rounded-full shrink-0 bg-amber-100 text-amber-900 whitespace-nowrap">
             <span id="total-count">0</span> 份<span id="total-amount-wrap" class="hidden">・<span id="total-amount">$0</span></span>
           </span>
         </div>
@@ -754,6 +758,7 @@
     }
 
     function renderSummary() {
+      scheduleFitSafe();
       const totalCountEl = document.getElementById('total-count');
       const totalAmountEl = document.getElementById('total-amount');
       const subtotalEl = document.getElementById('subtotal-amount');
@@ -839,6 +844,7 @@
     }
 
     function renderMyOrders() {
+      scheduleFitSafe();
       const myOrders = orders.filter((o) => isOrderMine(o));
       const countEl = document.getElementById('my-total-count');
       const amountEl = document.getElementById('my-total-amount');
@@ -914,6 +920,11 @@
           ` : ''}
         </li>
       `;
+    }
+
+    // renderMyOrders / renderSummary 可能在 scheduleFit 定義前被呼叫
+    function scheduleFitSafe() {
+      if (typeof scheduleFit === 'function') setTimeout(scheduleFit, 0);
     }
 
     function escapeHtml(str) {
@@ -1417,6 +1428,35 @@
       confirmModal.classList.remove('flex');
       showToast('已清空全部點餐');
     });
+
+    // 強制一行：放不下時自動縮小字體（LINE、大字體設定的手機也不換行）
+    function fitToWidth(el) {
+      if (!el || !el.clientWidth) return;
+      const targets = el.hasAttribute('data-fit-row') ? Array.from(el.children) : [el];
+      targets.forEach((t) => { t.style.fontSize = t.dataset.baseFont || ''; });
+      for (let i = 0; i < 6 && el.scrollWidth > el.clientWidth + 1; i++) {
+        const ratio = el.clientWidth / el.scrollWidth;
+        targets.forEach((t) => {
+          const fs = parseFloat(getComputedStyle(t).fontSize);
+          t.style.fontSize = Math.max(10, fs * ratio * 0.97) + 'px';
+        });
+      }
+    }
+    function fitAllText() {
+      document.querySelectorAll('[data-fit], [data-fit-row]').forEach(fitToWidth);
+    }
+    // 記住原本 inline 的字級（標題用 clamp）
+    document.querySelectorAll('[data-fit]').forEach((el) => { el.dataset.baseFont = el.style.fontSize || ''; });
+    let fitTimer = null;
+    function scheduleFit() {
+      if (fitTimer) cancelAnimationFrame(fitTimer);
+      fitTimer = requestAnimationFrame(fitAllText);
+    }
+    window.addEventListener('resize', scheduleFit);
+    window.addEventListener('load', scheduleFit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleFit);
+    setTimeout(scheduleFit, 300);
+    setTimeout(scheduleFit, 1200);
 
     initClientIdentity();
     renderMenu();
