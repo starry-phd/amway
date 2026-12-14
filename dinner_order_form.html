@@ -305,50 +305,48 @@
     </div>
   </div>
 
-  <!-- Admin Edit Order Modal -->
-  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-      <h3 class="text-2xl font-bold text-stone-900 mb-4">編輯餐點</h3>
-      <form id="edit-form" class="space-y-4" novalidate>
+  <!-- Edit Order Modal (compact; opened next to the tapped row) -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-xl">
+      <h3 class="text-lg font-bold text-stone-900 mb-3">編輯餐點</h3>
+      <form id="edit-form" class="space-y-3" novalidate>
         <input type="hidden" id="edit-order-id" />
-        <div>
-          <label for="edit-name" class="block text-lg font-bold text-stone-800 mb-1.5">用餐人</label>
+        <div class="flex items-center gap-2">
+          <label for="edit-name" class="w-14 shrink-0 text-base font-bold text-stone-700">用餐人</label>
           <input
             type="text"
             id="edit-name"
-            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700"
+            class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-3 py-2 text-base text-stone-900 focus:outline-none focus:border-amber-700"
           />
         </div>
-        <div>
-          <label for="edit-referrer" class="block text-lg font-bold text-stone-800 mb-1.5">介紹人</label>
-          <div class="flex items-center gap-2">
-            <input
-              type="text"
-              id="edit-referrer"
-              placeholder="請輸入介紹人姓名"
-              class="flex-1 min-w-0 rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700 disabled:bg-stone-100 disabled:text-stone-400"
-            />
-            <label class="inline-flex items-center gap-1.5 px-3.5 py-3 rounded-xl border-2 border-stone-300 bg-stone-50 cursor-pointer select-none shrink-0">
-              <input type="checkbox" id="edit-referrer-none" class="w-5 h-5 accent-amber-700 cursor-pointer" />
-              <span class="text-xl font-bold text-stone-800">無</span>
-            </label>
-          </div>
+        <div class="flex items-center gap-2">
+          <label for="edit-referrer" class="w-14 shrink-0 text-base font-bold text-stone-700">介紹人</label>
+          <input
+            type="text"
+            id="edit-referrer"
+            placeholder="介紹人姓名"
+            class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-3 py-2 text-base text-stone-900 focus:outline-none focus:border-amber-700 disabled:bg-stone-100 disabled:text-stone-400"
+          />
+          <label class="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border-2 border-stone-300 bg-stone-50 cursor-pointer select-none shrink-0">
+            <input type="checkbox" id="edit-referrer-none" class="w-4 h-4 accent-amber-700 cursor-pointer" />
+            <span class="text-base font-bold text-stone-800">無</span>
+          </label>
         </div>
-        <div>
-          <label for="edit-dish" class="block text-lg font-bold text-stone-800 mb-1.5">餐點</label>
+        <div class="flex items-center gap-2">
+          <label for="edit-dish" class="w-14 shrink-0 text-base font-bold text-stone-700">餐點</label>
           <select
             id="edit-dish"
-            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 bg-white focus:outline-none focus:border-amber-700"
+            class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700"
           ></select>
         </div>
-        <label class="flex items-center gap-3 p-3.5 rounded-xl border-2 border-stone-200 cursor-pointer select-none">
-          <input type="checkbox" id="edit-upgrade" class="w-5 h-5 accent-amber-700 cursor-pointer" />
-          <span class="text-lg font-bold text-stone-900">升級套餐（精緻蛋糕＋飲品 +$120）</span>
+        <label class="flex items-center gap-2 pl-16 cursor-pointer select-none">
+          <input type="checkbox" id="edit-upgrade" class="w-4 h-4 accent-amber-700 cursor-pointer shrink-0" />
+          <span class="text-base font-semibold text-stone-800">升級套餐 <span class="text-stone-500 font-normal">(+$120)</span></span>
         </label>
-        <p id="edit-error" class="hidden text-base font-medium text-red-600">請輸入用餐人姓名</p>
-        <div class="flex justify-end gap-3 pt-2">
-          <button type="button" id="cancel-edit-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
-          <button type="submit" class="px-5 py-2.5 text-base font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl transition cursor-pointer">儲存</button>
+        <p id="edit-error" class="hidden text-sm font-medium text-red-600">請輸入用餐人姓名</p>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="cancel-edit-btn" class="py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+          <button type="submit" class="py-2.5 text-base font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl transition cursor-pointer">儲存</button>
         </div>
       </form>
     </div>
@@ -367,7 +365,7 @@
   </div>
 
   <!-- Confirm Remove Modal -->
-  <div id="remove-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+  <div id="remove-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
       <h3 class="text-xl font-bold text-stone-900 mb-2">確定要移除這份餐點嗎？</h3>
       <p id="remove-modal-detail" class="text-lg text-stone-700 mb-5"></p>
@@ -1016,6 +1014,19 @@
       showToast('已移除');
     });
 
+    // 嵌在 Google Sites 等很高的 iframe 裡時，置中會跑到看不到的地方，
+    // 所以把視窗放在剛點的那一列附近
+    function placeModalNear(modal, anchor) {
+      const panel = modal.firstElementChild;
+      panel.style.marginTop = '0px';
+      const vh = window.innerHeight;
+      const ph = panel.offsetHeight;
+      const anchorTop = anchor ? anchor.getBoundingClientRect().top : (vh - ph) / 2;
+      const top = Math.max(12, Math.min(anchorTop - 60, vh - ph - 12));
+      panel.style.marginTop = top + 'px';
+      panel.style.marginBottom = '12px';
+    }
+
     function handleOrderAction(e) {
       const removeBtn = e.target.closest('[data-remove-id]');
       if (removeBtn) {
@@ -1031,6 +1042,7 @@
           `<span class="font-bold">${escapeHtml(target.name)}</span>：<span class="text-amber-800 font-semibold">${escapeHtml(target.dishName)}</span>${target.upgrade ? '＋升級套餐' : ''}`;
         removeModal.classList.remove('hidden');
         removeModal.classList.add('flex');
+        placeModalNear(removeModal, removeBtn);
         return;
       }
 
@@ -1054,6 +1066,7 @@
         document.getElementById('edit-error').classList.add('hidden');
         editModal.classList.remove('hidden');
         editModal.classList.add('flex');
+        placeModalNear(editModal, editBtn);
       }
     }
     document.getElementById('my-orders-list').addEventListener('click', handleOrderAction);
