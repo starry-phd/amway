@@ -392,7 +392,7 @@
     const MENU = [
       { id: 'dish-1', name: '三杯杏鮑菇', price: 280 },
       { id: 'dish-2', name: '小卷米粉湯', price: 330 },
-      { id: 'dish-3', name: '紅燒牛肉麵', price: 360 },
+      { id: 'dish-3', name: '素紅燒牛肉麵(五辛)', price: 360 },
       { id: 'dish-4', name: '西京燒鮭魚', price: 390 }
     ];
 
@@ -492,13 +492,24 @@
       return { base, serviceFee, total: base + serviceFee };
     }
 
+    // 餐點改名前的舊名稱，讀到舊資料時對應回同一道餐點
+    const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3' };
+
     function normalizeOrders(list) {
-      return list.map((o) => ({
-        ...o,
-        price: Number(o.price) || 0,
-        referrer: o.referrer || '',
-        upgrade: Boolean(o.upgrade)
-      }));
+      return list.map((o) => {
+        // 以餐點名稱為準找回正確的餐點（試算表後端只認得舊名稱時，dishId 可能不對）
+        const byName = MENU.find((m) => m.name === o.dishName);
+        const dishId = byName ? byName.id : (DISH_ALIASES[o.dishName] || o.dishId);
+        const dish = MENU.find((m) => m.id === dishId);
+        return {
+          ...o,
+          dishId,
+          dishName: dish ? dish.name : o.dishName,
+          price: Number(o.price) || 0,
+          referrer: o.referrer || '',
+          upgrade: Boolean(o.upgrade)
+        };
+      });
     }
 
     function setSyncing(on) {
