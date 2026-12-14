@@ -138,6 +138,26 @@ function doPost(e) {
           }
         }
       }
+    } else if (action === 'restore' && Array.isArray(body.orders)) {
+      // 復原誤刪的餐點：一次加回多筆（已存在的 id 略過）
+      const lastRow = sheet.getLastRow();
+      const have = {};
+      if (lastRow >= 2) {
+        sheet.getRange(2, 1, lastRow - 1, 1).getValues().forEach((r) => { have[String(r[0])] = true; });
+      }
+      const rows = body.orders.filter((o) => o && o.id && !have[String(o.id)]).map((o) => {
+        const base = Number(o.price) + (o.upgrade ? 120 : 0);
+        const fee = Math.round(base * 0.1);
+        return [
+          o.id, o.ownerId || '', o.name, o.referrer || '',
+          o.dishName, o.price, o.upgrade ? '是 (+$120)' : '否',
+          fee, base + fee, new Date(),
+          o.upgrade ? (o.drink || '') : '', o.meatType || ''
+        ];
+      });
+      if (rows.length) {
+        sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, NUM_COLS).setValues(rows);
+      }
     } else if (action === 'clear') {
       const lastRow = sheet.getLastRow();
       if (lastRow >= 2) {

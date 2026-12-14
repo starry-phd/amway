@@ -447,13 +447,13 @@
   </div>
 
   <!-- Confirm Clear Modal -->
-  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
-      <h3 class="text-xl font-bold text-stone-900 mb-2">確定清空全部點餐？</h3>
-      <p class="text-base text-stone-600 mb-5">清空後無法復原。</p>
+      <h3 id="clear-modal-title" class="text-xl font-bold text-stone-900 mb-2">確定清空全部點餐？</h3>
+      <p id="clear-modal-detail" class="text-base text-stone-600 mb-5"></p>
       <div class="flex justify-end gap-3">
         <button type="button" id="cancel-clear-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
-        <button type="button" id="confirm-clear-btn" class="px-4 py-2.5 text-base font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer">確定清空</button>
+        <button type="button" id="confirm-clear-btn" class="px-4 py-2.5 text-base font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer">下一步</button>
       </div>
     </div>
   </div>
@@ -471,7 +471,10 @@
   </div>
 
   <!-- Toast -->
-  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg"></div>
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] hidden items-center gap-3 max-w-[92vw] bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg">
+    <span id="toast-msg"></span>
+    <button type="button" id="toast-undo" class="hidden shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-amber-400 text-stone-900 font-bold cursor-pointer">復原</button>
+  </div>
 
   <script>
     const APPS_SCRIPT_URL = window.APPS_SCRIPT_URL;
@@ -602,7 +605,7 @@
     const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3', '素紅燒牛肉麵(五辛)': 'dish-3', '西京燒鮭魚(健管可)': 'dish-4' };
 
     function normalizeOrders(list) {
-      return list.map((o) => {
+      return sortOrders(list.map((o) => {
         // 以餐點名稱為準找回正確的餐點（試算表後端只認得舊名稱時，dishId 可能不對）
         const byName = MENU.find((m) => m.name === o.dishName);
         const dishId = byName ? byName.id : (DISH_ALIASES[o.dishName] || o.dishId);
@@ -617,7 +620,7 @@
           drink: o.upgrade ? (DRINK_ALIASES[o.drink] || o.drink || '') : '',
           meatType: dishId === MEAT_DISH_ID ? (o.meatType === '素' ? '純素' : (o.meatType || '')) : ''
         };
-      });
+      }));
     }
 
     function setSyncing(on) {
@@ -685,14 +688,53 @@
       }
     }
 
-    function showToast(msg) {
+    let toastUndo = null;
+    function showToast(msg, undoFn) {
       const toast = document.getElementById('toast');
-      toast.textContent = msg;
+      document.getElementById('toast-msg').textContent = msg;
+      toastUndo = typeof undoFn === 'function' ? undoFn : null;
+      document.getElementById('toast-undo').classList.toggle('hidden', !toastUndo);
       toast.classList.remove('hidden');
+      toast.classList.add('flex');
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.add('hidden');
-      }, 2200);
+        toast.classList.remove('flex');
+        toastUndo = null;
+      }, toastUndo ? 10000 : 2200);
+    }
+    document.getElementById('toast-undo').addEventListener('click', () => {
+      const fn = toastUndo;
+      toastUndo = null;
+      const toast = document.getElementById('toast');
+      toast.classList.add('hidden');
+      toast.classList.remove('flex');
+      if (fn) fn();
+    });
+
+    // 復原：把刪掉的餐點加回去（本機先顯示，再寫回 Google 試算表）
+    async function restoreOrders(list, mineIds) {
+      const existing = new Set(orders.map((o) => o.id));
+      const toAdd = list.filter((o) => !existing.has(o.id));
+      if (!toAdd.length) return;
+      orders = sortOrders(orders.concat(toAdd));
+      (mineIds || []).forEach((id) => { if (!myOrderIds.includes(id)) myOrderIds.push(id); });
+      saveMyOrdersCookie();
+      renderMyOrders();
+      renderSummary();
+      showToast(toAdd.length > 1 ? `復原中…（${toAdd.length} 份）` : '復原中…');
+      await syncToSheet('restore', { orders: toAdd });
+      // 舊版 Apps Script 不認得 restore，就逐筆加回
+      const have = new Set(orders.map((o) => o.id));
+      const missing = toAdd.filter((o) => !have.has(o.id));
+      for (const o of missing) {
+        if (!orders.some((x) => x.id === o.id)) { orders = sortOrders(orders.concat([o])); renderMyOrders(); renderSummary(); }
+        await syncToSheet('add', { order: o });
+      }
+      orders = sortOrders(orders);
+      renderMyOrders();
+      renderSummary();
+      showToast('已復原');
     }
 
     function updatePricePreview() {
@@ -950,6 +992,14 @@
     function drinkList(list) {
       const extra = [...new Set(list.map((o) => o.drink).filter((d) => d && !DRINKS.includes(d)))];
       return DRINKS.concat(extra);
+    }
+
+    function orderTime(o) {
+      const t = parseInt(String(o.id || '').slice(0, 8), 36);
+      return Number.isFinite(t) && t > 1.5e12 && t < 4e12 ? t : 0;
+    }
+    function sortOrders(list) {
+      return list.map((o, i) => [o, i]).sort((a, b) => (orderTime(a[0]) - orderTime(b[0])) || (a[1] - b[1])).map((x) => x[0]);
     }
 
     // renderMyOrders / renderSummary 可能在 scheduleFit 定義前被呼叫
@@ -1262,13 +1312,14 @@
       if (!id) return;
       const target = orders.find((o) => o.id === id);
       if (!target || (!isAdmin && !isOrderMine(target))) return;
+      const wasMine = myOrderIds.includes(id);
       orders = orders.filter((o) => o.id !== id);
       myOrderIds = myOrderIds.filter((oid) => oid !== id);
       saveMyOrdersCookie();
       renderMyOrders();
       renderSummary();
       syncToSheet('delete', { id });
-      showToast('已移除');
+      showToast(`已移除 ${target.name}`, () => restoreOrders([target], wasMine ? [id] : []));
     });
 
     // 嵌在 Google Sites 等很高的 iframe 裡時，置中會跑到看不到的地方，
@@ -1458,29 +1509,47 @@
       copyText(buildCopyText());
     });
 
+    // 清空全部：需要兩次確認
     const confirmModal = document.getElementById('confirm-modal');
-    document.getElementById('clear-btn').addEventListener('click', () => {
-      if (!isAdmin || orders.length === 0) return;
-      confirmModal.classList.remove('hidden');
-      confirmModal.classList.add('flex');
-    });
-
-    document.getElementById('cancel-clear-btn').addEventListener('click', () => {
+    let clearStep = 0;
+    function setClearStep(step) {
+      clearStep = step;
+      const n = orders.length;
+      document.getElementById('clear-modal-title').textContent = step === 1 ? '確定清空全部點餐？' : '最後確認：真的要全部清空？';
+      document.getElementById('clear-modal-detail').innerHTML = step === 1
+        ? `將刪除所有人的 <span class="font-bold text-red-600">${n} 份</span>點餐紀錄。`
+        : `<span class="font-bold text-red-600">${n} 份</span>點餐會從 Google 試算表刪除。清空後 10 秒內可按「復原」救回。`;
+      const btn = document.getElementById('confirm-clear-btn');
+      btn.textContent = step === 1 ? '下一步' : '確定全部清空';
+    }
+    function closeClearModal() {
+      clearStep = 0;
       confirmModal.classList.add('hidden');
       confirmModal.classList.remove('flex');
+    }
+    document.getElementById('clear-btn').addEventListener('click', (e) => {
+      if (!isAdmin || orders.length === 0) return;
+      setClearStep(1);
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+      placeModalNear(confirmModal, e.currentTarget);
     });
+    document.getElementById('cancel-clear-btn').addEventListener('click', closeClearModal);
+    confirmModal.addEventListener('click', (e) => { if (e.target === confirmModal) closeClearModal(); });
 
     document.getElementById('confirm-clear-btn').addEventListener('click', () => {
       if (!isAdmin) return;
+      if (clearStep === 1) { setClearStep(2); return; }
+      const backup = orders.slice();
+      const backupMine = myOrderIds.slice();
       orders = [];
       myOrderIds = [];
       saveMyOrdersCookie();
       renderMyOrders();
       renderSummary();
       syncToSheet('clear', {});
-      confirmModal.classList.add('hidden');
-      confirmModal.classList.remove('flex');
-      showToast('已清空全部點餐');
+      closeClearModal();
+      showToast(`已清空 ${backup.length} 份點餐`, () => restoreOrders(backup, backupMine));
     });
 
     // 強制一行：放不下時自動縮小字體（LINE、大字體設定的手機也不換行）
