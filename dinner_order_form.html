@@ -3,6 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://script.google.com" crossorigin />
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin />
+  <script>
+    // ★ 部署好 Google Apps Script 後，請將網頁應用程式網址貼到下方單引號內 ★
+    window.APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx3iN5ofwAD_5u-GVa7thzc73ipPHfN7UnBw4LKX8pxhcsmh1U6cWA9ALBtnUcRkX7X/exec';
+    // 頁面一開始就先向 Google 試算表要資料，不必等樣式與其他程式載入完
+    window.__initialOrdersPromise = window.APPS_SCRIPT_URL
+      ? fetch(window.APPS_SCRIPT_URL + '?action=list&t=' + Date.now(), { redirect: 'follow' })
+          .then(function (r) { return r.json(); })
+          .catch(function () { return null; })
+      : Promise.resolve(null);
+  </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap');
@@ -191,6 +203,7 @@
       >
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">大家都點什麼？</h2>
+          <span id="sync-status" class="hidden text-sm text-stone-400 animate-pulse whitespace-nowrap">更新中…</span>
           <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 whitespace-nowrap">
             <span id="total-count">0</span> 份<span id="total-amount-wrap" class="hidden">・<span id="total-amount">$0</span></span>
           </span>
@@ -367,8 +380,7 @@
   <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg"></div>
 
   <script>
-    // ★ 部署好 Google Apps Script 後，請將網頁應用程式網址貼到下方單引號內 ★
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx3iN5ofwAD_5u-GVa7thzc73ipPHfN7UnBw4LKX8pxhcsmh1U6cWA9ALBtnUcRkX7X/exec';
+    const APPS_SCRIPT_URL = window.APPS_SCRIPT_URL;
 
     const STORAGE_KEY = 'dinner_order_2026_12_15_yijiaqin';
     const CLIENT_COOKIE = 'dinner_client_id';
@@ -480,43 +492,48 @@
       return { base, serviceFee, total: base + serviceFee };
     }
 
+    function normalizeOrders(list) {
+      return list.map((o) => ({
+        ...o,
+        price: Number(o.price) || 0,
+        referrer: o.referrer || '',
+        upgrade: Boolean(o.upgrade)
+      }));
+    }
+
+    function setSyncing(on) {
+      document.getElementById('sync-status').classList.toggle('hidden', !on);
+    }
+
     async function loadOrders() {
-      if (APPS_SCRIPT_URL) {
-        try {
-          const res = await fetch(`${APPS_SCRIPT_URL}?action=list&t=${Date.now()}`, { redirect: 'follow' });
-          const data = await res.json();
-          if (data && Array.isArray(data.orders)) {
-            orders = data.orders.map((o) => ({
-              ...o,
-              price: Number(o.price) || 0,
-              referrer: o.referrer || '',
-              upgrade: Boolean(o.upgrade)
-            }));
-            renderMyOrders();
-            renderSummary();
-            return;
-          }
-        } catch (e) {
-          showToast('讀取雲端資料失敗，改用本機暫存');
-        }
-      }
+      // 1) 先用上次存在手機裡的資料立即顯示（不用等雲端）
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (Array.isArray(parsed)) {
-            orders = parsed.map((o) => ({
-              ...o,
-              referrer: o.referrer || '',
-              upgrade: Boolean(o.upgrade)
-            }));
+            orders = normalizeOrders(parsed);
+            renderMyOrders();
+            renderSummary();
           }
         }
-      } catch (e) {
-        orders = [];
+      } catch (e) {}
+
+      if (!APPS_SCRIPT_URL) return;
+
+      // 2) 再用雲端最新資料更新畫面
+      setSyncing(true);
+      const data = await (window.__initialOrdersPromise || Promise.resolve(null));
+      window.__initialOrdersPromise = null;
+      setSyncing(false);
+      if (data && Array.isArray(data.orders)) {
+        orders = normalizeOrders(data.orders);
+        saveOrdersLocal();
+        renderMyOrders();
+        renderSummary();
+      } else {
+        showToast('讀取雲端資料失敗，顯示本機暫存');
       }
-      renderMyOrders();
-      renderSummary();
     }
 
     function saveOrdersLocal() {
@@ -537,12 +554,7 @@
         });
         const data = await res.json();
         if (data && Array.isArray(data.orders)) {
-          orders = data.orders.map((o) => ({
-            ...o,
-            price: Number(o.price) || 0,
-            referrer: o.referrer || '',
-            upgrade: Boolean(o.upgrade)
-          }));
+          orders = normalizeOrders(data.orders);
           saveOrdersLocal();
           renderMyOrders();
           renderSummary();
