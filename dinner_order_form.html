@@ -577,11 +577,6 @@
       return order.dishName + (order.meatType ? `（${order.meatType}）` : '');
     }
 
-    // 列表上的飲品短名稱：柳橙汁（冰）→ 柳橙汁
-    function shortDrink(drink) {
-      return String(drink || '').replace(/（.*?）|\(.*?\)/g, '');
-    }
-
     // 餐點改名前的舊名稱，讀到舊資料時對應回同一道餐點
     const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3', '西京燒鮭魚': 'dish-4' };
 
@@ -902,7 +897,7 @@
       const tagCls = 'shrink-0 text-[11px] leading-4 font-semibold px-1.5 rounded whitespace-nowrap';
       const tags = [];
       if (order.upgrade) tags.push(`<span class="${tagCls} bg-amber-100 text-amber-900">套餐</span>`);
-      if (order.upgrade && order.drink) tags.push(`<span class="${tagCls} bg-sky-50 text-sky-800">${escapeHtml(shortDrink(order.drink))}</span>`);
+      if (order.upgrade && order.drink) tags.push(`<span class="${tagCls} bg-sky-50 text-sky-800">${escapeHtml(order.drink)}</span>`);
       if (order.meatType) tags.push(`<span class="${tagCls} bg-emerald-50 text-emerald-800">${escapeHtml(order.meatType)}</span>`);
       return `
         <li class="py-2.5 flex items-center gap-1.5 sm:gap-2">
