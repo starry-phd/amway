@@ -471,9 +471,13 @@
   </div>
 
   <!-- Toast -->
-  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] hidden items-center gap-3 max-w-[92vw] bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg">
-    <span id="toast-msg"></span>
-    <button type="button" id="toast-undo" class="hidden shrink-0 whitespace-nowrap px-3 py-1 rounded-full bg-amber-400 text-stone-900 font-bold cursor-pointer">復原</button>
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] hidden max-w-[92vw] bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg"></div>
+
+  <!-- 復原列：刪除／清空後 10 分鐘內可按「復原」 -->
+  <div id="undo-bar" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[45] hidden items-center gap-2 w-[min(94vw,28rem)] bg-stone-800 text-white rounded-2xl shadow-xl pl-4 pr-2 py-2">
+    <span id="undo-msg" class="flex-1 min-w-0 text-[15px] font-semibold leading-snug"></span>
+    <button type="button" id="undo-btn" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl bg-amber-400 text-stone-900 text-base font-bold cursor-pointer">復原</button>
+    <button type="button" id="undo-close" aria-label="關閉" class="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl text-stone-300 hover:bg-stone-700 text-xl cursor-pointer">✕</button>
   </div>
 
   <script>
@@ -688,28 +692,53 @@
       }
     }
 
-    let toastUndo = null;
-    function showToast(msg, undoFn) {
+    function showToast(msg) {
       const toast = document.getElementById('toast');
-      document.getElementById('toast-msg').textContent = msg;
-      toastUndo = typeof undoFn === 'function' ? undoFn : null;
-      document.getElementById('toast-undo').classList.toggle('hidden', !toastUndo);
+      toast.textContent = msg;
       toast.classList.remove('hidden');
-      toast.classList.add('flex');
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
         toast.classList.add('hidden');
-        toast.classList.remove('flex');
-        toastUndo = null;
-      }, toastUndo ? 10000 : 2200);
+      }, 2200);
     }
-    document.getElementById('toast-undo').addEventListener('click', () => {
-      const fn = toastUndo;
-      toastUndo = null;
+
+    // 復原列：每次刪除／清空都記一筆，10 分鐘內都可以復原（先復原最近一次）
+    const UNDO_MS = 10 * 60 * 1000;
+    let undoStack = [];
+    let undoTimer = null;
+    function pushUndo(msg, fn) {
+      undoStack.push({ msg, fn, expires: Date.now() + UNDO_MS });
+      renderUndoBar();
+    }
+    function renderUndoBar() {
+      const now = Date.now();
+      undoStack = undoStack.filter((u) => u.expires > now);
+      const bar = document.getElementById('undo-bar');
       const toast = document.getElementById('toast');
-      toast.classList.add('hidden');
-      toast.classList.remove('flex');
-      if (fn) fn();
+      if (undoTimer) clearTimeout(undoTimer);
+      if (!undoStack.length) {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+        toast.classList.replace('bottom-24', 'bottom-6');
+        return;
+      }
+      const top = undoStack[undoStack.length - 1];
+      const mins = Math.max(1, Math.ceil((top.expires - now) / 60000));
+      document.getElementById('undo-msg').textContent =
+        `${top.msg}（${mins} 分鐘內可復原${undoStack.length > 1 ? `，共 ${undoStack.length} 筆` : ''}）`;
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+      toast.classList.replace('bottom-6', 'bottom-24');
+      undoTimer = setTimeout(renderUndoBar, Math.min(30000, top.expires - now + 50));
+    }
+    document.getElementById('undo-btn').addEventListener('click', () => {
+      const item = undoStack.pop();
+      renderUndoBar();
+      if (item && item.expires > Date.now()) item.fn();
+    });
+    document.getElementById('undo-close').addEventListener('click', () => {
+      undoStack = [];
+      renderUndoBar();
     });
 
     // 復原：把刪掉的餐點加回去（本機先顯示，再寫回 Google 試算表）
@@ -1319,7 +1348,8 @@
       renderMyOrders();
       renderSummary();
       syncToSheet('delete', { id });
-      showToast(`已移除 ${target.name}`, () => restoreOrders([target], wasMine ? [id] : []));
+      showToast(`已移除 ${target.name}`);
+      pushUndo(`已移除 ${target.name}`, () => restoreOrders([target], wasMine ? [id] : []));
     });
 
     // 嵌在 Google Sites 等很高的 iframe 裡時，置中會跑到看不到的地方，
@@ -1518,7 +1548,7 @@
       document.getElementById('clear-modal-title').textContent = step === 1 ? '確定清空全部點餐？' : '最後確認：真的要全部清空？';
       document.getElementById('clear-modal-detail').innerHTML = step === 1
         ? `將刪除所有人的 <span class="font-bold text-red-600">${n} 份</span>點餐紀錄。`
-        : `<span class="font-bold text-red-600">${n} 份</span>點餐會從 Google 試算表刪除。清空後 10 秒內可按「復原」救回。`;
+        : `<span class="font-bold text-red-600">${n} 份</span>點餐會從 Google 試算表刪除。清空後 10 分鐘內可按「復原」救回。`;
       const btn = document.getElementById('confirm-clear-btn');
       btn.textContent = step === 1 ? '下一步' : '確定全部清空';
     }
@@ -1549,7 +1579,8 @@
       renderSummary();
       syncToSheet('clear', {});
       closeClearModal();
-      showToast(`已清空 ${backup.length} 份點餐`, () => restoreOrders(backup, backupMine));
+      showToast(`已清空 ${backup.length} 份點餐`);
+      pushUndo(`已清空 ${backup.length} 份點餐`, () => restoreOrders(backup, backupMine));
     });
 
     // 強制一行：放不下時自動縮小字體（LINE、大字體設定的手機也不換行）
