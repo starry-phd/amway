@@ -7,7 +7,8 @@ const DISH_MAP = {
   '小卷米粉湯': 'dish-2',
   '素紅燒牛肉麵(五辛)': 'dish-3',
   '紅燒牛肉麵': 'dish-3', // 舊名稱，相容改名前的資料
-  '西京燒鮭魚': 'dish-4'
+  '西京燒鮭魚(健管可)': 'dish-4',
+  '西京燒鮭魚': 'dish-4' // 舊名稱
 };
 
 const CACHE_KEY = 'orders_json_v2';

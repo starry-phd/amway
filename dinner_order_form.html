@@ -151,7 +151,7 @@
           </div>
           <p id="dish-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇一項餐點</p>
           <div id="meat-options" class="hidden rounded-xl border-2 border-amber-200 bg-amber-50/60 p-3.5">
-            <span class="block text-lg font-bold text-stone-900 mb-2">三杯杏鮑菇：要葷湯頭還是全素湯頭？</span>
+            <span class="block text-lg font-bold text-stone-900 mb-2">三杯杏鮑菇的高湯選擇</span>
             <div class="grid grid-cols-2 gap-2.5">
               <div class="dish-card">
                 <input type="radio" id="meat-1" name="meatType" value="葷" class="sr-only" />
@@ -161,14 +161,14 @@
                 </label>
               </div>
               <div class="dish-card">
-                <input type="radio" id="meat-2" name="meatType" value="素" class="sr-only" />
+                <input type="radio" id="meat-2" name="meatType" value="純素" class="sr-only" />
                 <label for="meat-2" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
                   <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">素</span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">純素</span>
                 </label>
               </div>
             </div>
-            <p id="meat-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇葷或素</p>
+            <p id="meat-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇高湯：葷或純素</p>
           </div>
         </div>
 
@@ -394,11 +394,11 @@
           ></select>
         </div>
         <div id="edit-meat-row" class="hidden flex items-center gap-2">
-          <label for="edit-meat" class="w-14 shrink-0 text-base font-bold text-stone-700">葷素</label>
+          <label for="edit-meat" class="w-14 shrink-0 text-base font-bold text-stone-700">高湯</label>
           <select id="edit-meat" class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700">
             <option value="">請選擇</option>
             <option value="葷">葷</option>
-            <option value="素">素</option>
+            <option value="純素">純素</option>
           </select>
         </div>
         <label class="flex items-center gap-2 pl-16 cursor-pointer select-none">
@@ -465,7 +465,7 @@
       { id: 'dish-1', name: '三杯杏鮑菇', price: 280 },
       { id: 'dish-2', name: '小卷米粉湯', price: 330 },
       { id: 'dish-3', name: '素紅燒牛肉麵(五辛)', price: 360 },
-      { id: 'dish-4', name: '西京燒鮭魚', price: 390 }
+      { id: 'dish-4', name: '西京燒鮭魚(健管可)', price: 390 }
     ];
 
     let orders = [];
@@ -566,7 +566,7 @@
 
     const DRINKS = ['美式咖啡', '白桃烏龍', '柳橙汁（冰）', '甘草菊花茶（熱）'];
     const MEAT_DISH_ID = 'dish-1'; // 三杯杏鮑菇可選葷／素
-    const MEAT_TYPES = ['葷', '素'];
+    const MEAT_TYPES = ['葷', '純素'];
 
     // 顯示用：三杯杏鮑菇（素）
     function displayDish(order) {
@@ -579,7 +579,7 @@
     }
 
     // 餐點改名前的舊名稱，讀到舊資料時對應回同一道餐點
-    const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3' };
+    const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3', '西京燒鮭魚': 'dish-4' };
 
     function normalizeOrders(list) {
       return list.map((o) => {
@@ -595,7 +595,7 @@
           referrer: o.referrer || '',
           upgrade: Boolean(o.upgrade),
           drink: o.upgrade ? (o.drink || '') : '',
-          meatType: dishId === MEAT_DISH_ID ? (o.meatType || '') : ''
+          meatType: dishId === MEAT_DISH_ID ? (o.meatType === '素' ? '純素' : (o.meatType || '')) : ''
         };
       });
     }
@@ -1309,7 +1309,7 @@
 
       let errMsg = '';
       if (!newName) errMsg = '請輸入用餐人姓名';
-      else if (newDishId === MEAT_DISH_ID && !newMeat) errMsg = '請選擇葷或素';
+      else if (newDishId === MEAT_DISH_ID && !newMeat) errMsg = '請選擇高湯：葷或純素';
       else if (newUpgrade && !newDrink) errMsg = '請選擇套餐飲品';
       if (errMsg) {
         err.textContent = errMsg;
