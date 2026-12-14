@@ -32,7 +32,7 @@
   <div class="max-w-xl mx-auto px-2.5 py-4 sm:px-4 sm:py-8 space-y-4 sm:space-y-6">
     <!-- Event Header -->
     <header class="sticky top-0 z-40 bg-amber-800 text-white rounded-2xl p-4 sm:p-6 shadow-md">
-      <h1 class="text-2xl sm:text-3xl font-bold leading-snug mb-2">與王老師共進晚餐交流</h1>
+      <h1 class="text-xl min-[380px]:text-2xl sm:text-3xl font-bold leading-snug mb-1.5 sm:mb-2">與王老師共進晚餐交流</h1>
       <p class="text-base sm:text-xl text-amber-100 font-semibold">12/15 (二) 17:30｜奕家親餐廳 2F</p>
     </header>
 
@@ -42,9 +42,9 @@
         type="button"
         id="my-orders-toggle"
         aria-expanded="false"
-        class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white transition cursor-pointer"
+        class="w-full p-4 sm:p-6 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white transition cursor-pointer"
       >
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <h2 class="text-xl sm:text-2xl font-bold text-white whitespace-nowrap">🎉 恭喜點餐完成</h2>
           <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-white text-emerald-700 whitespace-nowrap">
             <span id="my-total-count">0</span> 份・<span id="my-total-amount">$0</span>
@@ -55,11 +55,11 @@
         </svg>
       </button>
 
-      <div id="my-orders-body" class="hidden px-5 pb-6 sm:px-6 border-t border-emerald-100 bg-emerald-50/40 pt-4">
+      <div id="my-orders-body" class="hidden px-4 pb-3 sm:px-6 border-t border-emerald-100 bg-emerald-50/40 pt-1">
         <p id="my-empty-state" class="text-center py-6 text-lg text-stone-400">
           目前尚未登記您的餐點
         </p>
-        <ul id="my-orders-list" class="divide-y divide-stone-200 hidden"></ul>
+        <ul id="my-orders-list" class="divide-y divide-emerald-100 hidden"></ul>
       </div>
     </section>
 
@@ -189,7 +189,7 @@
         aria-expanded="false"
         class="flex-1 min-w-0 p-4 sm:p-6 pr-2 sm:pr-3 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
       >
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">大家都點什麼？</h2>
           <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 whitespace-nowrap">
             <span id="total-count">0</span> 份<span id="total-amount-wrap" class="hidden">・<span id="total-amount">$0</span></span>
@@ -581,12 +581,12 @@
       container.innerHTML = MENU.map((item) => `
         <div class="dish-card">
           <input type="radio" id="${item.id}" name="dish" value="${item.id}" class="sr-only" />
-          <label for="${item.id}" class="dish-label flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+          <label for="${item.id}" class="dish-label flex items-center justify-between gap-3 px-3.5 py-3.5 sm:p-5 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
             <div class="flex items-center gap-3.5 min-w-0">
               <span class="check-dot w-6 h-6 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-              <span class="text-xl sm:text-2xl font-bold text-stone-900 truncate">${item.name}</span>
+              <span class="text-lg min-[380px]:text-xl sm:text-2xl font-bold text-stone-900 leading-snug">${item.name}</span>
             </div>
-            <span class="text-xl sm:text-2xl font-bold text-amber-800 shrink-0">$${item.price}</span>
+            <span class="text-lg min-[380px]:text-xl sm:text-2xl font-bold text-amber-800 shrink-0">$${item.price}</span>
           </label>
         </div>
       `).join('');
@@ -680,39 +680,7 @@
 
       emptyEl.classList.add('hidden');
       listEl.classList.remove('hidden');
-      listEl.innerHTML = orders.map((order, idx) => {
-        const { total } = getOrderAmounts(order);
-        return `
-          <li class="py-3.5 flex items-start justify-between gap-3">
-            <div class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl">
-                <span class="font-semibold text-stone-400">${idx + 1}.</span>
-                <span class="font-bold text-stone-900">${escapeHtml(order.name)}</span>
-                ${order.referrer ? `<span class="text-sm sm:text-base font-medium text-stone-500">（介紹人：${escapeHtml(order.referrer)}）</span>` : ''}
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl pl-6">
-                <span class="text-amber-800 font-semibold">${escapeHtml(order.dishName)}</span>
-                ${order.upgrade ? `<span class="text-sm sm:text-base font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">+升級套餐</span>` : ''}
-                ${isAdmin ? `<span class="text-stone-700 font-bold">$${total.toLocaleString()}</span>` : ''}
-              </div>
-            </div>
-            ${isAdmin ? `
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  data-edit-id="${order.id}"
-                  class="text-base font-semibold text-amber-800 hover:bg-amber-50 px-3 py-1.5 rounded-lg transition cursor-pointer"
-                >編輯</button>
-                <button
-                  type="button"
-                  data-remove-id="${order.id}"
-                  class="text-base font-semibold text-stone-500 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
-                >移除</button>
-              </div>
-            ` : ''}
-          </li>
-        `;
-      }).join('');
+      listEl.innerHTML = orders.map((order, idx) => renderOrderItem(order, idx, isAdmin, isAdmin)).join('');
     }
 
     function renderMyOrders() {
@@ -736,37 +704,38 @@
 
       emptyEl.classList.add('hidden');
       listEl.classList.remove('hidden');
-      listEl.innerHTML = myOrders.map((order, idx) => {
-        const { total } = getOrderAmounts(order);
-        return `
-          <li class="py-3.5 flex items-start justify-between gap-3">
-            <div class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl">
-                <span class="font-semibold text-stone-400">${idx + 1}.</span>
-                <span class="font-bold text-stone-900">${escapeHtml(order.name)}</span>
-                ${order.referrer ? `<span class="text-sm sm:text-base font-medium text-stone-500">（介紹人：${escapeHtml(order.referrer)}）</span>` : ''}
+      listEl.innerHTML = myOrders.map((order, idx) => renderOrderItem(order, idx, true, true)).join('');
+    }
+
+    function renderOrderItem(order, idx, showPrice, showActions) {
+      const { total } = getOrderAmounts(order);
+      const hasRef = order.referrer && order.referrer !== '無';
+      return `
+        <li class="py-3.5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-base font-semibold text-stone-400 shrink-0">${idx + 1}.</span>
+                <span class="text-lg sm:text-xl font-bold text-stone-900 break-all">${escapeHtml(order.name)}</span>
               </div>
-              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl pl-6">
-                <span class="text-amber-800 font-semibold">${escapeHtml(order.dishName)}</span>
-                ${order.upgrade ? `<span class="text-sm sm:text-base font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">+升級套餐</span>` : ''}
-                <span class="text-stone-700 font-bold">$${total.toLocaleString()}</span>
+              <div class="mt-0.5 pl-5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="text-base sm:text-lg font-semibold text-amber-800">${escapeHtml(order.dishName)}</span>
+                ${order.upgrade ? `<span class="text-xs sm:text-sm font-semibold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 whitespace-nowrap">+升級套餐</span>` : ''}
               </div>
+              ${hasRef ? `<div class="mt-0.5 pl-5 text-sm text-stone-500">介紹人：${escapeHtml(order.referrer)}</div>` : ''}
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                data-edit-id="${order.id}"
-                class="text-base font-semibold text-amber-800 hover:bg-amber-50 px-3 py-1.5 rounded-lg transition cursor-pointer"
-              >編輯</button>
-              <button
-                type="button"
-                data-remove-id="${order.id}"
-                class="text-base font-semibold text-stone-500 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
-              >移除</button>
+            ${showPrice ? `<span class="shrink-0 text-lg sm:text-xl font-bold text-stone-800">$${total.toLocaleString()}</span>` : ''}
+          </div>
+          ${showActions ? `
+            <div class="mt-2 pl-5 flex justify-end gap-2">
+              <button type="button" data-edit-id="${order.id}"
+                class="text-sm sm:text-base font-semibold text-amber-800 bg-white border border-amber-300 hover:bg-amber-50 px-3.5 py-1.5 rounded-lg transition cursor-pointer">編輯</button>
+              <button type="button" data-remove-id="${order.id}"
+                class="text-sm sm:text-base font-semibold text-stone-600 bg-white border border-stone-300 hover:text-red-600 hover:border-red-300 hover:bg-red-50 px-3.5 py-1.5 rounded-lg transition cursor-pointer">移除</button>
             </div>
-          </li>
-        `;
-      }).join('');
+          ` : ''}
+        </li>
+      `;
     }
 
     function escapeHtml(str) {
