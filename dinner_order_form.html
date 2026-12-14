@@ -200,33 +200,47 @@
           </div>
           <div id="drink-options" class="hidden mt-3 rounded-xl border-2 border-amber-200 bg-amber-50/60 p-3.5">
             <span class="block text-lg font-bold text-stone-900 mb-2">選擇套餐飲品</span>
-            <div class="grid grid-cols-2 gap-2.5">
+            <div class="grid grid-cols-[repeat(auto-fit,minmax(10em,1fr))] gap-2">
               <div class="dish-card">
-                <input type="radio" id="drink-1" name="drink" value="美式咖啡" class="sr-only" />
-                <label for="drink-1" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <input type="radio" id="drink-1" name="drink" value="熱美式咖啡" class="sr-only" />
+                <label for="drink-1" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
                   <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">美式咖啡</span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-red-600">熱</span>美式咖啡</span>
                 </label>
               </div>
               <div class="dish-card">
-                <input type="radio" id="drink-2" name="drink" value="白桃烏龍" class="sr-only" />
-                <label for="drink-2" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <input type="radio" id="drink-2" name="drink" value="冰美式咖啡" class="sr-only" />
+                <label for="drink-2" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
                   <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">白桃烏龍</span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-sky-600">冰</span>美式咖啡</span>
                 </label>
               </div>
               <div class="dish-card">
-                <input type="radio" id="drink-3" name="drink" value="柳橙汁（冰）" class="sr-only" />
-                <label for="drink-3" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <input type="radio" id="drink-3" name="drink" value="熱白桃烏龍" class="sr-only" />
+                <label for="drink-3" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
                   <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">柳橙汁（冰）</span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-red-600">熱</span>白桃烏龍</span>
                 </label>
               </div>
               <div class="dish-card">
-                <input type="radio" id="drink-4" name="drink" value="甘草菊花茶（熱）" class="sr-only" />
-                <label for="drink-4" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <input type="radio" id="drink-4" name="drink" value="冰白桃烏龍" class="sr-only" />
+                <label for="drink-4" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
                   <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
-                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">甘草菊花茶（熱）</span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-sky-600">冰</span>白桃烏龍</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="drink-5" name="drink" value="冰柳橙汁" class="sr-only" />
+                <label for="drink-5" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-sky-600">冰</span>柳橙汁</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="drink-6" name="drink" value="熱甘草菊花茶" class="sr-only" />
+                <label for="drink-6" class="dish-label flex items-center gap-1.5 px-2.5 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight whitespace-nowrap"><span class="text-red-600">熱</span>甘草菊花茶</span>
                 </label>
               </div>
             </div>
@@ -413,10 +427,12 @@
           <label for="edit-drink" class="w-14 shrink-0 text-base font-bold text-stone-700">飲品</label>
           <select id="edit-drink" class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700">
             <option value="">請選擇</option>
-            <option value="美式咖啡">美式咖啡</option>
-            <option value="白桃烏龍">白桃烏龍</option>
-            <option value="柳橙汁（冰）">柳橙汁（冰）</option>
-            <option value="甘草菊花茶（熱）">甘草菊花茶（熱）</option>
+            <option value="熱美式咖啡">熱美式咖啡</option>
+            <option value="冰美式咖啡">冰美式咖啡</option>
+            <option value="熱白桃烏龍">熱白桃烏龍</option>
+            <option value="冰白桃烏龍">冰白桃烏龍</option>
+            <option value="冰柳橙汁">冰柳橙汁</option>
+            <option value="熱甘草菊花茶">熱甘草菊花茶</option>
           </select>
         </div>
         <p id="edit-error" class="hidden text-sm font-medium text-red-600">請輸入用餐人姓名</p>
@@ -568,7 +584,9 @@
       return { base, serviceFee, total: base + serviceFee };
     }
 
-    const DRINKS = ['美式咖啡', '白桃烏龍', '柳橙汁（冰）', '甘草菊花茶（熱）'];
+    const DRINKS = ['熱美式咖啡', '冰美式咖啡', '熱白桃烏龍', '冰白桃烏龍', '冰柳橙汁', '熱甘草菊花茶'];
+    // 舊飲品名稱 → 新名稱（美式咖啡、白桃烏龍未指定冰熱，保留原值待管理員修改）
+    const DRINK_ALIASES = { '柳橙汁（冰）': '冰柳橙汁', '甘草菊花茶（熱）': '熱甘草菊花茶' };
     const MEAT_DISH_ID = 'dish-1'; // 三杯杏鮑菇可選葷／素
     const MEAT_TYPES = ['葷', '純素'];
 
@@ -593,7 +611,7 @@
           price: Number(o.price) || 0,
           referrer: o.referrer || '',
           upgrade: Boolean(o.upgrade),
-          drink: o.upgrade ? (o.drink || '') : '',
+          drink: o.upgrade ? (DRINK_ALIASES[o.drink] || o.drink || '') : '',
           meatType: dishId === MEAT_DISH_ID ? (o.meatType === '素' ? '純素' : (o.meatType || '')) : ''
         };
       });
@@ -808,7 +826,7 @@
       }).join('');
 
       const upgraded = orders.filter((o) => o.upgrade);
-      const drinkParts = DRINKS
+      const drinkParts = drinkList(upgraded)
         .map((d) => [d, upgraded.filter((o) => o.drink === d).length])
         .filter(([, n]) => n > 0)
         .map(([d, n]) => `${d} ${n}`);
@@ -924,6 +942,12 @@
       `;
     }
 
+    // 統計用飲品清單：固定順序，再補上舊資料中的其他名稱
+    function drinkList(list) {
+      const extra = [...new Set(list.map((o) => o.drink).filter((d) => d && !DRINKS.includes(d)))];
+      return DRINKS.concat(extra);
+    }
+
     // renderMyOrders / renderSummary 可能在 scheduleFit 定義前被呼叫
     function scheduleFitSafe() {
       if (typeof scheduleFit === 'function') setTimeout(scheduleFit, 0);
@@ -967,7 +991,7 @@
       });
       if (upgradeCount > 0) {
         lines.push(isAdmin ? `• 升級套餐（精緻蛋糕＋飲品 +$120）x ${upgradeCount}` : `• 升級套餐（精緻蛋糕＋飲品）x ${upgradeCount}`);
-        DRINKS.forEach((d) => {
+        drinkList(orders.filter((o) => o.upgrade)).forEach((d) => {
           const n = orders.filter((o) => o.upgrade && o.drink === d).length;
           if (n > 0) lines.push(`    - ${d} x ${n}`);
         });
