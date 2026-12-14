@@ -754,13 +754,19 @@
     // 每人一行（最新在上）：序號、姓名、餐點、升級標籤、金額、編輯／移除
     function renderOrderItem(order, idx, showPrice, showActions, showReferrer = true) {
       const { total } = getOrderAmounts(order);
-      const hasRef = showReferrer && order.referrer && order.referrer !== '無';
-      const tip = hasRef ? ` title="介紹人：${escapeHtml(order.referrer)}"` : '';
+      const refName = order.referrer && order.referrer.trim() ? order.referrer.trim() : '無';
+      const nameCls = 'block truncate text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900 leading-tight';
+      const nameHtml = showReferrer
+        ? `<span class="shrink-0 w-[5.5em] flex flex-col">
+             <span class="${nameCls}">${escapeHtml(order.name)}</span>
+             <span class="block truncate text-[11px] sm:text-xs text-stone-500 leading-tight">介紹人：${escapeHtml(refName)}</span>
+           </span>`
+        : `<span class="shrink-0 max-w-[5.5em] ${nameCls}">${escapeHtml(order.name)}</span>`;
       return `
-        <li class="py-2.5 flex items-center gap-1.5 sm:gap-2"${tip}>
+        <li class="py-2.5 flex items-center gap-1.5 sm:gap-2">
           ${formatOrderTime(order)}
-          <div class="min-w-0 flex-1 flex items-center gap-1">
-            <span class="shrink-0 max-w-[5.5em] truncate text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-900">${escapeHtml(order.name)}</span>
+          <div class="min-w-0 flex-1 flex items-center gap-1.5">
+            ${nameHtml}
             <span class="shrink min-w-0 truncate text-[15px] min-[380px]:text-base sm:text-lg font-semibold text-amber-800">${escapeHtml(order.dishName)}</span>
             ${order.upgrade ? `<span class="shrink-0 text-[11px] leading-4 font-semibold px-1 rounded bg-amber-100 text-amber-900">升級</span>` : ''}
           </div>
