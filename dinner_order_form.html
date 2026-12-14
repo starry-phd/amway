@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap');
+    body {
+      font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .dish-card input:checked + .dish-label {
+      border-color: #b45309;
+      background-color: #fffbeb;
+      box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.25);
+    }
+    .dish-card input:checked + .dish-label .check-dot {
+      border-color: #b45309;
+      background-color: #b45309;
+    }
+    .dish-card input:checked + .dish-label .check-dot::after {
+      content: '';
+      display: block;
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background: white;
+    }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 min-h-screen antialiased">
+  <div class="max-w-xl mx-auto px-2.5 py-4 sm:px-4 sm:py-8 space-y-4 sm:space-y-6">
+    <!-- Event Header -->
+    <header class="bg-amber-800 text-white rounded-2xl p-4 sm:p-6 shadow-sm">
+      <h1 class="text-2xl sm:text-3xl font-bold leading-snug mb-2">與王老師共進晚餐交流</h1>
+      <p class="text-base sm:text-xl text-amber-100 font-semibold">12/15 (二) 17:30｜奕家親餐廳 2F</p>
+    </header>
+
+    <!-- Venue & Dining Info -->
+    <section class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm space-y-4">
+      <div class="space-y-3 text-lg sm:text-xl text-stone-800">
+        <div class="flex items-start gap-3">
+          <span class="shrink-0 font-bold text-amber-800">📍 地址</span>
+          <span>竹北市新泰路122號（竹北火車站斜對面）</span>
+        </div>
+        <div class="flex items-start gap-3">
+          <span class="shrink-0 font-bold text-amber-800">🚗 交通</span>
+          <span>可停火車站停車場・球場開車 20 分鐘內抵達</span>
+        </div>
+      </div>
+
+      <a
+        id="nav-map-btn"
+        href="https://www.google.com/maps/search/?api=1&query=%E5%A5%95%E5%AE%B6%E8%A6%AA%E9%A4%90%E5%BB%B3%20%E7%AB%B9%E5%8C%97%E5%B8%82%E6%96%B0%E6%B3%B0%E8%B7%AF122%E8%99%9F"
+        class="w-full flex items-center justify-center gap-2 bg-amber-50 hover:bg-amber-100 active:bg-amber-200 text-amber-900 border-2 border-amber-300 text-lg sm:text-xl font-bold py-3.5 px-3 rounded-xl transition whitespace-nowrap"
+      >
+        <svg class="w-5 h-5 shrink-0 text-amber-800" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        <span>開啟餐廳導航</span>
+      </a>
+    </section>
+
+    <!-- Order Form -->
+    <section class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm">
+      <form id="order-form" class="space-y-6" novalidate>
+        <div>
+          <label for="guest-name" class="block text-xl sm:text-2xl font-bold text-stone-900 mb-2">
+            用餐人
+          </label>
+          <input
+            type="text"
+            id="guest-name"
+            name="guestName"
+            placeholder="請輸入用餐人姓名"
+            required
+            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3.5 text-xl sm:text-2xl text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-amber-700 transition"
+          />
+          <p id="name-error" class="hidden text-base font-medium text-red-600 mt-1.5">請輸入用餐人姓名</p>
+        </div>
+
+        <div>
+          <label for="referrer-name" class="block text-xl sm:text-2xl font-bold text-stone-900 mb-2">
+            介紹人
+          </label>
+          <div class="flex items-center gap-2.5">
+            <input
+              type="text"
+              id="referrer-name"
+              name="referrerName"
+              placeholder="請輸入介紹人姓名"
+              class="flex-1 min-w-0 rounded-xl border-2 border-stone-300 px-4 py-3.5 text-xl sm:text-2xl text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-amber-700 disabled:bg-stone-100 disabled:text-stone-400 transition"
+            />
+            <label class="inline-flex items-center gap-2 px-4 py-3.5 rounded-xl border-2 border-stone-300 bg-stone-50 hover:border-amber-400 cursor-pointer select-none shrink-0 transition">
+              <input type="checkbox" id="referrer-none" class="w-5 h-5 accent-amber-700 cursor-pointer" />
+              <span class="text-xl sm:text-2xl font-bold text-stone-800">無</span>
+            </label>
+          </div>
+          <p id="referrer-error" class="hidden text-base font-medium text-red-600 mt-1.5">請輸入介紹人姓名或勾選「無」</p>
+        </div>
+
+        <div>
+          <span class="block text-xl sm:text-2xl font-bold text-stone-900 mb-3">
+            選擇餐點
+          </span>
+          <div id="menu-options" class="grid grid-cols-1 gap-3">
+            <!-- Rendered by JS -->
+          </div>
+          <p id="dish-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇一項餐點</p>
+        </div>
+
+        <!-- Set Upgrade Option -->
+        <div>
+          <span class="block text-xl sm:text-2xl font-bold text-stone-900 mb-1">
+            是否升級套餐？
+          </span>
+          <p class="text-base sm:text-lg text-stone-500 mb-3">精緻蛋糕＋飲品（+$120）</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="dish-card">
+              <input type="radio" id="upgrade-no" name="upgrade" value="no" checked class="sr-only" />
+              <label for="upgrade-no" class="dish-label flex items-center justify-center gap-2.5 p-4 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                <span class="text-xl font-bold text-stone-900">否</span>
+              </label>
+            </div>
+            <div class="dish-card">
+              <input type="radio" id="upgrade-yes" name="upgrade" value="yes" class="sr-only" />
+              <label for="upgrade-yes" class="dish-label flex items-center justify-center gap-2.5 p-4 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                <span class="text-xl font-bold text-amber-800">是</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Price Breakdown -->
+        <div id="price-preview" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-3 text-base sm:text-lg font-semibold text-amber-900 flex items-center justify-between gap-2">
+          <span id="price-preview-detail" class="whitespace-nowrap">小計 $0 + 服務費 $0</span>
+          <span id="price-preview-total" class="text-lg sm:text-xl font-bold whitespace-nowrap">合計 $0</span>
+        </div>
+        <p class="text-base text-stone-500 text-center">以上餐點另加收 10% 服務費</p>
+
+        <button
+          type="submit"
+          class="w-full bg-amber-700 hover:bg-amber-800 active:bg-amber-900 text-white text-xl sm:text-2xl font-bold py-4 px-5 rounded-xl shadow-sm transition cursor-pointer"
+        >
+          送出點餐
+        </button>
+      </form>
+    </section>
+
+    <!-- Collapsible My Orders -->
+    <section id="my-orders-section" class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <button
+        type="button"
+        id="my-orders-toggle"
+        aria-expanded="false"
+        class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">我的點餐紀錄</h2>
+          <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-800 whitespace-nowrap">
+            <span id="my-total-count">0</span> 份・<span id="my-total-amount">$0</span>
+          </span>
+        </div>
+        <svg id="my-orders-chevron" class="w-6 h-6 text-stone-500 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <div id="my-orders-body" class="hidden px-5 pb-6 sm:px-6 border-t border-stone-100 pt-4">
+        <p id="my-empty-state" class="text-center py-6 text-lg text-stone-400">
+          目前尚未登記您的餐點
+        </p>
+        <ul id="my-orders-list" class="divide-y divide-stone-200 hidden"></ul>
+      </div>
+    </section>
+
+    <!-- Collapsible Summary & Order List -->
+    <section class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
+      <button
+        type="button"
+        id="summary-toggle"
+        aria-expanded="false"
+        class="w-full p-4 sm:p-6 flex items-center justify-between gap-2 text-left hover:bg-stone-50 transition cursor-pointer"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <h2 class="text-xl sm:text-2xl font-bold text-stone-900 whitespace-nowrap">大家都點什麼？</h2>
+          <span class="text-sm sm:text-base font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 whitespace-nowrap">
+            <span id="total-count">0</span> 份<span id="total-amount-wrap" class="hidden">・<span id="total-amount">$0</span></span>
+          </span>
+        </div>
+        <svg id="summary-chevron" class="w-6 h-6 text-stone-500 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <div id="summary-body" class="hidden px-5 pb-6 sm:px-6 space-y-5 border-t border-stone-100 pt-5">
+        <!-- Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="copy-btn"
+              class="hidden text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              複製明細
+            </button>
+            <button
+              type="button"
+              id="admin-btn"
+              class="text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-stone-100 text-stone-700 hover:bg-stone-200 transition cursor-pointer"
+            >
+              我是管理員
+            </button>
+          </div>
+          <button
+            type="button"
+            id="clear-btn"
+            class="hidden text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            清空全部
+          </button>
+        </div>
+
+        <!-- Dish Tally -->
+        <div id="dish-tally" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Fee Breakdown -->
+        <div id="fee-breakdown" class="hidden rounded-xl bg-stone-50 border border-stone-200 p-4 text-base sm:text-lg space-y-1">
+          <div class="flex justify-between text-stone-600">
+            <span>餐點與套餐小計</span>
+            <span id="subtotal-amount" class="font-semibold">$0</span>
+          </div>
+          <div class="flex justify-between text-stone-600">
+            <span>10% 服務費</span>
+            <span id="service-fee-amount" class="font-semibold">$0</span>
+          </div>
+          <div class="flex justify-between text-xl font-bold text-amber-900 pt-1 border-t border-stone-200">
+            <span>總計（含服務費）</span>
+            <span id="grand-total-amount">$0</span>
+          </div>
+        </div>
+
+        <!-- Individual Orders -->
+        <div id="orders-container">
+          <p id="empty-state" class="text-center py-6 text-lg text-stone-400">
+            尚未有人點餐
+          </p>
+          <ul id="orders-list" class="divide-y divide-stone-200 hidden"></ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Admin Password Modal -->
+  <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="text-xl font-bold text-stone-900 mb-2">輸入管理員密碼</h3>
+      <p class="text-base text-stone-500 mb-4">解鎖後可直接編輯或移除所有人的餐點。</p>
+      <form id="admin-form" class="space-y-4" novalidate>
+        <div>
+          <input
+            type="password"
+            id="admin-password"
+            inputmode="numeric"
+            placeholder="請輸入密碼"
+            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700"
+          />
+          <p id="admin-error" class="hidden text-base font-medium text-red-600 mt-1.5">密碼錯誤，請再試一次</p>
+        </div>
+        <div class="flex justify-end gap-3">
+          <button type="button" id="cancel-admin-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+          <button type="submit" class="px-4 py-2.5 text-base font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl transition cursor-pointer">解鎖</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Edit Order Modal -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <h3 class="text-2xl font-bold text-stone-900 mb-4">編輯餐點</h3>
+      <form id="edit-form" class="space-y-4" novalidate>
+        <input type="hidden" id="edit-order-id" />
+        <div>
+          <label for="edit-name" class="block text-lg font-bold text-stone-800 mb-1.5">用餐人</label>
+          <input
+            type="text"
+            id="edit-name"
+            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700"
+          />
+        </div>
+        <div>
+          <label for="edit-referrer" class="block text-lg font-bold text-stone-800 mb-1.5">介紹人</label>
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              id="edit-referrer"
+              placeholder="請輸入介紹人姓名"
+              class="flex-1 min-w-0 rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700 disabled:bg-stone-100 disabled:text-stone-400"
+            />
+            <label class="inline-flex items-center gap-1.5 px-3.5 py-3 rounded-xl border-2 border-stone-300 bg-stone-50 cursor-pointer select-none shrink-0">
+              <input type="checkbox" id="edit-referrer-none" class="w-5 h-5 accent-amber-700 cursor-pointer" />
+              <span class="text-xl font-bold text-stone-800">無</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label for="edit-dish" class="block text-lg font-bold text-stone-800 mb-1.5">餐點</label>
+          <select
+            id="edit-dish"
+            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 bg-white focus:outline-none focus:border-amber-700"
+          ></select>
+        </div>
+        <label class="flex items-center gap-3 p-3.5 rounded-xl border-2 border-stone-200 cursor-pointer select-none">
+          <input type="checkbox" id="edit-upgrade" class="w-5 h-5 accent-amber-700 cursor-pointer" />
+          <span class="text-lg font-bold text-stone-900">升級套餐（精緻蛋糕＋飲品 +$120）</span>
+        </label>
+        <p id="edit-error" class="hidden text-base font-medium text-red-600">請輸入用餐人姓名</p>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" id="cancel-edit-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+          <button type="submit" class="px-5 py-2.5 text-base font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-xl transition cursor-pointer">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Clear Modal -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="text-xl font-bold text-stone-900 mb-2">確定清空全部點餐？</h3>
+      <p class="text-base text-stone-600 mb-5">清空後無法復原。</p>
+      <div class="flex justify-end gap-3">
+        <button type="button" id="cancel-clear-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+        <button type="button" id="confirm-clear-btn" class="px-4 py-2.5 text-base font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer">確定清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg"></div>
+
+  <script>
+    // ★ 部署好 Google Apps Script 後，請將網頁應用程式網址貼到下方單引號內 ★
+    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx3iN5ofwAD_5u-GVa7thzc73ipPHfN7UnBw4LKX8pxhcsmh1U6cWA9ALBtnUcRkX7X/exec';
+
+    const STORAGE_KEY = 'dinner_order_2026_12_15_yijiaqin';
+    const CLIENT_COOKIE = 'dinner_client_id';
+    const MY_ORDERS_COOKIE = 'dinner_my_orders';
+    const ADMIN_PASS = '122';
+    const UPGRADE_PRICE = 120;
+    const SERVICE_RATE = 0.1;
+
+    const MENU = [
+      { id: 'dish-1', name: '三杯杏鮑菇', price: 280 },
+      { id: 'dish-2', name: '小卷米粉湯', price: 330 },
+      { id: 'dish-3', name: '紅燒牛肉麵', price: 360 },
+      { id: 'dish-4', name: '西京燒鮭魚', price: 390 }
+    ];
+
+    let orders = [];
+    let isMyOrdersOpen = false;
+    let isSummaryOpen = false;
+    let isAdmin = false;
+    let clientId = '';
+    let myOrderIds = [];
+    let toastTimer = null;
+
+    function getCookie(name) {
+      const prefix = name + '=';
+      const parts = document.cookie ? document.cookie.split('; ') : [];
+      for (let i = 0; i < parts.length; i++) {
+        if (parts[i].indexOf(prefix) === 0) {
+          return decodeURIComponent(parts[i].slice(prefix.length));
+        }
+      }
+      return '';
+    }
+
+    function setCookie(name, value, days) {
+      const maxAge = (days || 30) * 86400;
+      document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+    }
+
+    function getDeviceFingerprint() {
+      const parts = [
+        navigator.userAgent || '',
+        navigator.language || '',
+        (screen.width || 0) + 'x' + (screen.height || 0),
+        window.devicePixelRatio || 1,
+        navigator.hardwareConcurrency || 0,
+        navigator.maxTouchPoints || 0
+      ];
+      try {
+        parts.push(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
+      } catch (e) {}
+      try {
+        const c = document.createElement('canvas');
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.textBaseline = 'top';
+          ctx.font = '14px Arial';
+          ctx.fillText('yijiaqin_1215', 2, 2);
+          parts.push(c.toDataURL().slice(-40));
+        }
+      } catch (e) {}
+      const raw = parts.join('|');
+      let hash = 2166136261;
+      for (let i = 0; i < raw.length; i++) {
+        hash ^= raw.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return 'dev_' + (hash >>> 0).toString(36);
+    }
+
+    function initClientIdentity() {
+      clientId = getDeviceFingerprint();
+      setCookie(CLIENT_COOKIE, clientId, 30);
+      try {
+        localStorage.setItem(CLIENT_COOKIE, clientId);
+      } catch (e) {}
+
+      let rawMine = getCookie(MY_ORDERS_COOKIE);
+      if (!rawMine) {
+        try {
+          rawMine = localStorage.getItem(MY_ORDERS_COOKIE) || '';
+        } catch (e) {}
+      }
+      if (rawMine) {
+        try {
+          const parsed = JSON.parse(rawMine);
+          if (Array.isArray(parsed)) myOrderIds = parsed;
+        } catch (e) {
+          myOrderIds = [];
+        }
+      }
+    }
+
+    function saveMyOrdersCookie() {
+      const json = JSON.stringify(myOrderIds);
+      setCookie(MY_ORDERS_COOKIE, json, 30);
+      try {
+        localStorage.setItem(MY_ORDERS_COOKIE, json);
+      } catch (e) {}
+    }
+
+    function isOrderMine(order) {
+      return order.ownerId === clientId || myOrderIds.includes(order.id);
+    }
+
+    function getOrderAmounts(order) {
+      const base = order.price + (order.upgrade ? UPGRADE_PRICE : 0);
+      const serviceFee = Math.round(base * SERVICE_RATE);
+      return { base, serviceFee, total: base + serviceFee };
+    }
+
+    async function loadOrders() {
+      if (APPS_SCRIPT_URL) {
+        try {
+          const res = await fetch(`${APPS_SCRIPT_URL}?action=list&t=${Date.now()}`, { redirect: 'follow' });
+          const data = await res.json();
+          if (data && Array.isArray(data.orders)) {
+            orders = data.orders.map((o) => ({
+              ...o,
+              price: Number(o.price) || 0,
+              referrer: o.referrer || '',
+              upgrade: Boolean(o.upgrade)
+            }));
+            renderMyOrders();
+            renderSummary();
+            return;
+          }
+        } catch (e) {
+          showToast('讀取雲端資料失敗，改用本機暫存');
+        }
+      }
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            orders = parsed.map((o) => ({
+              ...o,
+              referrer: o.referrer || '',
+              upgrade: Boolean(o.upgrade)
+            }));
+          }
+        }
+      } catch (e) {
+        orders = [];
+      }
+      renderMyOrders();
+      renderSummary();
+    }
+
+    function saveOrdersLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+      } catch (e) {}
+    }
+
+    async function syncToSheet(action, payload) {
+      saveOrdersLocal();
+      if (!APPS_SCRIPT_URL) return true;
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, ...payload })
+        });
+        const data = await res.json();
+        if (data && Array.isArray(data.orders)) {
+          orders = data.orders.map((o) => ({
+            ...o,
+            price: Number(o.price) || 0,
+            referrer: o.referrer || '',
+            upgrade: Boolean(o.upgrade)
+          }));
+          saveOrdersLocal();
+          renderMyOrders();
+          renderSummary();
+        }
+        return true;
+      } catch (e) {
+        showToast('同步 Google 試算表失敗，請稍後重試');
+        return false;
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2200);
+    }
+
+    function updatePricePreview() {
+      const previewEl = document.getElementById('price-preview');
+      const detailEl = document.getElementById('price-preview-detail');
+      const totalEl = document.getElementById('price-preview-total');
+      const selectedRadio = document.querySelector('input[name="dish"]:checked');
+      if (!selectedRadio) {
+        previewEl.classList.add('hidden');
+        return;
+      }
+      const dish = MENU.find((m) => m.id === selectedRadio.value);
+      if (!dish) {
+        previewEl.classList.add('hidden');
+        return;
+      }
+      const upgradeYes = document.getElementById('upgrade-yes').checked;
+      const base = dish.price + (upgradeYes ? UPGRADE_PRICE : 0);
+      const fee = Math.round(base * SERVICE_RATE);
+      const total = base + fee;
+
+      detailEl.textContent = `小計 $${base} + 服務費 $${fee}`;
+      totalEl.textContent = `合計 $${total}`;
+      previewEl.classList.remove('hidden');
+    }
+
+    function renderMenu() {
+      const container = document.getElementById('menu-options');
+      container.innerHTML = MENU.map((item) => `
+        <div class="dish-card">
+          <input type="radio" id="${item.id}" name="dish" value="${item.id}" class="sr-only" />
+          <label for="${item.id}" class="dish-label flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <span class="check-dot w-6 h-6 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+              <span class="text-xl sm:text-2xl font-bold text-stone-900 truncate">${item.name}</span>
+            </div>
+            <span class="text-xl sm:text-2xl font-bold text-amber-800 shrink-0">$${item.price}</span>
+          </label>
+        </div>
+      `).join('');
+
+      const editSelect = document.getElementById('edit-dish');
+      editSelect.innerHTML = MENU.map((item) => `
+        <option value="${item.id}">${item.name} ($${item.price})</option>
+      `).join('');
+    }
+
+    function renderAdminUI() {
+      const adminBtn = document.getElementById('admin-btn');
+      const copyBtn = document.getElementById('copy-btn');
+      const clearBtn = document.getElementById('clear-btn');
+      const totalAmountWrap = document.getElementById('total-amount-wrap');
+      const feeBreakdown = document.getElementById('fee-breakdown');
+      if (isAdmin) {
+        adminBtn.textContent = '管理員已解鎖（鎖定）';
+        adminBtn.className = 'text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-emerald-100 text-emerald-900 hover:bg-emerald-200 transition cursor-pointer';
+        copyBtn.classList.remove('hidden');
+        clearBtn.classList.remove('hidden');
+        totalAmountWrap.classList.remove('hidden');
+        feeBreakdown.classList.remove('hidden');
+      } else {
+        adminBtn.textContent = '我是管理員';
+        adminBtn.className = 'text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-stone-100 text-stone-700 hover:bg-stone-200 transition cursor-pointer';
+        copyBtn.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        totalAmountWrap.classList.add('hidden');
+        feeBreakdown.classList.add('hidden');
+      }
+    }
+
+    function renderSummary() {
+      const totalCountEl = document.getElementById('total-count');
+      const totalAmountEl = document.getElementById('total-amount');
+      const subtotalEl = document.getElementById('subtotal-amount');
+      const serviceFeeEl = document.getElementById('service-fee-amount');
+      const grandTotalEl = document.getElementById('grand-total-amount');
+      const tallyEl = document.getElementById('dish-tally');
+      const emptyEl = document.getElementById('empty-state');
+      const listEl = document.getElementById('orders-list');
+      const copyBtn = document.getElementById('copy-btn');
+      const clearBtn = document.getElementById('clear-btn');
+
+      const totalCount = orders.length;
+      const subtotalSum = orders.reduce((sum, o) => sum + getOrderAmounts(o).base, 0);
+      const serviceFeeSum = orders.reduce((sum, o) => sum + getOrderAmounts(o).serviceFee, 0);
+      const grandTotal = subtotalSum + serviceFeeSum;
+
+      totalCountEl.textContent = totalCount;
+      totalAmountEl.textContent = `$${grandTotal.toLocaleString()}`;
+      subtotalEl.textContent = `$${subtotalSum.toLocaleString()}`;
+      serviceFeeEl.textContent = `$${serviceFeeSum.toLocaleString()}`;
+      grandTotalEl.textContent = `$${grandTotal.toLocaleString()}`;
+      copyBtn.disabled = totalCount === 0;
+      clearBtn.disabled = totalCount === 0;
+
+      const upgradeCount = orders.filter((o) => o.upgrade).length;
+      const dishCardsHtml = MENU.map((item) => {
+        const count = orders.filter((o) => o.dishId === item.id).length;
+        return `
+          <div class="rounded-xl border ${count > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5 flex items-center justify-between gap-2">
+            <span class="text-base sm:text-lg font-semibold text-stone-800 truncate">${item.name}</span>
+            <span class="text-lg sm:text-xl font-bold shrink-0 ${count > 0 ? 'text-amber-900' : 'text-stone-400'}">${count} 份</span>
+          </div>
+        `;
+      }).join('');
+
+      const upgradeCardHtml = `
+        <div class="sm:col-span-2 rounded-xl border ${upgradeCount > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5 flex items-center justify-between gap-2">
+          <span class="text-base sm:text-lg font-semibold text-stone-800 whitespace-nowrap">升級套餐（蛋糕＋飲品）</span>
+          <span class="text-lg sm:text-xl font-bold shrink-0 ${upgradeCount > 0 ? 'text-amber-900' : 'text-stone-400'}">${upgradeCount} 份</span>
+        </div>
+      `;
+
+      tallyEl.innerHTML = dishCardsHtml + upgradeCardHtml;
+
+      if (orders.length === 0) {
+        emptyEl.classList.remove('hidden');
+        listEl.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+      listEl.innerHTML = orders.map((order, idx) => {
+        const { total } = getOrderAmounts(order);
+        return `
+          <li class="py-3.5 flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl">
+                <span class="font-semibold text-stone-400">${idx + 1}.</span>
+                <span class="font-bold text-stone-900">${escapeHtml(order.name)}</span>
+                ${order.referrer ? `<span class="text-sm sm:text-base font-medium text-stone-500">（介紹人：${escapeHtml(order.referrer)}）</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl pl-6">
+                <span class="text-amber-800 font-semibold">${escapeHtml(order.dishName)}</span>
+                ${order.upgrade ? `<span class="text-sm sm:text-base font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">+升級套餐</span>` : ''}
+                ${isAdmin ? `<span class="text-stone-700 font-bold">$${total.toLocaleString()}</span>` : ''}
+              </div>
+            </div>
+            ${isAdmin ? `
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-edit-id="${order.id}"
+                  class="text-base font-semibold text-amber-800 hover:bg-amber-50 px-3 py-1.5 rounded-lg transition cursor-pointer"
+                >編輯</button>
+                <button
+                  type="button"
+                  data-remove-id="${order.id}"
+                  class="text-base font-semibold text-stone-500 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
+                >移除</button>
+              </div>
+            ` : ''}
+          </li>
+        `;
+      }).join('');
+    }
+
+    function renderMyOrders() {
+      const myOrders = orders.filter((o) => isOrderMine(o));
+      const countEl = document.getElementById('my-total-count');
+      const amountEl = document.getElementById('my-total-amount');
+      const emptyEl = document.getElementById('my-empty-state');
+      const listEl = document.getElementById('my-orders-list');
+
+      const myTotal = myOrders.reduce((sum, o) => sum + getOrderAmounts(o).total, 0);
+      countEl.textContent = myOrders.length;
+      amountEl.textContent = `$${myTotal.toLocaleString()}`;
+
+      if (myOrders.length === 0) {
+        emptyEl.classList.remove('hidden');
+        listEl.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.classList.remove('hidden');
+      listEl.innerHTML = myOrders.map((order, idx) => {
+        const { total } = getOrderAmounts(order);
+        return `
+          <li class="py-3.5 flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl">
+                <span class="font-semibold text-stone-400">${idx + 1}.</span>
+                <span class="font-bold text-stone-900">${escapeHtml(order.name)}</span>
+                ${order.referrer ? `<span class="text-sm sm:text-base font-medium text-stone-500">（介紹人：${escapeHtml(order.referrer)}）</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-2 text-lg sm:text-xl pl-6">
+                <span class="text-amber-800 font-semibold">${escapeHtml(order.dishName)}</span>
+                ${order.upgrade ? `<span class="text-sm sm:text-base font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">+升級套餐</span>` : ''}
+                <span class="text-stone-700 font-bold">$${total.toLocaleString()}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-edit-id="${order.id}"
+                class="text-base font-semibold text-amber-800 hover:bg-amber-50 px-3 py-1.5 rounded-lg transition cursor-pointer"
+              >編輯</button>
+              <button
+                type="button"
+                data-remove-id="${order.id}"
+                class="text-base font-semibold text-stone-500 hover:text-red-600 px-3 py-1.5 rounded-lg hover:bg-red-50 transition cursor-pointer"
+              >移除</button>
+            </div>
+          </li>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function buildCopyText() {
+      const subtotalSum = orders.reduce((sum, o) => sum + getOrderAmounts(o).base, 0);
+      const serviceFeeSum = orders.reduce((sum, o) => sum + getOrderAmounts(o).serviceFee, 0);
+      const grandTotal = subtotalSum + serviceFeeSum;
+      const upgradeCount = orders.filter((o) => o.upgrade).length;
+
+      const lines = [
+        '【與王老師共進晚餐交流】點餐明細',
+        '時間：12/15 (二) 17:30',
+        '地點：奕家親餐廳 2F（竹北市新泰路122號）',
+        '',
+        '--- 餐點統計 ---'
+      ];
+
+      MENU.forEach((item) => {
+        const count = orders.filter((o) => o.dishId === item.id).length;
+        if (count > 0) {
+          lines.push(isAdmin ? `• ${item.name} ($${item.price}) x ${count}` : `• ${item.name} x ${count}`);
+        }
+      });
+      if (upgradeCount > 0) {
+        lines.push(isAdmin ? `• 升級套餐（精緻蛋糕＋飲品 +$120）x ${upgradeCount}` : `• 升級套餐（精緻蛋糕＋飲品）x ${upgradeCount}`);
+      }
+
+      lines.push('');
+      lines.push(isAdmin ? '--- 用餐人明細（含10%服務費）---' : '--- 用餐人明細 ---');
+      orders.forEach((o, i) => {
+        const { total } = getOrderAmounts(o);
+        const refStr = o.referrer ? `（介紹人：${o.referrer}）` : '';
+        const upStr = o.upgrade ? '＋升級套餐' : '';
+        lines.push(isAdmin
+          ? `${i + 1}. ${o.name}${refStr}：${o.dishName}${upStr} $${total.toLocaleString()}`
+          : `${i + 1}. ${o.name}${refStr}：${o.dishName}${upStr}`);
+      });
+
+      lines.push('');
+      if (isAdmin) {
+        lines.push(`餐點小計：$${subtotalSum.toLocaleString()}`);
+        lines.push(`10% 服務費：$${serviceFeeSum.toLocaleString()}`);
+        lines.push(`總計（${orders.length} 份）：$${grandTotal.toLocaleString()}`);
+      } else {
+        lines.push(`總計：${orders.length} 份`);
+      }
+      return lines.join('\n');
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('已複製點餐明細！');
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('已複製點餐明細！');
+      } catch (e) {
+        showToast('複製失敗，請手動選取複製');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // Live price preview listeners
+    document.getElementById('menu-options').addEventListener('change', updatePricePreview);
+    document.getElementById('upgrade-no').addEventListener('change', updatePricePreview);
+    document.getElementById('upgrade-yes').addEventListener('change', updatePricePreview);
+
+    // My orders collapse toggle
+    document.getElementById('my-orders-toggle').addEventListener('click', () => {
+      isMyOrdersOpen = !isMyOrdersOpen;
+      const body = document.getElementById('my-orders-body');
+      const chevron = document.getElementById('my-orders-chevron');
+      const toggle = document.getElementById('my-orders-toggle');
+      toggle.setAttribute('aria-expanded', String(isMyOrdersOpen));
+      if (isMyOrdersOpen) {
+        body.classList.remove('hidden');
+        chevron.classList.add('rotate-180');
+      } else {
+        body.classList.add('hidden');
+        chevron.classList.remove('rotate-180');
+      }
+    });
+
+    // Summary collapse toggle
+    document.getElementById('summary-toggle').addEventListener('click', () => {
+      isSummaryOpen = !isSummaryOpen;
+      const body = document.getElementById('summary-body');
+      const chevron = document.getElementById('summary-chevron');
+      const toggle = document.getElementById('summary-toggle');
+      toggle.setAttribute('aria-expanded', String(isSummaryOpen));
+      if (isSummaryOpen) {
+        body.classList.remove('hidden');
+        chevron.classList.add('rotate-180');
+      } else {
+        body.classList.add('hidden');
+        chevron.classList.remove('rotate-180');
+      }
+    });
+
+    // Referrer "無" checkbox behavior
+    const referrerNoneEl = document.getElementById('referrer-none');
+    const referrerNameEl = document.getElementById('referrer-name');
+    referrerNoneEl.addEventListener('change', () => {
+      if (referrerNoneEl.checked) {
+        referrerNameEl.value = '';
+        referrerNameEl.disabled = true;
+        document.getElementById('referrer-error').classList.add('hidden');
+      } else {
+        referrerNameEl.disabled = false;
+        referrerNameEl.focus();
+      }
+    });
+    referrerNameEl.addEventListener('input', () => {
+      if (referrerNameEl.value.trim() && referrerNoneEl.checked) {
+        referrerNoneEl.checked = false;
+      }
+    });
+
+    // Submit order
+    document.getElementById('order-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('guest-name');
+      const referrerInput = document.getElementById('referrer-name');
+      const referrerNone = document.getElementById('referrer-none').checked;
+      const nameError = document.getElementById('name-error');
+      const referrerError = document.getElementById('referrer-error');
+      const dishError = document.getElementById('dish-error');
+
+      const name = nameInput.value.trim();
+      const rawReferrer = referrerInput.value.trim();
+      const referrer = referrerNone ? '無' : rawReferrer;
+      const selectedRadio = document.querySelector('input[name="dish"]:checked');
+      const upgrade = document.getElementById('upgrade-yes').checked;
+
+      let valid = true;
+      if (!name) {
+        nameError.classList.remove('hidden');
+        valid = false;
+      } else {
+        nameError.classList.add('hidden');
+      }
+
+      if (!referrerNone && !rawReferrer) {
+        referrerError.classList.remove('hidden');
+        valid = false;
+      } else {
+        referrerError.classList.add('hidden');
+      }
+
+      if (!selectedRadio) {
+        dishError.classList.remove('hidden');
+        valid = false;
+      } else {
+        dishError.classList.add('hidden');
+      }
+
+      if (!valid) return;
+
+      const dish = MENU.find((m) => m.id === selectedRadio.value);
+      if (!dish) return;
+
+      const orderId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const newOrder = {
+        id: orderId,
+        ownerId: clientId,
+        name,
+        referrer,
+        dishId: dish.id,
+        dishName: dish.name,
+        price: dish.price,
+        upgrade
+      };
+      orders.push(newOrder);
+
+      myOrderIds.push(orderId);
+      saveMyOrdersCookie();
+      renderMyOrders();
+      renderSummary();
+      syncToSheet('add', { order: newOrder });
+
+      nameInput.value = '';
+      referrerInput.value = '';
+      referrerInput.disabled = false;
+      document.getElementById('referrer-none').checked = false;
+      selectedRadio.checked = false;
+      document.getElementById('upgrade-no').checked = true;
+      updatePricePreview();
+      // Auto-expand "我的點餐紀錄" and scroll to it
+      isMyOrdersOpen = true;
+      document.getElementById('my-orders-body').classList.remove('hidden');
+      document.getElementById('my-orders-chevron').classList.add('rotate-180');
+      document.getElementById('my-orders-toggle').setAttribute('aria-expanded', 'true');
+
+      showToast(`點餐成功！已加入 ${name} 的餐點`);
+      setTimeout(() => {
+        document.getElementById('my-orders-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    });
+
+    // Order list actions (my orders edit/remove + admin edit/remove)
+    const editModal = document.getElementById('edit-modal');
+    function handleOrderAction(e) {
+      const removeBtn = e.target.closest('[data-remove-id]');
+      if (removeBtn) {
+        const id = removeBtn.getAttribute('data-remove-id');
+        const target = orders.find((o) => o.id === id);
+        if (!target) return;
+        if (!isAdmin && !isOrderMine(target)) {
+          showToast('只能移除自己登記的餐點');
+          return;
+        }
+        orders = orders.filter((o) => o.id !== id);
+        myOrderIds = myOrderIds.filter((oid) => oid !== id);
+        saveMyOrdersCookie();
+        renderMyOrders();
+        renderSummary();
+        syncToSheet('delete', { id });
+        showToast('已移除');
+        return;
+      }
+
+      const editBtn = e.target.closest('[data-edit-id]');
+      if (editBtn) {
+        const id = editBtn.getAttribute('data-edit-id');
+        const target = orders.find((o) => o.id === id);
+        if (!target) return;
+        if (!isAdmin && !isOrderMine(target)) {
+          showToast('只能編輯自己登記的餐點');
+          return;
+        }
+        document.getElementById('edit-order-id').value = target.id;
+        document.getElementById('edit-name').value = target.name;
+        const isRefNone = target.referrer === '無';
+        document.getElementById('edit-referrer-none').checked = isRefNone;
+        document.getElementById('edit-referrer').value = isRefNone ? '' : (target.referrer || '');
+        document.getElementById('edit-referrer').disabled = isRefNone;
+        document.getElementById('edit-dish').value = target.dishId;
+        document.getElementById('edit-upgrade').checked = Boolean(target.upgrade);
+        document.getElementById('edit-error').classList.add('hidden');
+        editModal.classList.remove('hidden');
+        editModal.classList.add('flex');
+      }
+    }
+    document.getElementById('my-orders-list').addEventListener('click', handleOrderAction);
+    document.getElementById('orders-list').addEventListener('click', handleOrderAction);
+
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+      editModal.classList.add('hidden');
+      editModal.classList.remove('flex');
+    });
+
+    document.getElementById('edit-referrer-none').addEventListener('change', (e) => {
+      const input = document.getElementById('edit-referrer');
+      if (e.target.checked) {
+        input.value = '';
+        input.disabled = true;
+      } else {
+        input.disabled = false;
+      }
+    });
+
+    document.getElementById('edit-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('edit-order-id').value;
+      const newName = document.getElementById('edit-name').value.trim();
+      const newReferrer = document.getElementById('edit-referrer-none').checked
+        ? '無'
+        : document.getElementById('edit-referrer').value.trim();
+      const newDishId = document.getElementById('edit-dish').value;
+      const newUpgrade = document.getElementById('edit-upgrade').checked;
+      const err = document.getElementById('edit-error');
+
+      if (!newName) {
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+
+      const dish = MENU.find((m) => m.id === newDishId);
+      if (!dish) return;
+
+      let updatedOrder = null;
+      orders = orders.map((o) => {
+        if (o.id === id) {
+          updatedOrder = {
+            ...o,
+            name: newName,
+            referrer: newReferrer,
+            dishId: dish.id,
+            dishName: dish.name,
+            price: dish.price,
+            upgrade: newUpgrade
+          };
+          return updatedOrder;
+        }
+        return o;
+      });
+
+      renderMyOrders();
+      renderSummary();
+      if (updatedOrder) syncToSheet('update', { order: updatedOrder });
+      editModal.classList.add('hidden');
+      editModal.classList.remove('flex');
+      showToast('已更新餐點');
+    });
+
+    // Admin unlock / lock
+    const adminModal = document.getElementById('admin-modal');
+    document.getElementById('admin-btn').addEventListener('click', () => {
+      if (isAdmin) {
+        isAdmin = false;
+        renderAdminUI();
+        renderSummary();
+        showToast('已鎖定管理員模式');
+        return;
+      }
+      document.getElementById('admin-password').value = '';
+      document.getElementById('admin-error').classList.add('hidden');
+      adminModal.classList.remove('hidden');
+      adminModal.classList.add('flex');
+      document.getElementById('admin-password').focus();
+    });
+
+    document.getElementById('cancel-admin-btn').addEventListener('click', () => {
+      adminModal.classList.add('hidden');
+      adminModal.classList.remove('flex');
+    });
+
+    document.getElementById('admin-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pwd = document.getElementById('admin-password').value.trim();
+      const err = document.getElementById('admin-error');
+      if (pwd === ADMIN_PASS) {
+        isAdmin = true;
+        adminModal.classList.add('hidden');
+        adminModal.classList.remove('flex');
+        renderAdminUI();
+        renderSummary();
+        showToast('已解鎖管理員模式');
+      } else {
+        err.classList.remove('hidden');
+      }
+    });
+
+    // Copy & Clear
+    document.getElementById('copy-btn').addEventListener('click', () => {
+      if (!isAdmin || orders.length === 0) return;
+      copyText(buildCopyText());
+    });
+
+    const confirmModal = document.getElementById('confirm-modal');
+    document.getElementById('clear-btn').addEventListener('click', () => {
+      if (!isAdmin || orders.length === 0) return;
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    });
+
+    document.getElementById('cancel-clear-btn').addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+    });
+
+    document.getElementById('confirm-clear-btn').addEventListener('click', () => {
+      if (!isAdmin) return;
+      orders = [];
+      myOrderIds = [];
+      saveMyOrdersCookie();
+      renderMyOrders();
+      renderSummary();
+      syncToSheet('clear', {});
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+      showToast('已清空全部點餐');
+    });
+
+    // 導航按鈕：LINE 等 App 內建瀏覽器會擋 target="_blank" / window.open，
+    // 改為在同一視窗直接跳轉，避免點擊沒反應
+    (function setupMapNav() {
+      const btn = document.getElementById('nav-map-btn');
+      const MAP_QUERY = '奕家親餐廳 竹北市新泰路122號';
+      const webUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(MAP_QUERY);
+      const ua = navigator.userAgent || '';
+      const isLine = /\bLine\//i.test(ua);
+      const isInApp = isLine || /FBAN|FBAV|Instagram|MicroMessenger|WhatsApp/i.test(ua);
+      const isAndroid = /Android/i.test(ua);
+
+      if (isLine) {
+        // LINE 會把帶有 openExternalBrowser=1 的網址交給手機預設瀏覽器開啟
+        btn.href = webUrl + '&openExternalBrowser=1';
+      } else if (isInApp && isAndroid) {
+        // 其他 Android App 內建瀏覽器：用 intent 直接叫起 Google 地圖 App，找不到則回退網頁版
+        btn.href = 'intent://maps.google.com/maps?q=' + encodeURIComponent(MAP_QUERY) +
+          '#Intent;scheme=https;package=com.google.android.apps.maps;S.browser_fallback_url=' +
+          encodeURIComponent(webUrl) + ';end';
+      } else if (!isInApp) {
+        // 一般瀏覽器：另開分頁，保留點餐頁面
+        btn.target = '_blank';
+        btn.rel = 'noopener noreferrer';
+      }
+
+      btn.addEventListener('click', (e) => {
+        if (!isInApp) return; // 一般瀏覽器走預設行為
+        e.preventDefault();
+        window.location.href = btn.href;
+      });
+    })();
+
+    initClientIdentity();
+    renderMenu();
+    renderAdminUI();
+    renderMyOrders();
+    renderSummary();
+    loadOrders();
+  </script>
+</body>
+</html>
