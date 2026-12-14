@@ -10,7 +10,13 @@ const DISH_MAP = {
   '西京燒鮭魚': 'dish-4'
 };
 
-const CACHE_KEY = 'orders_json_v1';
+const CACHE_KEY = 'orders_json_v2';
+const API_VERSION = 2; // 打開網頁應用程式網址時會看到 "version":2，代表已是新版
+
+// 試算表欄位：A 編號｜B 裝置｜C 用餐人｜D 介紹人｜E 餐點｜F 價格｜G 升級套餐｜H 服務費｜I 合計｜J 時間｜K 飲品｜L 葷素
+const COL_DRINK = 11;
+const COL_MEAT = 12;
+const NUM_COLS = 12;
 const CACHE_SECONDS = 600; // 10 分鐘；有人直接改試算表時，最多 10 分鐘後也會自動更新
 
 function getSheet() {
@@ -21,7 +27,8 @@ function readAllOrdersFromSheet() {
   const sheet = getSheet();
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const rows = sheet.getRange(2, 1, lastRow - 1, 10).getValues();
+  const width = Math.min(NUM_COLS, sheet.getMaxColumns());
+  const rows = sheet.getRange(2, 1, lastRow - 1, width).getValues();
   return rows
     .filter((r) => r[0])
     .map((r) => ({
@@ -32,13 +39,15 @@ function readAllOrdersFromSheet() {
       dishName: String(r[4]),
       dishId: DISH_MAP[String(r[4])] || 'dish-1',
       price: Number(r[5]) || 0,
-      upgrade: String(r[6]).indexOf('是') === 0
+      upgrade: String(r[6]).indexOf('是') === 0,
+      drink: String(r[COL_DRINK - 1] || ''),
+      meatType: String(r[COL_MEAT - 1] || '')
     }));
 }
 
 // 從試算表重新讀取，並寫回快取
 function refreshCache() {
-  const json = JSON.stringify({ orders: readAllOrdersFromSheet() });
+  const json = JSON.stringify({ version: API_VERSION, orders: readAllOrdersFromSheet() });
   try {
     CacheService.getScriptCache().put(CACHE_KEY, json, CACHE_SECONDS);
   } catch (err) {
@@ -55,6 +64,16 @@ function getOrdersJson() {
 
 function clearCache() {
   CacheService.getScriptCache().remove(CACHE_KEY);
+}
+
+// 第一列標題補上「飲品」「葷素」
+function ensureHeaders(sheet) {
+  if (sheet.getMaxColumns() < NUM_COLS) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), NUM_COLS - sheet.getMaxColumns());
+  }
+  const head = sheet.getRange(1, COL_DRINK, 1, 2);
+  const v = head.getValues()[0];
+  if (!v[0] || !v[1]) head.setValues([['飲品', '葷素']]);
 }
 
 function textOut(json) {
@@ -74,6 +93,7 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     const sheet = getSheet();
     const action = body.action;
+    ensureHeaders(sheet);
 
     if (action === 'add' && body.order) {
       const o = body.order;
@@ -82,7 +102,8 @@ function doPost(e) {
       sheet.appendRow([
         o.id, o.ownerId, o.name, o.referrer || '',
         o.dishName, o.price, o.upgrade ? '是 (+$120)' : '否',
-        fee, base + fee, new Date()
+        fee, base + fee, new Date(),
+        o.upgrade ? (o.drink || '') : '', o.meatType || ''
       ]);
     } else if (action === 'update' && body.order) {
       const o = body.order;
@@ -96,6 +117,9 @@ function doPost(e) {
             sheet.getRange(i + 2, 3, 1, 7).setValues([[
               o.name, o.referrer || '', o.dishName, o.price,
               o.upgrade ? '是 (+$120)' : '否', fee, base + fee
+            ]]);
+            sheet.getRange(i + 2, COL_DRINK, 1, 2).setValues([[
+              o.upgrade ? (o.drink || '') : '', o.meatType || ''
             ]]);
             break;
           }

@@ -150,6 +150,26 @@
             <!-- Rendered by JS -->
           </div>
           <p id="dish-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇一項餐點</p>
+          <div id="meat-options" class="hidden mt-3 rounded-xl border-2 border-amber-200 bg-amber-50/60 p-3.5">
+            <span class="block text-lg font-bold text-stone-900 mb-2">三杯杏鮑菇：要葷還是素？</span>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="dish-card">
+                <input type="radio" id="meat-1" name="meatType" value="葷" class="sr-only" />
+                <label for="meat-1" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">葷</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="meat-2" name="meatType" value="素" class="sr-only" />
+                <label for="meat-2" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">素</span>
+                </label>
+              </div>
+            </div>
+            <p id="meat-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇葷或素</p>
+          </div>
         </div>
 
         <!-- Set Upgrade Option -->
@@ -173,6 +193,40 @@
                 <span class="text-xl font-bold text-amber-800">是</span>
               </label>
             </div>
+          </div>
+          <div id="drink-options" class="hidden mt-3 rounded-xl border-2 border-amber-200 bg-amber-50/60 p-3.5">
+            <span class="block text-lg font-bold text-stone-900 mb-2">選擇套餐飲品</span>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="dish-card">
+                <input type="radio" id="drink-1" name="drink" value="美式咖啡" class="sr-only" />
+                <label for="drink-1" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">美式咖啡</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="drink-2" name="drink" value="白桃烏龍" class="sr-only" />
+                <label for="drink-2" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">白桃烏龍</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="drink-3" name="drink" value="柳橙汁（冰）" class="sr-only" />
+                <label for="drink-3" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">柳橙汁（冰）</span>
+                </label>
+              </div>
+              <div class="dish-card">
+                <input type="radio" id="drink-4" name="drink" value="甘草菊花茶（熱）" class="sr-only" />
+                <label for="drink-4" class="dish-label flex items-center gap-2 px-3 py-3 rounded-xl border-2 border-stone-200 bg-white hover:border-amber-400 transition cursor-pointer select-none">
+                  <span class="check-dot w-5 h-5 rounded-full border-2 border-stone-300 flex items-center justify-center shrink-0 transition"></span>
+                  <span class="text-base sm:text-lg font-bold text-stone-900 leading-tight">甘草菊花茶（熱）</span>
+                </label>
+              </div>
+            </div>
+            <p id="drink-error" class="hidden text-base font-medium text-red-600 mt-2">請選擇一種飲品</p>
           </div>
         </div>
 
@@ -339,10 +393,28 @@
             class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700"
           ></select>
         </div>
+        <div id="edit-meat-row" class="hidden flex items-center gap-2">
+          <label for="edit-meat" class="w-14 shrink-0 text-base font-bold text-stone-700">葷素</label>
+          <select id="edit-meat" class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700">
+            <option value="">請選擇</option>
+            <option value="葷">葷</option>
+            <option value="素">素</option>
+          </select>
+        </div>
         <label class="flex items-center gap-2 pl-16 cursor-pointer select-none">
           <input type="checkbox" id="edit-upgrade" class="w-4 h-4 accent-amber-700 cursor-pointer shrink-0" />
           <span class="text-base font-semibold text-stone-800">升級套餐 <span class="text-stone-500 font-normal">(+$120)</span></span>
         </label>
+        <div id="edit-drink-row" class="hidden flex items-center gap-2">
+          <label for="edit-drink" class="w-14 shrink-0 text-base font-bold text-stone-700">飲品</label>
+          <select id="edit-drink" class="flex-1 min-w-0 rounded-lg border-2 border-stone-300 px-2.5 py-2 text-base text-stone-900 bg-white focus:outline-none focus:border-amber-700">
+            <option value="">請選擇</option>
+            <option value="美式咖啡">美式咖啡</option>
+            <option value="白桃烏龍">白桃烏龍</option>
+            <option value="柳橙汁（冰）">柳橙汁（冰）</option>
+            <option value="甘草菊花茶（熱）">甘草菊花茶（熱）</option>
+          </select>
+        </div>
         <p id="edit-error" class="hidden text-sm font-medium text-red-600">請輸入用餐人姓名</p>
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button type="button" id="cancel-edit-btn" class="py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
@@ -492,6 +564,20 @@
       return { base, serviceFee, total: base + serviceFee };
     }
 
+    const DRINKS = ['美式咖啡', '白桃烏龍', '柳橙汁（冰）', '甘草菊花茶（熱）'];
+    const MEAT_DISH_ID = 'dish-1'; // 三杯杏鮑菇可選葷／素
+    const MEAT_TYPES = ['葷', '素'];
+
+    // 顯示用：三杯杏鮑菇（素）
+    function displayDish(order) {
+      return order.dishName + (order.meatType ? `（${order.meatType}）` : '');
+    }
+
+    // 列表上的飲品短名稱：柳橙汁（冰）→ 柳橙汁
+    function shortDrink(drink) {
+      return String(drink || '').replace(/（.*?）|\(.*?\)/g, '');
+    }
+
     // 餐點改名前的舊名稱，讀到舊資料時對應回同一道餐點
     const DISH_ALIASES = { '紅燒牛肉麵': 'dish-3' };
 
@@ -507,7 +593,9 @@
           dishName: dish ? dish.name : o.dishName,
           price: Number(o.price) || 0,
           referrer: o.referrer || '',
-          upgrade: Boolean(o.upgrade)
+          upgrade: Boolean(o.upgrade),
+          drink: o.upgrade ? (o.drink || '') : '',
+          meatType: dishId === MEAT_DISH_ID ? (o.meatType || '') : ''
         };
       });
     }
@@ -687,20 +775,48 @@
       clearBtn.disabled = totalCount === 0;
 
       const upgradeCount = orders.filter((o) => o.upgrade).length;
+      const breakdownHtml = (parts) => parts.length
+        ? `<div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-stone-600">${parts.map((t) => `<span>${t}</span>`).join('')}</div>`
+        : '';
+
       const dishCardsHtml = MENU.map((item) => {
-        const count = orders.filter((o) => o.dishId === item.id).length;
+        const list = orders.filter((o) => o.dishId === item.id);
+        const count = list.length;
+        let sub = '';
+        if (item.id === MEAT_DISH_ID && count > 0) {
+          const parts = MEAT_TYPES
+            .map((t) => [t, list.filter((o) => o.meatType === t).length])
+            .filter(([, n]) => n > 0)
+            .map(([t, n]) => `${t} ${n}`);
+          const unknown = list.filter((o) => !o.meatType).length;
+          if (unknown) parts.push(`未選 ${unknown}`);
+          sub = breakdownHtml(parts);
+        }
         return `
-          <div class="rounded-xl border ${count > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5 flex items-center justify-between gap-2">
-            <span class="text-base sm:text-lg font-semibold text-stone-800 truncate">${item.name}</span>
-            <span class="text-lg sm:text-xl font-bold shrink-0 ${count > 0 ? 'text-amber-900' : 'text-stone-400'}">${count} 份</span>
+          <div class="rounded-xl border ${count > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-base sm:text-lg font-semibold text-stone-800 truncate">${item.name}</span>
+              <span class="text-lg sm:text-xl font-bold shrink-0 ${count > 0 ? 'text-amber-900' : 'text-stone-400'}">${count} 份</span>
+            </div>
+            ${sub}
           </div>
         `;
       }).join('');
 
+      const upgraded = orders.filter((o) => o.upgrade);
+      const drinkParts = DRINKS
+        .map((d) => [d, upgraded.filter((o) => o.drink === d).length])
+        .filter(([, n]) => n > 0)
+        .map(([d, n]) => `${d} ${n}`);
+      const noDrink = upgraded.filter((o) => !o.drink).length;
+      if (noDrink) drinkParts.push(`未選飲品 ${noDrink}`);
       const upgradeCardHtml = `
-        <div class="sm:col-span-2 rounded-xl border ${upgradeCount > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5 flex items-center justify-between gap-2">
-          <span class="text-base sm:text-lg font-semibold text-stone-800 whitespace-nowrap">升級套餐（蛋糕＋飲品）</span>
-          <span class="text-lg sm:text-xl font-bold shrink-0 ${upgradeCount > 0 ? 'text-amber-900' : 'text-stone-400'}">${upgradeCount} 份</span>
+        <div class="sm:col-span-2 rounded-xl border ${upgradeCount > 0 ? 'border-amber-300 bg-amber-50' : 'border-stone-200 bg-stone-50'} p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-base sm:text-lg font-semibold text-stone-800 whitespace-nowrap">升級套餐（蛋糕＋飲品）</span>
+            <span class="text-lg sm:text-xl font-bold shrink-0 ${upgradeCount > 0 ? 'text-amber-900' : 'text-stone-400'}">${upgradeCount} 份</span>
+          </div>
+          ${breakdownHtml(drinkParts)}
         </div>
       `;
 
@@ -778,8 +894,8 @@
           ${showTime ? formatOrderTime(order) : ''}
           <div class="min-w-0 flex-1 flex items-center gap-1.5">
             ${nameHtml}
-            <span class="shrink min-w-0 truncate text-[15px] min-[380px]:text-base sm:text-lg font-semibold text-amber-800">${escapeHtml(order.dishName)}</span>
-            ${order.upgrade ? `<span class="shrink-0 text-[11px] leading-4 font-semibold px-1 rounded bg-amber-100 text-amber-900">升級</span>` : ''}
+            <span class="shrink min-w-0 truncate text-[15px] min-[380px]:text-base sm:text-lg font-semibold text-amber-800">${escapeHtml(displayDish(order))}</span>
+            ${order.upgrade ? `<span class="shrink-0 text-[11px] leading-4 font-semibold px-1 rounded bg-amber-100 text-amber-900 whitespace-nowrap">+${escapeHtml(order.drink ? shortDrink(order.drink) : '升級')}</span>` : ''}
           </div>
           ${showPrice ? `<span class="shrink-0 text-[15px] min-[380px]:text-base sm:text-lg font-bold text-stone-800">$${total.toLocaleString()}</span>` : ''}
           ${showActions ? `
@@ -820,13 +936,24 @@
       ];
 
       MENU.forEach((item) => {
-        const count = orders.filter((o) => o.dishId === item.id).length;
+        const list = orders.filter((o) => o.dishId === item.id);
+        const count = list.length;
         if (count > 0) {
           lines.push(isAdmin ? `• ${item.name} ($${item.price}) x ${count}` : `• ${item.name} x ${count}`);
+          if (item.id === MEAT_DISH_ID) {
+            MEAT_TYPES.forEach((t) => {
+              const n = list.filter((o) => o.meatType === t).length;
+              if (n > 0) lines.push(`    - ${t} x ${n}`);
+            });
+          }
         }
       });
       if (upgradeCount > 0) {
         lines.push(isAdmin ? `• 升級套餐（精緻蛋糕＋飲品 +$120）x ${upgradeCount}` : `• 升級套餐（精緻蛋糕＋飲品）x ${upgradeCount}`);
+        DRINKS.forEach((d) => {
+          const n = orders.filter((o) => o.upgrade && o.drink === d).length;
+          if (n > 0) lines.push(`    - ${d} x ${n}`);
+        });
       }
 
       lines.push('');
@@ -834,10 +961,10 @@
       orders.forEach((o, i) => {
         const { total } = getOrderAmounts(o);
         const refStr = o.referrer ? `（介紹人：${o.referrer}）` : '';
-        const upStr = o.upgrade ? '＋升級套餐' : '';
+        const upStr = o.upgrade ? `＋升級套餐${o.drink ? '（' + o.drink + '）' : ''}` : '';
         lines.push(isAdmin
-          ? `${i + 1}. ${o.name}${refStr}：${o.dishName}${upStr} $${total.toLocaleString()}`
-          : `${i + 1}. ${o.name}${refStr}：${o.dishName}${upStr}`);
+          ? `${i + 1}. ${o.name}${refStr}：${displayDish(o)}${upStr} $${total.toLocaleString()}`
+          : `${i + 1}. ${o.name}${refStr}：${displayDish(o)}${upStr}`);
       });
 
       lines.push('');
@@ -878,9 +1005,21 @@
     }
 
     // Live price preview listeners
-    document.getElementById('menu-options').addEventListener('change', updatePricePreview);
-    document.getElementById('upgrade-no').addEventListener('change', updatePricePreview);
-    document.getElementById('upgrade-yes').addEventListener('change', updatePricePreview);
+    // 選三杯杏鮑菇才出現「葷／素」，選升級套餐才出現「飲品」
+    function syncOptionPanels() {
+      const dishRadio = document.querySelector('input[name="dish"]:checked');
+      const showMeat = Boolean(dishRadio && dishRadio.value === MEAT_DISH_ID);
+      const showDrink = document.getElementById('upgrade-yes').checked;
+      document.getElementById('meat-options').classList.toggle('hidden', !showMeat);
+      document.getElementById('drink-options').classList.toggle('hidden', !showDrink);
+      if (!showMeat) document.getElementById('meat-error').classList.add('hidden');
+      if (!showDrink) document.getElementById('drink-error').classList.add('hidden');
+    }
+    document.getElementById('menu-options').addEventListener('change', () => { updatePricePreview(); syncOptionPanels(); });
+    document.getElementById('upgrade-no').addEventListener('change', () => { updatePricePreview(); syncOptionPanels(); });
+    document.getElementById('upgrade-yes').addEventListener('change', () => { updatePricePreview(); syncOptionPanels(); });
+    document.getElementById('meat-options').addEventListener('change', () => document.getElementById('meat-error').classList.add('hidden'));
+    document.getElementById('drink-options').addEventListener('change', () => document.getElementById('drink-error').classList.add('hidden'));
 
     // Venue (address & transport) collapse toggle, collapsed by default
     document.getElementById('venue-toggle').addEventListener('click', () => {
@@ -980,6 +1119,17 @@
         dishError.classList.add('hidden');
       }
 
+      const meatRadio = document.querySelector('input[name="meatType"]:checked');
+      const needMeat = Boolean(selectedRadio && selectedRadio.value === MEAT_DISH_ID);
+      const meatType = needMeat && meatRadio ? meatRadio.value : '';
+      document.getElementById('meat-error').classList.toggle('hidden', !(needMeat && !meatType));
+      if (needMeat && !meatType) valid = false;
+
+      const drinkRadio = document.querySelector('input[name="drink"]:checked');
+      const drink = upgrade && drinkRadio ? drinkRadio.value : '';
+      document.getElementById('drink-error').classList.toggle('hidden', !(upgrade && !drink));
+      if (upgrade && !drink) valid = false;
+
       if (!valid) return;
 
       const dish = MENU.find((m) => m.id === selectedRadio.value);
@@ -994,7 +1144,9 @@
         dishId: dish.id,
         dishName: dish.name,
         price: dish.price,
-        upgrade
+        upgrade,
+        drink,
+        meatType
       };
       orders.push(newOrder);
 
@@ -1010,6 +1162,8 @@
       document.getElementById('referrer-none').checked = false;
       selectedRadio.checked = false;
       document.getElementById('upgrade-no').checked = true;
+      document.querySelectorAll('input[name="meatType"], input[name="drink"]').forEach((r) => { r.checked = false; });
+      syncOptionPanels();
       updatePricePreview();
       // Auto-expand "恭喜點餐完成" and scroll to it
       isMyOrdersOpen = true;
@@ -1076,7 +1230,7 @@
         }
         pendingRemoveId = id;
         document.getElementById('remove-modal-detail').innerHTML =
-          `<span class="font-bold">${escapeHtml(target.name)}</span>：<span class="text-amber-800 font-semibold">${escapeHtml(target.dishName)}</span>${target.upgrade ? '＋升級套餐' : ''}`;
+          `<span class="font-bold">${escapeHtml(target.name)}</span>：<span class="text-amber-800 font-semibold">${escapeHtml(displayDish(target))}</span>${target.upgrade ? `＋升級套餐${target.drink ? '（' + escapeHtml(target.drink) + '）' : ''}` : ''}`;
         removeModal.classList.remove('hidden');
         removeModal.classList.add('flex');
         placeModalNear(removeModal, removeBtn);
@@ -1100,6 +1254,9 @@
         document.getElementById('edit-referrer').disabled = isRefNone;
         document.getElementById('edit-dish').value = target.dishId;
         document.getElementById('edit-upgrade').checked = Boolean(target.upgrade);
+        document.getElementById('edit-meat').value = target.meatType || '';
+        document.getElementById('edit-drink').value = target.drink || '';
+        syncEditRows();
         document.getElementById('edit-error').classList.add('hidden');
         editModal.classList.remove('hidden');
         editModal.classList.add('flex');
@@ -1113,6 +1270,15 @@
       editModal.classList.add('hidden');
       editModal.classList.remove('flex');
     });
+
+    function syncEditRows() {
+      const isMeatDish = document.getElementById('edit-dish').value === MEAT_DISH_ID;
+      const isUpgrade = document.getElementById('edit-upgrade').checked;
+      document.getElementById('edit-meat-row').classList.toggle('hidden', !isMeatDish);
+      document.getElementById('edit-drink-row').classList.toggle('hidden', !isUpgrade);
+    }
+    document.getElementById('edit-dish').addEventListener('change', syncEditRows);
+    document.getElementById('edit-upgrade').addEventListener('change', syncEditRows);
 
     document.getElementById('edit-referrer-none').addEventListener('change', (e) => {
       const input = document.getElementById('edit-referrer');
@@ -1133,9 +1299,16 @@
         : document.getElementById('edit-referrer').value.trim();
       const newDishId = document.getElementById('edit-dish').value;
       const newUpgrade = document.getElementById('edit-upgrade').checked;
+      const newMeat = newDishId === MEAT_DISH_ID ? document.getElementById('edit-meat').value : '';
+      const newDrink = newUpgrade ? document.getElementById('edit-drink').value : '';
       const err = document.getElementById('edit-error');
 
-      if (!newName) {
+      let errMsg = '';
+      if (!newName) errMsg = '請輸入用餐人姓名';
+      else if (newDishId === MEAT_DISH_ID && !newMeat) errMsg = '請選擇葷或素';
+      else if (newUpgrade && !newDrink) errMsg = '請選擇套餐飲品';
+      if (errMsg) {
+        err.textContent = errMsg;
         err.classList.remove('hidden');
         return;
       }
@@ -1154,7 +1327,9 @@
             dishId: dish.id,
             dishName: dish.name,
             price: dish.price,
-            upgrade: newUpgrade
+            upgrade: newUpgrade,
+            drink: newDrink,
+            meatType: newMeat
           };
           return updatedOrder;
         }
