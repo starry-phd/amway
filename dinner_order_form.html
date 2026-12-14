@@ -18,6 +18,8 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;600;700&display=swap');
+    @keyframes flashInvalid { 0%, 60% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.45); } 100% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0); } }
+    .flash-invalid { animation: flashInvalid 1.6s ease-out; border-radius: 0.75rem; }
     html {
       -webkit-text-size-adjust: 100%;
       text-size-adjust: 100%;
@@ -147,7 +149,7 @@
         </div>
 
         <div>
-          <span class="block text-xl sm:text-2xl font-bold text-stone-900 mb-3">
+          <span id="dish-heading" class="block text-xl sm:text-2xl font-bold text-stone-900 mb-3">
             選擇餐點
           </span>
           <div id="menu-options" class="grid grid-cols-1 gap-3">
@@ -1125,6 +1127,18 @@
     });
 
     // Submit order
+    // 捲動到未填欄位（避開置頂標題），並短暫以紅框提示
+    function scrollToInvalid(el, focusEl) {
+      if (!el) return;
+      const header = document.querySelector('header');
+      el.style.scrollMarginTop = ((header ? header.offsetHeight : 0) + 16) + 'px';
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { el.scrollIntoView(true); }
+      if (focusEl) setTimeout(() => { try { focusEl.focus({ preventScroll: true }); } catch (_) { focusEl.focus(); } }, 350);
+      const box = el.id === 'meat-options' || el.id === 'drink-options' ? el : (el.parentElement || el);
+      box.classList.add('flash-invalid');
+      setTimeout(() => box.classList.remove('flash-invalid'), 1600);
+    }
+
     document.getElementById('order-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const nameInput = document.getElementById('guest-name');
@@ -1141,7 +1155,10 @@
       const upgrade = document.getElementById('upgrade-yes').checked;
 
       let valid = true;
+      let firstInvalid = null; // 第一個未填的欄位，送出失敗時捲動過去
+      const markInvalid = (el, focusEl) => { if (!firstInvalid) firstInvalid = { el, focusEl }; };
       if (!name) {
+        markInvalid(document.querySelector('label[for="guest-name"]'), nameInput);
         nameError.classList.remove('hidden');
         valid = false;
       } else {
@@ -1149,6 +1166,7 @@
       }
 
       if (!referrerNone && !rawReferrer) {
+        markInvalid(document.querySelector('label[for="referrer-name"]'), referrerInput);
         referrerError.classList.remove('hidden');
         valid = false;
       } else {
@@ -1156,6 +1174,7 @@
       }
 
       if (!selectedRadio) {
+        markInvalid(document.getElementById('dish-heading'));
         dishError.classList.remove('hidden');
         valid = false;
       } else {
@@ -1166,14 +1185,17 @@
       const needMeat = Boolean(selectedRadio && selectedRadio.value === MEAT_DISH_ID);
       const meatType = needMeat && meatRadio ? meatRadio.value : '';
       document.getElementById('meat-error').classList.toggle('hidden', !(needMeat && !meatType));
-      if (needMeat && !meatType) valid = false;
+      if (needMeat && !meatType) { valid = false; markInvalid(document.getElementById('meat-options')); }
 
       const drinkRadio = document.querySelector('input[name="drink"]:checked');
       const drink = upgrade && drinkRadio ? drinkRadio.value : '';
       document.getElementById('drink-error').classList.toggle('hidden', !(upgrade && !drink));
-      if (upgrade && !drink) valid = false;
+      if (upgrade && !drink) { valid = false; markInvalid(document.getElementById('drink-options')); }
 
-      if (!valid) return;
+      if (!valid) {
+        if (firstInvalid) scrollToInvalid(firstInvalid.el, firstInvalid.focusEl);
+        return;
+      }
 
       const dish = MENU.find((m) => m.id === selectedRadio.value);
       if (!dish) return;
@@ -1351,6 +1373,9 @@
       else if (newDishId === MEAT_DISH_ID && !newMeat) errMsg = '請選擇高湯：葷或純素';
       else if (newUpgrade && !newDrink) errMsg = '請選擇套餐飲品';
       if (errMsg) {
+        const focusId = !newName ? 'edit-name' : (newDishId === MEAT_DISH_ID && !newMeat) ? 'edit-meat' : 'edit-drink';
+        const f = document.getElementById(focusId);
+        if (f) { f.scrollIntoView({ block: 'nearest' }); f.focus(); }
         err.textContent = errMsg;
         err.classList.remove('hidden');
         return;
