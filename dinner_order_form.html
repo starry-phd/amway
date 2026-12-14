@@ -351,6 +351,18 @@
     </div>
   </div>
 
+  <!-- Confirm Remove Modal -->
+  <div id="remove-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+      <h3 class="text-xl font-bold text-stone-900 mb-2">確定要移除這份餐點嗎？</h3>
+      <p id="remove-modal-detail" class="text-lg text-stone-700 mb-5"></p>
+      <div class="flex justify-end gap-3">
+        <button type="button" id="cancel-remove-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+        <button type="button" id="confirm-remove-btn" class="px-4 py-2.5 text-base font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer">確定移除</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden bg-stone-900 text-white text-base sm:text-lg font-semibold px-5 py-3 rounded-full shadow-lg"></div>
 
@@ -967,6 +979,32 @@
 
     // Order list actions (my orders edit/remove + admin edit/remove)
     const editModal = document.getElementById('edit-modal');
+    const removeModal = document.getElementById('remove-modal');
+    let pendingRemoveId = null;
+    function closeRemoveModal() {
+      pendingRemoveId = null;
+      removeModal.classList.add('hidden');
+      removeModal.classList.remove('flex');
+    }
+    document.getElementById('cancel-remove-btn').addEventListener('click', closeRemoveModal);
+    removeModal.addEventListener('click', (e) => {
+      if (e.target === removeModal) closeRemoveModal();
+    });
+    document.getElementById('confirm-remove-btn').addEventListener('click', () => {
+      const id = pendingRemoveId;
+      closeRemoveModal();
+      if (!id) return;
+      const target = orders.find((o) => o.id === id);
+      if (!target || (!isAdmin && !isOrderMine(target))) return;
+      orders = orders.filter((o) => o.id !== id);
+      myOrderIds = myOrderIds.filter((oid) => oid !== id);
+      saveMyOrdersCookie();
+      renderMyOrders();
+      renderSummary();
+      syncToSheet('delete', { id });
+      showToast('已移除');
+    });
+
     function handleOrderAction(e) {
       const removeBtn = e.target.closest('[data-remove-id]');
       if (removeBtn) {
@@ -977,13 +1015,11 @@
           showToast('只能移除自己登記的餐點');
           return;
         }
-        orders = orders.filter((o) => o.id !== id);
-        myOrderIds = myOrderIds.filter((oid) => oid !== id);
-        saveMyOrdersCookie();
-        renderMyOrders();
-        renderSummary();
-        syncToSheet('delete', { id });
-        showToast('已移除');
+        pendingRemoveId = id;
+        document.getElementById('remove-modal-detail').innerHTML =
+          `<span class="font-bold">${escapeHtml(target.name)}</span>：<span class="text-amber-800 font-semibold">${escapeHtml(target.dishName)}</span>${target.upgrade ? '＋升級套餐' : ''}`;
+        removeModal.classList.remove('hidden');
+        removeModal.classList.add('flex');
         return;
       }
 
