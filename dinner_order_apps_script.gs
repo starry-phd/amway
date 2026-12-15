@@ -13,8 +13,9 @@ const DISH_MAP = {
   '西京燒鮭魚(健管可)': 'dish-4'
 };
 
-const CACHE_KEY = 'orders_json_v2';
-const API_VERSION = 2; // 打開網頁應用程式網址時會看到 "version":2，代表已是新版
+const CACHE_KEY = 'orders_json_v3';
+const API_VERSION = 3; // 打開網頁應用程式網址時會看到 "version":3，代表已是新版
+const ADMIN_PASSWORD = '122'; // 關閉／開放點餐用的密碼
 
 // 試算表欄位：A 編號｜B 裝置｜C 用餐人｜D 介紹人｜E 餐點｜F 價格｜G 升級套餐｜H 服務費｜I 合計｜J 時間｜K 飲品｜L 葷素
 const COL_DRINK = 11;
@@ -48,9 +49,15 @@ function readAllOrdersFromSheet() {
     }));
 }
 
+// 點餐開放狀態與公告文字（存在指令碼屬性，所有人共用）
+function getStatus() {
+  const p = PropertiesService.getScriptProperties();
+  return { closed: p.getProperty('closed') === '1', notice: p.getProperty('notice') || '' };
+}
+
 // 從試算表重新讀取，並寫回快取
 function refreshCache() {
-  const json = JSON.stringify({ version: API_VERSION, orders: readAllOrdersFromSheet() });
+  const json = JSON.stringify({ version: API_VERSION, status: getStatus(), orders: readAllOrdersFromSheet() });
   try {
     CacheService.getScriptCache().put(CACHE_KEY, json, CACHE_SECONDS);
   } catch (err) {
@@ -97,6 +104,31 @@ function doPost(e) {
     const sheet = getSheet();
     const action = body.action;
     ensureHeaders(sheet);
+    const isAdmin = String(body.adminKey || '') === ADMIN_PASSWORD;
+
+    // 關閉／開放點餐、更新公告（需要密碼）
+    if (action === 'setStatus') {
+      if (String(body.password || '') !== ADMIN_PASSWORD) {
+        const bad = JSON.parse(getOrdersJson());
+        bad.ok = false;
+        bad.error = 'bad_password';
+        return textOut(JSON.stringify(bad));
+      }
+      const p = PropertiesService.getScriptProperties();
+      p.setProperty('closed', body.closed ? '1' : '0');
+      p.setProperty('notice', String(body.notice || '').slice(0, 2000));
+      const out = JSON.parse(refreshCache());
+      out.ok = true;
+      return textOut(JSON.stringify(out));
+    }
+
+    // 點餐已關閉：一般使用者不能新增、修改或刪除
+    if (getStatus().closed && !isAdmin) {
+      const closedOut = JSON.parse(getOrdersJson());
+      closedOut.ok = false;
+      closedOut.error = 'closed';
+      return textOut(JSON.stringify(closedOut));
+    }
 
     if (action === 'add' && body.order) {
       const o = body.order;

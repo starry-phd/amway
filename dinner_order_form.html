@@ -57,6 +57,12 @@
       <p data-fit class="text-base sm:text-xl text-amber-100 font-semibold whitespace-nowrap overflow-hidden">12/15 (二) 17:30｜奕家親餐廳 2F</p>
     </header>
 
+    <!-- 點餐關閉時的公告（文字由管理員自訂） -->
+    <section id="closed-notice" class="hidden bg-white rounded-2xl border-4 border-amber-500 shadow-lg px-5 py-8 sm:p-10 text-center">
+      <div class="text-xl sm:text-2xl font-bold text-amber-700 mb-4">📢 公告</div>
+      <p id="closed-notice-text" class="text-[2.5rem] min-[380px]:text-5xl sm:text-6xl font-black text-stone-900 leading-tight whitespace-pre-line break-words"></p>
+    </section>
+
     <!-- Collapsible My Orders (shown at top only when the user has orders) -->
     <section id="my-orders-section" class="hidden scroll-mt-32 sm:scroll-mt-40 bg-white rounded-2xl border-2 border-emerald-500 shadow-lg shadow-emerald-200 overflow-hidden ring-4 ring-emerald-100">
       <button
@@ -114,7 +120,7 @@
     </section>
 
     <!-- Order Form -->
-    <section class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm">
+    <section id="order-form-section" class="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6 shadow-sm">
       <form id="order-form" class="space-y-6" novalidate>
         <div>
           <label for="guest-name" class="block text-xl sm:text-2xl font-bold text-stone-900 mb-2">
@@ -314,6 +320,13 @@
             >
               複製明細
             </button>
+            <button
+              type="button"
+              id="status-btn"
+              class="text-base sm:text-lg font-semibold px-4 py-2 rounded-xl bg-stone-800 text-white hover:bg-stone-900 transition cursor-pointer"
+            >
+              關閉點餐
+            </button>
           </div>
           <button
             type="button"
@@ -359,6 +372,31 @@
   </div>
 
   <!-- Admin Password Modal -->
+  <!-- 關閉／開放點餐 -->
+  <div id="status-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/40 px-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <h3 id="status-modal-title" class="text-xl font-bold text-stone-900 mb-1">關閉點餐</h3>
+      <p id="status-modal-desc" class="text-base text-stone-500 mb-4">關閉後所有人都無法再點餐，最上方會顯示你輸入的公告。</p>
+      <form id="status-form" class="space-y-4" novalidate>
+        <div>
+          <label for="notice-input" class="block text-base font-bold text-stone-700 mb-1.5">公告文字（可換行）</label>
+          <textarea id="notice-input" rows="4" maxlength="500" class="w-full rounded-xl border-2 border-stone-300 px-3.5 py-2.5 text-lg text-stone-900 focus:outline-none focus:border-amber-700"></textarea>
+        </div>
+        <div>
+          <label for="status-password" class="block text-base font-bold text-stone-700 mb-1.5">管理員密碼</label>
+          <input type="password" id="status-password" inputmode="numeric" placeholder="請輸入密碼" autocomplete="off"
+            class="w-full rounded-xl border-2 border-stone-300 px-4 py-3 text-xl text-stone-900 focus:outline-none focus:border-amber-700" />
+          <p id="status-error" class="hidden text-base font-medium text-red-600 mt-1.5"></p>
+        </div>
+        <div class="flex flex-wrap justify-end gap-3">
+          <button type="button" id="status-reopen" class="hidden mr-auto px-4 py-2.5 text-base font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition cursor-pointer">重新開放點餐</button>
+          <button type="button" id="cancel-status-btn" class="px-4 py-2.5 text-base font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-xl transition cursor-pointer">取消</button>
+          <button type="submit" id="status-submit" class="px-4 py-2.5 text-base font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition cursor-pointer">確定關閉</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 px-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
       <h3 class="text-xl font-bold text-stone-900 mb-2">輸入管理員密碼</h3>
@@ -655,6 +693,7 @@
       const data = await (window.__initialOrdersPromise || Promise.resolve(null));
       window.__initialOrdersPromise = null;
       setSyncing(false);
+      if (data && data.status) applyStatus(data.status);
       if (data && Array.isArray(data.orders)) {
         orders = normalizeOrders(data.orders);
         saveOrdersLocal();
@@ -679,14 +718,19 @@
           method: 'POST',
           redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action, ...payload })
+          body: JSON.stringify({ action, ...payload, ...(isAdmin ? { adminKey: ADMIN_PASS } : {}) })
         });
         const data = await res.json();
+        if (data && data.status) applyStatus(data.status);
         if (data && Array.isArray(data.orders)) {
           orders = normalizeOrders(data.orders);
           saveOrdersLocal();
           renderMyOrders();
           renderSummary();
+        }
+        if (data && data.ok === false && data.error === 'closed') {
+          showToast('點餐已關閉，無法再修改');
+          return false;
         }
         return true;
       } catch (e) {
@@ -956,7 +1000,7 @@
 
       emptyEl.classList.add('hidden');
       listEl.classList.remove('hidden');
-      listEl.innerHTML = myOrders.map((order, idx) => renderOrderItem(order, idx, true, true, false, false)).reverse().join('');
+      listEl.innerHTML = myOrders.map((order, idx) => renderOrderItem(order, idx, true, !formStatus.closed || isAdmin, false, false)).reverse().join('');
     }
 
     // 訂單編號的前段就是建立當下的時間（Date.now() 轉 36 進位），可直接還原點餐時間
@@ -1224,6 +1268,7 @@
 
     document.getElementById('order-form').addEventListener('submit', (e) => {
       e.preventDefault();
+      if (formStatus.closed && !isAdmin) { showToast('點餐已關閉'); return; }
       const nameInput = document.getElementById('guest-name');
       const referrerInput = document.getElementById('referrer-name');
       const referrerNone = document.getElementById('referrer-none').checked;
@@ -1631,9 +1676,99 @@
     setTimeout(scheduleFit, 300);
     setTimeout(scheduleFit, 1200);
 
+    // ===== 關閉／開放點餐 =====
+    const STATUS_KEY = 'dinner_order_status_v1';
+    const DEFAULT_NOTICE = '點餐已截止\n謝謝大家！';
+    let formStatus = { closed: false, notice: '' };
+    let statusReady = false; // 初始化完成後才重畫清單
+    function applyStatus(st, save = true) {
+      if (!st) return;
+      formStatus = { closed: Boolean(st.closed), notice: String(st.notice || '') };
+      if (save) { try { localStorage.setItem(STATUS_KEY, JSON.stringify(formStatus)); } catch (e) {} }
+      renderStatus();
+    }
+    function renderStatus() {
+      const closed = formStatus.closed;
+      document.getElementById('closed-notice').classList.toggle('hidden', !closed);
+      document.getElementById('closed-notice-text').textContent = formStatus.notice.trim() || DEFAULT_NOTICE;
+      document.getElementById('order-form-section').classList.toggle('hidden', closed);
+      const btn = document.getElementById('status-btn');
+      btn.textContent = closed ? '開放點餐／改公告' : '關閉點餐';
+      btn.className = 'text-base sm:text-lg font-semibold px-4 py-2 rounded-xl transition cursor-pointer ' +
+        (closed ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-stone-800 text-white hover:bg-stone-900');
+      if (statusReady) renderMyOrders();
+    }
+
+    const statusModal = document.getElementById('status-modal');
+    function closeStatusModal() {
+      statusModal.classList.add('hidden');
+      statusModal.classList.remove('flex');
+    }
+    document.getElementById('status-btn').addEventListener('click', (e) => {
+      if (!isAdmin) return;
+      const closed = formStatus.closed;
+      document.getElementById('status-modal-title').textContent = closed ? '點餐目前已關閉' : '關閉點餐';
+      document.getElementById('status-modal-desc').textContent = closed
+        ? '可以修改公告文字，或重新開放點餐。'
+        : '關閉後所有人都無法再點餐，最上方會顯示你輸入的公告。';
+      document.getElementById('status-submit').textContent = closed ? '更新公告' : '確定關閉';
+      document.getElementById('status-reopen').classList.toggle('hidden', !closed);
+      document.getElementById('notice-input').value = formStatus.notice || DEFAULT_NOTICE;
+      document.getElementById('status-password').value = '';
+      document.getElementById('status-error').classList.add('hidden');
+      statusModal.classList.remove('hidden');
+      statusModal.classList.add('flex');
+      placeModalNear(statusModal, e.currentTarget);
+    });
+    document.getElementById('cancel-status-btn').addEventListener('click', closeStatusModal);
+    statusModal.addEventListener('click', (e) => { if (e.target === statusModal) closeStatusModal(); });
+
+    async function sendStatus(closed) {
+      const errEl = document.getElementById('status-error');
+      const pwdEl = document.getElementById('status-password');
+      const pwd = pwdEl.value.trim();
+      const notice = document.getElementById('notice-input').value.trim();
+      const showErr = (msg) => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
+      if (pwd !== ADMIN_PASS) { showErr('密碼錯誤，請再試一次'); pwdEl.focus(); return; }
+      if (!APPS_SCRIPT_URL) { applyStatus({ closed, notice }); closeStatusModal(); return; }
+      const buttons = statusModal.querySelectorAll('button');
+      buttons.forEach((b) => { b.disabled = true; });
+      showToast('處理中…');
+      try {
+        const res = await fetch(APPS_SCRIPT_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'setStatus', password: pwd, closed, notice })
+        });
+        const data = await res.json();
+        if (data && data.error === 'bad_password') { showErr('密碼錯誤，請再試一次'); return; }
+        if (!data || !data.status) {
+          showErr('Google Apps Script 還沒更新成新版，請先更新部署後再試。');
+          return;
+        }
+        applyStatus(data.status);
+        closeStatusModal();
+        showToast(data.status.closed ? '已關閉點餐，公告已發布' : '已重新開放點餐');
+        if (data.status.closed) window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        showErr('連線失敗，請稍後再試');
+      } finally {
+        buttons.forEach((b) => { b.disabled = false; });
+      }
+    }
+    document.getElementById('status-form').addEventListener('submit', (e) => { e.preventDefault(); sendStatus(true); });
+    document.getElementById('status-reopen').addEventListener('click', () => sendStatus(false));
+
+    try {
+      const savedStatus = JSON.parse(localStorage.getItem(STATUS_KEY) || 'null');
+      if (savedStatus) applyStatus(savedStatus, false);
+    } catch (e) {}
+
     initClientIdentity();
     renderMenu();
     renderAdminUI();
+    statusReady = true;
     renderMyOrders();
     renderSummary();
     loadOrders();
