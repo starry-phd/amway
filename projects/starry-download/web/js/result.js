@@ -25,9 +25,9 @@ export function showLoading(platform) {
 }
 
 function qualityChips(info) {
-  const heights = [2160, 1440, 1080, 720, 480, 360].filter(height => height < info.height);
-  if (!info.height || !heights.length) return {node: null, value: () => 'best'};
-  const options = [['best', `最佳 ${info.height}p`], ...heights.map(height => [String(height), `${height}p`])];
+  if (info.qualities.length < 2) return {node: null, value: () => 'best'};
+  const [best, ...others] = info.qualities;
+  const options = [['best', `最佳 ${best.label}`], ...others.map(({value, label}) => [value, label])];
   const node = h('fieldset', {className: 'chips'}, h('legend', {}, '畫質'), options.map(([value, text], index) =>
     h('label', {className: 'chip'}, h('input', {type: 'radio', name: 'quality', value, checked: !index}), h('span', {}, text))));
   return {node, value: () => node.querySelector('input:checked').value};

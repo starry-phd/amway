@@ -36,7 +36,7 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
 
     @app.errorhandler(JobError)
     def readable_error(error):
-        return jsonify(error=str(error)), 422
+        return jsonify(error=str(error), code=error.code), 422
 
     @app.errorhandler(QueueFull)
     def busy(_error):
@@ -82,7 +82,7 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
             abort(400, '下載參數無效')
         if kind == 'image' and platform not in {'Instagram', 'Facebook'}:
             abort(400, '照片下載目前支援 Instagram 與 Facebook 公開內容')
-        if quality != 'best' and (platform in ORIGINAL_ONLY or not (quality.isdigit() and 144 <= int(quality) <= 4320)):
+        if quality != 'best' and (platform in ORIGINAL_ONLY or not (quality.isdigit() and 100 <= int(quality) <= 4320)):
             quality = 'best'
         if kind == 'subtitle' and not re.fullmatch(r'[A-Za-z0-9._@-]{1,64}', subtitle):
             abort(400, '請選擇字幕語言')

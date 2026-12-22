@@ -25,7 +25,11 @@ class JobCancelled(Exception):
 
 
 class JobError(Exception):
-    """訊息可以直接顯示給使用者的錯誤。"""
+    """訊息可以直接顯示給使用者的錯誤；code 供程式與除錯辨識原因。"""
+
+    def __init__(self, message: str, code: str = ''):
+        super().__init__(message)
+        self.code = code
 
 
 class QueueFull(Exception):
@@ -45,6 +49,7 @@ class Job:
     speed: float | None = None
     eta: float | None = None
     error: str | None = None
+    code: str = ''
     path: Path | None = None
     filename: str | None = None
     cancel: Event = field(default_factory=Event)
@@ -58,7 +63,7 @@ class Job:
 
     def snapshot(self) -> dict:
         return {name: getattr(self, name) for name in (
-            'id', 'status', 'progress', 'message', 'downloaded', 'total', 'speed', 'eta', 'error', 'filename',
+            'id', 'status', 'progress', 'message', 'downloaded', 'total', 'speed', 'eta', 'error', 'code', 'filename',
         )}
 
 
@@ -121,7 +126,7 @@ class JobStore:
                 log.exception('job %s failed: %s', job.id, job.key)
             message = str(exc) if isinstance(exc, JobError) else '下載失敗。請確認內容可公開瀏覽且不需要登入，或稍後再試'
             shutil.rmtree(job.dir, ignore_errors=True)
-            job.update(status='error', message=message, error=message, speed=None, eta=None)
+            job.update(status='error', message=message, error=message, code=getattr(exc, 'code', '') if isinstance(exc, JobError) else 'INTERNAL', speed=None, eta=None)
 
     def check(self, job: Job) -> None:
         """使用者按停止，或已離開一段時間，就中止工作。"""

@@ -26,7 +26,9 @@
 | GET | `/api/jobs/:id/file` | 檔案，支援續傳；`?inline=1` 供預覽播放 |
 | POST | `/api/jobs/:id/cancel` | 停止 |
 
-相同的下載會沿用已完成的檔案，因此下載後再裁切或上傳 YouTube 都不必重抓。
+相同的下載會沿用已完成的檔案，因此下載後再裁切或上傳 YouTube 都不必重抓。解析結果也會保留 5 分鐘，下載時不必再問平台一次。
+
+錯誤回應帶有 `code`：`BLOCKED`（平台擋住雲端主機，已自動重試 4 次）、`LOGIN`、`REGION`、`MISSING`、`NO_FORMAT`、`UNREADABLE`。
 
 ## 權限
 

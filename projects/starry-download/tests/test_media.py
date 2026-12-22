@@ -2,7 +2,7 @@ import subprocess
 import zipfile
 
 import pytest
-from yt_dlp.utils import DownloadError
+from yt_dlp.utils import DownloadError, ExtractorError
 
 from server import media
 from server.jobs import Job, JobCancelled, JobError, JobStore
@@ -20,8 +20,16 @@ def job():
     return Job(('test',))
 
 
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    media._resolved.clear()
+    monkeypatch.setattr(media.time, 'sleep', lambda _: None)
+
+
 def fake_ytdl(monkeypatch, result, calls=None):
     class Fake:
+        sanitize_info = staticmethod(lambda info, remove_private_keys=False: info)
+
         def __init__(self, options):
             self.options = options
 
@@ -40,7 +48,7 @@ def fake_ytdl(monkeypatch, result, calls=None):
             return value
 
         def process_ie_result(self, info, download=True):
-            return self.extract_info(info['webpage_url'], download)
+            return self.extract_info('resolved', download)
     monkeypatch.setattr(media, 'YoutubeDL', Fake)
 
 
@@ -48,13 +56,19 @@ def test_probe_reports_height_titles_and_subtitles(monkeypatch):
     fake_ytdl(monkeypatch, {**VIDEO, 'duration': 61, 'subtitles': {'zh-TW': [{'name': '中文（台灣）'}]},
                             'automatic_captions': {'en': [{'name': 'English'}], 'zh-TW': []}})
     info = media.probe('https://www.youtube.com/watch?v=abc&list=PL1234567890')
-    assert (info['title'], info['height'], info['media'], info['has_playlist']) == ('海邊', 1080, 'video', True)
+    assert (info['title'], info['qualities'], info['media'], info['has_playlist']) == (
+        '海邊', [{'value': '1080', 'label': '1080p'}], 'video', True)
     assert [(track['code'], track['automatic']) for track in info['subtitles']] == [('zh-TW', False), ('en', True)]
+
+
+def test_qualities_are_the_real_ones_named_by_the_short_side():
+    formats = [{'height': 1920, 'width': 1080}, {'height': 1280, 'width': 720}, {'height': 1280, 'width': 720}, {'height': 90}, {'vcodec': 'none', 'height': 50}]
+    assert media._qualities([{'formats': formats}]) == [{'value': '1920', 'label': '1080p'}, {'value': '1280', 'label': '720p'}]
 
 
 def test_original_only_platforms_do_not_offer_heights(monkeypatch):
     fake_ytdl(monkeypatch, VIDEO)
-    assert media.probe('https://odysee.com/@demo:1/video:2')['height'] is None
+    assert media.probe('https://odysee.com/@demo:1/video:2')['qualities'] == []
 
 
 def test_instagram_image_posts_are_detected_but_videos_are_not_replaced(monkeypatch):
@@ -91,13 +105,12 @@ def test_quality_and_kind_choose_the_right_format():
 
 
 def test_facebook_video_is_reextracted_once(monkeypatch, fetcher, job):
-    monkeypatch.setattr(media.time, 'sleep', lambda _: None)
     attempts = []
 
     def result(_options, _download):
         attempts.append(1)
         if len(attempts) == 1:
-            return DownloadError('RemoteDisconnected')
+            return DownloadError('fragment not found')
         (job.dir / 'source_1.mp4').write_bytes(b'video')
         return {'title': '影片'}
     fake_ytdl(monkeypatch, result)
@@ -111,6 +124,48 @@ def test_other_platforms_are_not_retried(monkeypatch, fetcher, job):
     with pytest.raises(JobError):
         fetcher.fetch(job, 'https://vimeo.com/1', 'video')
     assert len(calls) == 1
+
+
+def test_blocked_requests_are_retried_and_then_explained(monkeypatch):
+    replies = [DownloadError("Sign in to confirm you're not a bot"), DownloadError('HTTP Error 429'), VIDEO]
+    calls = []
+    fake_ytdl(monkeypatch, lambda *_: replies[len(calls) - 1], calls)
+    assert media.probe('https://youtu.be/a')['title'] == '海邊'
+    calls.clear()
+    fake_ytdl(monkeypatch, DownloadError("Sign in to confirm you're not a bot"), calls)
+    with pytest.raises(JobError, match='暫時擋住') as error:
+        media.probe('https://youtu.be/b')
+    assert error.value.code == 'BLOCKED' and len(calls) == media.ATTEMPTS
+
+
+@pytest.mark.parametrize(('detail', 'code'), [
+    ('Private video. Sign in if you have been granted access', 'LOGIN'), ('not available in your country', 'REGION'),
+    ('HTTP Error 404: Not Found', 'MISSING'), ('Video unavailable', 'MISSING'), ('Unable to download webpage: HTTP Error 500', 'UNREADABLE'),
+])
+def test_other_failures_are_explained_without_retry(monkeypatch, detail, code):
+    calls = []
+    fake_ytdl(monkeypatch, DownloadError(detail), calls)
+    with pytest.raises(JobError) as error:
+        media.probe('https://youtu.be/a')
+    assert error.value.code == code and len(calls) == 1 and detail not in str(error.value)
+
+
+def test_download_reuses_the_probe_and_falls_back(monkeypatch, fetcher, job):
+    url, calls, broken = 'https://youtu.be/a', [], []
+
+    def result(_options, download):
+        if download and broken and calls[-1][0] == 'resolved':
+            return ExtractorError('Requested format is not available', expected=True)
+        if download:
+            (job.dir / 'source_1.mp4').write_bytes(b'video')
+        return dict(VIDEO)
+    fake_ytdl(monkeypatch, result, calls)
+    media.probe(url)
+    fetcher.fetch(job, url, 'video')
+    assert [call[0] for call in calls] == [url, 'resolved']
+    broken.append(True)
+    fetcher.fetch(job, url, 'video')
+    assert [call[0] for call in calls[2:]] == ['resolved', url]
 
 
 def test_oversized_downloads_stop_early(monkeypatch, fetcher, job):
@@ -170,7 +225,6 @@ def test_wechat_download_reuses_the_probe_and_decrypts(monkeypatch, fetcher, job
         return {'title': '视频\n第二行', 'webpage_url': url, 'url': 'https://finder.video.qq.com/a', '_wechat_decode_key': '42'}
     monkeypatch.setattr(media.wechat, 'resolve', resolve)
     monkeypatch.setattr(media.wechat, 'decrypt_file', lambda path, key, size: decrypted.append((path.name, key)))
-    media._wechat_cache.clear()
 
     def result(_options, download):
         if download:

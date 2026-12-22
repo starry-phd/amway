@@ -1,14 +1,17 @@
 """解析與下載：把各平台的差異收在這裡，對外只有 probe / playlist / fetch / trim。"""
 from __future__ import annotations
 
+import copy
 import logging
+import re
 import subprocess
 import time
 import zipfile
 from pathlib import Path
+from typing import Callable
 
 from yt_dlp import YoutubeDL
-from yt_dlp.utils import DownloadCancelled, DownloadError
+from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 
 from . import facebook_gallery, wechat
 from .jobs import Job, JobCancelled, JobError, JobStore
@@ -22,8 +25,10 @@ PARTIAL_SUFFIXES = {'.part', '.ytdl'}
 TOO_LARGE = '檔案超過單次 512 MB 的上限，請改用較短的影片'
 UNREADABLE = '無法讀取內容。內容可能設為私人、需要登入、受地區限制或網址無效'
 FACEBOOK_UNREADABLE = '無法讀取 Facebook 公開照片／相簿。內容可能需要登入、已刪除，或 Facebook 暫時限制匿名讀取'
-_WECHAT_CACHE_SECONDS = 180
-_wechat_cache: dict[str, tuple[float, dict]] = {}
+ATTEMPTS = 4
+# 解析完馬上下載時沿用同一份結果：比較快，也少被平台擋一次。
+_RESOLVED_SECONDS = 300
+_resolved: dict[str, tuple[float, dict]] = {}
 
 
 class _TooLarge(DownloadError):
@@ -32,17 +37,56 @@ class _TooLarge(DownloadError):
 
 # ---------- 解析 ----------
 
-def _wechat_info(url: str, *, fresh: bool = False) -> dict:
-    """解析完馬上下載時沿用同一份結果，少繞騰訊一趟。"""
+def _remember(url: str, info: dict) -> None:
+    """記住單支影片的解析結果；多張內容（輪播）下載時需要重新展開，不記。"""
     now = time.time()
-    cached = _wechat_cache.get(url)
-    if cached and not fresh and now - cached[0] < _WECHAT_CACHE_SECONDS:
-        return dict(cached[1])
-    info = wechat.resolve(url)
-    for key in [key for key, (at, _) in _wechat_cache.items() if now - at >= _WECHAT_CACHE_SECONDS]:
-        _wechat_cache.pop(key, None)
-    _wechat_cache[url] = (now, info)
-    return dict(info)
+    for key in [key for key, (at, _) in _resolved.items() if now - at >= _RESOLVED_SECONDS]:
+        _resolved.pop(key, None)
+    if not info.get('entries'):
+        _resolved[url] = (now, info)
+
+
+def _recall(url: str) -> dict | None:
+    at, info = _resolved.get(url, (0, None))
+    # yt-dlp 處理時會改動內容，因此每次都給一份新的。
+    return copy.deepcopy(info) if info and time.time() - at < _RESOLVED_SECONDS else None
+
+
+def explain(platform: str, detail: str) -> JobError:
+    """把 yt-dlp 的錯誤轉成使用者看得懂的原因。原始內容只寫進日誌。"""
+    for code, pattern, message in (
+        ('NO_FORMAT', r'requested format|no video formats', '這個內容沒有可以下載的影音檔'),
+        ('BLOCKED', r"not a bot|HTTP Error (403|412|429)|Too Many Requests|RemoteDisconnected|Connection aborted|timed out",
+         f'{platform} 暫時擋住了我們的連線，請過幾分鐘再試一次'),
+        ('LOGIN', r'\bprivate\b|\blog ?in\b|\bsign in\b|\bcookies\b|members[- ]only|age[- ]restricted|confirm your age', '這個內容需要登入才能觀看，無法下載'),
+        ('REGION', r'\bcountry\b|\bregion\b|\bgeo\b', '這個內容有地區限制，無法下載'),
+        ('MISSING', r'HTTP Error 404|not found|unavailable|not available|removed|deleted|does not exist|no longer', '找不到這個內容，可能已刪除或網址不完整'),
+    ):
+        if re.search(pattern, detail, re.IGNORECASE):
+            return JobError(message, code)
+    return JobError(UNREADABLE, 'UNREADABLE')
+
+
+def _extract(options: dict, url: str, platform: str, *, download: bool, before_retry: Callable[[], None] = lambda: None) -> dict:
+    """平台常隨機拒絕雲端主機；換一條新連線通常就會通，因此被擋時最多試四次。"""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with YoutubeDL(options) as ydl:
+                info = ydl.extract_info(url, download=download) or {}
+                return info if download else YoutubeDL.sanitize_info(info, remove_private_keys=True)
+        except (DownloadCancelled, _TooLarge):
+            raise
+        except YoutubeDLError as exc:
+            detail = str(exc)
+            log.warning('%s failed: platform=%s attempt=%s detail=%s', 'download' if download else 'probe', platform, attempt, detail)
+            # Facebook 的媒體網址很快失效，下載失敗時一律用全新的解析結果再試一次。
+            stale = platform == 'Facebook' and download and attempt == 1
+            blocked = explain(platform, detail).code == 'BLOCKED'
+            if 'CLOUD_SIZE_LIMIT' in detail or attempt == ATTEMPTS or not (stale or blocked):
+                raise
+            before_retry()
+            time.sleep(0.6 * attempt)
+    raise AssertionError('unreachable')
 
 
 def _entries(info: dict) -> list[dict]:
@@ -56,6 +100,18 @@ def _has_video(entry: dict) -> bool:
 def _https(url: str) -> str:
     """網站只載入加密圖片；少數平台仍回傳 http 網址，但同一張圖都有 https 版本。"""
     return url.replace('http://', 'https://', 1) if url.startswith('http://') else url
+
+
+def _qualities(entries: list[dict]) -> list[dict]:
+    """影片真正提供的畫質，由高到低。直式影片以短邊稱呼（1080×1920 是 1080p），下載時仍以高度篩選。"""
+    options: dict[int, int] = {}
+    for entry in entries:
+        for fmt in entry.get('formats') or []:
+            height = int(fmt.get('height') or 0)
+            if fmt.get('vcodec') != 'none' and 100 < height <= 4320:
+                label = min(height, int(fmt.get('width') or height))
+                options[label] = max(options.get(label, 0), height)
+    return [{'value': str(options[label]), 'label': f'{label}p'} for label in sorted(options, reverse=True)]
 
 
 def _thumbnail(entry: dict) -> str | None:
@@ -83,7 +139,7 @@ def _facebook_photos(url: str) -> dict:
         'title': clean_title(gallery['title'], 'Facebook'), 'caption': '', 'channel': 'Facebook', 'platform': 'Facebook',
         'thumbnail': gallery['thumbnail'], 'media': 'image', 'image_count': gallery['image_count'],
         'more_images': bool(gallery.get('image_count_truncated')),
-        'duration': None, 'height': None, 'subtitles': [], 'has_playlist': False,
+        'duration': None, 'qualities': [], 'subtitles': [], 'has_playlist': False,
     }
 
 
@@ -102,18 +158,17 @@ def probe(url: str) -> dict:
     maybe_photos = platform == 'Facebook' and facebook_gallery.may_contain_photos_url(url)
     try:
         if platform == 'WeChat':
-            info = _wechat_info(url, fresh=True)
+            info = wechat.resolve(url)
         else:
             options = {'quiet': True, 'no_warnings': True, 'noplaylist': True}
             if platform == 'Instagram':
                 options.update(noplaylist=False, ignore_no_formats_error=True)
-            with YoutubeDL(options) as ydl:
-                info = ydl.extract_info(url, download=False) or {}
+            info = _extract(options, url, platform, download=False)
+        _remember(url, info)
     except wechat.WeChatError as exc:
         raise JobError(str(exc)) from None
-    except DownloadError as exc:
-        log.warning('probe failed: platform=%s detail=%s', platform, exc)
-        info = None
+    except YoutubeDLError as exc:
+        info, reason = None, explain(platform, str(exc))
 
     if maybe_photos and (info is None or not any(map(_has_video, _entries(info)))):
         try:
@@ -121,16 +176,12 @@ def probe(url: str) -> dict:
         except facebook_gallery.FacebookGalleryError as exc:
             log.warning('facebook photo fallback failed: %s', exc)
     if info is None:
-        raise JobError(UNREADABLE)
+        raise reason
 
     entries = _entries(info)
     photos = []
     if platform == 'Instagram' and not any(map(_has_video, entries)):
         photos = [entry for entry in entries if _thumbnail(entry)]
-    heights = [
-        int(fmt['height']) for entry in entries for fmt in entry.get('formats') or []
-        if fmt.get('height') and fmt.get('vcodec') != 'none' and int(fmt['height']) <= 4320
-    ]
     return {
         'title': clean_title(info.get('title'), platform) or ('Instagram 照片' if photos else '未命名影片'),
         'caption': clean_caption(info.get('title') if platform == 'WeChat' else info.get('description') or info.get('title')),
@@ -141,7 +192,7 @@ def probe(url: str) -> dict:
         'image_count': len(photos),
         'more_images': False,
         'duration': None if photos else info.get('duration'),
-        'height': None if photos or platform in ORIGINAL_ONLY else max(heights, default=None),
+        'qualities': [] if photos or platform in ORIGINAL_ONLY else _qualities(entries),
         'subtitles': [] if photos else _subtitles(info),
         'has_playlist': bool(youtube_playlist_id(url)),
     }
@@ -155,7 +206,7 @@ def playlist(url: str) -> dict:
     try:
         with YoutubeDL(options) as ydl:
             info = ydl.extract_info(f'https://www.youtube.com/playlist?list={playlist_id}', download=False) or {}
-    except DownloadError as exc:
+    except YoutubeDLError as exc:
         log.warning('playlist failed: %s', exc)
         raise JobError('無法讀取這份播放清單') from None
     entries = []
@@ -187,12 +238,13 @@ def _format_options(kind: str, platform: str, quality: str, subtitle: str) -> di
         ]}
     if kind == 'preview' and platform != 'WeChat':
         return {'merge_output_format': 'mp4', 'format': (
-            'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best[height<=360][ext=mp4]/best[height<=360]/worst'
+            'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best[height<=360][ext=mp4]/'
+            'bestvideo[height<=360]+bestaudio/best[height<=360]/worst/worstvideo+bestaudio'
         )}
     if platform in ORIGINAL_ONLY:
         return {'format': 'best'}
     limit = f'[height<={int(quality)}]' if quality.isdigit() else ''
-    return {'format': f'bestvideo{limit}+bestaudio/best{limit}', 'merge_output_format': 'mp4'}
+    return {'format': f'bestvideo{limit}+bestaudio/best{limit}/bestvideo+bestaudio/best', 'merge_output_format': 'mp4'}
 
 
 class Fetcher:
@@ -216,14 +268,11 @@ class Fetcher:
         except facebook_gallery.FacebookGalleryError as exc:
             log.warning('facebook album failed: %s', exc)
             raise JobError(TOO_LARGE if 'CLOUD_SIZE_LIMIT' in str(exc) else FACEBOOK_UNREADABLE) from None
-        except DownloadError as exc:
+        except YoutubeDLError as exc:
             self.store.check(job)
             if isinstance(exc, _TooLarge) or 'CLOUD_SIZE_LIMIT' in str(exc):
                 raise JobError(TOO_LARGE) from None
-            log.warning('download failed: platform=%s kind=%s detail=%s', platform, kind, exc)
-            if 'RemoteDisconnected' in str(exc) or 'Connection aborted' in str(exc):
-                raise JobError('影音平台中斷連線，自動重試後仍未完成，請稍後再試') from None
-            raise JobError('下載失敗。請確認內容可公開瀏覽且不需要登入，或稍後再試') from None
+            raise explain(platform, str(exc)) from None
 
         self.store.check(job)
         job.update(status='processing', progress=ceiling, message='正在整理檔案', speed=None, eta=None)
@@ -234,7 +283,7 @@ class Fetcher:
 
     def _ytdlp(self, job, url, platform, kind, quality, subtitle, ceiling) -> dict:
         options = {
-            'quiet': True, 'no_warnings': True, 'noplaylist': True, 'continuedl': True, 'restrictfilenames': True,
+            'quiet': True, 'noprogress': True, 'no_warnings': True, 'noplaylist': True, 'continuedl': True, 'restrictfilenames': True,
             'outtmpl': str(job.dir / 'source_%(id).60s.%(ext)s'),
             'retries': 15, 'fragment_retries': 15, 'extractor_retries': 5, 'file_access_retries': 5, 'socket_timeout': 30,
             'http_chunk_size': 4 * 1024 * 1024, 'max_filesize': self.max_bytes or None,
@@ -250,24 +299,32 @@ class Fetcher:
         if platform == 'YouTube':
             options.update(concurrent_fragment_downloads=4, http_chunk_size=8 * 1024 * 1024, throttled_rate=512 * 1024)
 
-        if platform == 'WeChat':
-            with YoutubeDL(options) as ydl:
-                info = _wechat_info(url)
-                ydl.process_ie_result(dict(info), download=True)
-                return info
-        try:
-            with YoutubeDL(options) as ydl:
-                return ydl.extract_info(url, download=True) or {}
-        except DownloadError as exc:
-            if platform != 'Facebook' or isinstance(exc, (DownloadCancelled, _TooLarge)) or 'CLOUD_SIZE_LIMIT' in str(exc):
-                raise
-            # Facebook 的媒體網址很快失效；用全新的解析結果再試一次，只試一次。
-            log.warning('facebook source expired, retrying once: %s', exc)
+        def restart() -> None:
             self.store.check(job)
-            job.update(progress=0, downloaded=0, total=0, speed=None, eta=None, message='Facebook 連線不穩，正在重新取得影片')
-            time.sleep(0.75)
-            with YoutubeDL(options) as ydl:
-                return ydl.extract_info(url, download=True) or {}
+            job.update(progress=0, downloaded=0, total=0, speed=None, eta=None, message='連線不穩，正在換一條連線重試')
+
+        info = _recall(url) if kind != 'image' else None
+        if info is None and platform == 'WeChat':
+            info = wechat.resolve(url)
+        if info is not None:
+            try:
+                with YoutubeDL(options) as ydl:
+                    ydl.process_ie_result(copy.deepcopy(info), download=True)
+                return info
+            except (DownloadCancelled, _TooLarge):
+                raise
+            except YoutubeDLError as exc:
+                if 'CLOUD_SIZE_LIMIT' in str(exc):
+                    raise
+                log.warning('resolved source failed, resolving again: platform=%s detail=%s', platform, exc)
+                _resolved.pop(url, None)
+                restart()
+                if platform == 'WeChat':
+                    info = wechat.resolve(url)
+                    with YoutubeDL(options) as ydl:
+                        ydl.process_ie_result(copy.deepcopy(info), download=True)
+                    return info
+        return _extract(options, url, platform, download=True, before_retry=restart)
 
     def _guard(self, job: Job) -> None:
         try:
