@@ -12,7 +12,7 @@ export function trimPanel(url, getQuality, onDone) {
     if (loaded) return;
     loaded = true;
     try {
-      const job = await run({url, kind: 'preview'}, (percent, text) => { status.textContent = `正在準備預覽 ${Math.round(percent)}%・${text}`; }, handle);
+      const job = await run({url, kind: 'preview', wait_minutes: 0}, (percent, text) => { status.textContent = `正在準備預覽 ${Math.round(percent)}%・${text}`; }, handle);
       if (job) editor(job);
     } catch (error) {
       loaded = false;

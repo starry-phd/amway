@@ -9,6 +9,7 @@ import time
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 from typing import Callable
 
 from yt_dlp import YoutubeDL
@@ -30,6 +31,42 @@ ATTEMPTS = 4
 # 解析完馬上下載時沿用同一份結果：比較快，也少被平台擋一次。
 _RESOLVED_SECONDS = 300
 _resolved: dict[str, tuple[float, dict]] = {}
+
+
+class _Gate:
+    """YouTube 一次只查一支，並保持間隔。連續被擋時整台主機先休息，不再一直敲門。"""
+    SPACING = 3
+
+    def __init__(self):
+        self.lock = Lock()
+        self.reset()
+
+    def reset(self) -> None:
+        self.blocks = 0
+        self.last = 0.0
+        self.rest_until = 0.0
+
+    def __enter__(self):
+        self.lock.acquire()
+        left = self.rest_until - time.time()
+        if left > 0:
+            self.lock.release()
+            raise JobError('YouTube 暫時擋住了我們的連線，請過幾分鐘再試一次', 'BLOCKED', 'resting', round(left) + 1)
+        time.sleep(max(0, min(self.SPACING, self.last + self.SPACING - time.time())))
+        return self
+
+    def __exit__(self, _type, error, _traceback):
+        self.last = time.time()
+        if error is None:
+            self.blocks = 0
+        elif isinstance(error, YoutubeDLError) and explain('YouTube', str(error)).code == 'BLOCKED':
+            self.blocks += 1
+            if self.blocks >= 3:
+                self.rest_until = self.last + min(600, 60 * 2 ** (self.blocks - 3))
+        self.lock.release()
+
+
+youtube_gate = _Gate()
 
 
 class _TooLarge(DownloadError):
@@ -64,13 +101,25 @@ def explain(platform: str, detail: str) -> JobError:
         ('MISSING', r'HTTP Error 404|not found|unavailable|not available|removed|deleted|does not exist|no longer', '找不到這個內容，可能已刪除或網址不完整'),
     ):
         if re.search(pattern, detail, re.IGNORECASE):
-            return JobError(message, code)
+            return JobError(message, code, _reason(detail) if code == 'BLOCKED' else '')
     return JobError(UNREADABLE, 'UNREADABLE')
 
 
-def _extract(options: dict, url: str, platform: str, *, download: bool, before_retry: Callable[[], None] = lambda: None) -> dict:
-    """平台常隨機拒絕雲端主機；換一條新連線通常就會通，因此被擋時最多試四次。"""
-    for attempt in range(1, ATTEMPTS + 1):
+def _reason(detail: str) -> str:
+    status = re.search(r'HTTP Error (\d{3})', detail)
+    if re.search('not a bot', detail, re.IGNORECASE):
+        return 'bot_check'
+    return f'http_{status.group(1)}' if status else 'network'
+
+
+def _youtube_info(options: dict, url: str) -> dict:
+    with youtube_gate:
+        return _extract(options, url, 'YouTube', download=False, attempts=2)
+
+
+def _extract(options: dict, url: str, platform: str, *, download: bool, before_retry: Callable[[], None] = lambda: None, attempts: int = ATTEMPTS) -> dict:
+    """平台有時會隨機拒絕雲端主機，因此被擋時會再試幾次。"""
+    for attempt in range(1, attempts + 1):
         try:
             with YoutubeDL(options) as ydl:
                 info = ydl.extract_info(url, download=download) or {}
@@ -83,7 +132,7 @@ def _extract(options: dict, url: str, platform: str, *, download: bool, before_r
             # Facebook 的媒體網址很快失效，下載失敗時一律用全新的解析結果再試一次。
             stale = platform == 'Facebook' and download and attempt == 1
             blocked = explain(platform, detail).code == 'BLOCKED'
-            if 'CLOUD_SIZE_LIMIT' in detail or attempt == ATTEMPTS or not (stale or blocked):
+            if 'CLOUD_SIZE_LIMIT' in detail or attempt == attempts or not (stale or blocked):
                 raise
             before_retry()
             time.sleep(0.6 * attempt)
@@ -192,7 +241,7 @@ def _probe(url: str) -> dict:
             options = {'quiet': True, 'no_warnings': True, 'noplaylist': True}
             if platform == 'Instagram':
                 options.update(noplaylist=False, ignore_no_formats_error=True)
-            info = _extract(options, url, platform, download=False)
+            info = _youtube_info(options, url) if platform == 'YouTube' else _extract(options, url, platform, download=False)
         _remember(url, info)
     except wechat.WeChatError as exc:
         raise JobError(str(exc)) from None
@@ -337,6 +386,9 @@ class Fetcher:
         info = _recall(url) if kind != 'image' else None
         if info is None and platform == 'WeChat':
             info = wechat.resolve(url)
+        elif info is None and platform == 'YouTube':
+            info = _youtube_info({'quiet': True, 'no_warnings': True, 'noplaylist': True}, url)
+            _remember(url, info)
         if info is not None:
             try:
                 with YoutubeDL(options) as ydl:
@@ -355,7 +407,7 @@ class Fetcher:
                     with YoutubeDL(options) as ydl:
                         ydl.process_ie_result(copy.deepcopy(info), download=True)
                     return info
-        return _extract(options, url, platform, download=True, before_retry=restart)
+        return _extract(options, url, platform, download=True, before_retry=restart, attempts=2 if platform == 'YouTube' else ATTEMPTS)
 
     def _guard(self, job: Job) -> None:
         try:

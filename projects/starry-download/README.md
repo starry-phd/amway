@@ -28,7 +28,9 @@
 
 相同的下載會沿用已完成的檔案，因此下載後再裁切或上傳 YouTube 都不必重抓。解析結果也會保留 5 分鐘，下載時不必再問平台一次。
 
-錯誤回應帶有 `code`：`BLOCKED`（平台擋住雲端主機，已自動重試 4 次）、`LOGIN`、`REGION`、`MISSING`、`NO_FORMAT`、`UNREADABLE`。
+建立工作時可帶 `wait_minutes`（0–30）：平台擋連線時工作會自動隔 30 秒到 5 分鐘再試，等候期間不佔名額。YouTube 一次只查一支；連續 3 支被擋時，整台主機先休息 1–10 分鐘。
+
+錯誤回應帶有 `code`：`BLOCKED`（平台擋住雲端主機，`reason` 是細項、`retry_after` 是建議等待秒數）、`LOGIN`、`REGION`、`MISSING`、`NO_FORMAT`、`UNREADABLE`。
 
 ## 權限
 

@@ -72,13 +72,21 @@ POST /api/info            {"url"} → {title, caption, channel, platform, thumbn
     youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
 POST /api/playlist        {"url"} → {title, entries: [{url, title}]}（YouTube 播放清單網址）
-POST /api/jobs            {"url", "kind", "quality", "subtitle", "start", "end"} → 工作
+POST /api/jobs            {"url", "kind", "quality", "subtitle", "start", "end", "wait_minutes"} → 工作
     kind：video 影片｜audio MP3｜image 照片｜subtitle 字幕｜trim 裁切｜cover 封面原圖｜youtube-cover 符合 YouTube 規定的封面｜preview 預覽
     quality：best 或 qualities 裡的 value；subtitle：字幕語言代碼；start、end：裁切秒數
-GET  /api/jobs/{id}       → {id, status, progress, message, error, code, filename, total}
+    wait_minutes：0～30，平台暫時擋住時願意等多久；期間會自動重試，狀態維持 queued，不必重送
+    不需要先呼叫 /api/info，只要聲音就直接送 kind: audio
+GET  /api/jobs/{id}       → {id, status, progress, message, error, code, reason, retry_after, tries, filename, total}
     status：queued｜downloading｜processing｜finished｜error｜cancelled。請每 1～2 秒查一次；4 分鐘沒有查詢會自動取消。
 GET  /api/jobs/{id}/file  → 檔案內容（完成後保留 15 分鐘，支援 Range）
 POST /api/jobs/{id}/cancel
+
+## 被平台擋住時（code: BLOCKED）
+YouTube 會不定時擋住雲端主機，和速度或同時幾支無關，而且只影響「從 YouTube 下載」，微信等其他平台照常。
+1. 建立工作時帶 wait_minutes: 15，讓繁星捕手自己隔一段時間再試。
+2. 還是失敗時，只把那一支排到後面，等 retry_after 秒（0 就等 10 分鐘）再試；不要暫停整個服務，也不要連續重送。
+3. 影片如果是從微信視頻號來的，直接用原本的視頻號連結取聲音，最穩定。
 
 ## YouTube
 GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}]}

@@ -12,12 +12,15 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Event, Lock
+from threading import Event, Lock, Timer
 from typing import Callable
 
 log = logging.getLogger('catcher.jobs')
 
 ACTIVE = {'queued', 'downloading', 'processing'}
+# 平台擋連線時，等候的工作隔多久再試（秒）。間隔逐次拉長，避免一直敲門讓平台擋更久。
+RETRY_DELAYS = (30, 60, 120, 240, 300)
+MAX_WAITING = 20
 
 
 class JobCancelled(Exception):
@@ -25,11 +28,13 @@ class JobCancelled(Exception):
 
 
 class JobError(Exception):
-    """訊息可以直接顯示給使用者的錯誤；code 供程式與除錯辨識原因。"""
+    """訊息可以直接顯示給使用者的錯誤；code 供程式辨識，reason 是更細的原因，retry_after 是建議等待秒數。"""
 
-    def __init__(self, message: str, code: str = ''):
+    def __init__(self, message: str, code: str = '', reason: str = '', retry_after: int = 0):
         super().__init__(message)
         self.code = code
+        self.reason = reason
+        self.retry_after = retry_after
 
 
 class QueueFull(Exception):
@@ -52,6 +57,10 @@ class Job:
     code: str = ''
     path: Path | None = None
     filename: str | None = None
+    reason: str = ''
+    retry_at: float = 0
+    tries: int = 0
+    wait_until: float = 0
     cancel: Event = field(default_factory=Event)
     seen_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
@@ -62,9 +71,11 @@ class Job:
         self.updated_at = time.time()
 
     def snapshot(self) -> dict:
-        return {name: getattr(self, name) for name in (
-            'id', 'status', 'progress', 'message', 'downloaded', 'total', 'speed', 'eta', 'error', 'code', 'filename',
+        data = {name: getattr(self, name) for name in (
+            'id', 'status', 'progress', 'message', 'downloaded', 'total', 'speed', 'eta', 'error', 'code', 'reason', 'tries', 'filename',
         )}
+        data['retry_after'] = max(0, round(self.retry_at - time.time())) if self.retry_at else 0
+        return data
 
 
 class JobStore:
@@ -96,16 +107,19 @@ class JobStore:
                     return job
         return None
 
-    def start(self, key: tuple, work: Callable[[Job], tuple[Path, str]]) -> Job:
+    def start(self, key: tuple, work: Callable[[Job], tuple[Path, str]], *, wait: float = 0) -> Job:
+        """wait：平台擋連線時，最多願意等幾秒讓工作自動重試。"""
         self.sweep()
+        wait_until = time.time() + wait if wait else 0
         with self._lock:
             existing = self._find(key, ACTIVE | {'finished'})
             if existing:
                 existing.seen_at = existing.updated_at = time.time()
+                existing.wait_until = max(existing.wait_until, wait_until)
                 return existing
-            if sum(job.status in ACTIVE for job in self._jobs.values()) >= self.max_active:
+            if sum(job.status in ACTIVE and not job.retry_at for job in self._jobs.values()) >= self.max_active:
                 raise QueueFull
-            job = Job(key)
+            job = Job(key, wait_until=wait_until)
             self._jobs[job.id] = job
         self._pool.submit(self._run, job, work)
         return job
@@ -122,11 +136,38 @@ class JobStore:
             shutil.rmtree(job.dir, ignore_errors=True)
             job.update(status='cancelled', message='已停止', speed=None, eta=None)
         except Exception as exc:
+            if isinstance(exc, JobError) and self._postpone(job, work, exc):
+                return
             if not isinstance(exc, JobError):
                 log.exception('job %s failed: %s', job.id, job.key)
             message = str(exc) if isinstance(exc, JobError) else '下載失敗。請確認內容可公開瀏覽且不需要登入，或稍後再試'
             shutil.rmtree(job.dir, ignore_errors=True)
-            job.update(status='error', message=message, error=message, code=getattr(exc, 'code', '') if isinstance(exc, JobError) else 'INTERNAL', speed=None, eta=None)
+            job.update(status='error', message=message, error=message, code=getattr(exc, 'code', '') if isinstance(exc, JobError) else 'INTERNAL',
+                       reason=getattr(exc, 'reason', ''), speed=None, eta=None)
+
+    def _postpone(self, job: Job, work, exc: JobError) -> bool:
+        """平台暫時擋住時改成稍後再試。等候期間不佔用下載名額，其他工作照常進行。"""
+        delay = max(RETRY_DELAYS[min(job.tries, len(RETRY_DELAYS) - 1)], exc.retry_after)
+        if exc.code != 'BLOCKED' or job.cancel.is_set() or time.time() + delay > job.wait_until:
+            return False
+        with self._lock:
+            if sum(bool(other.retry_at) for other in self._jobs.values()) >= MAX_WAITING:
+                return False
+            job.retry_at = time.time() + delay
+        for path in job.dir.iterdir():
+            shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink(missing_ok=True)
+        job.tries += 1
+        job.update(status='queued', progress=0, downloaded=0, total=0, speed=None, eta=None, reason=exc.reason,
+                   message=f'平台暫時擋住連線，約 {delay} 秒後自動再試（第 {job.tries} 次）')
+        timer = Timer(delay, self._resume, (job, work))
+        timer.daemon = True
+        timer.start()
+        return True
+
+    def _resume(self, job: Job, work) -> None:
+        job.retry_at = 0
+        if job.status == 'queued':
+            self._pool.submit(self._run, job, work)
 
     def check(self, job: Job) -> None:
         """使用者按停止，或已離開一段時間，就中止工作。"""
@@ -137,7 +178,11 @@ class JobStore:
     def cancel(self, job: Job) -> None:
         if job.status in ACTIVE:
             job.cancel.set()
-            job.update(message='正在停止…')
+            if job.retry_at:
+                shutil.rmtree(job.dir, ignore_errors=True)
+                job.update(status='cancelled', message='已停止')
+            else:
+                job.update(message='正在停止…')
 
     def _remove(self, job: Job) -> None:
         self._jobs.pop(job.id, None)

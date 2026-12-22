@@ -23,6 +23,7 @@ def job():
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     media._resolved.clear()
+    media.youtube_gate.reset()
     monkeypatch.setattr(media.time, 'sleep', lambda _: None)
 
 
@@ -130,11 +131,11 @@ def test_blocked_requests_are_retried_and_then_explained(monkeypatch):
     replies = [DownloadError("Sign in to confirm you're not a bot"), DownloadError('HTTP Error 429'), VIDEO]
     calls = []
     fake_ytdl(monkeypatch, lambda *_: replies[len(calls) - 1], calls)
-    assert media.probe('https://youtu.be/a')['title'] == '海邊'
+    assert media.probe('https://vimeo.com/1')['title'] == '海邊'
     calls.clear()
     fake_ytdl(monkeypatch, DownloadError("Sign in to confirm you're not a bot"), calls)
     with pytest.raises(JobError, match='暫時擋住') as error:
-        media.probe('https://youtu.be/b')
+        media.probe('https://vimeo.com/1')
     assert error.value.code == 'BLOCKED' and len(calls) == media.ATTEMPTS
 
 
@@ -255,3 +256,21 @@ def test_published_time_is_shown_in_taiwan_time():
     assert media._published({'upload_date': '20050424'}) == '2005-04-24'
     for info in ({}, {'timestamp': 5}, {'timestamp': 'x'}, {'upload_date': 'soon'}):
         assert media._published(info) is None
+
+
+def test_youtube_rests_after_three_blocked_videos(monkeypatch):
+    calls = []
+    fake_ytdl(monkeypatch, DownloadError("Sign in to confirm you're not a bot"), calls)
+    for number in range(3):
+        with pytest.raises(JobError) as error:
+            media.probe(f'https://www.youtube.com/watch?v=blocked{number}')
+        assert (error.value.code, error.value.reason, error.value.retry_after) == ('BLOCKED', 'bot_check', 0)
+    assert len(calls) == 6
+    with pytest.raises(JobError) as error:
+        media.probe('https://www.youtube.com/watch?v=other')
+    assert len(calls) == 6 and error.value.reason == 'resting' and 50 < error.value.retry_after <= 61
+    fake_ytdl(monkeypatch, VIDEO)
+    assert media.probe('https://vimeo.com/1')['title'] == '海邊'
+    media.youtube_gate.rest_until = 0
+    assert media.probe('https://www.youtube.com/watch?v=other')['title'] == '海邊'
+    assert media.youtube_gate.blocks == 0

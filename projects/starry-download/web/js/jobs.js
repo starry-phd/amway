@@ -53,7 +53,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 執行到完成並回傳工作；使用者按停止時回傳 null。handle 提供外部停止的方法。 */
 export async function run(request, onUpdate, handle = {}) {
-  let job = await api('/api/jobs', request);
+  // 平台暫時擋住時，伺服器會隔一段時間自動再試，不必由使用者重按。
+  let job = await api('/api/jobs', {wait_minutes: 10, ...request});
   handle.stop = () => api(`/api/jobs/${job.id}/cancel`, {}).catch(() => {});
   if (handle.stopped) handle.stop();
   for (let misses = 0; ;) {

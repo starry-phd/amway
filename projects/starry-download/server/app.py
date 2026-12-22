@@ -36,7 +36,7 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
 
     @app.errorhandler(JobError)
     def readable_error(error):
-        return jsonify(error=str(error), code=error.code), 422
+        return jsonify(error=str(error), code=error.code, reason=error.reason, retry_after=error.retry_after), 422
 
     @app.errorhandler(QueueFull)
     def busy(_error):
@@ -87,6 +87,10 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
         if kind == 'subtitle' and not re.fullmatch(r'[A-Za-z0-9._@-]{1,64}', subtitle):
             abort(400, '請選擇字幕語言')
 
+        try:
+            wait = 60 * min(30, max(0, float(data.get('wait_minutes') or 0)))
+        except (TypeError, ValueError):
+            abort(400, '等候時間格式不正確')
         if kind == 'trim':
             try:
                 start, end = float(data.get('start')), float(data.get('end'))
@@ -95,13 +99,13 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
             if not (math.isfinite(start) and math.isfinite(end)) or start < 0 or end - start < 0.5 or end - start > 6 * 3600:
                 abort(400, '結束時間必須晚於開始時間')
             start, end = round(start, 2), round(end, 2)
-            job = store.start((url, kind, quality, f'{start}-{end}'), lambda job: fetcher.trim(job, url, quality, start, end))
+            job = store.start((url, kind, quality, f'{start}-{end}'), lambda job: fetcher.trim(job, url, quality, start, end), wait=wait)
         elif kind in {'cover', 'youtube-cover'}:
-            job = store.start((url, kind), lambda job: fetcher.cover(job, url, youtube=kind == 'youtube-cover'))
+            job = store.start((url, kind), lambda job: fetcher.cover(job, url, youtube=kind == 'youtube-cover'), wait=wait)
         else:
             if kind != 'subtitle':
                 subtitle = ''
-            job = store.start((url, kind, quality, subtitle), lambda job: fetcher.fetch(job, url, kind, quality, subtitle))
+            job = store.start((url, kind, quality, subtitle), lambda job: fetcher.fetch(job, url, kind, quality, subtitle), wait=wait)
         return jsonify(job.snapshot()), 202
 
     @app.get('/api/jobs/<job_id>')
