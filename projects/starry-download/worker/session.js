@@ -1,6 +1,7 @@
 /** 繁星通行證登入。登入只用於同步紀錄與管理者功能，下載不需要登入。 */
 import {withDb} from './db.js';
 import {HttpError, json, sha256} from './http.js';
+import {bearer, keyOwner} from './keys.js';
 
 const COOKIE = 'downloadstarry_session';
 const TTL = 30 * 24 * 60 * 60 * 1000;
@@ -15,17 +16,24 @@ function cookie(value, seconds) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}; Priority=High`;
 }
 
-export async function currentMember(request, env) {
+async function sessionUser(request, env) {
   const token = cookieToken(request);
   if (!token) return null;
-  const row = await withDb(env, async db => db.prepare(`
+  const hash = await sha256(token);
+  const row = await withDb(env, db => db.prepare('SELECT userId FROM downloadstarry_sessions WHERE tokenHash = ? AND expiresAt > ?').bind(hash, Date.now()).first());
+  return row?.userId;
+}
+
+export async function currentMember(request, env) {
+  const key = bearer(request);
+  const userId = key === null ? await sessionUser(request, env) : await keyOwner(env, key);
+  if (!userId) return null;
+  const row = await withDb(env, db => db.prepare(`
     SELECT u.id, u.primaryEmail AS email, p.name, p.avatar, p.googleAvatar
-    FROM downloadstarry_sessions s
-    JOIN users u ON u.id = s.userId AND COALESCE(u.status, 'active') = 'active'
-    LEFT JOIN profiles p ON p.userId = u.id
-    WHERE s.tokenHash = ? AND s.expiresAt > ?
+    FROM users u LEFT JOIN profiles p ON p.userId = u.id
+    WHERE u.id = ? AND COALESCE(u.status, 'active') = 'active'
     LIMIT 1
-  `).bind(await sha256(token), Date.now()).first());
+  `).bind(userId).first());
   if (!row) return null;
   const email = String(row.email || '');
   return {
@@ -47,6 +55,12 @@ export async function requireOwner(request, env) {
   const member = await requireMember(request, env);
   if (!member.isOwner) throw new HttpError(403, '只有頻道擁有者可以使用此功能');
   return member;
+}
+
+/** 管理金鑰必須親自登入，外洩的金鑰才不能再產生新的金鑰。 */
+export async function requireOwnerLogin(request, env) {
+  if (bearer(request) !== null) throw new HttpError(403, '金鑰只能在網站的設定頁管理');
+  return requireOwner(request, env);
 }
 
 export function login() {

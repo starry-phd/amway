@@ -1,0 +1,78 @@
+/** 設定頁：API 金鑰與串接說明，只有頻道擁有者能用。 */
+import {loadSession, setupTheme} from './account.js';
+import {api} from './api.js';
+import {curl, guide, KEY_PLACEHOLDER} from './apidoc.js';
+import {$, h, icon, toast} from './dom.js';
+
+const root = $('#settings');
+const day = value => new Date(value).toLocaleString('zh-TW', {year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+
+async function copy(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(message);
+  } catch { toast('無法自動複製，請選取文字後手動複製', 'bad'); }
+}
+
+const copyButton = (label, text, message, className = 'btn') => h('button', {className, type: 'button', onclick: () => copy(text(), message)}, icon('copy'), label);
+
+function apiSection() {
+  let key = KEY_PLACEHOLDER;
+  const docs = h('pre', {className: 'code', tabIndex: 0});
+  const quick = h('pre', {className: 'code', tabIndex: 0});
+  const fresh = h('div', {className: 'fresh', hidden: true});
+  const list = h('ul', {className: 'keys'});
+  const name = h('input', {type: 'text', maxLength: 60, placeholder: '例如：我的另一個 App', 'aria-label': '金鑰名稱'});
+  const submit = h('button', {className: 'btn sun', type: 'submit'}, '產生金鑰');
+
+  const write = () => {
+    docs.textContent = guide(location.origin, key);
+    quick.textContent = curl(location.origin, key);
+  };
+  const load = async () => {
+    const {keys} = await api('/api/keys');
+    list.replaceChildren(...(keys.length ? keys.map(item => h('li', {},
+      h('div', {}, h('strong', {}, item.name), h('span', {}, `${item.hint}・${day(item.createdAt)}建立・${item.lastUsedAt ? `最近使用 ${day(item.lastUsedAt)}` : '還沒用過'}`)),
+      h('button', {className: 'btn small', type: 'button', onclick: async event => {
+        if (!confirm(`撤銷「${item.name}」？使用它的 App 會立刻無法連線。`)) return;
+        event.target.disabled = true;
+        try { await api('/api/keys', {id: item.id}, 'DELETE'); toast('已撤銷'); } catch (error) { toast(error.message, 'bad'); }
+        await load().catch(() => {});
+      }}, '撤銷'))) : [h('li', {className: 'hint'}, '還沒有金鑰')]));
+  };
+  const form = h('form', {className: 'row', onsubmit: async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const made = await api('/api/keys', {name: name.value});
+      key = made.key;
+      name.value = '';
+      write();
+      fresh.hidden = false;
+      fresh.replaceChildren(h('strong', {}, `「${made.name}」的金鑰，只會顯示這一次`), h('code', {}, key),
+        h('div', {className: 'row'}, copyButton('複製金鑰', () => key, '已複製金鑰'), copyButton('複製完整串接說明', () => docs.textContent, '已複製，貼到另一個 App 即可', 'btn sun')));
+      await load();
+    } catch (error) { toast(error.message, 'bad'); }
+    submit.disabled = false;
+  }}, name, submit);
+
+  write();
+  load().catch(error => list.replaceChildren(h('li', {}, error.message)));
+  return [
+    h('section', {className: 'box'}, h('h2', {}, 'API 金鑰'),
+      h('p', {}, '讓另一個 App 連進來使用全部功能，包括上傳到你的 YouTube。'),
+      h('p', {className: 'warn'}, '拿到金鑰的人可以操作你的頻道，請不要公開或放進網頁原始碼。外洩時按「撤銷」立刻失效。'),
+      form, fresh, list),
+    h('section', {className: 'box'}, h('h2', {}, '串接指令'),
+      h('p', {}, '先產生金鑰，再把整份說明貼給另一個 App 的開發者或 AI。'),
+      h('div', {className: 'row'}, copyButton('複製完整串接說明', () => docs.textContent, '已複製串接說明', 'btn sun')),
+      h('h3', {}, '測試連線'), quick, h('div', {className: 'row'}, copyButton('複製測試指令', () => quick.textContent, '已複製測試指令')),
+      h('h3', {}, '完整說明'), docs),
+  ];
+}
+
+setupTheme();
+const member = await loadSession();
+root.replaceChildren(...(member?.isOwner ? apiSection() : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+  h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
+  h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));

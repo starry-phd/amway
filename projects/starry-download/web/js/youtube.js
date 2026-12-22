@@ -121,12 +121,16 @@ function form(url, info, channel) {
   const recordingDate = h('input', {type: 'date', max: localInput(new Date()).slice(0, 10)});
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
     h('input', {type: 'radio', name: 'privacy', value, checked: value === (PRIVACY[last.privacy] ? last.privacy : 'private')}), h('span', {}, text)));
+  const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
+  const coverField = info.thumbnail && h('label', {className: 'yt-cover'},
+    h('img', {src: info.thumbnail, alt: '封面預覽', referrerPolicy: 'no-referrer'}),
+    h('span', {}, h('b', {}, useCover, '同時設為 YouTube 封面'), h('small', {}, '使用平台提供的最大原圖')));
   const submit = h('button', {className: 'btn coral big', type: 'submit'}, '一鍵上傳');
   const result = h('p', {className: 'hint', role: 'status'});
 
   const node = h('form', {className: 'yt-form'},
     h('p', {className: 'hint'}, `頻道：${channel.channelName}`),
-    field('標題', title), field('說明', description),
+    coverField, field('標題', title), field('說明', description),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
     h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate)), h('div', {className: 'row'}, submit, result));
@@ -145,10 +149,10 @@ function form(url, info, channel) {
   node.onsubmit = async event => {
     event.preventDefault();
     const choice = privacy();
-    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value}));
+    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
-    const done = await upload(url, {
+    const done = await upload(url, coverField && useCover.checked, {
       title: title.value, description: description.value, playlistId: playlist.value, recordingDate: recordingDate.value,
       privacy: choice === 'schedule' ? 'private' : choice, publishAt: choice === 'schedule' ? new Date(publishAt.value).toISOString() : '',
     });
@@ -159,7 +163,7 @@ function form(url, info, channel) {
   return node;
 }
 
-async function upload(url, metadata) {
+async function upload(url, withCover, metadata) {
   const handle = {stop: () => { handle.stopped = true; }};
   const row = track(`上傳：${metadata.title}`, () => handle.stop());
   const keepOpen = event => event.preventDefault();
@@ -167,9 +171,11 @@ async function upload(url, metadata) {
     const job = await run({url, kind: 'video'}, (percent, text) => row.update(percent / 2, text), handle);
     if (!job) { row.stopped(); return false; }
     row.lock();
+    // 封面拿不到不影響影片上傳，最後再提醒。
+    const cover = withCover && await run({url, kind: 'youtube-cover'}, () => row.update(50, '正在準備封面原圖')).catch(() => null);
     window.addEventListener('beforeunload', keepOpen);
     let last;
-    await apiStream('/api/youtube', {...metadata, jobId: job.id}, event => {
+    await apiStream('/api/youtube', {...metadata, jobId: job.id, coverJobId: cover ? cover.id : ''}, event => {
       last = event;
       if (event.type === 'progress') row.update(50 + event.sent / event.total * 49, `傳到 YouTube：${size(event.sent)} / ${size(event.total)}`);
     });
@@ -178,8 +184,12 @@ async function upload(url, metadata) {
     const text = [
       last.publishAt ? `上傳成功，${whenText(last.publishAt)}自動公開` : `上傳成功（${PRIVACY[last.privacy] || last.privacy}）`,
       last.playlist === false && '沒有加入播放清單，請到 YouTube Studio 手動加入',
+      last.cover === true && '封面已設定',
+      last.cover === 'verify' && '封面沒有換上：YouTube 規定頻道要先完成手機驗證（youtube.com/verify）',
+      withCover && !last.cover && '封面沒有換上，可到 YouTube Studio 手動設定',
     ].filter(Boolean).join('。');
-    row.done(text, [h('a', {className: 'btn small sun', href: `https://studio.youtube.com/video/${last.videoId}/edit`, target: '_blank', rel: 'noopener'}, '在 YouTube 查看')]);
+    row.done(text, [h('a', {className: 'btn small sun', href: `https://studio.youtube.com/video/${last.videoId}/edit`, target: '_blank', rel: 'noopener'}, '在 YouTube 查看'),
+      h('button', {className: 'btn small', type: 'button', onclick: () => document.dispatchEvent(new Event('catcher:reset'))}, 'OK')]);
     return true;
   } catch (error) {
     row.fail(error.message);

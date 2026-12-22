@@ -23,7 +23,7 @@ function openAccount() {
   }, session.member.isOwner ? '有新回報時通知我' : '修好連結時通知我');
   dialog(session.member.name,
     h('p', {}, '你的下載紀錄和收藏會跟著帳號，在任何裝置登入都看得到。'),
-    h('div', {className: 'row'}, push, h('button', {className: 'btn', type: 'button', onclick: async () => {
+    h('div', {className: 'row'}, session.member.isOwner && h('a', {className: 'btn sun', href: '/settings'}, '設定'), push, h('button', {className: 'btn', type: 'button', onclick: async () => {
       await api('/api/logout', {}).catch(() => {});
       location.assign('/');
     }}, '登出')));

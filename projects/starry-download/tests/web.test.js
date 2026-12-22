@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import test from 'node:test';
+import {example, guide} from '../web/js/apidoc.js';
 import {findUrl, platformOf, PLATFORMS} from '../web/js/platforms.js';
 import {splitCaption} from '../web/js/youtube.js';
 
@@ -27,10 +28,15 @@ test('captions split into a title and full description', () => {
 });
 
 test('every file and icon the page refers to exists', () => {
-  const html = read('web/index.html');
+  const html = read('web/index.html') + read('web/settings.html');
   const scripts = readdirSync(new URL('../web/js/', import.meta.url)).map(name => read(`web/js/${name}`)).join('\n');
-  for (const [, path] of html.matchAll(/(?:href|src)="(\/[^"#]+)"/g)) assert.ok(existsSync(new URL(`../web${path}`, import.meta.url)), path);
+  for (const [, path] of html.matchAll(/(?:href|src)="(\/[^"#]+)"/g)) assert.ok(['', '.html'].some(end => existsSync(new URL(`../web${path}${end}`, import.meta.url))), path);
   for (const {icon} of PLATFORMS) assert.ok(existsSync(new URL(`../web/platforms/${icon}.svg`, import.meta.url)), icon);
   for (const [, name] of scripts.matchAll(/(?:icon|panelButton)\('([a-z]+)'/g)) assert.match(html, new RegExp(`id="i-${name}"`));
   assert.doesNotMatch(html, /<script(?![^>]*src=)|\sstyle="|\son[a-z]+="/, '內容安全政策不允許行內程式與樣式');
+});
+
+test('the documented API example is valid code', () => {
+  assert.doesNotThrow(() => new Function(example('https://download.starry.phd', 'k')));
+  assert.ok(guide('https://download.starry.phd', 'k').includes(example('https://download.starry.phd', 'k')));
 });

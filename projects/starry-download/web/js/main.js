@@ -72,6 +72,13 @@ input.addEventListener('paste', event => {
   event.preventDefault();
   void grab(text);
 });
+// 上傳成功後按 OK：清空網址、上傳欄位與已完成的進度，準備處理下一支。
+document.addEventListener('catcher:reset', () => {
+  $('#dock').querySelectorAll('[data-state]').forEach(row => row.remove());
+  $('#clear').click();
+  mood('idle');
+  window.scrollTo({top: 0, behavior: 'smooth'});
+});
 $('#clear').addEventListener('click', () => {
   lookup?.abort();
   lookup = null;
@@ -112,7 +119,7 @@ const shared = findUrl(['url', 'text', 'title'].map(name => query.get(name) || '
 const ready = loadSession();
 if (shared) void ready.then(() => grab(shared));
 void ready.then(() => {
-  $('#reports').hidden = !session.member?.isOwner;
+  $('#reports').hidden = $('#settings-link').hidden = !session.member?.isOwner;
   if (query.has('reports') && session.member?.isOwner) void openReportList(grab);
   return setupLibrary(grab);
 });

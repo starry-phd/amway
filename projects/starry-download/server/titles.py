@@ -15,7 +15,7 @@ _FACEBOOK_COUNTS = re.compile(
     re.IGNORECASE,
 )
 _LABELS = {'WeChat': '微信'}
-_KINDS = {'audio': '音檔', 'image': '照片', 'subtitle': '字幕', 'trim': '片段'}
+_KINDS = {'audio': '音檔', 'image': '照片', 'subtitle': '字幕', 'trim': '片段', 'cover': '封面'}
 
 
 def clean_caption(value: str | None) -> str:
@@ -46,5 +46,5 @@ def download_filename(platform: str, title: str | None, kind: str, suffix: str, 
     day = (now or datetime.now(TAIPEI)).astimezone(TAIPEI).strftime('%Y%m%d')
     source = _LABELS.get(platform, platform)
     name = _short(clean_title(title, platform)) or _KINDS.get(kind, '影片')
-    extra = f'_{_KINDS[kind]}' if kind in {'subtitle', 'trim'} and name != _KINDS[kind] else ''
+    extra = f'_{_KINDS[kind]}' if kind in {'subtitle', 'trim', 'cover'} and name != _KINDS[kind] else ''
     return f'{day}_{source}_{name}{extra}_download.starry.phd{suffix}'

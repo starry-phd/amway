@@ -127,6 +127,35 @@ test('the owner can create a playlist', async () => {
   assert.equal(made.length, 2);
 });
 
+test('an API key gives another app the full rights of the owner', async () => {
+  const {call, db, env, sent} = await setup({youtube: {status: async () => ({connected: true, playlists: []})}});
+  env.LIMITER = {limit: async () => ({success: false})};
+  assert.equal((await call('/api/keys', {method: 'POST', body: {name: 'x'}})).status, 401);
+  assert.equal((await call('/api/keys', {method: 'POST', body: {name: 'x'}, user: MEMBER})).status, 403);
+  const made = await (await call('/api/keys', {method: 'POST', body: {name: '另一個 App'}, user: OWNER})).json();
+  assert.match(made.key, /^catcher_[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(await db.prepare('SELECT * FROM downloadstarry_api_keys').first()).includes(made.key), false);
+
+  const headers = {Authorization: `Bearer ${made.key}`, Origin: 'https://other.example', 'Sec-Fetch-Site': 'cross-site'};
+  const status = await call('/api/youtube', {headers});
+  assert.deepEqual([status.status, status.headers.get('Access-Control-Allow-Origin')], [200, '*']);
+  assert.equal((await call('/api/info', {method: 'POST', headers, body: {url: 'https://x.com/a'}})).status, 200, '金鑰不受每分鐘次數限制');
+  assert.equal(sent.at(-1).request.headers.has('Authorization'), false);
+  assert.equal((await call('/api/library', {headers})).status, 200);
+  assert.equal((await call('/api/keys', {headers})).status, 403, '金鑰不能再產生金鑰');
+  const preflight = await call('/api/jobs', {method: 'OPTIONS', headers: {Origin: 'https://other.example'}});
+  assert.deepEqual([preflight.status, /Authorization/.test(preflight.headers.get('Access-Control-Allow-Headers'))], [204, true]);
+
+  const listed = await (await call('/api/keys', {user: OWNER})).json();
+  assert.equal(listed.keys.length, 1);
+  assert.ok(listed.keys[0].lastUsedAt && !JSON.stringify(listed).includes(made.key));
+  await call('/api/keys', {method: 'DELETE', body: {id: made.id}, user: MEMBER});
+  assert.equal((await call('/api/youtube', {headers})).status, 200);
+  await call('/api/keys', {method: 'DELETE', body: {id: made.id}, user: OWNER});
+  assert.equal((await call('/api/youtube', {headers})).status, 401);
+  assert.equal((await call('/api/info', {method: 'POST', headers: {Authorization: 'Bearer wrong'}, body: {}, user: OWNER})).status, 401, '錯的金鑰不會改用登入狀態');
+});
+
 test('history and favorites are kept per member', async () => {
   const {call} = await setup();
   const url = 'https://x.com/a';
@@ -176,12 +205,15 @@ test('metadata follows YouTube limits and dates', () => {
   assert.match(youtubeErrorMessage(401), /重新授權/);
 });
 
-async function runUpload(t, {body = {}, upload, addToPlaylist = async () => ({ok: true})} = {}) {
-  const calls = {sessions: [], puts: [], playlists: []};
+const COVER = 'c'.repeat(32);
+
+async function runUpload(t, {body = {}, upload, addToPlaylist = async () => ({ok: true}), setThumbnail = async () => ({ok: true})} = {}) {
+  const calls = {sessions: [], puts: [], playlists: [], covers: []};
   const {call, background} = await setup({
-    container: () => new Response('video-bytes', {headers: {'Content-Length': '11', 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="a.mp4"'}}),
+    container: request => request.url.includes(COVER) ? new Response('jpg', {headers: {'Content-Length': '3', 'Content-Type': 'image/jpeg'}}) : new Response('video-bytes', {headers: {'Content-Length': '11', 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="a.mp4"'}}),
     youtube: {
       createSession: async video => { calls.sessions.push(video); return {ok: true, uploadUrl: 'https://upload.example/1', accessToken: 'tok'}; },
+      setThumbnail: async item => { calls.covers.push(item); return setThumbnail(item); },
       addToPlaylist: async item => { calls.playlists.push(item); return addToPlaylist(item); },
     },
   });
@@ -202,6 +234,26 @@ test('a video is streamed to YouTube and filed into the playlist', async t => {
   assert.deepEqual(calls.playlists, [{playlistId: 'PLtravel', videoId: 'vid1'}]);
   assert.deepEqual(events[0], {type: 'progress', sent: 11, total: 11});
   assert.deepEqual([last.type, last.videoId, last.playlist], ['done', 'vid1', true]);
+});
+
+test('the cover is set after the upload and never fails it', async t => {
+  await t.test('set', async t => {
+    const {calls, last} = await runUpload(t, {body: {coverJobId: COVER}});
+    assert.deepEqual([last.type, last.cover, calls.covers.length], ['done', true, 1]);
+    assert.deepEqual([calls.covers[0].videoId, calls.covers[0].mimeType, new TextDecoder().decode(calls.covers[0].image)], ['vid1', 'image/jpeg', 'jpg']);
+  });
+  await t.test('channel not verified', async t => {
+    const {last} = await runUpload(t, {body: {coverJobId: COVER}, setThumbnail: async () => ({ok: false, status: 403, error: 'forbidden'})});
+    assert.deepEqual([last.type, last.cover], ['done', 'verify']);
+  });
+  await t.test('rejected image', async t => {
+    const {calls, last} = await runUpload(t, {body: {coverJobId: COVER}, setThumbnail: async () => ({ok: false, status: 400, error: 'invalidImage'})});
+    assert.deepEqual([last.type, last.cover, calls.covers.length], ['done', false, 1]);
+  });
+  await t.test('not requested', async t => {
+    const {calls, last} = await runUpload(t);
+    assert.deepEqual([last.cover, calls.covers.length], [null, 0]);
+  });
 });
 
 test('a playlist failure does not turn a finished upload into an error', async t => {

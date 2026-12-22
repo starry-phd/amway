@@ -14,7 +14,7 @@ from .jobs import JobError, JobStore, QueueFull
 from .media import Fetcher, playlist, probe
 from .platforms import ORIGINAL_ONLY, platform_for
 
-KINDS = {'video', 'audio', 'image', 'subtitle', 'preview', 'trim'}
+KINDS = {'video', 'audio', 'image', 'subtitle', 'preview', 'trim', 'cover', 'youtube-cover'}
 MB = 1024 * 1024
 
 
@@ -96,6 +96,8 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
                 abort(400, '結束時間必須晚於開始時間')
             start, end = round(start, 2), round(end, 2)
             job = store.start((url, kind, quality, f'{start}-{end}'), lambda job: fetcher.trim(job, url, quality, start, end))
+        elif kind in {'cover', 'youtube-cover'}:
+            job = store.start((url, kind), lambda job: fetcher.cover(job, url, youtube=kind == 'youtube-cover'))
         else:
             if kind != 'subtitle':
                 subtitle = ''

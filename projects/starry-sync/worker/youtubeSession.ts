@@ -75,6 +75,14 @@ export async function insertPlaylist(accessToken: string, title: string, privacy
   return { ok: true as const, playlist: { id: String(item.id), title: String(item.snippet?.title || title), privacy } as Playlist };
 }
 
+export async function setThumbnail(accessToken: string, videoId: string, image: ArrayBuffer, mimeType: string, fetcher: typeof fetch = fetch) {
+  const query = new URLSearchParams({ videoId, uploadType: 'media' });
+  const r = await fetcher(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?${query}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'content-type': mimeType }, body: image,
+  });
+  return r.ok ? { ok: true as const } : { ok: false as const, status: r.status, error: (await r.text()).slice(0, 300) };
+}
+
 export async function insertPlaylistItem(accessToken: string, playlistId: string, videoId: string, fetcher: typeof fetch = fetch) {
   const r = await fetcher('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet', {
     method: 'POST',

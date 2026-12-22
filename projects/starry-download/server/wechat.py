@@ -74,6 +74,23 @@ def _trusted_media_url(value, *, allow_wxapp=False):
     return None
 
 
+def _original_image(url):
+    """封面網址預設帶縮圖參數（picformat 等）；只留授權參數，CDN 就會給原圖。"""
+    url = _trusted_media_url(url, allow_wxapp=True)
+    return _ultra_hd_url(url) if url else None
+
+
+def cover_urls(detail):
+    """微信在不同欄位放了不同裁切與大小的封面。這裡全部列出，實際大小由下載端比較。"""
+    detail = detail if isinstance(detail, dict) else {}
+    feed = detail.get('feedInfo') if isinstance(detail.get('feedInfo'), dict) else {}
+    item = _first_object_media(detail)[0] or {}
+    urls = [feed.get('coverUrl')]
+    for name in ('fullCoverUrl', 'coverUrl', 'fullThumbUrl', 'thumbUrl'):
+        urls.append(_append_url_token(item.get(name), item.get(f'{name}Token') or ''))
+    return list(dict.fromkeys(filter(None, map(_original_image, urls))))
+
+
 def _append_url_token(url, token):
     if not isinstance(url, str) or not isinstance(token, str):
         return url
@@ -444,10 +461,11 @@ def resolve(url):
     video, decode_key, encrypted_bytes, source = _best_video(detail)
     if not video:
         raise WeChatError('微信未提供可下載的影片；圖片貼文、直播或受限內容可能不支援')
+    covers = cover_urls(detail)
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
-        'thumbnail': _trusted_media_url(feed.get('coverUrl')), 'ext': 'mp4', 'url': video,
+        'thumbnail': next(iter(covers), None), '_covers': covers, 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,

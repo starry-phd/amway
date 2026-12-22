@@ -3,6 +3,9 @@
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_sessions (
     tokenHash TEXT PRIMARY KEY, userId TEXT NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
+    id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
+    createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,
   `CREATE TABLE IF NOT EXISTS starry_app_auth_codes (
     codeHash TEXT PRIMARY KEY, appId TEXT NOT NULL, userId TEXT NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_history (

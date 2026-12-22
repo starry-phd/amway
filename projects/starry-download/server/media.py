@@ -13,7 +13,7 @@ from typing import Callable
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 
-from . import facebook_gallery, wechat
+from . import covers, facebook_gallery, wechat
 from .jobs import Job, JobCancelled, JobError, JobStore
 from .platforms import ORIGINAL_ONLY, platform_for, youtube_playlist_id
 from .titles import clean_caption, clean_title, download_filename
@@ -120,6 +120,17 @@ def _thumbnail(entry: dict) -> str | None:
     options = [item for item in entry.get('thumbnails') or [] if isinstance(item, dict) and isinstance(item.get('url'), str)]
     best = max(options, key=lambda item: int(item.get('width') or 0) * int(item.get('height') or 0), default=None)
     return best and _https(best['url'])
+
+
+def _cover_urls(info: dict) -> list[str]:
+    """封面候選，最可能是大圖的在前面。"""
+    if info.get('_covers'):
+        return info['_covers']
+    entry = info if info.get('thumbnail') or info.get('thumbnails') else _entries(info)[0]
+    # yt-dlp 由差到好排列縮圖。
+    ranked = [item.get('url') for item in reversed(entry.get('thumbnails') or []) if isinstance(item, dict)]
+    urls = [_https(url) for url in [entry.get('thumbnail'), *ranked] if isinstance(url, str) and url.startswith(('http://', 'https://'))]
+    return list(dict.fromkeys(urls))[:6]
 
 
 def _subtitles(info: dict) -> list[dict]:
@@ -410,6 +421,25 @@ class Fetcher:
                 archive.write(path, arcname=f'{index:0{len(str(len(images)))}d}-{path.name}')
                 path.unlink()
         return archive_path
+
+    # ---------- 封面 ----------
+
+    def cover(self, job: Job, url: str, *, youtube: bool = False) -> tuple[Path, str]:
+        platform = platform_for(url)
+        job.update(status='downloading', message='正在取得封面原圖')
+        info = _recall(url)
+        if info is None:
+            # 多張內容不會被記住，改用解析結果裡的封面。
+            shown = probe(url)
+            info = _recall(url) or shown
+        path = covers.largest(_cover_urls(info), job.dir)
+        self.store.check(job)
+        if path and youtube:
+            video = self.store.finished((url, 'video', 'best', ''))
+            path = covers.for_youtube(path, video.path if video else None)
+        if not path:
+            raise JobError('這個內容沒有可用的封面圖')
+        return path, download_filename(platform, info.get('title'), 'cover', path.suffix)
 
     # ---------- 裁切 ----------
 

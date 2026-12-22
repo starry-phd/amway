@@ -3,10 +3,11 @@
  */
 import {callContainer, containerRoute} from './container.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
+import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
-import {currentMember, login, loginCallback, logout, requireMember, requireOwner} from './session.js';
+import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
 import {createPlaylist, uploadToYouTube, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
@@ -27,11 +28,17 @@ const API = {
   'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
   'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
   'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
+  'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),
+  'POST /api/keys': async (request, env) => createKey(request, env, await requireOwnerLogin(request, env)),
+  'DELETE /api/keys': async (request, env) => revokeKey(request, env, await requireOwnerLogin(request, env)),
   'POST /api/youtube': async (request, env, ctx) => { await requireOwner(request, env); return uploadToYouTube(request, env, ctx); },
 };
 
 async function api(request, env, ctx, path) {
-  requireSameOrigin(request);
+  // 金鑰不會被瀏覽器自動帶上，不怕其他網站冒用，因此可以從任何來源呼叫。
+  const withKey = bearer(request) !== null;
+  if (!withKey) requireSameOrigin(request);
+  else if (!await currentMember(request, env)) throw new HttpError(401, 'API 金鑰不正確或已撤銷');
   const handler = API[`${request.method} ${path}`];
   if (handler) return handler(request, env, ctx);
 
@@ -40,7 +47,7 @@ async function api(request, env, ctx, path) {
 
   const route = containerRoute(request.method, path);
   if (!route) throw new HttpError(404, '找不到此功能');
-  if (route.limited && env.LIMITER) {
+  if (route.limited && env.LIMITER && !withKey) {
     const {success} = await env.LIMITER.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
     if (!success) throw new HttpError(429, '操作太快了，請休息一分鐘再試');
   }
@@ -52,13 +59,16 @@ export async function handle(request, env, ctx) {
   if (url.pathname === '/auth/login') return login();
   if (url.pathname === '/auth/callback') return loginCallback(request, env);
   if (url.pathname.startsWith('/api/')) {
-    try {
-      return await api(request, env, ctx, url.pathname);
-    } catch (error) {
+    if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
+    const response = await api(request, env, ctx, url.pathname).catch(error => {
       if (error instanceof HttpError) return json({error: error.message}, error.status);
       console.error(request.method, url.pathname, error);
       return json({error: '服務暫時無法使用，請稍後再試'}, 503);
-    }
+    });
+    if (bearer(request) === null) return response;
+    const open = new Response(response.body, response);
+    for (const [name, value] of Object.entries(CORS)) open.headers.set(name, value);
+    return open;
   }
   if (!['GET', 'HEAD'].includes(request.method)) return json({error: '找不到此功能'}, 404);
   // 舊網址（/account、/history、/install…）都回到首頁。

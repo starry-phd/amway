@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { youtubeAccess, youtubeChannelName, type Env } from './index';
-import { insertPlaylist, insertPlaylistItem, listPlaylists, startUploadSession, type Playlist } from './youtubeSession';
+import { insertPlaylist, insertPlaylistItem, listPlaylists, setThumbnail, startUploadSession, type Playlist } from './youtubeSession';
 
 /**
  * 只給同一個 Cloudflare 帳號內、綁定了這個 entrypoint 的 Worker 呼叫（繁星捕手 amway-download）。
@@ -31,6 +31,10 @@ export class YouTubeUpload extends WorkerEntrypoint<Env> {
 
   async createPlaylist({ title, privacy }: { title: string; privacy: string }) {
     return insertPlaylist(await youtubeAccess(this.env), title, privacy);
+  }
+
+  async setThumbnail({ videoId, image, mimeType }: { videoId: string; image: ArrayBuffer; mimeType: string }) {
+    return setThumbnail(await youtubeAccess(this.env), videoId, image, mimeType);
   }
 
   async addToPlaylist({ playlistId, videoId }: { playlistId: string; videoId: string }) {

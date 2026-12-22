@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUploadRequest, insertPlaylist, insertPlaylistItem, listPlaylists, startUploadSession} from '../worker/youtubeSession.ts';
+import {buildUploadRequest, insertPlaylist, insertPlaylistItem, listPlaylists, setThumbnail, startUploadSession} from '../worker/youtubeSession.ts';
 
 test('uploads are private unless another privacy is chosen',()=>{
   assert.equal(buildUploadRequest({title:'a'}).body.status.privacyStatus,'private');
@@ -47,4 +47,13 @@ test('a playlist can be created',async()=>{
   assert.deepEqual(sent,{snippet:{title:'健康'},status:{privacyStatus:'unlisted'}});
   assert.deepEqual(r,{ok:true,playlist:{id:'PL9',title:'健康',privacy:'unlisted'}});
   assert.equal((await insertPlaylist('tok','x','private',async()=>new Response('quotaExceeded',{status:403}))).status,403);
+});
+test('a custom thumbnail is sent as raw image bytes',async()=>{
+  let call;
+  const image=new Uint8Array([1,2,3]).buffer;
+  assert.deepEqual(await setThumbnail('tok','vid',image,'image/jpeg',async(url,init)=>{call={url,init};return new Response('{}');}),{ok:true});
+  assert.match(call.url,/thumbnails\/set\?videoId=vid&uploadType=media$/);
+  assert.equal(call.init.headers['content-type'],'image/jpeg');
+  assert.equal(call.init.body,image);
+  assert.equal((await setThumbnail('tok','vid',image,'image/jpeg',async()=>new Response('forbidden',{status:403}))).status,403);
 });

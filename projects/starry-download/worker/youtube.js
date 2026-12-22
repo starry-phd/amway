@@ -73,6 +73,41 @@ async function addToPlaylist(env, playlistId, videoId) {
   return false;
 }
 
+/** 先把封面讀進記憶體（最多 2 MB）：影片傳很久時，容器裡的暫存檔可能已經過期。 */
+async function readCover(request, env, jobId) {
+  if (!jobId) return null;
+  try {
+    const response = await callContainer(new Request(new URL(`/api/jobs/${jobId}/file`, request.url)), env);
+    const mimeType = (response.headers.get('Content-Type') || '').split(';')[0];
+    if (response.ok && /^image\/(jpeg|png)$/.test(mimeType) && Number(response.headers.get('Content-Length')) <= 2 * 1024 * 1024) {
+      return {image: await response.arrayBuffer(), mimeType};
+    }
+    await response.body?.cancel();
+  } catch (error) {
+    console.error('cover unavailable', error);
+  }
+  return null;
+}
+
+/** 回傳 true、'verify'（頻道還沒做手機驗證）或 false。 */
+async function setCover(env, videoId, cover) {
+  if (!cover) return false;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const result = await env.YOUTUBE.setThumbnail({videoId, ...cover});
+      if (result.ok) return true;
+      console.error('thumbnail rejected', result.status, result.error);
+      if (result.status === 403 && !/quota|rateLimit/i.test(result.error)) return 'verify';
+      if (result.status !== 404 && result.status < 500) return false;
+    } catch (error) {
+      console.error('thumbnail unavailable', error);
+    }
+    // 剛上傳的影片偶爾要等一下才找得到。
+    if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 1500 * attempt));
+  }
+  return false;
+}
+
 export async function youtubeStatus(env) {
   if (!env.YOUTUBE) return json({connected: false, channelName: '', playlists: []});
   return json(await env.YOUTUBE.status());
@@ -97,7 +132,10 @@ export async function uploadToYouTube(request, env, ctx) {
   if (!/^[a-f0-9]{32}$/.test(input.jobId)) throw new HttpError(400, '缺少下載工作編號，請重新下載影片');
   const playlistId = String(input.playlistId || '');
   if (playlistId && !/^[A-Za-z0-9_-]{2,80}$/.test(playlistId)) throw new HttpError(400, '播放清單不正確');
+  const coverJobId = String(input.coverJobId || '');
+  if (coverJobId && !/^[a-f0-9]{32}$/.test(coverJobId)) throw new HttpError(400, '封面圖不正確');
   const metadata = cleanMetadata(input);
+  const cover = await readCover(request, env, coverJobId);
 
   const file = await callContainer(new Request(new URL(`/api/jobs/${input.jobId}/file`, request.url)), env);
   if (!file.ok || !file.body) return file;
@@ -146,13 +184,18 @@ export async function uploadToYouTube(request, env, ctx) {
       }
       const video = JSON.parse(text);
       if (!video?.id) throw new Error('YouTube response has no video id');
+      // 影片已經上傳成功；封面或清單失敗只提醒，不當成整體失敗。
+      const [playlist, coverSet] = await Promise.all([
+        playlistId ? addToPlaylist(env, playlistId, video.id) : null,
+        coverJobId ? setCover(env, video.id, cover) : null,
+      ]);
       await send({
         type: 'done',
         videoId: video.id,
         privacy: video.status?.privacyStatus || metadata.privacy,
         publishAt: video.status?.publishAt || metadata.publishAt || '',
-        // 影片已經上傳成功；清單加入失敗只提醒，不當成整體失敗。
-        playlist: playlistId ? await addToPlaylist(env, playlistId, video.id) : null,
+        playlist,
+        cover: coverSet,
       });
     } catch (error) {
       console.error('YouTube upload interrupted', error);

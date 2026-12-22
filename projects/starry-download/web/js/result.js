@@ -77,6 +77,7 @@ export function showResult(url, info) {
       cleanup = trim.stop;
       return trim;
     }),
+    !photos && info.thumbnail && h('button', {className: 'btn tool', type: 'button', onclick: () => download({url, kind: 'cover'}, `封面圖：${info.title}`)}, icon('image'), '封面圖'),
     info.subtitles.length > 0 && panelButton('cc', '字幕', () => ({panel: subtitlePanel(info.subtitles, code => get('subtitle', '字幕', {}, {subtitle: code}))})),
     canShareFiles() && (!photos || info.image_count === 1) && h('button', {className: 'btn tool', type: 'button', onclick: () => get(photos ? 'image' : 'video', '分享', {share: true})}, icon('share'), '分享'),
     info.has_playlist && h('button', {className: 'btn tool', type: 'button', onclick: () => openPlaylist(url)}, icon('list'), '整份清單'));
