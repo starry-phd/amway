@@ -106,7 +106,8 @@ async function metaStart(request:Request,env:SocialEnv) {
   const url=new URL(request.url),state=randomToken();
   await env.DB.prepare('INSERT INTO oauth_states(state,provider,expires_at) VALUES(?,?,?)').bind(state,'meta',Date.now()+10*60*1000).run();
   const redirectUri=`${url.origin}/api/auth/meta/callback`;
-  const scope=['pages_show_list','pages_read_engagement','pages_manage_posts','instagram_basic','instagram_content_publish'].join(',');
+  // Meta 會因為任何一個沒開通的權限擋下整個授權，所以預設只要粉絲專頁需要的；Instagram 要另外開通才帶上。
+  const scope=['pages_show_list','pages_read_engagement','pages_manage_posts',...(url.searchParams.get('with')==='instagram'?['instagram_basic','instagram_content_publish']:[])].join(',');
   const q=new URLSearchParams({client_id:env.META_APP_ID,redirect_uri:redirectUri,response_type:'code',scope,state});
   return redirect(`https://www.facebook.com/${graphVersion(env)}/dialog/oauth?${q}`);
 }
@@ -129,11 +130,17 @@ async function metaCallback(request:Request,env:SocialEnv) {
   return redirect('/?page=short&social=meta');
 }
 
+/** 沒有 Instagram 權限時，要求 instagram_business_account 欄位可能讓整個查詢失敗，因此改用不含它的查詢再試一次。 */
+async function managedPages(env:SocialEnv,token:string) {
+  const ask=async(fields:string)=>{const response=await fetch(`${graphBase(env)}/me/accounts?${new URLSearchParams({fields,limit:'100',access_token:token})}`);return {response,data:await response.json().catch(()=>({})) as any};};
+  const full=await ask('id,name,access_token,tasks,instagram_business_account');
+  return full.response.ok?full:ask('id,name,access_token,tasks');
+}
+
 async function metaPages(request:Request,env:SocialEnv) {
   await requireAdmin(request,env);
   const token=await accessToken(env,'meta_user');
-  const q=new URLSearchParams({fields:'id,name,access_token,tasks,instagram_business_account',limit:'100',access_token:token});
-  const r=await fetch(`${graphBase(env)}/me/accounts?${q}`); const data:any=await r.json().catch(()=>({}));
+  const {response:r,data}=await managedPages(env,token);
   if(!r.ok) return json({error:data?.error?.message||'讀取 Facebook 粉絲專頁失敗'},r.status);
   const pages=(data.data||[]).map((item:any)=>({id:String(item.id),name:String(item.name||item.id),hasInstagram:Boolean(item.instagram_business_account?.id),instagramUserId:item.instagram_business_account?.id?String(item.instagram_business_account.id):undefined}));
   return json({pages});
@@ -144,8 +151,7 @@ async function selectMetaPage(request:Request,env:SocialEnv) {
   const body:any=await request.json().catch(()=>({})); const pageId=String(body.pageId||'');
   if(!pageId) return json({error:'缺少 Facebook Page ID'},400);
   const token=await accessToken(env,'meta_user');
-  const q=new URLSearchParams({fields:'id,name,access_token,tasks,instagram_business_account',limit:'100',access_token:token});
-  const r=await fetch(`${graphBase(env)}/me/accounts?${q}`); const data:any=await r.json().catch(()=>({}));
+  const {response:r,data}=await managedPages(env,token);
   if(!r.ok) return json({error:data?.error?.message||'讀取 Facebook 粉絲專頁失敗'},r.status);
   const page=(data.data||[]).find((item:any)=>String(item.id)===pageId);
   if(!page?.access_token) return json({error:'找不到可管理的 Facebook 粉絲專頁或 Page Access Token'},404);
