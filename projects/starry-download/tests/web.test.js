@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import test from 'node:test';
 import {example, guide} from '../web/js/apidoc.js';
-import {findUrl, platformOf, PLATFORMS} from '../web/js/platforms.js';
+import {capturedUrl, findUrl, isTemporary, platformOf, PLATFORMS} from '../web/js/platforms.js';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -14,9 +14,24 @@ test('shared text yields the supported link', () => {
   assert.equal(platformOf('https://youtube.com.evil.example/x'), null);
 });
 
+test('data copied from res-downloader becomes a usable link', () => {
+  const item = {Id: 'a', Url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=K&token=T', DecodeKey: '2136343393', Classify: 'video',
+    Description: "《大健康 100%》 it's #健康\n第二行", CoverUrl: 'http://wxapp.tc.qq.com/251/c?token=A&idx=1', OtherData: {wx_file_formats: 'xWT111#xWT112'}};
+  const copied = encodeURIComponent(JSON.stringify(item));
+  const url = findUrl(`${copied}\n`);
+  assert.equal(url, capturedUrl(JSON.stringify(item)));
+  const [media, extra] = url.split('#');
+  assert.equal(media, item.Url);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(extra)), {key: item.DecodeKey, title: item.Description, cover: item.CoverUrl, formats: 'xWT111,xWT112'});
+  assert.equal(findUrl(url), url, '放進輸入框後再讀一次要得到同一個網址');
+  assert.ok(isTemporary(url) && !isTemporary('https://weixin.qq.com/sph/abc') && !isTemporary('https://youtu.be/a'));
+  for (const bad of [{...item, Url: 'https://evil.example/a?token=T'}, {...item, Classify: 'image'}, {}]) assert.equal(capturedUrl(encodeURIComponent(JSON.stringify(bad))), '');
+  assert.equal(findUrl('%7Bbroken'), '');
+});
+
 test('browser and server support the same hosts', () => {
   const server = [...read('server/platforms.py').split('HOSTS = {')[1].split('\n}')[0].matchAll(/'([a-z0-9.-]+\.[a-z.]+)'/g)].map(match => match[1]);
-  const web = PLATFORMS.flatMap(({hosts}) => hosts).filter(host => host !== 'weixin.qq.com');
+  const web = PLATFORMS.flatMap(({hosts}) => hosts).filter(host => !host.endsWith('qq.com'));
   assert.deepEqual(web.sort(), server.sort());
 });
 

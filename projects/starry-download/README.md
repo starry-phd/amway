@@ -70,6 +70,11 @@
 
 微信給網頁的影片只有少數幾個版本，`server/wechat_quality.py` 會逐一量出實際解析度再挑最高的。網址帶有簽章，不能自行改成更高畫質；常見的上限是 1024×576 或 1280×720。
 
+更高的畫質只有登入的微信 App 拿得到。做法來自 [res-downloader](https://github.com/putyy/res-downloader)：它在使用者的電腦上當代理，攔下電腦版微信頁面裡的 `objectDesc.media[0]`（網址、`urlToken`、`decodeKey`、畫質清單）。雲端沒有登入的微信，無法自己取得這份資料，所以由使用者把它的「复制数据」貼進來：
+
+- `web/js/platforms.js` 的 `capturedUrl` 轉成 `影片網址#key=…&title=…&cover=…&formats=…`，之後的流程與一般連結相同。
+- `server/wechat_capture.py` 只接受微信影片網域，逐一量出原始版本（只留 `encfilekey` 與 `token`）和清單中的每個畫質，挑最高且不超過 512 MB 的；下載後用 ISAAC64 解開前 128 KB。
+- 這種網址會過期且帶有授權：不寫進說明、下載紀錄、收藏、回報或欄位存檔。
 
 支援 `https://weixin.qq.com/sph/...`。以騰訊元寶登入解析，登入 Cookie 存在 Worker Secret `YUANBAO_COOKIE`，只會送給騰訊元寶官方 API。出現「騰訊元寶登入已過期」時，重新登入元寶並更新這個 Secret，再等容器休眠（約 2 分鐘沒有人使用）後重新啟動就會生效。
 

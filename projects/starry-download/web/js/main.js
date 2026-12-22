@@ -2,7 +2,7 @@ import {loadSession, session, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, h, mood, toast} from './dom.js';
 import {setupLibrary} from './library.js';
-import {findUrl, platformOf, PLATFORMS} from './platforms.js';
+import {findUrl, isTemporary, platformOf, PLATFORMS} from './platforms.js';
 import {openReport, openReportList} from './reports.js';
 import {clearResult, showLoading, showResult} from './result.js';
 
@@ -45,7 +45,7 @@ async function grab(text) {
     if (current !== lookup) return;
     clearResult();
     mood('sad');
-    showNotice(error.message, url);
+    showNotice(error.message, !isTemporary(url) && url);
   }
 }
 

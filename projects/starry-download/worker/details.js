@@ -7,7 +7,8 @@ const LIMIT = 2000;
 export async function saveDetails(env, owner, url, info) {
   if (info?.platform !== 'WeChat' || !info.fields?.length) return;
   const link = webUrl(url).split(/[?#]/)[0];
-  if (!link) return;
+  // 電腦擷取的影片沒有固定網址，存了也認不出是哪一支。
+  if (!link.startsWith('https://weixin.qq.com/sph/')) return;
   const now = Date.now();
   await withDb(env, db => db.prepare(`
     INSERT INTO downloadstarry_video_details (userId, url, title, publishedAt, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)

@@ -35,10 +35,11 @@ def draft(info: dict, url: str) -> dict:
     fields = info.get('fields') or []
     basic = notes(fields, basic=True)
     technical = notes(fields, basic=False)
+    link = f'原始連結：{url}\n' if url else ''
     return {
         'title': title[:100],
         'caption': caption,
-        'notes': _strip(f'【原始資料】\n來源：微信視頻號\n原始連結：{url}\n{basic}') if wechat else '',
+        'notes': _strip(f'【原始資料】\n來源：微信視頻號\n{link}{basic}') if wechat else '',
         'technical': _strip(f'【技術資料】\n{technical}') if technical else '',
         'tags': hashtags(info['title'], caption),
         'recording_date': (info.get('published_at') or '')[:10],

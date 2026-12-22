@@ -15,7 +15,7 @@ from typing import Callable
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 
-from . import covers, facebook_gallery, wechat, youtube_draft
+from . import covers, facebook_gallery, wechat, wechat_capture, youtube_draft
 from .jobs import Job, JobCancelled, JobError, JobStore
 from .platforms import ORIGINAL_ONLY, platform_for, youtube_playlist_id
 from .titles import TAIPEI, clean_caption, clean_title, download_filename
@@ -110,6 +110,10 @@ def _reason(detail: str) -> str:
     if re.search('not a bot', detail, re.IGNORECASE):
         return 'bot_check'
     return f'http_{status.group(1)}' if status else 'network'
+
+
+def _wechat_info(url: str) -> dict:
+    return wechat.resolve(url) if wechat.share_id(url) else wechat_capture.resolve(url)
 
 
 def _youtube_info(options: dict, url: str) -> dict:
@@ -216,9 +220,16 @@ def _facebook_photos(url: str) -> dict:
     }
 
 
+def _source_link(url: str, platform: str) -> str:
+    """寫進影片說明的原始連結。電腦擷取的網址會過期又帶有授權，不能寫進去。"""
+    if platform != 'WeChat':
+        return url
+    return url.split('?')[0] if wechat.share_id(url) else ''
+
+
 def probe(url: str) -> dict:
     result = _probe(url)
-    return {**result, 'youtube': None if result['media'] == 'image' else youtube_draft.draft(result, url.split('?')[0] if result['platform'] == 'WeChat' else url)}
+    return {**result, 'youtube': None if result['media'] == 'image' else youtube_draft.draft(result, _source_link(url, result['platform']))}
 
 
 def _probe(url: str) -> dict:
@@ -236,7 +247,7 @@ def _probe(url: str) -> dict:
     maybe_photos = platform == 'Facebook' and facebook_gallery.may_contain_photos_url(url)
     try:
         if platform == 'WeChat':
-            info = wechat.resolve(url)
+            info = _wechat_info(url)
         else:
             options = {'quiet': True, 'no_warnings': True, 'noplaylist': True}
             if platform == 'Instagram':
@@ -386,7 +397,7 @@ class Fetcher:
 
         info = _recall(url) if kind != 'image' else None
         if info is None and platform == 'WeChat':
-            info = wechat.resolve(url)
+            info = _wechat_info(url)
         elif info is None and platform == 'YouTube':
             info = _youtube_info({'quiet': True, 'no_warnings': True, 'noplaylist': True}, url)
             _remember(url, info)
@@ -404,7 +415,7 @@ class Fetcher:
                 _resolved.pop(url, None)
                 restart()
                 if platform == 'WeChat':
-                    info = wechat.resolve(url)
+                    info = _wechat_info(url)
                     with YoutubeDL(options) as ydl:
                         ydl.process_ie_result(copy.deepcopy(info), download=True)
                     return info

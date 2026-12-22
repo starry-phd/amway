@@ -83,9 +83,15 @@ GET  /api/jobs/{id}       → {id, status, progress, message, error, code, reaso
 GET  /api/jobs/{id}/file  → 檔案內容（完成後保留 15 分鐘，支援 Range）
 POST /api/jobs/{id}/cancel
 
+## 微信視頻號的更高畫質
+視頻號分享連結只拿得到微信網頁版的畫質（常見 1024×576 或 1280×720）。電腦版微信搭配 res-downloader 攔到的資料可以取得 App 裡的版本：
+把「复制数据」得到的內容先 decodeURIComponent 再 JSON.parse，組成下面這個網址，當成 url 傳給 /api/info 和 /api/jobs：
+    {Url}#key={DecodeKey}&title={Description}&cover={CoverUrl}&formats={OtherData.wx_file_formats，把 # 換成逗號}
+    title 與 cover 要先 encodeURIComponent。這種網址有時效，取得後請馬上使用，不要儲存。
+
 ## 被平台擋住時（code: BLOCKED）
 YouTube 會不定時擋住雲端主機，和速度或同時幾支無關，而且只影響「從 YouTube 下載」，微信等其他平台照常。
-1. 建立工作時帶 wait_minutes: 15，讓繁星捕手自己隔一段時間再試。
+1. 建立工作時帶 wait_minutes: 15，讓繁星捕手自己隔一段時間再試。這會提高成功率，但不保證成功，有些影片等了仍會被擋。
 2. 還是失敗時，只把那一支排到後面，等 retry_after 秒（0 就等 10 分鐘）再試；不要暫停整個服務，也不要連續重送。
 3. 影片如果是從微信視頻號來的，直接用原本的視頻號連結取聲音，最穩定。
 

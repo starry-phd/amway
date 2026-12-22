@@ -3,7 +3,7 @@ import {session} from './account.js';
 import {$, clock, h, icon, publishedText} from './dom.js';
 import {canShareFiles, download} from './jobs.js';
 import {isFavorite, record, toggleFavorite} from './library.js';
-import {platformOf} from './platforms.js';
+import {isTemporary, platformOf} from './platforms.js';
 import {openPlaylist} from './playlist.js';
 import {trimPanel} from './trim.js';
 import {youtubePanel} from './youtube.js';
@@ -38,12 +38,13 @@ export function showResult(url, info) {
   const photos = info.media === 'image';
   const quality = qualityChips(info);
   const panels = h('div', {className: 'panels'});
+  const save = (kind, chosen) => { if (!isTemporary(url)) record(url, info, kind, chosen); };
   const get = async (kind, label, options, extra = {}) => {
     const chosen = kind === 'video' ? quality.value() : 'best';
-    if (await download({url, kind, quality: chosen, ...extra}, `${label}：${info.title}`, options)) record(url, info, kind, chosen);
+    if (await download({url, kind, quality: chosen, ...extra}, `${label}：${info.title}`, options)) save(kind, chosen);
   };
 
-  const heart = h('button', {className: 'round heart', type: 'button', 'aria-label': '收藏', 'aria-pressed': String(isFavorite(url)),
+  const heart = !isTemporary(url) && h('button', {className: 'round heart', type: 'button', 'aria-label': '收藏', 'aria-pressed': String(isFavorite(url)),
     onclick: () => heart.setAttribute('aria-pressed', String(toggleFavorite(url, info)))}, icon('heart'));
   const platform = platformOf(url);
   const cover = h('div', {className: 'cover'},
@@ -76,7 +77,7 @@ export function showResult(url, info) {
   const tools = h('div', {className: 'tools'},
     !photos && h('button', {className: 'btn tool', type: 'button', onclick: () => get('audio', '音樂')}, icon('music'), '音樂 MP3'),
     !photos && panelButton('scissors', '裁切', () => {
-      const trim = trimPanel(url, quality.value, () => record(url, info, 'trim', quality.value()));
+      const trim = trimPanel(url, quality.value, () => save('trim', quality.value()));
       cleanup = trim.stop;
       return trim;
     }),
@@ -91,10 +92,25 @@ export function showResult(url, info) {
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
       h('h2', {}, info.title),
       info.published_at && h('p', {className: 'published'}, `原發布時間：${publishedText(info.published_at)}`),
-      info.resolution && h('p', {className: 'published'}, `微信提供的最高畫質：${info.resolution}`), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
+      info.resolution && h('p', {className: 'published'}, `微信提供的最高畫質：${info.resolution}`),
+      info.platform === 'WeChat' && !isTemporary(url) && sharperHelp(), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
   if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
   section.hidden = false;
+}
+
+/** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
+function sharperHelp() {
+  const link = (href, text) => h('a', {href, target: '_blank', rel: 'noopener'}, text);
+  return h('details', {className: 'sharper'}, h('summary', {}, '想要更高畫質？'),
+    h('p', {}, '分享連結只拿得到微信網頁版的畫質。用自己的電腦可以取得微信 App 裡的版本：'),
+    h('ol', {},
+      h('li', {}, '在電腦安裝微信，以及免費工具 ', link('https://github.com/putyy/res-downloader/releases', 'res-downloader'), '。'),
+      h('li', {}, '打開 res-downloader，按「开启抓取」。'),
+      h('li', {}, '用電腦版微信打開這支影片，播放幾秒。'),
+      h('li', {}, '回到 res-downloader，在這支影片的「更多操作」選「复制数据」（不是「复制链接」）。'),
+      h('li', {}, '回到這裡按「貼上」，就會用微信提供的最高畫質。')),
+    h('p', {className: 'warn'}, 'res-downloader 會在電腦安裝一張憑證，開啟抓取時看得到這台電腦的上網內容。只在自己的電腦使用，複製完就按「关闭抓取」。'));
 }
 
 function subtitlePanel(tracks, onDownload) {

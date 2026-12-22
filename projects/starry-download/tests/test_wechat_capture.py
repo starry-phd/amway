@@ -1,0 +1,124 @@
+"""res-downloader「複製資料」：以真的加密影片檔與本機伺服器走完整個流程。"""
+import re
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
+
+import pytest
+
+from server import media, wechat, wechat_capture, wechat_quality
+from server.jobs import JobError, JobStore
+from server.platforms import platform_for
+
+KEY = '2136343393'
+MEDIA = 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=K&token=T&X-snsvideoflag=xWT112'
+LINK = f"{MEDIA}#key={KEY}&title={quote('《高畫質》#健康')}&formats=xWT111,xWT112&cover={quote('http://wxapp.tc.qq.com/251/c?encfilekey=C&token=A&idx=1', safe='')}"
+
+
+def test_link_is_parsed_and_only_wechat_hosts_are_accepted():
+    item = wechat_capture.parse(LINK)
+    assert (item['url'], item['key'], item['title'], item['formats']) == (MEDIA, KEY, '《高畫質》#健康', ['xWT111', 'xWT112'])
+    assert item['cover'] == 'https://wxapp.tc.qq.com/251/c?encfilekey=C&token=A'
+    assert platform_for(LINK) == platform_for(MEDIA) == 'WeChat'
+    for bad in ('https://evil.example/a?token=1#key=1', 'https://finder.video.qq.com.evil.example/a?t=1', 'http://finder.video.qq.com/a?t=1',
+                'https://user@finder.video.qq.com/a?t=1', 'https://finder.video.qq.com/a', None):
+        assert wechat_capture.parse(bad) is None
+    assert wechat_capture.parse(f'{MEDIA}#key=abc&formats=a%26b,xWT1&cover=https://evil.example/c')['formats'] == ['xWT1']
+    assert wechat_capture.parse(f'{MEDIA}#key=abc&cover=https://evil.example/c')['cover'] is None
+
+
+def test_original_version_is_tried_first():
+    names = wechat_capture._candidates(wechat_capture.parse(LINK))
+    assert names[0] == ('原始', 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=K&token=T')
+    assert [name for name, _ in names] == ['原始', 'xWT111', 'xWT112']
+
+
+def test_oversized_original_falls_back(monkeypatch):
+    base = {'width': 3840, 'height': 2160, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0}
+    found = [{**base, 'name': '原始', 'url': 'big', 'size': wechat_capture.MAX_BYTES + 1}, {**base, 'width': 1920, 'height': 1080, 'name': 'xWT111', 'url': 'hd', 'size': 9}]
+    monkeypatch.setattr(wechat_quality, 'measure', lambda *_: found)
+    info = wechat_capture.resolve(LINK)
+    assert info['url'] == 'hd' and info['_resolution'].startswith('1920×1080')
+    assert [row['label'] for row in info['_fields'] if row['key'].startswith('versions')] == ['採用的畫質', '其他畫質 1']
+
+
+def encrypt(path: Path) -> bytes:
+    data = path.read_bytes()
+    size = min(len(data), 128 * 1024)
+    stream = wechat._isaac64_keystream(int(KEY), size)
+    return bytes(a ^ b for a, b in zip(data[:size], stream)) + data[size:]
+
+
+@pytest.fixture
+def cdn(tmp_path, monkeypatch):
+    files = {}
+    for name, size in (('', '1920x1080'), ('xWT111', '1280x720'), ('xWT112', '640x360')):
+        path = tmp_path / f'{size}.mp4'
+        try:
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate=10:duration=2', '-f', 'lavfi', '-i', 'sine=duration=2',
+                            '-pix_fmt', 'yuv420p', '-shortest', '-movflags', '+faststart', str(path)], check=True)
+        except FileNotFoundError:
+            pytest.skip('ffmpeg is not installed')
+        files[name] = (path.read_bytes(), encrypt(path))
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            query = parse_qs(urlparse(self.path).query)
+            if query.get('token') != ['T']:
+                return self.send_error(403)
+            body = files[query.get('X-snsvideoflag', [''])[0]][1]
+            wanted = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
+            start, end = (int(wanted[1]), min(int(wanted[2] or len(body)), len(body) - 1)) if wanted else (0, len(body) - 1)
+            self.send_response(206 if wanted else 200)
+            self.send_header('Content-Type', 'video/mp4')
+            self.send_header('Content-Length', str(end - start + 1))
+            if wanted:
+                self.send_header('Content-Range', f'bytes {start}-{end}/{len(body)}')
+            self.end_headers()
+            if self.command == 'GET':
+                self.wfile.write(body[start:end + 1])
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    trusted = wechat._trusted_media_url
+    local = f'http://127.0.0.1:{server.server_port}'
+    monkeypatch.setattr(wechat, '_trusted_media_url', lambda url, **kwargs: url if str(url).startswith(local) else trusted(url, **kwargs))
+    media._resolved.clear()
+    yield f'{local}/stodownload?encfilekey=K&token=T&X-snsvideoflag=xWT112', files
+    server.shutdown()
+    media._resolved.clear()
+
+
+def test_highest_version_is_downloaded_and_decrypted(cdn, tmp_path):
+    base, files = cdn
+    link = f"{base}#key={KEY}&title={quote('《高畫質》#健康')}&formats=xWT111,xWT112"
+    info = media.probe(link)
+    assert info['resolution'].startswith('1920×1080・H.264') and info['duration'] == 2
+    assert info['youtube']['title'] == '高畫質' and info['youtube']['tags'] == ['健康']
+    assert '127.0.0.1' not in str(info), '授權網址不能外流到說明或欄位'
+    store = JobStore(workers=1, max_active=2, ttl=60, idle_timeout=60)
+    fetcher = media.Fetcher(store, 512 * 1024 * 1024)
+    job = store.start((link, 'video'), lambda job: fetcher.fetch(job, link, 'video'))
+    for _ in range(200):
+        if job.snapshot()['status'] in ('finished', 'error'):
+            break
+        threading.Event().wait(0.1)
+    assert job.snapshot()['status'] == 'finished', job.snapshot()
+    assert job.path.read_bytes() == files[''][0]
+
+
+def test_expired_or_incomplete_data_is_explained(cdn):
+    base, _ = cdn
+    with pytest.raises(JobError, match='已經過期'):
+        media.probe(f"{base.replace('token=T', 'token=OLD')}#key={KEY}")
+    for wrong in ('', '#key=12345'):
+        with pytest.raises(JobError, match='不是「复制链接」'):
+            media.probe(base + wrong)

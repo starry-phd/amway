@@ -22,7 +22,7 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
     if len(token) < 32:
         raise RuntimeError('CLOUD_BACKEND_TOKEN must be configured before serving traffic')
     app = Flask(__name__, static_folder=None)
-    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024
+    app.config['MAX_CONTENT_LENGTH'] = 48 * 1024
     app.json.ensure_ascii = False
     store = store or JobStore(workers=2, max_active=8, ttl=900, idle_timeout=240, min_free=2 * max_bytes)
     fetcher = Fetcher(store, max_bytes)
