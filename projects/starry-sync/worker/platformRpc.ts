@@ -44,7 +44,10 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
       return await createGjwVideo(this.env, { title: video.title, description: video.description, privacy: video.privacy, gjwCategory: GJW_GENERAL, ...poster });
     } catch (error) {
       console.error('Gan Jing World create failed', error);
-      return { ok: false as const, status: 502, error: error instanceof Error ? error.message : '乾淨世界暫時無法使用' };
+      const reason = error instanceof Error ? error.message : '';
+      if (/not active/i.test(reason)) return { ok: false as const, status: 502, error: '乾淨世界的應用程式還沒通過審核或已被停用，請到乾淨世界開發者平台查看' };
+      if (/bad token|unauthorized|重新授權/i.test(reason)) return { ok: false as const, status: 502, error: '乾淨世界授權已過期，請到設定頁重新連接' };
+      return { ok: false as const, status: 502, error: reason || '乾淨世界暫時無法使用' };
     }
   }
 

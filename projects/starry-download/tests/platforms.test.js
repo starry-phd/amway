@@ -69,9 +69,15 @@ test('Gan Jing World gets every byte, resuming after a dropped connection', asyn
   assert.equal(calls[0].cover.image.byteLength, 3);
   const done = events.at(-1);
   assert.deepEqual([done.type, done.url], ['done', 'https://www.ganjingworld.com/video/c1']);
-  assert.match(done.note, /私人草稿/);
+  assert.match(done.note, /拿到連結的人看得到/);
   const sent = events.filter(event => event.type === 'progress');
   assert.equal(sent.at(-1).sent, FILE.length);
+});
+
+test('Gan Jing World is not started without the required cover', async t => {
+  const events = await run(t, 'gjw', {input: {coverJobId: ''}, fetcher: () => assert.fail('no request expected'), platforms: {createGjw: () => assert.fail('must not create')}});
+  assert.equal(events.at(-1).type, 'error');
+  assert.match(events.at(-1).error, /一定要有封面/);
 });
 
 for (const [privacy, published] of [['public', true], ['unlisted', false], ['private', false]]) {

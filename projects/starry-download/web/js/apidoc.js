@@ -108,7 +108,8 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
 GET  /api/platforms          → {gjw, odysee, facebook}，每個都是 {connected, name}。要連接請用網站的設定頁
 POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "description", "tags", "privacy"}
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
-    不是 public 時：乾淨世界存成私人草稿、Facebook 存成草稿、Odysee 依設定為不公開或私人；不支援 publishAt
+    unlisted：乾淨世界與 Odysee 是有連結才看得到，Facebook 存成草稿；private：乾淨世界與 Facebook 存成草稿，Odysee 是私人。不支援 publishAt
+    乾淨世界一定要有 coverJobId。Facebook 只能傳到粉絲專頁（官方已關閉社團的發文接口）
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note"} 或 {"type":"error","error"}
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 

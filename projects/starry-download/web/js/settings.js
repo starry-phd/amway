@@ -70,8 +70,15 @@ function platformSection() {
   const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
-    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。乾淨世界和 Facebook 要到繁星共振授權，Facebook 授權後記得選擇粉絲專頁。'),
-    list, login, picker, message, h('div', {className: 'row'}, refresh));
+    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。乾淨世界和 Facebook 要到繁星共振授權，Facebook 授權後記得選擇粉絲專頁（官方不開放程式發文到社團）。'),
+    list, login, picker, message, h('div', {className: 'row'}, refresh),
+    h('details', {}, h('summary', {}, '乾淨世界顯示「Invalid Request」怎麼辦？'),
+      h('p', {}, '這代表乾淨世界不接受這個應用程式。請用建立它的帳號登入 ', h('a', {href: 'https://www.ganjingworld.com/developers/apps', target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台'), '，打開應用程式，確認：'),
+      h('ul', {},
+        h('li', {}, '狀態是 Approved 或 Active。如果是 Draft 或 Rejected，按「Submit for review」送審，通過後才能連接。'),
+        h('li', {}, 'Redirect URL：', h('code', {}, 'https://sync.starry.phd/api/auth/gjw/callback')),
+        h('li', {}, 'Redirect Domain Allow List：', h('code', {}, 'https://sync.starry.phd')),
+        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write。'))));
 }
 
 function apiSection() {

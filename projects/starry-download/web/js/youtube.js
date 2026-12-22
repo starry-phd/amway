@@ -10,7 +10,7 @@ const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', fa
 // 各平台能做到的隱藏程度不同，選的時候就說清楚。
 const MEANING = {
   private: {youtube: 'YouTube 私人', gjw: '乾淨世界存成私人草稿', odysee: 'Odysee 私人', facebook: 'FB 粉專存成草稿'},
-  unlisted: {youtube: 'YouTube 有連結才看得到', gjw: '乾淨世界存成私人草稿', odysee: 'Odysee 有連結才看得到', facebook: 'FB 粉專存成草稿'},
+  unlisted: {youtube: 'YouTube 有連結才看得到', gjw: '乾淨世界有連結才看得到', odysee: 'Odysee 有連結才看得到', facebook: 'FB 粉專存成草稿'},
   public: {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'},
 };
 let status;

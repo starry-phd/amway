@@ -14,7 +14,10 @@ class Refused extends Error {}
 
 // ---------- 乾淨世界 ----------
 
+const GJW_NOTES = {public: '乾淨世界轉檔後就會公開', unlisted: '乾淨世界已設為不公開，只有拿到連結的人看得到，轉檔後就能播放', private: '已存成私人草稿，可到乾淨世界後台公開'};
+
 async function toGjw({env, video, metadata, cover, send}) {
+  if (!cover) throw new Refused('乾淨世界規定一定要有封面。請勾選「同時設為各平台的封面」後再補傳一次');
   const made = await env.PLATFORMS.createGjw({title: metadata.title, description: metadata.description, privacy: metadata.privacy, cover});
   if (!made.ok) throw new Refused(made.error);
   const url = await tusUpload({
@@ -31,7 +34,7 @@ async function toGjw({env, video, metadata, cover, send}) {
     if (attempt === 4) throw new Refused(`影片已傳完，但乾淨世界還沒確認收到（${done.error}），請到乾淨世界後台看看`);
     await pause(1500 * attempt);
   }
-  return {url: `https://www.ganjingworld.com/video/${made.contentId}`, note: metadata.privacy === 'public' ? '乾淨世界轉檔後就會公開' : '已存成私人草稿，可到乾淨世界後台公開'};
+  return {url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy]};
 }
 
 // ---------- Facebook 粉絲專頁 ----------
