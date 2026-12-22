@@ -289,3 +289,8 @@ img { display: block; }
 .keys strong, .keys span { display: block; overflow-wrap: anywhere; }
 .keys span { color: var(--muted); font-size: 14px; }
 .code { min-width: 0; max-height: 460px; margin: 0; padding: 16px; overflow: auto; border-radius: 18px; background: #171a45; color: #eef1ff; font: 14px/1.65 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; }
+.fill { display: grid; gap: 2px; margin: 0; overflow: hidden; border-radius: 18px; }
+.fill div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 12px 16px; background: var(--well); }
+.fill dt { font-weight: 800; }
+.fill dd { margin: 0; overflow-wrap: anywhere; }
+.fill code { font-size: 16px; font-weight: 700; user-select: all; }

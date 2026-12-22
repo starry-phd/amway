@@ -1,4 +1,5 @@
 /** 給另一個 App 的串接說明。設定頁顯示與複製的都是這一份。 */
+export const KEY_NAME = 'CATCHER_API_KEY';
 export const KEY_PLACEHOLDER = '在這裡填入你的API金鑰';
 
 export function example(origin, key) {
@@ -56,6 +57,10 @@ export function guide(origin, key) {
 格式：請求與回應都是 JSON（Content-Type: application/json）。失敗時回傳 {"error": "原因"}，狀態碼 4xx／5xx。
 權限：這把金鑰等於頻道擁有者本人，可以使用全部功能，沒有每分鐘次數限制。瀏覽器跨網域呼叫（CORS）已開放。
 排隊：同時處理 2 個下載工作，最多 8 個排隊；額滿回 429，請稍後重試。單一檔案上限 512 MB。
+
+## 金鑰放哪裡
+放在伺服器端的秘密變數 ${KEY_NAME}，不要寫進程式碼，也不要傳到瀏覽器。
+Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NAME}。
 
 ## 解析與下載
 POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, media, duration, qualities, subtitles, has_playlist}

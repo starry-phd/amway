@@ -1,7 +1,7 @@
 /** 設定頁：API 金鑰與串接說明，只有頻道擁有者能用。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {curl, guide, KEY_PLACEHOLDER} from './apidoc.js';
+import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, h, icon, toast} from './dom.js';
 
 const root = $('#settings');
@@ -63,6 +63,16 @@ function apiSection() {
       h('p', {}, '讓另一個 App 連進來使用全部功能，包括上傳到你的 YouTube。'),
       h('p', {className: 'warn'}, '拿到金鑰的人可以操作你的頻道，請不要公開或放進網頁原始碼。外洩時按「撤銷」立刻失效。'),
       form, fresh, list),
+    h('section', {className: 'box'}, h('h2', {}, '把金鑰放進 Cloudflare'),
+      h('p', {}, '另一個 App 如果也在 Cloudflare，打開它的「設定」→「變數和秘密」→「新增變數」，這樣填：'),
+      h('dl', {className: 'fill'}, [
+        ['選擇環境', '勾「生產」'],
+        ['金鑰', h('code', {}, KEY_NAME)],
+        ['值', '貼上剛才複製的 catcher_ 開頭的金鑰'],
+        ['秘密', '一定要打勾，存好後別人才看不到'],
+      ].map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))),
+      h('div', {className: 'row'}, copyButton('複製變數名稱', () => KEY_NAME, '已複製變數名稱')),
+      h('p', {}, '最後按「新增變數並部署」。那個 App 的程式也要用同一個名稱讀取金鑰，寫法在下面的完整說明裡。')),
     h('section', {className: 'box'}, h('h2', {}, '串接指令'),
       h('p', {}, '先產生金鑰，再把整份說明貼給另一個 App 的開發者或 AI。'),
       h('div', {className: 'row'}, copyButton('複製完整串接說明', () => docs.textContent, '已複製串接說明', 'btn sun')),
