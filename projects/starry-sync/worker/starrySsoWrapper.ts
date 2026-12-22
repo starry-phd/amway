@@ -1,4 +1,3 @@
-import { odyseeCheck } from './odyseeCheck';
 import app from './aiRouter';
 import { checkCentralAppEntitlement } from './centralAppAccess';
 
@@ -80,7 +79,6 @@ async function localLogout(request: Request, env: Env) {
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/odysee-check-165e944e27fb4fc7c784e693') return odyseeCheck();
     if (url.pathname === '/auth/callback' && request.method === 'GET') {
       try { return await finishStarryLogin(request, env); }
       catch (error) { console.error('Starry Sync callback failed:', error); return redirect('/?login=error'); }
