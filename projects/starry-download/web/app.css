@@ -305,3 +305,5 @@ img { display: block; }
 .fill dd { margin: 0; overflow-wrap: anywhere; }
 .fill code { font-size: 16px; font-weight: 700; user-select: all; }
 .main-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.published { color: var(--muted); }
+.field > .link { justify-self: start; font-size: 14px; }

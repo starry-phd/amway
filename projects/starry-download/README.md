@@ -19,7 +19,7 @@
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| POST | `/api/info` | `{url}` → 標題、封面、畫質、字幕 |
+| POST | `/api/info` | `{url}` → 標題、封面、原發布時間、畫質、字幕 |
 | POST | `/api/playlist` | `{url}` → YouTube 播放清單內容 |
 | POST | `/api/jobs` | `{url, kind, quality, subtitle, start, end}`；`kind` 為 video、audio、image、subtitle、preview、trim |
 | GET | `/api/jobs/:id` | 進度 |

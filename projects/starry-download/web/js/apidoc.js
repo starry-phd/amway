@@ -63,7 +63,8 @@ export function guide(origin, key) {
 Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NAME}。
 
 ## 解析與下載
-POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, media, duration, qualities, subtitles, has_playlist}
+POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, published_at, media, duration, qualities, subtitles, has_playlist}
+    published_at：原發布時間（台灣時間，ISO 8601；部分平台只有日期 YYYY-MM-DD，沒有提供時是 null）
 POST /api/playlist        {"url"} → {title, entries: [{url, title}]}（YouTube 播放清單網址）
 POST /api/jobs            {"url", "kind", "quality", "subtitle", "start", "end"} → 工作
     kind：video 影片｜audio MP3｜image 照片｜subtitle 字幕｜trim 裁切｜cover 封面原圖｜youtube-cover 符合 YouTube 規定的封面｜preview 預覽

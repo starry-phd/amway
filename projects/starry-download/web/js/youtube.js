@@ -1,6 +1,6 @@
 /** 頻道擁有者專用：把目前的影片直接上傳到自己的 YouTube 頻道。 */
 import {api, apiStream} from './api.js';
-import {h, icon, size, toast} from './dom.js';
+import {h, icon, publishedText, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
 
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開', schedule: '預約公開'};
@@ -128,6 +128,10 @@ function form(url, info, channel) {
   const publishAt = h('input', {type: 'datetime-local', value: localInput(new Date(Date.now() + 24 * 3600000))});
   const publishField = field('預約公開時間', publishAt, '改這個時間就會切到「預約公開」：先以私人上傳，時間到自動公開');
   const recordingDate = h('input', {type: 'date', max: localInput(new Date()).slice(0, 10)});
+  // 發布日不一定是拍攝日，所以不自動填，由使用者決定。
+  const published = String(info.published_at || '').slice(0, 10);
+  const usePublished = published && h('button', {className: 'link', type: 'button', onclick: () => { recordingDate.value = published; }},
+    `填入原發布日期（${publishedText(published)}）`);
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
     h('input', {type: 'radio', name: 'privacy', value, checked: value === (PRIVACY[last.privacy] ? last.privacy : 'private')}), h('span', {}, text)));
   const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
@@ -142,7 +146,7 @@ function form(url, info, channel) {
     coverField, field('標題', title), field('說明', description),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
-    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate)), summary, h('div', {className: 'row'}, submit, result));
+    h('div', {className: 'pair'}, publishField, h('div', {className: 'field'}, field('拍攝日期（選填）', recordingDate), usePublished)), summary, h('div', {className: 'row'}, submit, result));
 
   const privacy = () => new FormData(node).get('privacy');
   // 沒有預約時不檢查時間，避免放太久的預設時間擋住上傳。

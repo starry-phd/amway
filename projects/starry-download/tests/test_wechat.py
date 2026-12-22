@@ -68,3 +68,10 @@ def test_expired_yuanbao_login_is_reported_clearly(monkeypatch):
         assert 'YUANBAO_COOKIE' in str(exc)
     else:
         raise AssertionError('expected WeChatError')
+
+
+def test_published_time_comes_from_the_feed():
+    assert wechat.published_timestamp({'feedInfo': {'createtime': 1755000000}}) == 1755000000
+    assert wechat.published_timestamp({'feedInfo': {}, 'object': {'createtime': '1755000000'}}) == 1755000000
+    for detail in (None, {}, {'feedInfo': {'createtime': 0}}, {'feedInfo': {'createtime': 'x'}}):
+        assert wechat.published_timestamp(detail) is None

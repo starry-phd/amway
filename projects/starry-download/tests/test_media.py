@@ -248,3 +248,10 @@ def test_trim_produces_the_requested_length(fetcher, job, tmp_path):
                             capture_output=True, text=True, check=True).stdout
     assert 1.8 <= float(length) <= 2.3
     assert job.progress > 5
+
+
+def test_published_time_is_shown_in_taiwan_time():
+    assert media._published({'timestamp': 1755014400}) == '2025-08-13T00:00:00+08:00'
+    assert media._published({'upload_date': '20050424'}) == '2005-04-24'
+    for info in ({}, {'timestamp': 5}, {'timestamp': 'x'}, {'upload_date': 'soon'}):
+        assert media._published(info) is None

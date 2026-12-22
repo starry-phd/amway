@@ -91,6 +91,17 @@ def cover_urls(detail):
     return list(dict.fromkeys(filter(None, map(_original_image, urls))))
 
 
+def published_timestamp(detail):
+    """原作者在視頻號發布的時間（Unix 秒）。微信官方預覽頁顯示的日期也是這個欄位。"""
+    detail = detail if isinstance(detail, dict) else {}
+    for root in (detail.get('feedInfo'), detail.get('object')):
+        if isinstance(root, dict):
+            value = _number(root.get('createtime') or root.get('createTime'))
+            if value > 0:
+                return value
+    return None
+
+
 def _append_url_token(url, token):
     if not isinstance(url, str) or not isinstance(token, str):
         return url
@@ -465,7 +476,7 @@ def resolve(url):
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
-        'thumbnail': next(iter(covers), None), '_covers': covers, 'ext': 'mp4', 'url': video,
+        'thumbnail': next(iter(covers), None), '_covers': covers, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,

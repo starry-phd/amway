@@ -1,6 +1,6 @@
 /** 解析結果卡片：一個主要動作，其他選項排在旁邊。 */
 import {session} from './account.js';
-import {$, clock, h, icon} from './dom.js';
+import {$, clock, h, icon, publishedText} from './dom.js';
 import {canShareFiles, download} from './jobs.js';
 import {isFavorite, record, toggleFavorite} from './library.js';
 import {platformOf} from './platforms.js';
@@ -88,7 +88,8 @@ export function showResult(url, info) {
   section.append(h('article', {className: 'card'}, cover,
     h('div', {className: 'meta'},
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
-      h('h2', {}, info.title), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
+      h('h2', {}, info.title),
+      info.published_at && h('p', {className: 'published'}, `原發布時間：${publishedText(info.published_at)}`), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
   if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
   section.hidden = false;

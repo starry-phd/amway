@@ -7,6 +7,7 @@ import re
 import subprocess
 import time
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
@@ -16,7 +17,7 @@ from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 from . import covers, facebook_gallery, wechat
 from .jobs import Job, JobCancelled, JobError, JobStore
 from .platforms import ORIGINAL_ONLY, platform_for, youtube_playlist_id
-from .titles import clean_caption, clean_title, download_filename
+from .titles import TAIPEI, clean_caption, clean_title, download_filename
 
 log = logging.getLogger('catcher.media')
 
@@ -122,6 +123,18 @@ def _thumbnail(entry: dict) -> str | None:
     return best and _https(best['url'])
 
 
+def _published(info: dict) -> str | None:
+    """原發布時間（台灣時間）。只知道日期的平台回傳 YYYY-MM-DD。"""
+    try:
+        moment = datetime.fromtimestamp(int(info.get('timestamp') or 0), TAIPEI)
+    except (TypeError, ValueError, OverflowError, OSError):
+        moment = None
+    if moment and 2005 <= moment.year <= datetime.now(TAIPEI).year + 1:
+        return moment.isoformat()
+    day = str(info.get('upload_date') or '')
+    return f'{day[:4]}-{day[4:6]}-{day[6:]}' if re.fullmatch(r'20\d{6}', day) else None
+
+
 def _cover_urls(info: dict) -> list[str]:
     """封面候選，最可能是大圖的在前面。"""
     if info.get('_covers'):
@@ -150,7 +163,7 @@ def _facebook_photos(url: str) -> dict:
         'title': clean_title(gallery['title'], 'Facebook'), 'caption': '', 'channel': 'Facebook', 'platform': 'Facebook',
         'thumbnail': gallery['thumbnail'], 'media': 'image', 'image_count': gallery['image_count'],
         'more_images': bool(gallery.get('image_count_truncated')),
-        'duration': None, 'qualities': [], 'subtitles': [], 'has_playlist': False,
+        'duration': None, 'published_at': None, 'qualities': [], 'subtitles': [], 'has_playlist': False,
     }
 
 
@@ -202,6 +215,7 @@ def probe(url: str) -> dict:
         'media': 'image' if photos else 'video',
         'image_count': len(photos),
         'more_images': False,
+        'published_at': _published(info) or _published(entries[0]),
         'duration': None if photos else info.get('duration'),
         'qualities': [] if photos or platform in ORIGINAL_ONLY else _qualities(entries),
         'subtitles': [] if photos else _subtitles(info),
