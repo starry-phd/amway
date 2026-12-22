@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 HEADERS = {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'}
@@ -25,6 +27,22 @@ def _probe(url: str) -> dict | None:
     stream, info = data['streams'][0], data.get('format') or {}
     return {'width': int(stream['width']), 'height': int(stream['height']), 'codec': stream.get('codec_name') or '',
             'bitrate': int(float(info.get('bit_rate') or 0)), 'duration': float(info.get('duration') or 0)}
+
+
+def inspect(candidates: list[tuple[str, str]]) -> list[dict]:
+    def look(item):
+        name, url = item
+        try:
+            request = Request(url, headers={**HEADERS, 'Range': 'bytes=0-63'})
+            with urlopen(request, timeout=8) as response:
+                return {'name': name, 'status': response.status, 'range': response.headers.get('Content-Range'),
+                        'type': response.headers.get('Content-Type'), 'mp4': b'ftyp' in response.read(64), 'params': sorted(parse_qs(urlparse(url).query))}
+        except HTTPError as exc:
+            return {'name': name, 'status': exc.code, 'error': exc.headers.get('X-ErrNo') or exc.headers.get('Retcode') or ''}
+        except (OSError, ValueError) as exc:
+            return {'name': name, 'error': type(exc).__name__}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(look, candidates))
 
 
 def measure(candidates: list[tuple[str, str]]) -> list[dict]:

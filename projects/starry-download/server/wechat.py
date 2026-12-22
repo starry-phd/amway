@@ -509,7 +509,7 @@ def resolve(url):
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
         'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': fields, 'duration': round(versions[0]['duration']) or None if versions else None,
-        '_shape': {'feed': sorted(feed), 'share': sorted(data), 'detail': sorted(detail)}, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
+        '_shape': {'feed': sorted(feed), 'share': sorted(data), 'detail': sorted(detail), 'look': wechat_quality.inspect(_feed_candidates(feed)), 'flags': {k: parse_qs(urlparse((feed.get(k) or {}).get('videoUrl') or '').query).get('X-snsvideoflag') for k in ('h264VideoInfo', 'h265VideoInfo')}, 'info': {k: sorted(feed.get(k) or {}) for k in ('h264VideoInfo', 'h265VideoInfo')}}, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,
