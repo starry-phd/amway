@@ -3,17 +3,13 @@ import {api, apiStream} from './api.js';
 import {h, icon, publishedText, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
 
-const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開', schedule: '預約公開'};
+const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const SAVED = 'youtube';
 const PINS = 'youtube-pins';
 let status;
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
-const localInput = date => new Date(date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-
-export function whenText(value) {
-  return new Date(value).toLocaleString('zh-TW', {month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit'});
-}
+const today = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 function field(label, control, hint) {
   return h('label', {className: 'field'}, h('span', {}, label), control, hint && h('small', {}, hint));
@@ -137,11 +133,9 @@ function form(url, info, channel) {
   const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, name => summary.replaceChildren(
     ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
 
-  const publishAt = h('input', {type: 'datetime-local', value: localInput(new Date(Date.now() + 24 * 3600000))});
-  const publishField = field('預約公開時間', publishAt, '改這個時間就會切到「預約公開」：先以私人上傳，時間到自動公開');
-  const recordingDate = h('input', {type: 'date', max: localInput(new Date()).slice(0, 10), value: draft.recording_date});
+  const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
-    h('input', {type: 'radio', name: 'privacy', value, checked: value === (PRIVACY[last.privacy] ? last.privacy : 'private')}), h('span', {}, text)));
+    h('input', {type: 'radio', name: 'privacy', value, checked: value === 'unlisted'}), h('span', {}, text)));
   const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
   const coverField = info.thumbnail && h('label', {className: 'yt-cover'},
     h('img', {src: info.thumbnail, alt: '封面預覽', referrerPolicy: 'no-referrer'}),
@@ -152,31 +146,19 @@ function form(url, info, channel) {
 
   const node = h('form', {className: 'yt-form'},
     h('div', {}, h('p', {className: 'hint'}, `頻道：${channel.channelName}`), summary, result),
-    coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
-    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`)));
-
-  const privacy = () => new FormData(node).get('privacy');
-  // 沒有預約時不檢查時間，避免放太久的預設時間擋住上傳。
-  const sync = () => {
-    const scheduled = privacy() === 'schedule';
-    publishAt.required = scheduled;
-    publishAt.min = scheduled ? localInput(new Date(Date.now() + 15 * 60000)) : '';
-  };
-  publishAt.oninput = () => { node.querySelector('[value="schedule"]').checked = true; sync(); };
-  node.onchange = sync;
-  sync();
+    coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
+    field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`));
 
   node.onsubmit = async event => {
     event.preventDefault();
-    const choice = privacy();
-    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked}));
+    localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
     const done = await upload(url, coverField && useCover.checked, {
       title: title.value, description: description.value, tags: tags.value, playlistId: playlist.value, recordingDate: recordingDate.value,
-      privacy: choice === 'schedule' ? 'private' : choice, publishAt: choice === 'schedule' ? new Date(publishAt.value).toISOString() : '',
+      privacy: new FormData(node).get('privacy'),
     });
     submit.disabled = false;
     submit.textContent = done ? '再上傳一次' : '一鍵上傳';
@@ -204,7 +186,7 @@ async function upload(url, withCover, metadata) {
     if (last?.type === 'error') throw new Error(last.error);
     if (last?.type !== 'done') throw new Error('連線中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳');
     const text = [
-      last.publishAt ? `上傳成功，${whenText(last.publishAt)}自動公開` : `上傳成功（${PRIVACY[last.privacy] || last.privacy}）`,
+      `上傳成功（${PRIVACY[last.privacy] || last.privacy}）`,
       last.playlist === false && '沒有加入播放清單，請到 YouTube Studio 手動加入',
       last.cover === true && '封面已設定',
       last.cover === 'verify' && '封面沒有換上：YouTube 規定頻道要先完成手機驗證（youtube.com/verify）',
