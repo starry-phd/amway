@@ -1,0 +1,65 @@
+/**
+ * 只有 /api、/auth 與不存在的頁面會進到這裡；網頁檔案由 Cloudflare 直接從最近的節點送出。
+ */
+import {callContainer, containerRoute} from './container.js';
+import {HttpError, json, requireSameOrigin} from './http.js';
+import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
+import {pushKey, subscribe} from './push.js';
+import {createReport, listReports, updateReport} from './reports.js';
+import {currentMember, login, loginCallback, logout, requireMember, requireOwner} from './session.js';
+import {uploadToYouTube, youtubeStatus} from './youtube.js';
+
+async function session(request, env) {
+  const member = await currentMember(request, env);
+  if (!member) return json({member: null});
+  const {name, avatar, isOwner} = member;
+  return json({member: {name, avatar, isOwner}, pushKey: pushKey(env)});
+}
+
+const API = {
+  'GET /api/session': session,
+  'POST /api/logout': logout,
+  'GET /api/library': async (request, env) => readLibrary(env, await requireMember(request, env)),
+  'POST /api/library': async (request, env) => addToLibrary(request, env, await requireMember(request, env)),
+  'DELETE /api/library': async (request, env) => removeFromLibrary(request, env, await requireMember(request, env)),
+  'POST /api/push': async (request, env) => subscribe(request, env, await requireMember(request, env)),
+  'POST /api/reports': async (request, env, ctx) => createReport(request, env, ctx, await currentMember(request, env)),
+  'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
+  'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
+  'POST /api/youtube': async (request, env, ctx) => { await requireOwner(request, env); return uploadToYouTube(request, env, ctx); },
+};
+
+async function api(request, env, ctx, path) {
+  requireSameOrigin(request);
+  const handler = API[`${request.method} ${path}`];
+  if (handler) return handler(request, env, ctx);
+
+  const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
+  if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
+
+  const route = containerRoute(request.method, path);
+  if (!route) throw new HttpError(404, '找不到此功能');
+  if (route.limited && env.LIMITER) {
+    const {success} = await env.LIMITER.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
+    if (!success) throw new HttpError(429, '操作太快了，請休息一分鐘再試');
+  }
+  return callContainer(request, env);
+}
+
+export async function handle(request, env, ctx) {
+  const url = new URL(request.url);
+  if (url.pathname === '/auth/login') return login();
+  if (url.pathname === '/auth/callback') return loginCallback(request, env);
+  if (url.pathname.startsWith('/api/')) {
+    try {
+      return await api(request, env, ctx, url.pathname);
+    } catch (error) {
+      if (error instanceof HttpError) return json({error: error.message}, error.status);
+      console.error(request.method, url.pathname, error);
+      return json({error: '服務暫時無法使用，請稍後再試'}, 503);
+    }
+  }
+  if (!['GET', 'HEAD'].includes(request.method)) return json({error: '找不到此功能'}, 404);
+  // 舊網址（/account、/history、/install…）都回到首頁。
+  return Response.redirect(`${url.origin}/${url.pathname === '/report' ? '?reports=1' : ''}`, 302);
+}

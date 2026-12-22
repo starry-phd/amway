@@ -1,6 +1,6 @@
 import pytest
 
-import app as core
+from server.platforms import platform_for
 
 
 @pytest.mark.parametrize(('url', 'platform'), [
@@ -28,7 +28,7 @@ import app as core
     ('https://odysee.com/@demo:1/video:2', 'Odysee'),
 ])
 def test_new_platform_url_detection(url, platform):
-    assert core.platform_for_url(url) == platform
+    assert platform_for(url) == platform
 
 
 @pytest.mark.parametrize('url', [
@@ -43,4 +43,4 @@ def test_new_platform_url_detection(url, platform):
     'https://odysee.com.evil.example/@demo:1/video:2',
 ])
 def test_supported_host_suffix_cannot_be_spoofed(url):
-    assert core.platform_for_url(url) is None
+    assert platform_for(url) is None

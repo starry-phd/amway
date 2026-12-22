@@ -1,0 +1,115 @@
+import {loadSession, session, setupTheme} from './account.js';
+import {api} from './api.js';
+import {$, h, mood, toast} from './dom.js';
+import {setupLibrary} from './library.js';
+import {findUrl, platformOf, PLATFORMS} from './platforms.js';
+import {openReport, openReportList} from './reports.js';
+import {clearResult, showLoading, showResult} from './result.js';
+
+const input = $('#url');
+const notice = $('#notice');
+let lookup = null;
+
+function showNotice(message, url) {
+  notice.hidden = !message;
+  notice.replaceChildren(message || '', ...(url ? [' ', h('button', {type: 'button', className: 'link', onclick: () => openReport(url)}, '回報這個連結')] : []));
+}
+
+function refresh() {
+  const url = findUrl(input.value);
+  const platform = platformOf(url);
+  $('#go').textContent = input.value.trim() ? '抓取' : '貼上';
+  $('#clear').hidden = !input.value;
+  $('#platforms').querySelectorAll('li').forEach(item => item.classList.toggle('on', item.dataset.name === platform?.name));
+  return {url, platform};
+}
+
+async function grab(text) {
+  input.value = findUrl(text) || text.trim();
+  const {url, platform} = refresh();
+  lookup?.abort();
+  showNotice('');
+  if (!platform) {
+    clearResult();
+    mood('sad');
+    return showNotice(url ? '這個網站目前還不支援。' : '這段文字裡沒有找到網址，請貼上影片或照片的連結。', url);
+  }
+  input.blur();
+  mood('busy');
+  showLoading(platform);
+  const current = lookup = new AbortController();
+  try {
+    const info = await api('/api/info', {url}, 'POST', current.signal);
+    showResult(url, info);
+    mood('happy');
+  } catch (error) {
+    if (current !== lookup) return;
+    clearResult();
+    mood('sad');
+    showNotice(error.message, url);
+  }
+}
+
+$('#grab').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (input.value.trim()) return grab(input.value);
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text.trim()) return grab(text);
+    toast('剪貼簿是空的，請先複製影片連結');
+  } catch {
+    input.focus();
+    toast('請在輸入框長按（或按 Ctrl+V）貼上連結');
+  }
+});
+input.addEventListener('input', refresh);
+input.addEventListener('paste', event => {
+  const text = event.clipboardData?.getData('text') || '';
+  if (!findUrl(text)) return;
+  event.preventDefault();
+  void grab(text);
+});
+$('#clear').addEventListener('click', () => {
+  lookup?.abort();
+  lookup = null;
+  input.value = '';
+  refresh();
+  showNotice('');
+  clearResult();
+  mood('idle');
+  input.focus();
+});
+
+$('#platforms').append(...PLATFORMS.map(({name, icon}) => h('li', {dataset: {name}, title: name}, h('img', {src: `/platforms/${icon}.svg`, alt: name, width: 34, height: 34}))));
+$('#report').addEventListener('click', () => openReport(findUrl(input.value)));
+$('#reports').addEventListener('click', () => openReportList(grab));
+
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  $('#install').hidden = false;
+});
+$('#install').addEventListener('click', async () => {
+  await installPrompt?.prompt();
+  $('#install').hidden = true;
+});
+
+setupTheme();
+refresh();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// 先叫醒影音處理服務，等使用者貼上連結時就能立刻開始。
+void api('/api/health').catch(() => {});
+
+const query = new URLSearchParams(location.search);
+if (location.search) history.replaceState(null, '', '/');
+if (query.get('login') === 'ok') toast('登入成功');
+if (query.get('login') === 'error') toast('登入沒有完成，請再試一次', 'bad');
+const shared = findUrl(['url', 'text', 'title'].map(name => query.get(name) || '').join(' '));
+const ready = loadSession();
+if (shared) void ready.then(() => grab(shared));
+void ready.then(() => {
+  $('#reports').hidden = !session.member?.isOwner;
+  if (query.has('reports') && session.member?.isOwner) void openReportList(grab);
+  return setupLibrary(grab);
+});

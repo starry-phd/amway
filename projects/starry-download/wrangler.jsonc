@@ -2,7 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
   "name": "amway-download",
-  "main": "cloudflare/worker.js",
+  "main": "worker/index.js",
+  // 網頁檔案由 Cloudflare 節點直接送出，不必等容器啟動；其餘路徑才進 Worker。
+  "assets": {"directory": "./web"},
   "compatibility_date": "2026-10-10",
   "routes": [{
     "pattern": "download.starry.phd",
@@ -23,6 +25,12 @@
     "binding": "YOUTUBE",
     "service": "amway-starsvideosync",
     "entrypoint": "YouTubeUpload"
+  }],
+  // 下載不需要登入，以來源 IP 限制每分鐘的解析與下載次數，避免被濫用。
+  "ratelimits": [{
+    "name": "LIMITER",
+    "namespace_id": "5290",
+    "simple": {"limit": 40, "period": 60}
   }],
   "containers": [{
     "name": "amway-download-videodownloader",

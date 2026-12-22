@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "繁星捕手",
+  "short_name": "繁星捕手",
+  "description": "貼上連結，把社群影片、音樂與照片存下來",
+  "lang": "zh-Hant-TW",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#cdeaff",
+  "theme_color": "#cdeaff",
+  "icons": [
+    {"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "/app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable"}
+  ],
+  "share_target": {"action": "/", "method": "GET", "params": {"title": "title", "text": "text", "url": "url"}}
+}

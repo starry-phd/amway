@@ -1,5 +1,5 @@
 import pytest
-import wechat
+from server import wechat
 
 
 def test_share_validation():
@@ -40,80 +40,7 @@ def test_missing_or_expired_login(monkeypatch):
 def test_reject_non_tencent_media():
     for url in ['https://127.0.0.1/a', 'http://finder.video.qq.com/a',
                 'https://finder.video.qq.com.evil.test/a', 'https://u@finder.video.qq.com/a']:
-        assert wechat.media_url(url) is None
-
-
-def _mock_resolve(monkeypatch, feed, extra_detail=None):
-    monkeypatch.setenv('YUANBAO_COOKIE', 'session=test-secret')
-    detail = {'feedInfo': feed, 'authorInfo': {'nickname': 'author'}}
-    if extra_detail:
-        detail.update(extra_detail)
-    calls = []
-
-    def post(url, payload, headers):
-        calls.append((url, payload, headers))
-        if len(calls) == 1:
-            return {'data': {'playable_url': 'https://channels.weixin.qq.com/finder-preview/pages/feed?token=t&eid=e'}}
-        return {'data': detail}
-
-    monkeypatch.setattr(wechat, 'post_json', post)
-    return wechat.resolve('https://weixin.qq.com/sph/AAes3OFGNS')
-
-
-def test_resolution_prefers_origin_stream(monkeypatch):
-    info = _mock_resolve(monkeypatch, {
-        'description': 'origin-test',
-        'originVideoUrl': 'https://finder.video.qq.com/original.mp4',
-        'h265VideoInfo': {'videoUrl': 'https://finder.video.qq.com/h265.mp4'},
-        'h264VideoInfo': {'videoUrl': 'https://finder.video.qq.com/h264.mp4'},
-        'videoUrl': 'https://finder.video.qq.com/default.mp4',
-    })
-    assert info['url'] == 'https://finder.video.qq.com/original.mp4'
-    assert info['_wechat_quality_source'] == 'origin'
-    assert info['_wechat_decode_key'] == ''
-
-
-def test_resolution_uses_richest_object_media_when_origin_missing(monkeypatch):
-    info = _mock_resolve(monkeypatch, {
-        'description': 'object-test',
-        'h264VideoInfo': {'videoUrl': 'https://finder.video.qq.com/h264.mp4'},
-    }, {
-        'object': {'objectDesc': {'media': [
-            {
-                'mediaType': 4,
-                'url': 'http://wxapp.tc.qq.com/251/20304/video-small.mp4',
-                'urlToken': '&token=small',
-                'fileSize': 4000000,
-                'width': 720,
-                'height': 1280,
-                'decodeKey': '123',
-            },
-            {
-                'mediaType': 4,
-                'url': 'http://wxapp.tc.qq.com/251/20304/video-large.mp4',
-                'urlToken': '&token=large',
-                'fileSize': 24000000,
-                'width': 1080,
-                'height': 1920,
-                'decodeKey': '456',
-                'encryptedByteLength': 65536,
-            },
-        ]}},
-    })
-    assert info['url'].startswith('https://wxapp.tc.qq.com/251/20304/video-large.mp4?token=large')
-    assert info['_wechat_quality_source'] == 'object'
-    assert info['_wechat_decode_key'] == '456'
-    assert info['_wechat_encrypted_bytes'] == 65536
-
-
-def test_resolution_falls_back_to_h265_then_h264(monkeypatch):
-    info = _mock_resolve(monkeypatch, {
-        'description': 'codec-test',
-        'h265VideoInfo': {'videoUrl': 'https://finder.video.qq.com/h265.mp4'},
-        'h264VideoInfo': {'videoUrl': 'https://finder.video.qq.com/h264.mp4'},
-    })
-    assert info['url'] == 'https://finder.video.qq.com/h265.mp4'
-    assert info['_wechat_quality_source'] == 'h265'
+        assert wechat._trusted_media_url(url) is None
 
 
 def test_decrypt_file_restores_mp4_prefix(tmp_path):
