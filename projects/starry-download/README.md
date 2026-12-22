@@ -37,7 +37,7 @@
 - 解析、下載、分享、裁切、字幕、播放清單、回報：任何人都能使用。每個 IP 每分鐘最多 40 次解析與下載（`wrangler.jsonc` 的 `LIMITER`）。
 - 紀錄與收藏：未登入存在瀏覽器，登入後存在帳號。
 - API 金鑰：擁有者在 `/settings` 產生，其他 App 帶 `Authorization: Bearer` 就擁有和擁有者相同的權限（不限次數、開放 CORS）；只有管理金鑰必須親自登入。完整串接說明在 `web/js/apidoc.js`。
-- 上傳 YouTube、處理回報：只限 `worker/session.js` 的 `OWNER_EMAIL`。這兩項會動到擁有者自己的頻道與資料，不可開放。
+- 上傳到各平台、處理回報：只限 `worker/session.js` 的 `OWNER_EMAIL`。這兩項會動到擁有者自己的頻道與資料，不可開放。
 
 ## 一鍵上傳 YouTube
 
@@ -52,7 +52,24 @@
 - 微信視頻號的全部欄位都會讀出（`server/wechat_fields.py` 的對應表）：有對應的放進標題、說明、標籤、拍攝日期、封面，其餘寫進說明備註（技術資料預設不附）；讚、愛心、轉發、留言、內容類型、廣告只存檔。標題優先取《…》裡的文字。登入憑證、下載簽章與臨時存取碼不讀出。擁有者解析過的影片存在 `downloadstarry_video_details`，可在 `/settings` 匯出表格。
 - 上傳中斷不會自動重試，避免 YouTube 出現重複影片。
 
+## 其他上傳平台
+
+同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界、Facebook 粉專與 Odysee。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
+
+| 平台 | 傳輸方式 | 選「不公開」時 | 怎麼連接 |
+|---|---|---|---|
+| 乾淨世界 | TUS 續傳，每段 10 MB | 私人草稿 | 繁星共振首頁授權 |
+| Facebook 粉專 | Graph API `/{page}/videos` 分段上傳 | 草稿 | 繁星共振「短影音」頁授權並選粉專 |
+| Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 登入（密碼不儲存）或貼 auth_token |
+
+- 除了明確選「公開」，任何平台都不會公開。
+- 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
+- Odysee 沒有公開的上傳 API 文件，流程依官方技術參考（https://odysee.com/$/llms.txt ）與官網前端。它改版時最可能先壞的是這一段。發布需要帳號裡有少量 LBC。
+
 ## 微信視頻號
+
+微信給網頁的影片只有少數幾個版本，`server/wechat_quality.py` 會逐一量出實際解析度再挑最高的。網址帶有簽章，不能自行改成更高畫質；常見的上限是 1024×576 或 1280×720。
+
 
 支援 `https://weixin.qq.com/sph/...`。以騰訊元寶登入解析，登入 Cookie 存在 Worker Secret `YUANBAO_COOKIE`，只會送給騰訊元寶官方 API。出現「騰訊元寶登入已過期」時，重新登入元寶並更新這個 Secret，再等容器休眠（約 2 分鐘沒有人使用）後重新啟動就會生效。
 

@@ -3,6 +3,7 @@ import { checkCentralAppEntitlement } from './centralAppAccess';
 
 // 供繁星捕手以 service binding 呼叫的內部上傳入口。
 export { YouTubeUpload } from './youtubeRpc';
+export { PlatformUpload } from './platformRpc';
 
 type Env = {
   DB: D1Database;

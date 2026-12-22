@@ -13,6 +13,7 @@
 - Odysee：使用官方 YouTube Sync，不讓 StarsVideoSync 重複搬第三份影片。
 - Facebook Reels：採官方 Graph API，上傳影片本體由瀏覽器直接傳到 Meta 上傳端點。
 - Instagram Reels／Threads：採官方 API；需要平台可公開抓取的 HTTPS 影片網址時，不讓影片經過 Worker 本體。
+- 繁星捕手（download.starry.phd）透過內部 entrypoint `YouTubeUpload` 與 `PlatformUpload` 使用這裡保管的授權；兩者都沒有公開網址。
 - Cloudflare Worker 只處理 OAuth、短小 metadata、token 更新、狀態查詢與必要的 API 控制流程。
 - D1 只存授權 token（AES-GCM 加密）、管理員 session 與發佈紀錄；不存影片。
 

@@ -1,10 +1,9 @@
 /** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權由繁星共振保管，不會送到瀏覽器。 */
 import {callContainer} from './container.js';
 import {HttpError, json, readJson} from './http.js';
+import {countedBody, eventStream, progress, readCover, videoType} from './stream.js';
 
 const PRIVACY = new Set(['private', 'unlisted', 'public']);
-const VIDEO_TYPES = {mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska'};
-const PROGRESS_STEP = 512 * 1024;
 const encoder = new TextEncoder();
 
 /** YouTube：標題最多 100 字、說明最多 5000 bytes，兩者都不能有角括號。 */
@@ -62,23 +61,6 @@ export function youtubeErrorMessage(status, detail = '') {
   return `YouTube 上傳失敗（${status}），請稍後再試`;
 }
 
-function videoType(response) {
-  const extension = (response.headers.get('Content-Disposition') || '').match(/\.([a-z0-9]{2,4})(?:"|;|$)/i)?.[1]?.toLowerCase();
-  const declared = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
-  return VIDEO_TYPES[extension] || (declared.startsWith('video/') ? declared : '');
-}
-
-/** Workers 需要 FixedLengthStream 才會送出 Content-Length；YouTube 以它判斷檔案是否完整。 */
-function countedBody(source, size, onBytes) {
-  const counted = source.pipeThrough(new TransformStream({
-    transform(chunk, controller) {
-      onBytes(chunk.byteLength);
-      controller.enqueue(chunk);
-    },
-  }));
-  return typeof FixedLengthStream === 'function' ? counted.pipeThrough(new FixedLengthStream(size)) : counted;
-}
-
 async function addToPlaylist(env, playlistId, videoId) {
   try {
     const result = await env.YOUTUBE.addToPlaylist({playlistId, videoId});
@@ -88,22 +70,6 @@ async function addToPlaylist(env, playlistId, videoId) {
     console.error('playlist unavailable', error);
   }
   return false;
-}
-
-/** 先把封面讀進記憶體（最多 2 MB）：影片傳很久時，容器裡的暫存檔可能已經過期。 */
-async function readCover(request, env, jobId) {
-  if (!jobId) return null;
-  try {
-    const response = await callContainer(new Request(new URL(`/api/jobs/${jobId}/file`, request.url)), env);
-    const mimeType = (response.headers.get('Content-Type') || '').split(';')[0];
-    if (response.ok && /^image\/(jpeg|png)$/.test(mimeType) && Number(response.headers.get('Content-Length')) <= 2 * 1024 * 1024) {
-      return {image: await response.arrayBuffer(), mimeType};
-    }
-    await response.body?.cancel();
-  } catch (error) {
-    console.error('cover unavailable', error);
-  }
-  return null;
 }
 
 /** 回傳 true、'verify'（頻道還沒做手機驗證）或 false。 */
@@ -173,57 +139,31 @@ export async function uploadToYouTube(request, env, ctx) {
     throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : '繁星共振暫時無法連線，請稍後再試');
   }
 
-  // 以逐行 JSON 回報進度，讓長時間上傳不會被當成沒有回應。
-  const output = new TransformStream();
-  const writer = output.writable.getWriter();
-  const send = event => writer.write(encoder.encode(`${JSON.stringify(event)}\n`)).catch(() => {});
-  const run = async () => {
+  return eventStream(ctx, async send => {
+    const report = progress(send, fileSize);
     let sent = 0;
-    let reported = 0;
-    try {
-      const response = await fetch(session.uploadUrl, {
-        method: 'PUT',
-        headers: {Authorization: `Bearer ${session.accessToken}`, 'Content-Type': mimeType},
-        body: countedBody(file.body, fileSize, bytes => {
-          sent += bytes;
-          if (sent - reported >= PROGRESS_STEP || sent === fileSize) {
-            reported = sent;
-            void send({type: 'progress', sent, total: fileSize});
-          }
-        }),
-        duplex: 'half',
-      });
-      const text = await response.text();
-      if (!response.ok) {
-        console.error('YouTube upload rejected', response.status, text.slice(0, 500));
-        await send({type: 'error', error: youtubeErrorMessage(response.status, text)});
-        return;
-      }
-      const video = JSON.parse(text);
-      if (!video?.id) throw new Error('YouTube response has no video id');
-      // 影片已經上傳成功；封面或清單失敗只提醒，不當成整體失敗。
-      const [playlist, coverSet] = await Promise.all([
-        playlistId ? addToPlaylist(env, playlistId, video.id) : null,
-        coverJobId ? setCover(env, video.id, cover) : null,
-      ]);
-      await send({
-        type: 'done',
-        videoId: video.id,
-        privacy: video.status?.privacyStatus || metadata.privacy,
-        publishAt: video.status?.publishAt || metadata.publishAt || '',
-        playlist,
-        cover: coverSet,
-      });
-    } catch (error) {
-      console.error('YouTube upload interrupted', error);
-      // 連線中斷時無法確定 YouTube 是否已收下，不自動重試以免重複上傳。
-      await send({type: 'error', error: '上傳中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳'});
-    } finally {
-      await writer.close().catch(() => {});
+    const response = await fetch(session.uploadUrl, {
+      method: 'PUT',
+      headers: {Authorization: `Bearer ${session.accessToken}`, 'Content-Type': mimeType},
+      body: countedBody(file.body, fileSize, bytes => report(sent += bytes)),
+      duplex: 'half',
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      console.error('YouTube upload rejected', response.status, text.slice(0, 500));
+      return {type: 'error', error: youtubeErrorMessage(response.status, text)};
     }
-  };
-  ctx.waitUntil(run());
-  return new Response(output.readable, {headers: {
-    'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-  }});
+    const video = JSON.parse(text);
+    if (!video?.id) throw new Error('YouTube response has no video id');
+    // 影片已經上傳成功；封面或清單失敗只提醒，不當成整體失敗。
+    const [playlist, coverSet] = await Promise.all([
+      playlistId ? addToPlaylist(env, playlistId, video.id) : null,
+      coverJobId ? setCover(env, video.id, cover) : null,
+    ]);
+    return {
+      type: 'done', videoId: video.id, privacy: video.status?.privacyStatus || metadata.privacy,
+      publishAt: video.status?.publishAt || metadata.publishAt || '', playlist, cover: coverSet,
+    };
+  // 連線中斷時無法確定 YouTube 是否已收下，不自動重試以免重複上傳。
+  }, () => '上傳中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳');
 }

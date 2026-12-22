@@ -90,7 +90,8 @@ export function showResult(url, info) {
     h('div', {className: 'meta'},
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
       h('h2', {}, info.title),
-      info.published_at && h('p', {className: 'published'}, `原發布時間：${publishedText(info.published_at)}`), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
+      info.published_at && h('p', {className: 'published'}, `原發布時間：${publishedText(info.published_at)}`),
+      info.resolution && h('p', {className: 'published'}, `微信提供的最高畫質：${info.resolution}`), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
   if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
   section.hidden = false;

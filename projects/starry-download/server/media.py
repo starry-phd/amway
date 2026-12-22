@@ -271,7 +271,7 @@ def _probe(url: str) -> dict:
         'more_images': False,
         'published_at': _published(info) or _published(entries[0]),
         'fields': info.get('_fields') or [],
-        'shape': info.get('_shape'),
+        'resolution': info.get('_resolution'),
         'duration': None if photos else info.get('duration'),
         'qualities': [] if photos or platform in ORIGINAL_ONLY else _qualities(entries),
         'subtitles': [] if photos else _subtitles(info),

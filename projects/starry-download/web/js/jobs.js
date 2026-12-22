@@ -14,7 +14,8 @@ export function track(label, onStop) {
   const row = h('article', {className: 'task'}, h('div', {className: 'task-text'}, title, detail), rail, actions);
   const stop = h('button', {className: 'btn small', type: 'button', onclick: () => { stop.disabled = true; onStop(); }}, '停止');
   if (onStop) actions.append(stop);
-  $('#dock').querySelectorAll('[data-state]').forEach(finished => finished.remove());
+  // 同時上傳多個平台時，先完成的那幾列要留著。
+  if (!running) $('#dock').querySelectorAll('[data-state]').forEach(finished => finished.remove());
   $('#dock').append(row);
   running += 1;
   mood('busy');
@@ -32,8 +33,10 @@ export function track(label, onStop) {
       rail.setAttribute('aria-valuenow', Math.round(percent));
       if (text) detail.textContent = text;
     },
+    rename(text) { title.textContent = text; },
     /** 進入無法中途取消的階段。 */
     lock() { stop.remove(); },
+    add(button) { actions.prepend(button); },
     done(text, buttons) { this.update(100); finish('done', text, buttons); },
     fail(text) { finish('failed', text); },
     stopped() { finish('stopped', '已停止'); setTimeout(() => row.remove(), 1600); },

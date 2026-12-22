@@ -123,7 +123,7 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
         job = find(job_id)
         if job.status != 'finished' or not job.path or not job.path.is_file():
             abort(404)
-        job.update()
+        job.update()  # 還有人在讀就不算過期；上傳到多個平台可能超過保留時間
         # 工作過期時檔案會被刪除，但已開啟的傳輸仍能讀完（POSIX unlink 語意）。
         return send_file(job.path, as_attachment=request.args.get('inline') != '1', download_name=job.filename, max_age=0)
 

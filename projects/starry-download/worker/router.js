@@ -6,6 +6,7 @@ import {listDetails, saveDetails} from './details.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
+import {connectOdysee, disconnectOdysee, isPlatform, platformStatus, publish} from './platforms.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
@@ -29,6 +30,9 @@ const API = {
   'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
   'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
   'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
+  'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
+  'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },
+  'DELETE /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return disconnectOdysee(env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
   'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),
   'POST /api/keys': async (request, env) => createKey(request, env, await requireOwnerLogin(request, env)),
@@ -46,6 +50,12 @@ async function api(request, env, ctx, path) {
 
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
+
+  const target = path.match(/^\/api\/publish\/([a-z]+)$/)?.[1];
+  if (target && request.method === 'POST' && isPlatform(target)) {
+    await requireOwner(request, env);
+    return publish(request, env, ctx, target);
+  }
 
   const route = containerRoute(request.method, path);
   if (!route) throw new HttpError(404, '找不到此功能');

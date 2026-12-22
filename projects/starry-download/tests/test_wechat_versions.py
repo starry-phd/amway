@@ -10,11 +10,9 @@ from server import wechat, wechat_quality
 A = 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=KEY&token=TOKEN&X-snsvideoflag=xWT111&web=1'
 
 
-def test_candidates_cover_every_version_once():
-    found = dict(wechat._feed_candidates({'h264VideoInfo': {'videoUrl': A}, 'videoUrl': A, 'h265VideoInfo': {'videoUrl': 'https://evil.example/a'}}))
-    assert found['H.264'] == A and found['H.264（去轉檔參數）'].endswith('?encfilekey=KEY&token=TOKEN')
-    assert sum('X-snsvideoflag=xWT112' in url for url in found.values()) == 1
-    assert len(set(found.values())) == len(found) and all('finder.video.qq.com' in url for url in found.values())
+def test_candidates_are_trusted_and_listed_once():
+    feed = {'h264VideoInfo': {'videoUrl': A}, 'videoUrl': A, 'h265VideoInfo': {'videoUrl': 'https://evil.example/a'}, 'originVideoUrl': A + '&o=1'}
+    assert wechat._feed_candidates(feed) == [('原始', A + '&o=1'), ('H.264', A)]
     assert wechat._feed_candidates({}) == []
 
 

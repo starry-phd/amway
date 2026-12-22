@@ -1,4 +1,4 @@
-/** 頻道擁有者專用：把目前的影片直接上傳到自己的 YouTube 頻道。 */
+/** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Facebook 粉專。 */
 import {api, apiStream} from './api.js';
 import {h, icon, publishedText, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
@@ -6,7 +6,15 @@ import {run, track} from './jobs.js';
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const SAVED = 'youtube';
 const PINS = 'youtube-pins';
+const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
+// 各平台能做到的隱藏程度不同，選的時候就說清楚。
+const MEANING = {
+  private: {youtube: 'YouTube 私人', gjw: '乾淨世界存成私人草稿', odysee: 'Odysee 私人', facebook: 'FB 粉專存成草稿'},
+  unlisted: {youtube: 'YouTube 有連結才看得到', gjw: '乾淨世界存成私人草稿', odysee: 'Odysee 有連結才看得到', facebook: 'FB 粉專存成草稿'},
+  public: {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'},
+};
 let status;
+let others;
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
 const today = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -17,14 +25,15 @@ function field(label, control, hint) {
 
 export function youtubePanel(url, info) {
   const body = h('div', {}, h('p', {className: 'hint'}, '正在讀取你的頻道…'));
-  const head = h('header', {className: 'yt-head'}, h('h3', {}, h('img', {src: '/platforms/youtube.svg', alt: '', width: 28, height: 28}), '上傳到我的 YouTube'));
+  const head = h('header', {className: 'yt-head'}, h('h3', {}, '上傳到我的平台'));
   const panel = h('section', {className: 'youtube'}, head, body);
   const load = async () => {
     try {
       status ||= api('/api/youtube');
-      const channel = await status;
+      others ||= api('/api/platforms').catch(() => ({}));
+      const [channel, platforms] = await Promise.all([status, others]);
       if (channel.connected) {
-        const {node, submit} = form(url, info, channel);
+        const {node, submit} = form(url, info, channel, platforms);
         head.append(submit);
         return body.replaceChildren(node);
       }
@@ -108,7 +117,22 @@ function playlistPicker(channel, initial, onChange) {
   return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, h('div', {className: 'row'}, pin, add), creator)};
 }
 
-function form(url, info, channel) {
+/** 要上傳到哪些平台。已連接的預設全選，沒連接的給連接入口。 */
+function targetPicker(platforms, off, onChange) {
+  const connected = name => name === 'youtube' || platforms[name]?.connected;
+  const boxes = Object.entries(PLATFORMS).filter(([name]) => connected(name)).map(([name, label]) => [name, h('label', {className: 'chip tick'},
+    h('input', {type: 'checkbox', name: 'target', value: name, checked: !off.includes(name), onchange: () => onChange()}), h('span', {}, icon('check'), label))]);
+  const missing = Object.entries(PLATFORMS).filter(([name]) => !connected(name));
+  return {
+    chosen: () => boxes.filter(([, node]) => node.firstChild.checked).map(([name]) => name),
+    unchosen: () => boxes.filter(([, node]) => !node.firstChild.checked).map(([name]) => name),
+    uncheck(name) { boxes.find(([key]) => key === name)[1].firstChild.checked = false; onChange(); },
+    node: h('fieldset', {className: 'chips'}, h('legend', {}, '上傳到'), boxes.map(([, node]) => node),
+      missing.map(([name, label]) => h('a', {className: 'chip link', href: '/settings#platforms'}, h('span', {}, `連接 ${label}`)))),
+  };
+}
+
+function form(url, info, channel, platforms) {
   const draft = info.youtube;
   const last = saved();
   const title = h('input', {type: 'text', required: true, maxLength: 100, value: draft.title});
@@ -134,71 +158,117 @@ function form(url, info, channel) {
     ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
 
   const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
+  const meaning = h('small', {className: 'meaning', 'aria-live': 'polite'});
+  const targets = targetPicker(platforms, last.off || [], () => explain());
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
     h('input', {type: 'radio', name: 'privacy', value, checked: value === 'unlisted'}), h('span', {}, text)));
   const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
   const coverField = info.thumbnail && h('label', {className: 'yt-cover'},
     h('img', {src: info.thumbnail, alt: '封面預覽', referrerPolicy: 'no-referrer'}),
-    h('span', {}, h('b', {}, useCover, '同時設為 YouTube 封面'), h('small', {}, '使用平台提供的最大原圖')));
+    h('span', {}, h('b', {}, useCover, '同時設為各平台的封面'), h('small', {}, '使用平台提供的最大原圖')));
   // 按鈕在右上角、表單之外；在欄位裡按 Enter 不會誤觸上傳。
   const submit = h('button', {className: 'btn coral', type: 'button', onclick: () => node.requestSubmit()}, '一鍵上傳');
   const result = h('p', {className: 'hint', role: 'status'});
 
   const node = h('form', {className: 'yt-form'},
     h('div', {}, h('p', {className: 'hint'}, `頻道：${channel.channelName}`), summary, result),
-    playlistField,
-    h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
+    targets.node, playlistField,
+    h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices, meaning),
     coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
     field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`));
 
+  const explain = () => {
+    const names = targets.chosen();
+    const privacy = new FormData(node).get('privacy');
+    playlistField.hidden = summary.hidden = !names.includes('youtube');
+    submit.disabled = !names.length;
+    const texts = names.map(name => MEANING[privacy][name]);
+    meaning.textContent = !names.length ? '請至少選一個平台' : privacy === 'public' ? `上傳後立即公開：${texts.join('、')}` : `${texts.join('、')}`;
+  };
+  node.onchange = explain;
+  explain();
+
   node.onsubmit = async event => {
     event.preventDefault();
-    localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked}));
+    const names = targets.chosen();
+    if (!names.length) return;
+    localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
-    const done = await upload(url, coverField && useCover.checked, {
+    const done = await upload(url, names, coverField && useCover.checked, {
       title: title.value, description: description.value, tags: tags.value, playlistId: playlist.value, recordingDate: recordingDate.value,
       privacy: new FormData(node).get('privacy'),
     });
     submit.disabled = false;
-    submit.textContent = done ? '再上傳一次' : '一鍵上傳';
-    result.textContent = done ? '這支影片已經上傳過了' : '';
+    // 成功的取消勾選，再按一次只會補傳失敗的平台。
+    const failed = names.filter(name => !done.includes(name));
+    if (failed.length) done.forEach(name => targets.uncheck(name));
+    submit.textContent = failed.length ? '一鍵上傳' : '再上傳一次';
+    result.textContent = !failed.length ? '這支影片已經上傳過了' : done.length ? `已完成：${done.map(name => PLATFORMS[name]).join('、')}。再按一次「一鍵上傳」只會補傳其他平台` : '';
   };
   return {node, submit};
 }
 
-async function upload(url, withCover, metadata) {
+/** 影片只下載一次，再同時傳到每個平台；其中一個失敗不影響其他平台。回傳成功的平台。 */
+async function upload(url, names, withCover, metadata) {
   const handle = {stop: () => { handle.stopped = true; }};
-  const row = track(`上傳：${metadata.title}`, () => handle.stop());
+  const first = track(`上傳：${metadata.title}`, () => handle.stop());
   const keepOpen = event => event.preventDefault();
+  let job, cover;
   try {
-    const job = await run({url, kind: 'video'}, (percent, text) => row.update(percent / 2, text), handle);
-    if (!job) { row.stopped(); return false; }
-    row.lock();
+    job = await run({url, kind: 'video'}, (percent, text) => first.update(percent / 2, text), handle);
+    if (!job) { first.stopped(); return []; }
+    first.lock();
     // 封面拿不到不影響影片上傳，最後再提醒。
-    const cover = withCover && await run({url, kind: 'youtube-cover'}, () => row.update(50, '正在準備封面原圖')).catch(() => null);
-    window.addEventListener('beforeunload', keepOpen);
-    let last;
-    await apiStream('/api/youtube', {...metadata, jobId: job.id, coverJobId: cover ? cover.id : ''}, event => {
-      last = event;
-      if (event.type === 'progress') row.update(50 + event.sent / event.total * 49, `傳到 YouTube：${size(event.sent)} / ${size(event.total)}`);
-    });
-    if (last?.type === 'error') throw new Error(last.error);
-    if (last?.type !== 'done') throw new Error('連線中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳');
-    const text = [
-      `上傳成功（${PRIVACY[last.privacy] || last.privacy}）`,
-      last.playlist === false && '沒有加入播放清單，請到 YouTube Studio 手動加入',
-      last.cover === true && '封面已設定',
-      last.cover === 'verify' && '封面沒有換上：YouTube 規定頻道要先完成手機驗證（youtube.com/verify）',
-      withCover && !last.cover && '封面沒有換上，可到 YouTube Studio 手動設定',
-    ].filter(Boolean).join('。');
-    row.done(text, [h('a', {className: 'btn small sun', href: `https://studio.youtube.com/video/${last.videoId}/edit`, target: '_blank', rel: 'noopener'}, '在 YouTube 查看'),
-      h('button', {className: 'btn small', type: 'button', onclick: () => document.dispatchEvent(new Event('catcher:reset'))}, 'OK')]);
-    return true;
+    cover = withCover && await run({url, kind: 'youtube-cover'}, () => first.update(50, '正在準備封面原圖')).catch(() => null);
   } catch (error) {
-    row.fail(error.message);
-    return false;
-  } finally {
-    window.removeEventListener('beforeunload', keepOpen);
+    first.fail(error.message);
+    return [];
   }
+
+  window.addEventListener('beforeunload', keepOpen);
+  const body = {...metadata, jobId: job.id, coverJobId: cover ? cover.id : ''};
+  const rows = names.map((name, index) => index ? track(`${PLATFORMS[name]}：${metadata.title}`) : first);
+  if (names.length > 1 || names[0] !== 'youtube') first.rename(`${PLATFORMS[names[0]]}：${metadata.title}`);
+  const results = await Promise.all(names.map(async (name, index) => {
+    const row = rows[index];
+    try {
+      const last = await send(name, body, row);
+      if (name === 'youtube') finishYouTube(row, last, withCover);
+      else row.done(`上傳成功。${last.note}`, [h('a', {className: 'btn small sun', href: last.url, target: '_blank', rel: 'noopener', 'aria-label': `在 ${PLATFORMS[name]} 查看`}, names.length > 1 ? '查看' : `在 ${PLATFORMS[name]} 查看`)]);
+      return true;
+    } catch (error) {
+      row.fail(error.message);
+      return false;
+    }
+  }));
+  window.removeEventListener('beforeunload', keepOpen);
+  // 全部成功才出現 OK，避免還有平台要補傳時就把欄位清掉。
+  if (results.every(Boolean)) rows.at(-1).add(h('button', {className: 'btn small', type: 'button', onclick: () => document.dispatchEvent(new Event('catcher:reset'))}, 'OK'));
+  return names.filter((name, index) => results[index]);
+}
+
+async function send(name, body, row) {
+  const label = PLATFORMS[name];
+  let last;
+  row.update(50, `正在連線到 ${label}`);
+  await apiStream(name === 'youtube' ? '/api/youtube' : `/api/publish/${name}`, body, event => {
+    last = event;
+    if (event.type === 'progress') row.update(50 + event.sent / event.total * 49, `傳到 ${label}：${size(event.sent)} / ${size(event.total)}`);
+    if (event.type === 'stage') row.update(99, event.message);
+  });
+  if (last?.type === 'error') throw new Error(last.error);
+  if (last?.type !== 'done') throw new Error(`連線中斷，請先到 ${label} 確認影片是否已出現，再決定是否重傳`);
+  return last;
+}
+
+function finishYouTube(row, last, withCover) {
+  const text = [
+    `上傳成功（${PRIVACY[last.privacy] || last.privacy}）`,
+    last.playlist === false && '沒有加入播放清單，請到 YouTube Studio 手動加入',
+    last.cover === true && '封面已設定',
+    last.cover === 'verify' && '封面沒有換上：YouTube 規定頻道要先完成手機驗證（youtube.com/verify）',
+    withCover && !last.cover && '封面沒有換上，可到 YouTube Studio 手動設定',
+  ].filter(Boolean).join('。');
+  row.done(text, [h('a', {className: 'btn small sun', href: `https://studio.youtube.com/video/${last.videoId}/edit`, target: '_blank', rel: 'noopener'}, '在 YouTube 查看')]);
 }

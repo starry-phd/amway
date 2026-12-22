@@ -320,22 +320,15 @@ def _best_video(detail):
     return None, '', 0, ''
 
 
-# 微信 CDN 用 X-snsvideoflag 選版本；這些是官方用戶端會用到的代號。
-_QUALITY_FLAGS = ('xWT111', 'xWT112', 'xWT113', 'xWT128', 'xWT156', 'xWT157', 'xWT158')
-
-
 def _feed_candidates(feed):
-    """預覽頁給的每個影片網址，加上去掉轉檔參數與指定畫質代號的寫法。"""
+    """預覽頁給的每個影片網址。網址帶有簽章，改掉畫質參數只會被拒絕或拿到同一個檔案，所以照原樣使用。"""
     sources = [('原始', feed.get('originVideoUrl')), ('H.265', (feed.get('h265VideoInfo') or {}).get('videoUrl')),
                ('H.264', (feed.get('h264VideoInfo') or {}).get('videoUrl')), ('預設', feed.get('videoUrl'))]
-    sources = [(name, url) for name, value in sources if (url := _trusted_media_url(value, allow_wxapp=True))]
-    found = [*sources, *((f'{name}（去轉檔參數）', _ultra_hd_url(url)) for name, url in sources)]
-    if sources:
-        name, url = sources[-1]
-        found += [(f'{name} {flag}', _spec_url(url, flag)) for flag in _QUALITY_FLAGS]
     unique = {}
-    for name, url in found:
-        unique.setdefault(url, name)
+    for name, value in sources:
+        url = _trusted_media_url(value, allow_wxapp=True)
+        if url:
+            unique.setdefault(url, name)
     return [(name, url) for url, name in unique.items()]
 
 
@@ -508,8 +501,10 @@ def resolve(url):
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
-        'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': fields, 'duration': round(versions[0]['duration']) or None if versions else None,
-        '_shape': {'feed': sorted(feed), 'share': sorted(data), 'detail': sorted(detail), 'look': wechat_quality.inspect(_feed_candidates(feed)), 'flags': {k: parse_qs(urlparse((feed.get(k) or {}).get('videoUrl') or '').query).get('X-snsvideoflag') for k in ('h264VideoInfo', 'h265VideoInfo')}, 'info': {k: sorted(feed.get(k) or {}) for k in ('h264VideoInfo', 'h265VideoInfo')}}, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
+        'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': fields,
+        '_resolution': wechat_quality.label(versions[0]) if versions else None,
+        'duration': (round(versions[0]['duration']) or None) if versions else None,
+        'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,

@@ -35,7 +35,7 @@ async function encrypt(env: Env, value: string) {
   return `${base64url(iv)}.${base64url(enc)}`;
 }
 function fromBase64url(v:string) { const p=v.replace(/-/g,'+').replace(/_/g,'/'); const pad='='.repeat((4-p.length%4)%4); return Uint8Array.from(atob(p+pad),c=>c.charCodeAt(0)); }
-async function decrypt(env: Env, value?: string|null) {
+export async function decrypt(env: Env, value?: string|null) {
   if (!value) return '';
   const [ivRaw, dataRaw]=value.split('.'); const key=await encryptionKey(env);
   const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromBase64url(ivRaw)},key,fromBase64url(dataRaw));
@@ -51,7 +51,7 @@ async function admin(request:Request, env:Env) {
 }
 async function requireAdmin(request:Request, env:Env) { const a=await admin(request,env); if(!a) throw new Response(JSON.stringify({error:'請先用指定管理員 Google 帳號連接 YouTube'}),{status:401,headers:jsonHeaders}); return a; }
 
-async function upsertToken(env:Env, provider:string, token:any, meta:any={}) {
+export async function upsertToken(env:Env, provider:string, token:any, meta:any={}) {
   const old:any=await env.DB.prepare('SELECT refresh_token_enc FROM platform_tokens WHERE provider=?').bind(provider).first();
   const access=await encrypt(env,String(token.access_token||''));
   const refresh=token.refresh_token ? await encrypt(env,String(token.refresh_token)) : old?.refresh_token_enc || null;
@@ -59,7 +59,7 @@ async function upsertToken(env:Env, provider:string, token:any, meta:any={}) {
     VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET account_email=excluded.account_email,account_name=excluded.account_name,channel_id=excluded.channel_id,channel_name=excluded.channel_name,access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,access_expires_at=excluded.access_expires_at,updated_at=excluded.updated_at`)
     .bind(provider,meta.email||null,meta.name||null,meta.channelId||null,meta.channelName||null,access,refresh,Date.now()+Number(token.expires_in||3600)*1000,Date.now()).run();
 }
-async function tokenRow(env:Env, provider:string) { return env.DB.prepare('SELECT * FROM platform_tokens WHERE provider=?').bind(provider).first<any>(); }
+export async function tokenRow(env:Env, provider:string) { return env.DB.prepare('SELECT * FROM platform_tokens WHERE provider=?').bind(provider).first<any>(); }
 
 export async function youtubeChannelName(env:Env) { const row:any=await tokenRow(env,'youtube'); return String(row?.channel_name||''); }
 export async function youtubeAccess(env:Env) {
@@ -70,14 +70,40 @@ export async function youtubeAccess(env:Env) {
   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form}); const t:any=await r.json();
   if(!r.ok) throw new Error(t.error_description||'YouTube token 更新失敗'); await upsertToken(env,'youtube',t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
 }
-async function gjwAccess(env:Env) {
+export async function gjwAccess(env:Env) {
   const row:any=await tokenRow(env,'gjw'); if(!row) throw new Error('Gan Jing World 尚未連接');
   if(Number(row.access_expires_at||0)>Date.now()+60000) return decrypt(env,row.access_token_enc);
   const refresh=await decrypt(env,row.refresh_token_enc); if(!refresh) throw new Error('Gan Jing World refresh token 不存在，請重新授權');
   const r=await fetch('https://api.ganjingworld.com/v1/oauth2/refresh',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({grant_type:'refresh_token',refresh_token:refresh,client_id:env.GJW_CLIENT_ID})}); const t:any=await r.json();
   if(!r.ok) throw new Error(t.message||t.error_description||'Gan Jing World token 更新失敗'); await upsertToken(env,'gjw',t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
 }
-async function gjwUploadToken(env:Env){const access=await gjwAccess(env);const r=await fetch('https://api.ganjingworld.com/v1/media/token',{headers:{Authorization:access}});const d:any=await r.json();if(!r.ok)throw new Error(d.message||'無法取得 Gan Jing World upload token');return String(d?.data?.upload_token||d?.upload_token||d?.data?.token||d?.token||'');}
+export async function gjwUploadToken(env:Env){const access=await gjwAccess(env);const r=await fetch('https://api.ganjingworld.com/v1/media/token',{headers:{Authorization:access}});const d:any=await r.json();if(!r.ok)throw new Error(d.message||'無法取得 Gan Jing World upload token');return String(d?.data?.upload_token||d?.upload_token||d?.data?.token||d?.token||'');}
+
+type Failure={ok:false;status:number;error:string};
+/** 建立乾淨世界的影片資料。只有明確選「公開」才公開，其他一律存成私人草稿。 */
+export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:string;channelId:string;uploadId:string}|Failure>{
+  const access=await gjwAccess(env),hidden=b.privacy!=='public'||Boolean(b.publishAt);
+  const headers={Authorization:access,'content-type':'application/json'};
+  const body:any={type:'Video',title:b.title,description:b.description||'',category_id:b.gjwCategory,lang:b.language||'zh-TW',visibility:hidden?'private':'public',poster_url:b.posterUrl,poster_hd_url:b.posterHdUrl,made_for_kids:!!b.madeForKids,user_made_for_kids:!!b.madeForKids,auto_caption_flag:true};
+  if(hidden)body.mode='draft';
+  const cr=await fetch('https://api.ganjingworld.com/v1/content/create',{method:'POST',headers,body:JSON.stringify(body)});
+  const cd:any=await cr.json().catch(()=>({}));
+  if(!cr.ok)return {ok:false,status:cr.status,error:cd.message||'Gan Jing World 建立影片資料失敗'};
+  const contentId=String(cd?.data?.content_id||cd?.data?.id||cd?.content_id||'');
+  if(!contentId)return {ok:false,status:502,error:'Gan Jing World 沒有回傳 content id'};
+  const uploadId=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(v=>v.toString(16).padStart(2,'0')).join('');
+  const ir=await fetch('https://api.ganjingworld.com/v1/media/upload/id',{method:'POST',headers,body:JSON.stringify({content_id:contentId,upload_id:uploadId,type:'TUS'})});
+  if(!ir.ok)return {ok:false,status:ir.status,error:'Gan Jing World 註冊 upload id 失敗'};
+  const row:any=await tokenRow(env,'gjw');
+  return {ok:true,contentId,channelId:String(row?.channel_id||''),uploadId};
+}
+export async function finishGjwVideo(env:Env,tusUrl:string):Promise<{ok:true;videoId:string}|Failure>{
+  const r=await fetch(tusUrl,{headers:{Authorization:`Bearer ${await gjwUploadToken(env)}`,Accept:'application/json'}});
+  const d:any=await r.json().catch(()=>({}));
+  if(!r.ok)return {ok:false,status:r.status,error:'無法取得 Gan Jing World video id'};
+  const videoId=String(d?.body?.video_id||'');
+  return videoId?{ok:true,videoId}:{ok:false,status:502,error:'Gan Jing World 沒有回傳 video id'};
+}
 
 async function youtubeStart(request:Request,env:Env){
   const url=new URL(request.url),state=randomToken(); await env.DB.prepare('INSERT INTO oauth_states(state,provider,verifier,expires_at) VALUES(?,?,?,?)').bind(state,'youtube',JSON.stringify({returnTo:safeReturnTo(url.searchParams.get('returnTo')),origin:url.origin}),Date.now()+10*60*1000).run();
@@ -148,8 +174,8 @@ async function route(request:Request,env:Env){const url=new URL(request.url),p=u
     return session.ok?json({uploadUrl:session.uploadUrl,accessToken:access}):json({error:session.error},session.status);
   }
   if(p==='/api/gjw/upload-token'&&m==='GET')return json({uploadToken:await gjwUploadToken(env)});
-  if(p==='/api/gjw/create-video'&&m==='POST'){const b:any=await request.json();const access=await gjwAccess(env);const body:any={type:'Video',title:b.title,description:b.description||'',category_id:b.gjwCategory,lang:b.language||'zh-TW',visibility:b.privacy==='private'||b.publishAt?'private':'public',poster_url:b.posterUrl,poster_hd_url:b.posterHdUrl,made_for_kids:!!b.madeForKids,user_made_for_kids:!!b.madeForKids,auto_caption_flag:true};if(b.privacy==='private'||b.publishAt)body.mode='draft';const cr=await fetch('https://api.ganjingworld.com/v1/content/create',{method:'POST',headers:{Authorization:access,'content-type':'application/json'},body:JSON.stringify(body)});const cd:any=await cr.json();if(!cr.ok)return json({error:cd.message||'Gan Jing World 建立影片資料失敗'},cr.status);const contentId=String(cd?.data?.content_id||cd?.data?.id||cd?.content_id||'');if(!contentId)return json({error:'Gan Jing World 沒有回傳 content id'},502);const uploadId=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,'0')).join('');const ir=await fetch('https://api.ganjingworld.com/v1/media/upload/id',{method:'POST',headers:{Authorization:access,'content-type':'application/json'},body:JSON.stringify({content_id:contentId,upload_id:uploadId,type:'TUS'})});if(!ir.ok)return json({error:'Gan Jing World 註冊 upload id 失敗'},ir.status);const row:any=await tokenRow(env,'gjw');return json({contentId,channelId:row?.channel_id,uploadId});}
-  if(p==='/api/gjw/finish-video'&&m==='POST'){const b:any=await request.json();const token=await gjwUploadToken(env);const idR=await fetch(String(b.tusUrl),{headers:{Authorization:`Bearer ${token}`,Accept:'application/json'}});const idD:any=await idR.json();if(!idR.ok)return json({error:'無法取得 Gan Jing World video id'},idR.status);const videoId=String(idD?.body?.video_id||'');if(!videoId)return json({error:'Gan Jing World 沒有回傳 video id'},502);return json({videoId});}
+  if(p==='/api/gjw/create-video'&&m==='POST'){const made=await createGjwVideo(env,await request.json());return made.ok?json({contentId:made.contentId,channelId:made.channelId,uploadId:made.uploadId}):json({error:made.error},made.status);}
+  if(p==='/api/gjw/finish-video'&&m==='POST'){const b:any=await request.json();const done=await finishGjwVideo(env,String(b.tusUrl));return done.ok?json({videoId:done.videoId}):json({error:done.error},done.status);}
   if(p==='/api/gjw/video-status'&&m==='GET'){const videoId=url.searchParams.get('videoId')||'';const contentId=url.searchParams.get('contentId')||'';if(!videoId||!contentId)return json({error:'缺少 Gan Jing World videoId/contentId'},400);const token=await gjwUploadToken(env);const sr=await fetch(`https://vodapi.cloudokyo.cloud/api/v1/status/${encodeURIComponent(videoId)}`,{headers:{Authorization:`Bearer ${token}`}});const sd:any=await sr.json();if(!sr.ok)return json({error:sd?.message||'Gan Jing World 狀態查詢失敗'},sr.status);if(sd?.body?.url)return json({ready:true,url:`https://www.ganjingworld.com/video/${contentId}`,playbackUrl:sd.body.url});if(['error','failed'].includes(String(sd?.body?.status||'').toLowerCase()))return json({error:'Gan Jing World 轉碼失敗'},502);return json({ready:false,progress:Number(sd?.body?.progress||0),status:sd?.body?.status||'processing'});}
   return json({error:'Not found'},404);
 }

@@ -69,6 +69,7 @@ Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NA
 POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, published_at, fields, youtube, media, duration, qualities, subtitles, has_playlist}
     published_at：原發布時間（台灣時間，ISO 8601；部分平台只有日期 YYYY-MM-DD，沒有提供時是 null）
     fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
+    resolution：微信實際提供的最高畫質，例如「1024×576・H.264・621 kbps・53.9 MB」；其他平台是 null 或沒有這一欄
     youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
 POST /api/playlist        {"url"} → {title, entries: [{url, title}]}（YouTube 播放清單網址）
@@ -96,6 +97,14 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
     privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。
+
+## 乾淨世界、Odysee、Facebook 粉專
+GET  /api/platforms          → {gjw, odysee, facebook}，每個都是 {connected, name}。要連接請用網站的設定頁
+POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "description", "tags", "privacy"}
+    jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
+    不是 public 時：乾淨世界存成私人草稿、Facebook 存成草稿、Odysee 依設定為不公開或私人；不支援 publishAt
+    回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note"} 或 {"type":"error","error"}
+    其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
 ## 紀錄、收藏與回報
 GET    /api/library          → 下載紀錄與收藏

@@ -16,6 +16,64 @@ async function copy(text, message) {
 
 const copyButton = (label, text, message, className = 'btn') => h('button', {className, type: 'button', onclick: () => copy(text(), message)}, icon('copy'), label);
 
+function platformSection() {
+  const list = h('ul', {className: 'keys'}, h('li', {className: 'hint'}, '讀取中…'));
+  const link = (href, label) => h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
+  const email = h('input', {type: 'email', required: true, autocomplete: 'off', placeholder: 'Odysee 的 Email', 'aria-label': 'Odysee 的 Email'});
+  const password = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: 'Odysee 的密碼', 'aria-label': 'Odysee 的密碼'});
+  const token = h('input', {type: 'password', autocomplete: 'off', placeholder: '貼上 auth_token', 'aria-label': 'auth_token'});
+  const message = h('p', {className: 'hint', role: 'status'});
+  const picker = h('div', {className: 'row', hidden: true});
+
+  const connect = async (body, button) => {
+    button.disabled = true;
+    message.textContent = '正在連接 Odysee…';
+    try {
+      const {channel, channels} = await api('/api/platforms/odysee', body);
+      password.value = token.value = '';
+      message.textContent = `已連接 Odysee 頻道「${channel.name}」`;
+      picker.hidden = channels.length < 2;
+      const select = h('select', {'aria-label': 'Odysee 頻道', onchange: async () => {
+        try { await api('/api/platforms/odysee', {channelId: select.value}); toast('已更換頻道'); await load(); } catch (error) { toast(error.message, 'bad'); }
+      }}, channels.map(item => h('option', {value: item.id}, item.name)));
+      select.value = channel.id;
+      picker.replaceChildren('上傳到這個頻道：', select);
+      await load();
+    } catch (error) { message.textContent = error.message; }
+    button.disabled = false;
+  };
+  const submit = h('button', {className: 'btn sun', type: 'submit'}, '連接');
+  const useToken = h('button', {className: 'btn', type: 'button', onclick: () => token.value.trim() && connect({token: token.value}, useToken)}, '用 auth_token 連接');
+  const login = h('div', {className: 'odysee-login', hidden: true},
+    h('p', {}, '密碼只用來登入這一次，不會儲存。'),
+    h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void connect({email: email.value, password: password.value}, submit); }}, email, password, submit),
+    h('details', {}, h('summary', {}, '我用 Google 登入 Odysee，沒有密碼'),
+      h('p', {}, '在電腦的 Chrome 打開並登入 odysee.com，按 F12 →「Application」→ 左邊「Cookies」→ https://odysee.com，找到名稱是 auth_token 的那一列，複製它的值貼到這裡。它等於你的登入，不要傳給別人。'),
+      h('div', {className: 'row'}, token, useToken)));
+
+  const load = async () => {
+    const [youtube, others] = await Promise.all([api('/api/youtube'), api('/api/platforms')]);
+    const row = (label, state, action) => h('li', {}, h('div', {}, h('strong', {}, label),
+      h('span', {}, state.connected ? `已連接${state.name ? `・${state.name}` : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接')), action);
+    list.replaceChildren(
+      row('YouTube', {connected: youtube.connected, name: youtube.channelName}, !youtube.connected && link('https://sync.starry.phd/', '去連接')),
+      row('乾淨世界', others.gjw, !others.gjw.connected && link('https://sync.starry.phd/', '去連接')),
+      row('Odysee', others.odysee, others.odysee.connected
+        ? h('button', {className: 'btn small', type: 'button', onclick: async () => {
+          if (!confirm('中斷 Odysee 連接？之後上傳就不會包含 Odysee。')) return;
+          try { await api('/api/platforms/odysee', {}, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
+        }}, '中斷')
+        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; email.focus(); }}, '連接')),
+      row('Facebook 粉專', others.facebook, !others.facebook.connected && link('https://sync.starry.phd/?page=short', '去連接')));
+    if (others.odysee.connected) login.hidden = true;
+  };
+  const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
+  load().catch(error => list.replaceChildren(h('li', {}, error.message)));
+  return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
+    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。乾淨世界和 Facebook 要到繁星共振授權，Facebook 授權後記得選擇粉絲專頁。'),
+    list, login, picker, message, h('div', {className: 'row'}, refresh));
+}
+
 function apiSection() {
   let key = KEY_PLACEHOLDER;
   const docs = h('pre', {className: 'code', tabIndex: 0});
@@ -114,6 +172,7 @@ function detailsSection() {
 
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [platformSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
+if (location.hash === '#platforms') $('#platforms')?.scrollIntoView();

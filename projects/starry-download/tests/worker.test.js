@@ -115,6 +115,35 @@ test('YouTube and report management belong to the owner only', async () => {
   assert.equal((await call('/api/youtube', {user: OWNER})).status, 200);
 });
 
+test('other platforms are managed by the owner, and connecting needs a real login', async () => {
+  const {call, env, sent} = await setup();
+  const seen = [];
+  env.PLATFORMS = {
+    status: async () => ({gjw: {connected: true, name: '杜杜龍'}}),
+    connectOdysee: async input => { seen.push(input); return input.password === 'bad' ? {ok: false, error: '不接受'} : {ok: true, channel: {id: 'c', name: 'n'}, channels: []}; },
+    disconnectOdysee: async () => { seen.push('gone'); },
+  };
+  for (const user of [undefined, MEMBER]) {
+    const status = user ? 403 : 401;
+    assert.equal((await call('/api/platforms', {user})).status, status);
+    for (const path of ['/api/platforms/odysee', '/api/publish/gjw', '/api/publish/facebook', '/api/publish/odysee']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
+  }
+  const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
+  const headers = {Authorization: `Bearer ${key}`};
+  assert.equal((await (await call('/api/platforms', {headers})).json()).gjw.name, '杜杜龍');
+  assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {email: 'a@b.c', password: 'x'}, headers})).status, 403);
+  assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {email: 'A@b.c ', password: ' x '}, user: OWNER})).status, 200);
+  assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {email: 'a@b.c', password: 'bad'}, user: OWNER})).status, 422);
+  for (const body of [{}, {email: 'a@b.c'}, {token: 'short'}]) assert.equal((await call('/api/platforms/odysee', {method: 'POST', body, user: OWNER})).status, 400);
+  assert.equal((await call('/api/platforms/odysee', {method: 'DELETE', user: OWNER})).status, 200);
+  assert.deepEqual(seen, [{email: 'a@b.c', password: ' x '}, {email: 'a@b.c', password: 'bad'}, 'gone']);
+  for (const [path, body] of [['/api/publish/gjw', {title: 'a'}], ['/api/publish/gjw', {jobId: JOB}], ['/api/publish/odysee', {jobId: JOB, title: 'a', publishAt: '2099-01-01T00:00:00Z'}]]) {
+    assert.equal((await call(path, {method: 'POST', body, user: OWNER})).status, 400);
+  }
+  assert.equal((await call('/api/publish/toString', {method: 'POST', body: {}, user: OWNER})).status, 404);
+  assert.equal(sent.length, 0);
+});
+
 test('the owner can create a playlist', async () => {
   const made = [];
   const {call} = await setup({youtube: {createPlaylist: async item => { made.push(item); return item.title === '滿' ? {ok: false, status: 403, error: 'quotaExceeded'} : {ok: true, playlist: {id: 'PL9', ...item}}; }}});
