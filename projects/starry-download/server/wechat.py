@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse, urlunparse
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from .wechat_fields import describe
+from . import wechat_quality
+from .wechat_fields import SAVED, describe
 
 
 class WeChatError(Exception):
@@ -319,6 +320,25 @@ def _best_video(detail):
     return None, '', 0, ''
 
 
+# 微信 CDN 用 X-snsvideoflag 選版本；這些是官方用戶端會用到的代號。
+_QUALITY_FLAGS = ('xWT111', 'xWT112', 'xWT113', 'xWT128', 'xWT156', 'xWT157', 'xWT158')
+
+
+def _feed_candidates(feed):
+    """預覽頁給的每個影片網址，加上去掉轉檔參數與指定畫質代號的寫法。"""
+    sources = [('原始', feed.get('originVideoUrl')), ('H.265', (feed.get('h265VideoInfo') or {}).get('videoUrl')),
+               ('H.264', (feed.get('h264VideoInfo') or {}).get('videoUrl')), ('預設', feed.get('videoUrl'))]
+    sources = [(name, url) for name, value in sources if (url := _trusted_media_url(value, allow_wxapp=True))]
+    found = [*sources, *((f'{name}（去轉檔參數）', _ultra_hd_url(url)) for name, url in sources)]
+    if sources:
+        name, url = sources[-1]
+        found += [(f'{name} {flag}', _spec_url(url, flag)) for flag in _QUALITY_FLAGS]
+    unique = {}
+    for name, url in found:
+        unique.setdefault(url, name)
+    return [(name, url) for url, name in unique.items()]
+
+
 def _mix(a, b, c, d, e, f, g, h):
     a = (a - e) & _U64
     f = (f ^ (h >> 9)) & _U64
@@ -472,13 +492,24 @@ def resolve(url):
     detail = result.get('data') or {}
     feed = detail.get('feedInfo') or {}
     video, decode_key, encrypted_bytes, source = _best_video(detail)
+    versions = []
+    if source != 'object-spec' and source != 'object':
+        versions = wechat_quality.measure(_feed_candidates(feed))
+        if versions:
+            video, source = versions[0]['url'], versions[0]['name']
     if not video:
         raise WeChatError('微信未提供可下載的影片；圖片貼文、直播或受限內容可能不支援')
     covers = cover_urls(detail)
+    fields = describe(detail) + [
+        {'key': f'versions.{index}', 'label': '採用的畫質' if index == 1 else f'其他畫質 {index - 1}',
+         'value': f"{wechat_quality.label(item)}（{item['name']}）", 'youtube': SAVED, 'basic': False}
+        for index, item in enumerate(versions, start=1)
+    ]
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
-        'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': describe(detail), 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
+        'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': fields, 'duration': round(versions[0]['duration']) or None if versions else None,
+        '_shape': {'feed': sorted(feed), 'share': sorted(data), 'detail': sorted(detail)}, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,
