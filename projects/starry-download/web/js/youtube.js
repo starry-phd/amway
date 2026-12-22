@@ -13,6 +13,17 @@ const MEANING = {
   unlisted: {youtube: 'YouTube 有連結才看得到', gjw: '乾淨世界有連結才看得到', odysee: 'Odysee 有連結才看得到', facebook: 'FB 粉專存成草稿'},
   public: {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'},
 };
+
+/** 選好的播放清單在每個平台會怎麼處理。 */
+function playlistMeaning(names, privacy) {
+  const odysee = names.includes('odysee');
+  const joins = names.filter(name => ['youtube', 'gjw'].includes(name) || (name === 'odysee' && privacy === 'public'));
+  return [
+    joins.some(name => name !== 'youtube') && `${joins.map(name => PLATFORMS[name]).join('、')} 都會放進這個清單，其他平台沒有同名清單會自動建立`,
+    odysee && (privacy === 'public' ? 'Odysee 的播放清單一定是公開的' : 'Odysee 只有「公開」的影片能放進播放清單'),
+    names.includes('facebook') && 'FB 粉專官方不開放，需要手動加入',
+  ].filter(Boolean).join('。');
+}
 let status;
 let others;
 
@@ -54,7 +65,7 @@ export function youtubePanel(url, info) {
 const readPins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
 
 /** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。選擇改變時呼叫 onChange(清單名稱)。 */
-function playlistPicker(channel, initial, onChange) {
+function playlistPicker(channel, initial, note, onChange) {
   const select = h('select', {'aria-label': '所有播放清單'});
   const pinned = h('div', {className: 'pins', role: 'radiogroup', 'aria-label': '釘選的播放清單'});
   const pin = h('button', {className: 'btn small', type: 'button'});
@@ -105,7 +116,7 @@ function playlistPicker(channel, initial, onChange) {
       fill(made.id);
       name.value = '';
       add.onclick();
-      draw();
+      select.dispatchEvent(new Event('change', {bubbles: true}));
       toast(`已新增「${made.title}」`);
     } catch (error) { toast(error.message, 'bad'); }
     create.disabled = false;
@@ -114,7 +125,7 @@ function playlistPicker(channel, initial, onChange) {
   name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); create.click(); } };
   fill(initial);
   draw();
-  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, h('div', {className: 'row'}, pin, add), creator)};
+  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, note, h('div', {className: 'row'}, pin, add), creator)};
 }
 
 /** 要上傳到哪些平台。已連接的預設全選，沒連接的給連接入口。 */
@@ -154,7 +165,8 @@ function form(url, info, channel, platforms) {
   const technicalField = draft.technical && h('label', {className: 'check'}, useTechnical, '說明最後附上技術資料');
   const tags = h('input', {type: 'text', value: draft.tags.join(', '), placeholder: '用逗號分開'});
   const summary = h('p', {className: 'yt-summary', 'aria-live': 'polite'});
-  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, name => summary.replaceChildren(
+  const playlistNote = h('small', {'aria-live': 'polite'});
+  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, playlistNote, name => summary.replaceChildren(
     ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
 
   const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
@@ -180,7 +192,8 @@ function form(url, info, channel, platforms) {
   const explain = () => {
     const names = targets.chosen();
     const privacy = new FormData(node).get('privacy');
-    playlistField.hidden = summary.hidden = !names.includes('youtube');
+    playlistField.hidden = summary.hidden = !names.some(name => name !== 'facebook');
+    playlistNote.textContent = playlist.value ? playlistMeaning(names, privacy) : '';
     submit.disabled = !names.length;
     const texts = names.map(name => MEANING[privacy][name]);
     meaning.textContent = !names.length ? '請至少選一個平台' : privacy === 'public' ? `上傳後立即公開：${texts.join('、')}` : `${texts.join('、')}`;
@@ -195,7 +208,9 @@ function form(url, info, channel, platforms) {
     localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
+    const chosen = channel.playlists.find(item => item.id === playlist.value);
     const done = await upload(url, names, coverField && useCover.checked, {
+      playlist: chosen && {title: chosen.title, privacy: chosen.privacy},
       title: title.value, description: description.value, tags: tags.value, playlistId: playlist.value, recordingDate: recordingDate.value,
       privacy: new FormData(node).get('privacy'),
     });
@@ -235,7 +250,7 @@ async function upload(url, names, withCover, metadata) {
     try {
       const last = await send(name, body, row);
       if (name === 'youtube') finishYouTube(row, last, withCover);
-      else row.done(`上傳成功。${last.note}`, [h('a', {className: 'btn small sun', href: last.url, target: '_blank', rel: 'noopener', 'aria-label': `在 ${PLATFORMS[name]} 查看`}, names.length > 1 ? '查看' : `在 ${PLATFORMS[name]} 查看`)]);
+      else row.done(['上傳成功', last.note, last.playlist ? `已加入播放清單「${metadata.playlist.title}」` : last.playlistNote].filter(Boolean).join('。'), [h('a', {className: 'btn small sun', href: last.url, target: '_blank', rel: 'noopener', 'aria-label': `在 ${PLATFORMS[name]} 查看`}, names.length > 1 ? '查看' : `在 ${PLATFORMS[name]} 查看`)]);
       return true;
     } catch (error) {
       row.fail(error.message);

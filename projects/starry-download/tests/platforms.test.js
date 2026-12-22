@@ -136,6 +136,79 @@ test('Odysee publishes to the chosen channel and shares a signed unlisted link',
   assert.equal(events.at(-1).url, `https://odysee.com/${encodeURIComponent('安利-農場')}:ab12?signature=sig&signature_ts=123`);
 });
 
+const PLAYLIST = {title: '微信安利君-紐崔萊', privacy: 'unlisted'};
+
+/** 上傳一支 Odysee 影片，回傳播放清單相關的呼叫。 */
+async function odysee(t, {privacy = 'public', pages = [[]], refuse} = {}) {
+  const tus = tusServer('https://uploads-v4.na-backend.odysee.com/v1/uploads');
+  const calls = [];
+  const events = await run(t, 'odysee', {input: {privacy, playlist: PLAYLIST}, platforms: {odyseeTarget: async () => ({token: 'OD', channelId: 'chan'})}, fetcher: async (url, init) => {
+    if (url.hostname.startsWith('uploads-v4')) return tus.handle(url, init);
+    if (url.hostname === 'thumbs.odycdn.com') return Response.json({type: 'success', message: 'https://thumbs.odycdn.com/x.jpg'});
+    if (url.pathname.endsWith('/uploads/')) return Response.json({payload: {token: 'UP', location: 'https://uploads-v4.na-backend.odysee.com/v1/uploads/'}});
+    if (url.pathname.endsWith('/asynqueries/')) return Response.json({payload: {query_id: 'q1'}});
+    if (url.pathname.endsWith('/q1')) return Response.json({result: {outputs: [{claim_id: 'ab12', name: 'n'}]}});
+    const {method, params} = JSON.parse(init.body);
+    if (method === 'channel_sign') return Response.json({result: {signature: 's', signing_ts: '1'}});
+    calls.push([method, params]);
+    if (method === 'collection_list') return Response.json({result: {items: pages[params.page - 1], total_pages: pages.length}});
+    return refuse ? Response.json({error: {message: refuse}}) : Response.json({result: {}});
+  }});
+  return {calls, done: events.at(-1)};
+}
+
+test('a public Odysee video joins the playlist with the same title', async t => {
+  const other = {claim_id: 'c0', name: 'x', value: {title: '其他'}};
+  const mine = {claim_id: 'c9', name: 'y', value: {title: PLAYLIST.title, claims: ['old']}};
+  const {calls, done} = await odysee(t, {pages: [[other], [mine]]});
+  assert.deepEqual(calls.map(([method]) => method), ['collection_list', 'collection_list', 'collection_update']);
+  assert.deepEqual(calls[2][1], {claim_id: 'c9', claims: ['ab12'], blocking: true});
+  assert.deepEqual([done.type, done.playlist], ['done', true]);
+});
+
+test('a missing Odysee playlist is created on the channel', async t => {
+  const {calls, done} = await odysee(t);
+  assert.deepEqual(calls[1], ['collection_create', {
+    name: '微信安利君-紐崔萊', title: '微信安利君-紐崔萊', bid: '0.001', claims: ['ab12'], channel_id: 'chan', thumbnail_url: 'https://thumbs.odycdn.com/x.jpg', blocking: true,
+  }]);
+  assert.equal(done.playlist, true);
+});
+
+test('hidden Odysee videos never reach a public playlist', async t => {
+  for (const privacy of ['unlisted', 'private']) {
+    const {calls, done} = await odysee(t, {privacy});
+    assert.equal(calls.length, 0);
+    assert.deepEqual([done.type, done.playlist], ['done', false]);
+    assert.match(done.playlistNote, /只有公開的影片/);
+  }
+});
+
+test('a playlist problem never turns a finished upload into an error', async t => {
+  const {done} = await odysee(t, {refuse: 'Not enough funds to cover this transaction.'});
+  assert.deepEqual([done.type, done.playlist], ['done', false]);
+  assert.match(done.playlistNote, /LBC 餘額不足/);
+});
+
+test('Gan Jing World files the video by playlist name after the upload', async t => {
+  const upload = async (result, playlist = PLAYLIST) => {
+    const filed = [];
+    const tus = tusServer('https://vodapi.cloudokyo.cloud/api/v1/tus/upload');
+    const events = await run(t, 'gjw', {input: {playlist}, fetcher: tus.handle, platforms: {
+      createGjw: async () => ({ok: true, contentId: 'c1', channelId: 'ch', uploadId: 'u'}), gjwToken: async () => 'x', finishGjw: async () => ({ok: true}),
+      addGjwPlaylist: async input => { filed.push(input); return result; },
+    }});
+    return {filed, done: events.at(-1)};
+  };
+  const good = await upload({ok: true});
+  assert.deepEqual(good.filed, [{contentId: 'c1', playlist: PLAYLIST}]);
+  assert.equal(good.done.playlist, true);
+  const refused = await upload({ok: false, missingScope: true});
+  assert.deepEqual([refused.done.type, refused.done.playlist], ['done', false]);
+  assert.match(refused.done.playlistNote, /playlist\.write/);
+  const none = await upload({ok: true}, null);
+  assert.deepEqual([none.filed.length, 'playlist' in none.done], [0, false]);
+});
+
 test('a refused upload stops at once and is explained', async t => {
   let posts = 0;
   const events = await run(t, 'facebook', {platforms: {facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'})}, fetcher: async () => {

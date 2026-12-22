@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { uploadGjwPoster } from '../src/upload/gjwPoster';
+import { addToPlaylist, MissingScope, type Playlist } from './gjwPlaylist';
 import { createGjwVideo, decrypt, finishGjwVideo, gjwAccess, gjwUploadToken, tokenRow, upsertToken, type Env } from './index';
 import { channels, NotSignedIn } from './odysee';
 
@@ -54,6 +55,17 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
   async gjwToken() { return gjwUploadToken(this.env); }
 
   async finishGjw({ tusUrl }: { tusUrl: string }) { return finishGjwVideo(this.env, tusUrl); }
+
+  async addGjwPlaylist({ contentId, playlist }: { contentId: string; playlist: Playlist }) {
+    try {
+      const row: any = await tokenRow(this.env, 'gjw');
+      await addToPlaylist(await gjwAccess(this.env), String(row?.channel_id || ''), contentId, playlist);
+      return { ok: true as const };
+    } catch (error) {
+      console.error('Gan Jing World playlist failed', error);
+      return { ok: false as const, missingScope: error instanceof MissingScope };
+    }
+  }
 
   // ---------- Facebook 粉絲專頁 ----------
 

@@ -12,11 +12,30 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 可以直接顯示給使用者的原因。 */
 class Refused extends Error {}
 
+/** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。 */
+function cleanPlaylist(input) {
+  const title = Array.from(String(input?.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
+  return title ? {title, privacy: ['public', 'unlisted'].includes(input.privacy) ? input.privacy : 'private'} : null;
+}
+
+/** 影片已經上傳成功；播放清單失敗只提醒，不當成整體失敗。 */
+async function fileInto(playlist, name, add) {
+  if (!playlist) return {};
+  try {
+    await add();
+    return {playlist: true};
+  } catch (error) {
+    if (!(error instanceof Refused)) console.error(`${name} playlist failed`, error);
+    const reason = error instanceof Refused ? error.message : /not enough funds/i.test(error?.detail) ? 'LBC 餘額不足，沒有加入播放清單' : `沒有加入播放清單，可到${name}手動加入`;
+    return {playlist: false, playlistNote: reason};
+  }
+}
+
 // ---------- 乾淨世界 ----------
 
 const GJW_NOTES = {public: '乾淨世界轉檔後就會公開', unlisted: '乾淨世界已設為不公開，只有拿到連結的人看得到，轉檔後就能播放', private: '已存成私人草稿，可到乾淨世界後台公開'};
 
-async function toGjw({env, video, metadata, cover, send}) {
+async function toGjw({env, video, metadata, cover, playlist, send}) {
   if (!cover) throw new Refused('乾淨世界規定一定要有封面。請勾選「同時設為各平台的封面」後再補傳一次');
   const made = await env.PLATFORMS.createGjw({title: metadata.title, description: metadata.description, privacy: metadata.privacy, cover});
   if (!made.ok) throw new Refused(made.error);
@@ -34,7 +53,12 @@ async function toGjw({env, video, metadata, cover, send}) {
     if (attempt === 4) throw new Refused(`影片已傳完，但乾淨世界還沒確認收到（${done.error}），請到乾淨世界後台看看`);
     await pause(1500 * attempt);
   }
-  return {url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy]};
+  const filed = await fileInto(playlist, '乾淨世界', async () => {
+    const result = await env.PLATFORMS.addGjwPlaylist({contentId: made.contentId, playlist});
+    if (result.missingScope) throw new Refused('沒有加入播放清單：乾淨世界的應用程式要勾選 playlist.read 和 playlist.write，再重新連接');
+    if (!result.ok) throw new Error('playlist rejected');
+  });
+  return {url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy], ...filed};
 }
 
 // ---------- Facebook 粉絲專頁 ----------
@@ -56,7 +80,7 @@ function wrap(source, head, tail) {
   }));
 }
 
-async function toFacebook({env, video, metadata, cover, send}) {
+async function toFacebook({env, video, metadata, cover, playlist, send}) {
   const target = await env.PLATFORMS.facebookTarget();
   if (!target) throw new Refused('還沒連接 Facebook 粉絲專頁');
   const endpoint = `https://graph-video.facebook.com/${target.version}/${target.pageId}/videos`;
@@ -109,15 +133,22 @@ async function toFacebook({env, video, metadata, cover, send}) {
   return {
     url: info.permalink_url ? new URL(info.permalink_url, 'https://www.facebook.com').href : `https://www.facebook.com/${target.pageId}`,
     note: live ? 'Facebook 處理完就會公開' : '已存成草稿，可到粉專的 Meta Business Suite 發布',
+    // Graph API 的 video_lists 只能讀取，不能新增清單或加入影片。
+    ...(playlist && {playlist: false, playlistNote: 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
   };
 }
 
 // ---------- Odysee ----------
 
+const ODYSEE_BID = '0.001'; // 官網的最低押金
+
 /** 網址名稱可以用中文，但不能有 LBRY 的保留字元。 */
+function odyseeSlug(title) {
+  return Array.from(title.replace(/[\s=&#:$@%?;/\\"<>{}|^~[\]`\p{P}\p{C}]+/gu, '-').replace(/^-+|-+$/g, '')).slice(0, 60).join('');
+}
+
 export function odyseeName(title, now = Date.now()) {
-  const clean = Array.from(title.replace(/[\s=&#:$@%?;/\\"<>{}|^~[\]`\p{P}\p{C}]+/gu, '-').replace(/^-+|-+$/g, '')).slice(0, 60).join('');
-  return `${clean || 'video'}-${Math.floor(now / 1000).toString(36)}`;
+  return `${odyseeSlug(title) || 'video'}-${Math.floor(now / 1000).toString(36)}`;
 }
 
 async function odyseeCall(token, method, params) {
@@ -127,6 +158,26 @@ async function odyseeCall(token, method, params) {
   const body = await response.json();
   if (!response.ok || body.error) throw new RemoteError(response.status, JSON.stringify(body.error || body));
   return body.result;
+}
+
+/** 只有公開的影片能放進播放清單（官網也這樣限制），因為 Odysee 的清單一定是公開的。 */
+async function addToOdyseePlaylist({account, claimId, playlist, privacy, thumbnail}) {
+  if (privacy !== 'public') throw new Refused('Odysee 只有公開的影片能放進播放清單，這支沒有加入');
+  const name = odyseeSlug(playlist.title) || 'playlist';
+  let found;
+  for (let page = 1, pages = 1; page <= pages && !found; page++) {
+    const list = await odyseeCall(account.token, 'collection_list', {page, page_size: 50});
+    found = (list.items || []).find(item => item.value?.title === playlist.title || item.name === name);
+    pages = Math.min(list.total_pages || 1, 20);
+  }
+  if (!found) {
+    await odyseeCall(account.token, 'collection_create', {
+      name, title: playlist.title, bid: ODYSEE_BID, claims: [claimId], channel_id: account.channelId, ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true,
+    });
+  } else if (!found.value?.claims?.includes(claimId)) {
+    // 只送新的一支：Odysee 會接在原有的影片後面，標題、封面與其他影片都不變。
+    await odyseeCall(account.token, 'collection_update', {claim_id: found.claim_id, claims: [claimId], blocking: true});
+  }
 }
 
 async function odyseeThumbnail(cover) {
@@ -144,7 +195,7 @@ async function odyseeThumbnail(cover) {
   return '';
 }
 
-async function toOdysee({env, video, metadata, cover, send, poll = 5000}) {
+async function toOdysee({env, video, metadata, cover, playlist, send, poll = 5000}) {
   const account = await env.PLATFORMS.odyseeTarget();
   if (!account) throw new Refused('還沒連接 Odysee');
   const headers = {'X-Lbry-Auth-Token': account.token};
@@ -163,7 +214,7 @@ async function toOdysee({env, video, metadata, cover, send, poll = 5000}) {
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
       name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...(hidden ? [hidden] : [])],
-      languages: ['zh-Hant'], locations: [], bid: '0.0001', release_time: Math.floor(Date.now() / 1000), channel_id: account.channelId,
+      languages: ['zh-Hant'], locations: [], bid: ODYSEE_BID, release_time: Math.floor(Date.now() / 1000), channel_id: account.channelId,
       ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true, preview: false, file_path: uploaded.replace(/\/$/, ''),
     },
   })});
@@ -182,7 +233,9 @@ async function toOdysee({env, video, metadata, cover, send, poll = 5000}) {
     const body = await state.json().catch(() => ({}));
     const claim = body.result?.outputs?.[0];
     if (!state.ok || body.error || !claim) throw new RemoteError(state.status, JSON.stringify(body.error || body));
-    return odyseeLink(account, claim, metadata.privacy);
+    if (playlist) void send({type: 'stage', message: 'Odysee 正在整理播放清單'});
+    const filed = await fileInto(playlist, ' Odysee ', () => addToOdyseePlaylist({account, claimId: claim.claim_id, playlist, privacy: metadata.privacy, thumbnail}));
+    return {...await odyseeLink(account, claim, metadata.privacy), ...filed};
   }
   throw new Refused('影片已傳完，但 Odysee 還在處理，請晚點到 Odysee 確認，先不要重傳');
 }
@@ -258,7 +311,7 @@ export async function publish(request, env, ctx, platform) {
   const video = await openVideo(request, env, input.jobId);
   if (video.response) return video.response;
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, send, poll: env.POLL_MS});
+    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlist: cleanPlaylist(input.playlist), send, poll: env.POLL_MS});
     return {type: 'done', platform, privacy: metadata.privacy, ...result};
   }, error => explain(platform, error));
 }

@@ -65,6 +65,10 @@
 - 除了明確選「公開」，任何平台都不會公開。
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
 - Facebook 社團的發文接口在 2024 年 4 月由官方全面關閉，只能傳到粉絲專頁。
+- 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
+  - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
+  - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制）。
+  - Facebook：Graph API 的 `video_lists` 只能讀取，只能手動加入。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
 - Facebook 授權只要求 `pages_show_list`、`pages_read_engagement`、`pages_manage_posts`；Meta 應用程式沒有加上其中任何一個就會顯示「Invalid Scopes」。

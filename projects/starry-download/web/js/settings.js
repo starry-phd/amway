@@ -79,7 +79,7 @@ function platformSection() {
         h('li', {}, '狀態是 Approved 或 Active。如果是 Draft 或 Rejected，按「Submit for review」送審，通過後才能連接。'),
         h('li', {}, 'Redirect URL：', h('code', {}, 'https://sync.starry.phd/api/auth/gjw/callback')),
         h('li', {}, 'Redirect Domain Allow List：', h('code', {}, 'https://sync.starry.phd')),
-        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write。'))),
+        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write；要自動放進播放清單，再加勾 playlist.read、playlist.write。'))),
     h('details', {}, h('summary', {}, 'Facebook 顯示「Invalid Scopes」怎麼辦？'),
       h('p', {}, '這代表 Meta 應用程式還沒開通粉絲專頁的權限。到 ', h('a', {href: 'https://developers.facebook.com/apps/', target: '_blank', rel: 'noopener'}, 'Meta 開發者平台'), ' 打開你的應用程式：'),
       h('ul', {},
