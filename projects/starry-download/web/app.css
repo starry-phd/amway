@@ -294,3 +294,4 @@ img { display: block; }
 .fill dt { font-weight: 800; }
 .fill dd { margin: 0; overflow-wrap: anywhere; }
 .fill code { font-size: 16px; font-weight: 700; user-select: all; }
+.main-actions { display: flex; flex-wrap: wrap; gap: 12px; }

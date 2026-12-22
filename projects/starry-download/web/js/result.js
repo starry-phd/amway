@@ -55,6 +55,9 @@ export function showResult(url, info) {
   const main = h('button', {className: 'btn sun big', type: 'button', onclick: () => get(photos ? 'image' : 'video', photos ? '照片' : '影片')},
     icon(photos ? 'image' : 'video'), photos ? `下載 ${count}照片` : '下載影片');
 
+  const coverButton = !photos && info.thumbnail && h('button', {className: 'btn big', type: 'button', title: '平台提供的最大原圖',
+    onclick: () => download({url, kind: 'cover'}, `封面圖：${info.title}`)}, icon('image'), '下載封面圖');
+
   /** 展開式選項：一次只開一個。 */
   const panelButton = (name, text, build) => {
     let built;
@@ -77,7 +80,6 @@ export function showResult(url, info) {
       cleanup = trim.stop;
       return trim;
     }),
-    !photos && info.thumbnail && h('button', {className: 'btn tool', type: 'button', onclick: () => download({url, kind: 'cover'}, `封面圖：${info.title}`)}, icon('image'), '封面圖'),
     info.subtitles.length > 0 && panelButton('cc', '字幕', () => ({panel: subtitlePanel(info.subtitles, code => get('subtitle', '字幕', {}, {subtitle: code}))})),
     canShareFiles() && (!photos || info.image_count === 1) && h('button', {className: 'btn tool', type: 'button', onclick: () => get(photos ? 'image' : 'video', '分享', {share: true})}, icon('share'), '分享'),
     info.has_playlist && h('button', {className: 'btn tool', type: 'button', onclick: () => openPlaylist(url)}, icon('list'), '整份清單'));
@@ -86,7 +88,7 @@ export function showResult(url, info) {
   section.append(h('article', {className: 'card'}, cover,
     h('div', {className: 'meta'},
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
-      h('h2', {}, info.title), quality.node, main, tools),
+      h('h2', {}, info.title), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
   if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
   section.hidden = false;
