@@ -132,7 +132,9 @@ img { display: block; }
 .yt-summary strong { color: var(--ink); overflow-wrap: anywhere; }
 .creator { padding: 12px; border-radius: 18px; background: var(--well); }
 .creator input { flex: 2 1 200px; width: auto; }
-.youtube h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.yt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.youtube h3 { display: flex; align-items: center; gap: 10px; min-width: 0; line-height: 1.3; }
+.yt-head .btn { flex: none; min-height: 50px; font-size: 18px; }
 .yt-form { display: grid; gap: 16px; }
 .pair { display: grid; gap: 16px; }
 .yt-cover { display: flex; align-items: center; gap: 14px; cursor: pointer; }
@@ -270,7 +272,8 @@ img { display: block; }
   .grab .btn { min-width: 0; padding: 0 13px; font-size: 17px; }
   .grab #go { margin-left: 5px; }
   .clear { width: 34px; }
-  .meta .btn.big, .yt-form .btn.big { width: 100%; }
+  .meta .btn.big { width: 100%; }
+  .yt-head .btn { padding: 0 14px; font-size: 17px; }
   .hero::before { display: none; }
   .intro ul { grid-template-columns: 1fr 1fr; }
   .intro li:last-child { grid-column: 1 / -1; }

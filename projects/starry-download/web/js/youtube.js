@@ -21,12 +21,17 @@ function field(label, control, hint) {
 
 export function youtubePanel(url, info) {
   const body = h('div', {}, h('p', {className: 'hint'}, '正在讀取你的頻道…'));
-  const panel = h('section', {className: 'youtube'}, h('h3', {}, h('img', {src: '/platforms/youtube.svg', alt: '', width: 28, height: 28}), '上傳到我的 YouTube'), body);
+  const head = h('header', {className: 'yt-head'}, h('h3', {}, h('img', {src: '/platforms/youtube.svg', alt: '', width: 28, height: 28}), '上傳到我的 YouTube'));
+  const panel = h('section', {className: 'youtube'}, head, body);
   const load = async () => {
     try {
       status ||= api('/api/youtube');
       const channel = await status;
-      if (channel.connected) return body.replaceChildren(form(url, info, channel));
+      if (channel.connected) {
+        const {node, submit} = form(url, info, channel);
+        head.append(submit);
+        return body.replaceChildren(node);
+      }
       status = null;
       body.replaceChildren(h('p', {}, 'YouTube 授權已失效，需要重新連接一次。'),
         h('div', {className: 'row'},
@@ -111,7 +116,7 @@ function form(url, info, channel) {
   const draft = info.youtube;
   const last = saved();
   const title = h('input', {type: 'text', required: true, maxLength: 100, value: draft.title});
-  const useTechnical = h('input', {type: 'checkbox', checked: last.technical !== false});
+  const useTechnical = h('input', {type: 'checkbox', checked: last.withTechnical === true});
   const description = h('textarea', {rows: 12, value: [draft.caption, draft.notes, useTechnical.checked && draft.technical].filter(Boolean).join('\n\n')});
   const room = h('small', {});
   const measure = () => {
@@ -141,15 +146,16 @@ function form(url, info, channel) {
   const coverField = info.thumbnail && h('label', {className: 'yt-cover'},
     h('img', {src: info.thumbnail, alt: '封面預覽', referrerPolicy: 'no-referrer'}),
     h('span', {}, h('b', {}, useCover, '同時設為 YouTube 封面'), h('small', {}, '使用平台提供的最大原圖')));
-  const submit = h('button', {className: 'btn coral big', type: 'submit'}, '一鍵上傳');
+  // 按鈕在右上角、表單之外；在欄位裡按 Enter 不會誤觸上傳。
+  const submit = h('button', {className: 'btn coral', type: 'button', onclick: () => node.requestSubmit()}, '一鍵上傳');
   const result = h('p', {className: 'hint', role: 'status'});
 
   const node = h('form', {className: 'yt-form'},
-    h('p', {className: 'hint'}, `頻道：${channel.channelName}`),
+    h('div', {}, h('p', {className: 'hint'}, `頻道：${channel.channelName}`), summary, result),
     coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
-    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`)), summary, h('div', {className: 'row'}, submit, result));
+    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`)));
 
   const privacy = () => new FormData(node).get('privacy');
   // 沒有預約時不檢查時間，避免放太久的預設時間擋住上傳。
@@ -165,7 +171,7 @@ function form(url, info, channel) {
   node.onsubmit = async event => {
     event.preventDefault();
     const choice = privacy();
-    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked, technical: useTechnical.checked}));
+    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
     const done = await upload(url, coverField && useCover.checked, {
@@ -176,7 +182,7 @@ function form(url, info, channel) {
     submit.textContent = done ? '再上傳一次' : '一鍵上傳';
     result.textContent = done ? '這支影片已經上傳過了' : '';
   };
-  return node;
+  return {node, submit};
 }
 
 async function upload(url, withCover, metadata) {

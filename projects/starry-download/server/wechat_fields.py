@@ -12,17 +12,19 @@ LIMIT = 400
 _SECRET = re.compile(r'token|cookie|session|ticket|secret|passw|signature|nonce|decodekey|decryptkey|encfilekey|authkey|aeskey|exportid', re.IGNORECASE)
 
 NOTES = '說明備註'
+# 會變動的互動數字與分類不適合寫進影片說明，只存檔供查詢與匯出。
+SAVED = '只存檔，不上傳'
 # 欄位: (中文名稱, 放進 YouTube 的哪裡, 是否為一般人看得懂的資料)。順序就是備註的順序。
 _KNOWN = {
     'authorInfo.nickname': ('原作者', NOTES, True),
     'feedInfo.createtime': ('原發布時間', '拍攝日期、說明備註', True),
     # 微信的 fav 是拇指（讚），like 是愛心；以官方頁面的圖示為準。
-    'feedInfo.favCountFmt': ('讚', NOTES, True),
-    'feedInfo.likeCountFmt': ('愛心', NOTES, True),
-    'feedInfo.forwardCountFmt': ('轉發', NOTES, True),
-    'feedInfo.commentCountFmt': ('留言', NOTES, True),
-    'feedInfo.mediaType': ('內容類型', NOTES, True),
-    'feedInfo.isHardAd': ('廣告', NOTES, True),
+    'feedInfo.favCountFmt': ('讚', SAVED, True),
+    'feedInfo.likeCountFmt': ('愛心', SAVED, True),
+    'feedInfo.forwardCountFmt': ('轉發', SAVED, True),
+    'feedInfo.commentCountFmt': ('留言', SAVED, True),
+    'feedInfo.mediaType': ('內容類型', SAVED, True),
+    'feedInfo.isHardAd': ('廣告', SAVED, True),
     'feedInfo.description': ('原始說明', '標題、說明、標籤', False),
     'feedInfo.coverUrl': ('封面', '封面', False),
     'feedInfo.videoUrl': ('影片', '影片檔', False),

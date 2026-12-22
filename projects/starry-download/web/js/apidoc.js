@@ -39,7 +39,7 @@ async function linkToYouTube(url, options = {}) {
     body: JSON.stringify({
       jobId: video.id, coverJobId: cover ? cover.id : '',
       title: info.youtube.title,
-      description: [info.youtube.caption, info.youtube.notes, info.youtube.technical].filter(Boolean).join('\\n\\n'),
+      description: [info.youtube.caption, info.youtube.notes].filter(Boolean).join('\\n\\n'),
       tags: info.youtube.tags, recordingDate: info.youtube.recording_date,
       privacy: 'private', ...options,
     }),
@@ -69,7 +69,7 @@ Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NA
 POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, published_at, fields, youtube, media, duration, qualities, subtitles, has_playlist}
     published_at：原發布時間（台灣時間，ISO 8601；部分平台只有日期 YYYY-MM-DD，沒有提供時是 null）
     fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
-    youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes＋technical 組成
+    youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
 POST /api/playlist        {"url"} → {title, entries: [{url, title}]}（YouTube 播放清單網址）
 POST /api/jobs            {"url", "kind", "quality", "subtitle", "start", "end"} → 工作

@@ -13,6 +13,16 @@ def _strip(text: str) -> str:
     return re.sub(r'[<>]', '', text or '').strip()
 
 
+def _post_title(caption: str) -> str:
+    """貼文的標題：優先取獨立一行的《…》，其次是文中第一個《…》，都沒有才用第一行（標籤之前）。"""
+    named = re.search(r'^\s*《([^《》\n]+)》\s*$', caption, re.MULTILINE) or re.search(r'《([^《》\n]+)》', caption)
+    return named.group(1).strip() if named and named.group(1).strip() else _first_line(caption)
+
+
+def _first_line(text: str) -> str:
+    return next((part.strip() for part in re.split(r'\n|(?=#)', text) if part.strip()), '')
+
+
 def hashtags(*texts: str) -> list[str]:
     return list(dict.fromkeys(tag for text in texts for tag in _TAG.findall(text or '')))
 
@@ -21,9 +31,7 @@ def draft(info: dict, url: str) -> dict:
     """info 是 probe() 的結果。說明分成三段，方便使用者決定要不要附上技術資料。"""
     wechat = info['platform'] == 'WeChat'
     caption = _strip(info['caption'])
-    # 社群貼文沒有標題，第一行（標籤之前）就是標題。
-    source = caption if wechat else _strip(info['title'])
-    title = next((part.strip() for part in re.split(r'\n|(?=#)', source) if part.strip()), '')
+    title = _post_title(caption) if wechat else _first_line(_strip(info['title']))
     fields = info.get('fields') or []
     basic = notes(fields, basic=True)
     technical = notes(fields, basic=False)
