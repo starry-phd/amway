@@ -216,6 +216,7 @@ def probe(url: str) -> dict:
         'image_count': len(photos),
         'more_images': False,
         'published_at': _published(info) or _published(entries[0]),
+        'fields': info.get('_fields') or [],
         'duration': None if photos else info.get('duration'),
         'qualities': [] if photos or platform in ORIGINAL_ONLY else _qualities(entries),
         'subtitles': [] if photos else _subtitles(info),

@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse, urlunparse
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from .wechat_fields import flatten
+
 
 class WeChatError(Exception):
     pass
@@ -473,10 +475,13 @@ def resolve(url):
     if not video:
         raise WeChatError('微信未提供可下載的影片；圖片貼文、直播或受限內容可能不支援')
     covers = cover_urls(detail)
+    fields = flatten(detail)
+    # 元寶的回應含有登入資訊，只列欄位名稱。
+    fields.append({'key': 'yuanbao', 'value': ', '.join(sorted(map(str, data)))})
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',
-        'thumbnail': next(iter(covers), None), '_covers': covers, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
+        'thumbnail': next(iter(covers), None), '_covers': covers, '_fields': fields, 'timestamp': published_timestamp(detail), 'ext': 'mp4', 'url': video,
         'http_headers': {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'},
         'extractor': 'wechat', 'webpage_url': f'https://weixin.qq.com/sph/{identifier}',
         '_wechat_decode_key': decode_key,
