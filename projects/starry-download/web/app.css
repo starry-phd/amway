@@ -307,3 +307,9 @@ img { display: block; }
 .main-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .published { color: var(--muted); }
 .field > .link { justify-self: start; font-size: 14px; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.field .check input { width: 20px; min-height: 0; height: 20px; padding: 0; accent-color: var(--ink); }
+.field small.bad { color: var(--coral-text); font-weight: 700; }
+.fields { max-height: 460px; overflow: auto; }
+.fields dd { white-space: pre-line; }
+.fields small { display: block; color: var(--muted); }

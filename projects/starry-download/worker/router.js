@@ -2,6 +2,7 @@
  * 只有 /api、/auth 與不存在的頁面會進到這裡；網頁檔案由 Cloudflare 直接從最近的節點送出。
  */
 import {callContainer, containerRoute} from './container.js';
+import {listDetails, saveDetails} from './details.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
@@ -28,6 +29,7 @@ const API = {
   'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
   'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
   'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
+  'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
   'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),
   'POST /api/keys': async (request, env) => createKey(request, env, await requireOwnerLogin(request, env)),
   'DELETE /api/keys': async (request, env) => revokeKey(request, env, await requireOwnerLogin(request, env)),
@@ -51,7 +53,20 @@ async function api(request, env, ctx, path) {
     const {success} = await env.LIMITER.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
     if (!success) throw new HttpError(429, '操作太快了，請休息一分鐘再試');
   }
-  return callContainer(request, env);
+  if (path !== '/api/info') return callContainer(request, env);
+
+  const asked = request.clone();
+  const response = await callContainer(request, env);
+  if (response.ok) {
+    // 在背景儲存，不拖慢解析；存不進去也不影響使用。
+    const copy = response.clone();
+    ctx.waitUntil((async () => {
+      const member = await currentMember(asked, env);
+      if (member?.isOwner) await saveDetails(env, member, (await asked.json()).url, await copy.json());
+      else await copy.body?.cancel();
+    })().catch(error => console.error('details not saved', error)));
+  }
+  return response;
 }
 
 export async function handle(request, env, ctx) {

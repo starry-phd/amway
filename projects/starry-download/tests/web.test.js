@@ -3,7 +3,6 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import test from 'node:test';
 import {example, guide} from '../web/js/apidoc.js';
 import {findUrl, platformOf, PLATFORMS} from '../web/js/platforms.js';
-import {splitCaption} from '../web/js/youtube.js';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -19,12 +18,6 @@ test('browser and server support the same hosts', () => {
   const server = [...read('server/platforms.py').split('HOSTS = {')[1].split('\n}')[0].matchAll(/'([a-z0-9.-]+\.[a-z.]+)'/g)].map(match => match[1]);
   const web = PLATFORMS.flatMap(({hosts}) => hosts).filter(host => host !== 'weixin.qq.com');
   assert.deepEqual(web.sort(), server.sort());
-});
-
-test('captions split into a title and full description', () => {
-  assert.deepEqual(splitCaption('\n 第一行 #標籤\n第二行 <b>'), {title: '第一行', description: '第一行 #標籤\n第二行 b'});
-  assert.equal(splitCaption('#只有標籤 #第二個').title, '#只有標籤');
-  assert.equal(Array.from(splitCaption('字'.repeat(200)).title).length, 100);
 });
 
 test('every file and icon the page refers to exists', () => {

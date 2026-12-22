@@ -14,7 +14,7 @@ from typing import Callable
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 
-from . import covers, facebook_gallery, wechat
+from . import covers, facebook_gallery, wechat, youtube_draft
 from .jobs import Job, JobCancelled, JobError, JobStore
 from .platforms import ORIGINAL_ONLY, platform_for, youtube_playlist_id
 from .titles import TAIPEI, clean_caption, clean_title, download_filename
@@ -163,11 +163,16 @@ def _facebook_photos(url: str) -> dict:
         'title': clean_title(gallery['title'], 'Facebook'), 'caption': '', 'channel': 'Facebook', 'platform': 'Facebook',
         'thumbnail': gallery['thumbnail'], 'media': 'image', 'image_count': gallery['image_count'],
         'more_images': bool(gallery.get('image_count_truncated')),
-        'duration': None, 'published_at': None, 'qualities': [], 'subtitles': [], 'has_playlist': False,
+        'duration': None, 'published_at': None, 'fields': [], 'qualities': [], 'subtitles': [], 'has_playlist': False,
     }
 
 
 def probe(url: str) -> dict:
+    result = _probe(url)
+    return {**result, 'youtube': None if result['media'] == 'image' else youtube_draft.draft(result, url.split('?')[0] if result['platform'] == 'WeChat' else url)}
+
+
+def _probe(url: str) -> dict:
     platform = platform_for(url)
     if not platform:
         raise JobError('請貼上支援平台的公開影音或照片網址')

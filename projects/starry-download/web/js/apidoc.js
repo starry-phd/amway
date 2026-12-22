@@ -38,7 +38,10 @@ async function linkToYouTube(url, options = {}) {
     headers: {Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json'},
     body: JSON.stringify({
       jobId: video.id, coverJobId: cover ? cover.id : '',
-      title: info.title, description: info.caption, privacy: 'private', ...options,
+      title: info.youtube.title,
+      description: [info.youtube.caption, info.youtube.notes, info.youtube.technical].filter(Boolean).join('\\n\\n'),
+      tags: info.youtube.tags, recordingDate: info.youtube.recording_date,
+      privacy: 'private', ...options,
     }),
   });
   if (!response.ok) throw new Error((await response.json()).error);
@@ -63,8 +66,11 @@ export function guide(origin, key) {
 Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NAME}。
 
 ## 解析與下載
-POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, published_at, media, duration, qualities, subtitles, has_playlist}
+POST /api/info            {"url"} → {title, caption, channel, platform, thumbnail, published_at, fields, youtube, media, duration, qualities, subtitles, has_playlist}
     published_at：原發布時間（台灣時間，ISO 8601；部分平台只有日期 YYYY-MM-DD，沒有提供時是 null）
+    fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
+    youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes＋technical 組成
+GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
 POST /api/playlist        {"url"} → {title, entries: [{url, title}]}（YouTube 播放清單網址）
 POST /api/jobs            {"url", "kind", "quality", "subtitle", "start", "end"} → 工作
     kind：video 影片｜audio MP3｜image 照片｜subtitle 字幕｜trim 裁切｜cover 封面原圖｜youtube-cover 符合 YouTube 規定的封面｜preview 預覽
@@ -77,7 +83,7 @@ POST /api/jobs/{id}/cancel
 ## YouTube
 GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}]}
 POST /api/youtube/playlists  {"title", "privacy"} → {id, title, privacy}
-POST /api/youtube            {"jobId", "coverJobId", "title", "description", "privacy", "playlistId", "publishAt", "recordingDate"}
+POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）
     privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}

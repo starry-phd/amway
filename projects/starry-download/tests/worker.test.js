@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
-import {cleanMetadata, youtubeErrorMessage} from '../worker/youtube.js';
+import {cleanMetadata, cleanTags, youtubeErrorMessage} from '../worker/youtube.js';
 import {createD1} from './d1.js';
 
 const ORIGIN = 'https://download.starry.phd';
@@ -156,6 +156,27 @@ test('an API key gives another app the full rights of the owner', async () => {
   assert.equal((await call('/api/info', {method: 'POST', headers: {Authorization: 'Bearer wrong'}, body: {}, user: OWNER})).status, 401, '錯的金鑰不會改用登入狀態');
 });
 
+test('every WeChat field the owner parses is saved', async () => {
+  let likes = '1';
+  const info = () => ({platform: 'WeChat', title: '土地', published_at: '2026-09-17T12:00:01+08:00', fields: [{key: 'feedInfo.favCountFmt', label: '讚', value: likes}]});
+  const {call, background} = await setup({container: () => Response.json(info())});
+  const parse = async user => {
+    const response = await call('/api/info', {method: 'POST', body: {url: 'https://weixin.qq.com/sph/abc?x=1'}, user});
+    assert.equal((await response.json()).title, '土地');
+    await Promise.all(background);
+  };
+  await parse();
+  await parse(MEMBER);
+  assert.deepEqual((await (await call('/api/details', {user: OWNER})).json()).videos, []);
+  await parse(OWNER);
+  likes = '2';
+  await parse(OWNER);
+  const {videos} = await (await call('/api/details', {user: OWNER})).json();
+  assert.equal(videos.length, 1);
+  assert.deepEqual([videos[0].url, videos[0].publishedAt, videos[0].fields[0].value], ['https://weixin.qq.com/sph/abc', '2026-09-17T12:00:01+08:00', '2']);
+  assert.equal((await call('/api/details', {user: MEMBER})).status, 403);
+});
+
 test('history and favorites are kept per member', async () => {
   const {call} = await setup();
   const url = 'https://x.com/a';
@@ -201,6 +222,9 @@ test('metadata follows YouTube limits and dates', () => {
   assert.throws(() => cleanMetadata({title: ' '}, now), /標題/);
   assert.throws(() => cleanMetadata({title: 'x', publishAt: '2026-12-21'}, now), /晚於現在/);
   assert.throws(() => cleanMetadata({title: 'x', recordingDate: '12/01'}, now), /拍攝日期/);
+  assert.deepEqual(cleanMetadata({title: 'x', tags: '安利, #營養，, 安利'}, now).tags, ['安利', '營養']);
+  assert.equal('tags' in cleanMetadata({title: 'x', tags: []}, now), false);
+  assert.ok(cleanTags(Array.from({length: 90}, (_, i) => `標籤 ${i}`)).map(tag => `"${tag}"`).join().length <= 500);
   assert.match(youtubeErrorMessage(403, 'quotaExceeded'), /額度/);
   assert.match(youtubeErrorMessage(401), /重新授權/);
 });

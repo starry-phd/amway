@@ -21,7 +21,7 @@ function apiSection() {
   const docs = h('pre', {className: 'code', tabIndex: 0});
   const quick = h('pre', {className: 'code', tabIndex: 0});
   const fresh = h('div', {className: 'fresh', hidden: true});
-  const list = h('ul', {className: 'keys'});
+  const list = h('ul', {className: 'keys api-keys'});
   const name = h('input', {type: 'text', maxLength: 60, placeholder: '例如：我的另一個 App', 'aria-label': '金鑰名稱'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, '產生金鑰');
 
@@ -81,8 +81,39 @@ function apiSection() {
   ];
 }
 
+/** Excel 會把 = + - @ 開頭的內容當成公式執行，因此前面補一個單引號。 */
+function toCsv(videos) {
+  const labels = [...new Map(videos.flatMap(({fields}) => fields.map(({key, label}) => [key, label])))];
+  const cell = value => `"${String(value ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const rows = videos.map(video => {
+    const values = new Map(video.fields.map(({key, value}) => [key, value]));
+    return [video.title, video.url, day(video.updatedAt), ...labels.map(([key]) => values.get(key))];
+  });
+  return [['標題', '連結', '儲存時間', ...labels.map(([, label]) => label)], ...rows].map(row => row.map(cell).join(',')).join('\r\n');
+}
+
+function detailsSection() {
+  const status = h('p', {}, '讀取中…');
+  const list = h('ul', {className: 'keys'});
+  let videos = [];
+  const save = h('button', {className: 'btn sun', type: 'button', disabled: true, onclick: () => {
+    const link = h('a', {href: URL.createObjectURL(new Blob(['\ufeff', toCsv(videos)], {type: 'text/csv'})), download: '視頻號資料.csv'});
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }}, '下載表格（Excel 可開）');
+  api('/api/details').then(data => {
+    videos = data.videos;
+    save.disabled = !videos.length;
+    status.textContent = videos.length ? `已儲存 ${videos.length} 支影片` : '還沒有資料。解析一支視頻號影片後，就會自動存在這裡。';
+    list.append(...videos.slice(0, 10).map(video => h('li', {}, h('div', {}, h('strong', {}, video.title), h('span', {}, `${video.fields.length} 個欄位・${day(video.updatedAt)}儲存`)))));
+  }).catch(error => { status.textContent = error.message; });
+  return h('section', {className: 'box'}, h('h2', {}, '視頻號資料'),
+    h('p', {}, '你登入後解析的視頻號影片，所有欄位都會自動儲存。同一支影片再解析一次，會更新成最新的數字。'),
+    status, h('div', {className: 'row'}, save), list);
+}
+
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? apiSection() : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));

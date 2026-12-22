@@ -15,13 +15,6 @@ export function whenText(value) {
   return new Date(value).toLocaleString('zh-TW', {month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit'});
 }
 
-/** 社群貼文的第一行當標題，其餘保留在說明。 */
-export function splitCaption(caption) {
-  const text = String(caption || '').replace(/[<>]/g, '').trim();
-  const first = text.split(/\n|(?=#)/).map(part => part.trim()).find(Boolean) || '';
-  return {title: Array.from(first).slice(0, 100).join(''), description: text};
-}
-
 function field(label, control, hint) {
   return h('label', {className: 'field'}, h('span', {}, label), control, hint && h('small', {}, hint));
 }
@@ -115,23 +108,33 @@ function playlistPicker(channel, initial, onChange) {
 }
 
 function form(url, info, channel) {
-  const fromWeChat = info.platform === 'WeChat';
-  const caption = splitCaption(fromWeChat ? info.caption : info.title);
-  if (!fromWeChat) caption.description = splitCaption(info.caption).description;
+  const draft = info.youtube;
   const last = saved();
-  const title = h('input', {type: 'text', required: true, maxLength: 100, value: caption.title});
-  const description = h('textarea', {rows: 6, value: caption.description});
+  const title = h('input', {type: 'text', required: true, maxLength: 100, value: draft.title});
+  const useTechnical = h('input', {type: 'checkbox', checked: last.technical !== false});
+  const description = h('textarea', {rows: 12, value: [draft.caption, draft.notes, useTechnical.checked && draft.technical].filter(Boolean).join('\n\n')});
+  const room = h('small', {});
+  const measure = () => {
+    const used = new TextEncoder().encode(description.value).length;
+    room.textContent = used > 5000 ? `說明太長（${used}／5000 位元組），超過的部分上傳時會被截掉` : `已用 ${used}／5000 位元組`;
+    room.classList.toggle('bad', used > 5000);
+  };
+  description.oninput = measure;
+  useTechnical.onchange = () => {
+    const text = description.value.replace(draft.technical, '').trimEnd();
+    description.value = useTechnical.checked ? `${text}\n\n${draft.technical}` : text;
+    measure();
+  };
+  measure();
+  const technicalField = draft.technical && h('label', {className: 'check'}, useTechnical, '說明最後附上技術資料');
+  const tags = h('input', {type: 'text', value: draft.tags.join(', '), placeholder: '用逗號分開'});
   const summary = h('p', {className: 'yt-summary', 'aria-live': 'polite'});
   const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, name => summary.replaceChildren(
     ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
 
   const publishAt = h('input', {type: 'datetime-local', value: localInput(new Date(Date.now() + 24 * 3600000))});
   const publishField = field('預約公開時間', publishAt, '改這個時間就會切到「預約公開」：先以私人上傳，時間到自動公開');
-  const recordingDate = h('input', {type: 'date', max: localInput(new Date()).slice(0, 10)});
-  // 發布日不一定是拍攝日，所以不自動填，由使用者決定。
-  const published = String(info.published_at || '').slice(0, 10);
-  const usePublished = published && h('button', {className: 'link', type: 'button', onclick: () => { recordingDate.value = published; }},
-    `填入原發布日期（${publishedText(published)}）`);
+  const recordingDate = h('input', {type: 'date', max: localInput(new Date()).slice(0, 10), value: draft.recording_date});
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
     h('input', {type: 'radio', name: 'privacy', value, checked: value === (PRIVACY[last.privacy] ? last.privacy : 'private')}), h('span', {}, text)));
   const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
@@ -143,10 +146,10 @@ function form(url, info, channel) {
 
   const node = h('form', {className: 'yt-form'},
     h('p', {className: 'hint'}, `頻道：${channel.channelName}`),
-    coverField, field('標題', title), field('說明', description),
+    coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
-    h('div', {className: 'pair'}, publishField, h('div', {className: 'field'}, field('拍攝日期（選填）', recordingDate), usePublished)), summary, h('div', {className: 'row'}, submit, result));
+    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`)), summary, h('div', {className: 'row'}, submit, result));
 
   const privacy = () => new FormData(node).get('privacy');
   // 沒有預約時不檢查時間，避免放太久的預設時間擋住上傳。
@@ -162,11 +165,11 @@ function form(url, info, channel) {
   node.onsubmit = async event => {
     event.preventDefault();
     const choice = privacy();
-    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked}));
+    localStorage.setItem(SAVED, JSON.stringify({privacy: choice, playlistId: playlist.value, cover: useCover.checked, technical: useTechnical.checked}));
     submit.disabled = true;
     result.textContent = '上傳中，請不要關閉這個頁面';
     const done = await upload(url, coverField && useCover.checked, {
-      title: title.value, description: description.value, playlistId: playlist.value, recordingDate: recordingDate.value,
+      title: title.value, description: description.value, tags: tags.value, playlistId: playlist.value, recordingDate: recordingDate.value,
       privacy: choice === 'schedule' ? 'private' : choice, publishAt: choice === 'schedule' ? new Date(publishAt.value).toISOString() : '',
     });
     submit.disabled = false;

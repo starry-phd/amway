@@ -21,6 +21,8 @@ export function cleanMetadata(input, now = Date.now()) {
   }
 
   const metadata = {title, description, privacy: PRIVACY.has(input.privacy) ? input.privacy : 'private'};
+  const tags = cleanTags(input.tags);
+  if (tags.length) metadata.tags = tags;
   if (input.publishAt) {
     const time = Date.parse(input.publishAt);
     if (!(time > now)) throw new HttpError(400, '預約發布時間必須晚於現在');
@@ -33,6 +35,21 @@ export function cleanMetadata(input, now = Date.now()) {
     metadata.recordingDate = input.recordingDate;
   }
   return metadata;
+}
+
+/** YouTube 標籤合計最多 500 字；含空白的標籤會被加上引號，多算兩個字。 */
+export function cleanTags(input) {
+  const list = Array.isArray(input) ? input : String(input ?? '').split(/[,，、\n]/);
+  const tags = [];
+  let length = 0;
+  for (const item of list) {
+    const tag = String(item ?? '').replace(/[<>#＃,"]/g, '').replace(/\s+/g, ' ').trim();
+    if (!tag || tags.includes(tag)) continue;
+    length += tag.length + (tag.includes(' ') ? 2 : 0) + (tags.length ? 1 : 0);
+    if (length > 500) break;
+    tags.push(tag);
+  }
+  return tags;
 }
 
 export function youtubeErrorMessage(status, detail = '') {

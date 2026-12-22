@@ -82,6 +82,7 @@ export function showResult(url, info) {
     }),
     info.subtitles.length > 0 && panelButton('cc', '字幕', () => ({panel: subtitlePanel(info.subtitles, code => get('subtitle', '字幕', {}, {subtitle: code}))})),
     canShareFiles() && (!photos || info.image_count === 1) && h('button', {className: 'btn tool', type: 'button', onclick: () => get(photos ? 'image' : 'video', '分享', {share: true})}, icon('share'), '分享'),
+    info.fields.length > 0 && panelButton('list', '全部欄位', () => ({panel: fieldsPanel(info.fields)})),
     info.has_playlist && h('button', {className: 'btn tool', type: 'button', onclick: () => openPlaylist(url)}, icon('list'), '整份清單'));
 
   const section = $('#result');
@@ -101,4 +102,11 @@ function subtitlePanel(tracks, onDownload) {
   if (preferred) select.value = preferred.code;
   return h('div', {className: 'panel'}, h('h3', {}, '下載字幕'), h('div', {className: 'row'}, select,
     h('button', {className: 'btn sun', type: 'button', onclick: () => onDownload(select.value)}, '下載 SRT')));
+}
+
+/** 平台提供的每一個欄位，以及上傳時放進 YouTube 的哪裡。 */
+function fieldsPanel(fields) {
+  return h('div', {className: 'panel'}, h('h3', {}, `全部欄位（${fields.length}）`),
+    h('dl', {className: 'fill fields'}, fields.map(({key, label, value, youtube}) =>
+      h('div', {}, h('dt', {title: key}, label), h('dd', {}, value || '（沒有內容）', h('small', {}, `→ ${youtube}`))))));
 }

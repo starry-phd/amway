@@ -41,7 +41,7 @@ export class YouTubeUpload extends WorkerEntrypoint<Env> {
     return insertPlaylistItem(await youtubeAccess(this.env), playlistId, videoId);
   }
 
-  async createSession(video: { title: string; description: string; privacy: string; publishAt?: string; recordingDate?: string; fileSize: number; mimeType: string }) {
+  async createSession(video: { title: string; description: string; tags?: string[]; privacy: string; publishAt?: string; recordingDate?: string; fileSize: number; mimeType: string }) {
     let accessToken: string;
     try {
       accessToken = await youtubeAccess(this.env);
