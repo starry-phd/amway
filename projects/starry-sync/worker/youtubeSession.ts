@@ -43,3 +43,32 @@ export async function startUploadSession(accessToken: string, b: any, origin?: s
   if (!uploadUrl) return { ok: false, status: 502, error: 'YouTube 沒有回傳 resumable upload URL' };
   return { ok: true, uploadUrl };
 }
+
+export type Playlist = { id: string; title: string; privacy: string };
+
+/** 讀出頻道的所有播放清單；YouTube 每頁最多 50 個，最多讀 10 頁。 */
+export async function listPlaylists(accessToken: string, fetcher: typeof fetch = fetch): Promise<Playlist[]> {
+  const playlists: Playlist[] = [];
+  let pageToken = '';
+  for (let page = 0; page < 10; page++) {
+    const query = new URLSearchParams({ part: 'snippet,status', mine: 'true', maxResults: '50', ...(pageToken && { pageToken }) });
+    const r = await fetcher(`https://www.googleapis.com/youtube/v3/playlists?${query}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!r.ok) throw new Error(`YouTube 播放清單讀取失敗：${r.status} ${(await r.text()).slice(0, 300)}`);
+    const data: any = await r.json();
+    for (const item of data.items || []) {
+      playlists.push({ id: String(item.id), title: String(item.snippet?.title || item.id), privacy: String(item.status?.privacyStatus || '') });
+    }
+    pageToken = String(data.nextPageToken || '');
+    if (!pageToken) break;
+  }
+  return playlists;
+}
+
+export async function insertPlaylistItem(accessToken: string, playlistId: string, videoId: string, fetcher: typeof fetch = fetch) {
+  const r = await fetcher('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } }),
+  });
+  return r.ok ? { ok: true as const } : { ok: false as const, status: r.status, error: (await r.text()).slice(0, 300) };
+}

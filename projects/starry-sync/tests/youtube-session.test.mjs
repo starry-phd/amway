@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUploadRequest, startUploadSession} from '../worker/youtubeSession.ts';
+import {buildUploadRequest, insertPlaylistItem, listPlaylists, startUploadSession} from '../worker/youtubeSession.ts';
 
 test('uploads are private unless another privacy is chosen',()=>{
   assert.equal(buildUploadRequest({title:'a'}).body.status.privacyStatus,'private');
@@ -21,4 +21,23 @@ test('session request declares the file and only sends Origin for browser upload
 test('YouTube rejections keep their status and message',async()=>{
   const r=await startUploadSession('tok',{title:'a',fileSize:1},undefined,async()=>new Response('quotaExceeded',{status:403}));
   assert.equal(r.ok,false);assert.equal(r.status,403);assert.match(r.error,/quotaExceeded/);
+});
+test('recording date is sent with the matching part',()=>{
+  const {body,query}=buildUploadRequest({title:'a',recordingDate:'2026-12-01'});
+  assert.equal(body.recordingDetails.recordingDate,'2026-12-01T00:00:00Z');
+  assert.match(query.get('part'),/recordingDetails/);
+});
+test('all playlist pages are read',async()=>{
+  const urls=[];
+  const pages=[{items:[{id:'PL1',snippet:{title:'旅行'},status:{privacyStatus:'public'}}],nextPageToken:'next'},{items:[{id:'PL2',snippet:{title:'家人'}}]}];
+  const lists=await listPlaylists('tok',async url=>{urls.push(url);return Response.json(pages[urls.length-1]);});
+  assert.deepEqual(lists,[{id:'PL1',title:'旅行',privacy:'public'},{id:'PL2',title:'家人',privacy:''}]);
+  assert.match(urls[1],/pageToken=next/);
+  await assert.rejects(listPlaylists('tok',async()=>new Response('no',{status:403})),/403/);
+});
+test('playlist insertion reports YouTube rejections',async()=>{
+  let sent;
+  assert.deepEqual(await insertPlaylistItem('tok','PL1','vid',async(_url,init)=>{sent=JSON.parse(init.body);return new Response('{}');}),{ok:true});
+  assert.deepEqual(sent.snippet,{playlistId:'PL1',resourceId:{kind:'youtube#video',videoId:'vid'}});
+  assert.equal((await insertPlaylistItem('tok','PL1','vid',async()=>new Response('playlistNotFound',{status:404}))).status,404);
 });

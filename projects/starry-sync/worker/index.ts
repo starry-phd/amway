@@ -1,5 +1,5 @@
 import {safeReturnTo, readLoginContext} from './authReturn';
-import {startUploadSession} from './youtubeSession';
+import {insertPlaylistItem,startUploadSession} from './youtubeSession';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -116,8 +116,8 @@ async function youtubePostprocess(request:Request,env:Env){
   const b:any=await request.json().catch(()=>({}));const videoId=String(b.videoId||''),playlistId=String(b.playlistId||'');
   if(!videoId||!playlistId)return json({ok:true});
   const access=await youtubeAccess(env);
-  const r=await fetch('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet',{method:'POST',headers:{Authorization:`Bearer ${access}`,'content-type':'application/json'},body:JSON.stringify({snippet:{playlistId,resourceId:{kind:'youtube#video',videoId}}})});
-  if(!r.ok)return json({error:`YouTube 播放清單設定失敗：${(await r.text()).slice(0,280)}`},r.status);
+  const r=await insertPlaylistItem(access,playlistId,videoId);
+  if(!r.ok)return json({error:`YouTube 播放清單設定失敗：${r.error}`},r.status);
   return json({ok:true});
 }
 
