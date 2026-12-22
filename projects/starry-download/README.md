@@ -60,12 +60,14 @@
 |---|---|---|---|
 | 乾淨世界 | TUS 續傳，每段 10 MB | 不公開是 `unlisted`，私人存成草稿；封面必填 | 繁星共振首頁授權 |
 | Facebook 粉專 | Graph API `/{page}/videos` 分段上傳 | 草稿 | 繁星共振「短影音」頁授權並選粉專 |
-| Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 登入（密碼不儲存）或貼 auth_token |
+| Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 貼上 auth_token |
 
 - 除了明確選「公開」，任何平台都不會公開。
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
 - Facebook 社團的發文接口在 2024 年 4 月由官方全面關閉，只能傳到粉絲專頁。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
+- Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
+- Facebook 授權只要求 `pages_show_list`、`pages_read_engagement`、`pages_manage_posts`；Meta 應用程式沒有加上其中任何一個就會顯示「Invalid Scopes」。
 - Odysee 沒有公開的上傳 API 文件，流程依官方技術參考（https://odysee.com/$/llms.txt ）與官網前端。它改版時最可能先壞的是這一段。發布需要帳號裡有少量 LBC。
 
 ## 微信視頻號

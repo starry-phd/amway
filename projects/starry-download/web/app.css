@@ -218,8 +218,7 @@ img { display: block; }
 .task:not(:only-child) .btn { min-height: 38px; }
 .odysee-login { display: grid; gap: 12px; }
 .odysee-login[hidden] { display: none; }
-.odysee-login details > * + * { margin-top: 10px; }
-.odysee-login summary { cursor: pointer; font-weight: 700; }
+.odysee-login ol { display: grid; gap: 6px; padding-left: 1.5em; list-style: decimal; }
 #platforms > details > * + * { margin-top: 10px; }
 #platforms > details summary { width: fit-content; cursor: pointer; font-weight: 700; }
 #platforms > details ul { display: grid; gap: 8px; padding-left: 1.4em; list-style: disc; }

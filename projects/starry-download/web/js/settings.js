@@ -19,18 +19,16 @@ const copyButton = (label, text, message, className = 'btn') => h('button', {cla
 function platformSection() {
   const list = h('ul', {className: 'keys'}, h('li', {className: 'hint'}, '讀取中…'));
   const link = (href, label) => h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
-  const email = h('input', {type: 'email', required: true, autocomplete: 'off', placeholder: 'Odysee 的 Email', 'aria-label': 'Odysee 的 Email'});
-  const password = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: 'Odysee 的密碼', 'aria-label': 'Odysee 的密碼'});
-  const token = h('input', {type: 'password', autocomplete: 'off', placeholder: '貼上 auth_token', 'aria-label': 'auth_token'});
+  const token = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 auth_token', 'aria-label': 'auth_token'});
   const message = h('p', {className: 'hint', role: 'status'});
   const picker = h('div', {className: 'row', hidden: true});
 
-  const connect = async (body, button) => {
-    button.disabled = true;
+  const connect = async () => {
+    submit.disabled = true;
     message.textContent = '正在連接 Odysee…';
     try {
-      const {channel, channels} = await api('/api/platforms/odysee', body);
-      password.value = token.value = '';
+      const {channel, channels} = await api('/api/platforms/odysee', {token: token.value});
+      token.value = '';
       message.textContent = `已連接 Odysee 頻道「${channel.name}」`;
       picker.hidden = channels.length < 2;
       const select = h('select', {'aria-label': 'Odysee 頻道', onchange: async () => {
@@ -40,16 +38,19 @@ function platformSection() {
       picker.replaceChildren('上傳到這個頻道：', select);
       await load();
     } catch (error) { message.textContent = error.message; }
-    button.disabled = false;
+    submit.disabled = false;
   };
   const submit = h('button', {className: 'btn sun', type: 'submit'}, '連接');
-  const useToken = h('button', {className: 'btn', type: 'button', onclick: () => token.value.trim() && connect({token: token.value}, useToken)}, '用 auth_token 連接');
   const login = h('div', {className: 'odysee-login', hidden: true},
-    h('p', {}, '密碼只用來登入這一次，不會儲存。'),
-    h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void connect({email: email.value, password: password.value}, submit); }}, email, password, submit),
-    h('details', {}, h('summary', {}, '我用 Google 登入 Odysee，沒有密碼'),
-      h('p', {}, '在電腦的 Chrome 打開並登入 odysee.com，按 F12 →「Application」→ 左邊「Cookies」→ https://odysee.com，找到名稱是 auth_token 的那一列，複製它的值貼到這裡。它等於你的登入，不要傳給別人。'),
-      h('div', {className: 'row'}, token, useToken)));
+    h('p', {}, 'Odysee 不開放其他網站用密碼登入，所以要貼上你的 auth_token。請用電腦的 Chrome：'),
+    h('ol', {},
+      h('li', {}, '打開 ', h('a', {href: 'https://odysee.com', target: '_blank', rel: 'noopener'}, 'odysee.com'), '，登入你的帳號。'),
+      h('li', {}, '在 Odysee 頁面按鍵盤 F12（Mac 按 Option + Command + I），上方選「Application」（中文版是「應用程式」）。'),
+      h('li', {}, '左邊打開「Cookies」，點 https://odysee.com。'),
+      h('li', {}, '找到名稱是 auth_token 的那一列，點兩下它的 Value 再複製。'),
+      h('li', {}, '貼到下面，按「連接」。')),
+    h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void connect(); }}, token, submit),
+    h('p', {className: 'warn'}, 'auth_token 等於你的登入，不要傳給任何人或截圖。在 Odysee 登出後它就會失效，要重新連接。'));
 
   const load = async () => {
     const [youtube, others] = await Promise.all([api('/api/youtube'), api('/api/platforms')]);
@@ -63,7 +64,7 @@ function platformSection() {
           if (!confirm('中斷 Odysee 連接？之後上傳就不會包含 Odysee。')) return;
           try { await api('/api/platforms/odysee', {}, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
         }}, '中斷')
-        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; email.focus(); }}, '連接')),
+        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
       row('Facebook 粉專', others.facebook, !others.facebook.connected && link('https://sync.starry.phd/?page=short', '去連接')));
     if (others.odysee.connected) login.hidden = true;
   };
@@ -78,7 +79,13 @@ function platformSection() {
         h('li', {}, '狀態是 Approved 或 Active。如果是 Draft 或 Rejected，按「Submit for review」送審，通過後才能連接。'),
         h('li', {}, 'Redirect URL：', h('code', {}, 'https://sync.starry.phd/api/auth/gjw/callback')),
         h('li', {}, 'Redirect Domain Allow List：', h('code', {}, 'https://sync.starry.phd')),
-        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write。'))));
+        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write。'))),
+    h('details', {}, h('summary', {}, 'Facebook 顯示「Invalid Scopes」怎麼辦？'),
+      h('p', {}, '這代表 Meta 應用程式還沒開通粉絲專頁的權限。到 ', h('a', {href: 'https://developers.facebook.com/apps/', target: '_blank', rel: 'noopener'}, 'Meta 開發者平台'), ' 打開你的應用程式：'),
+      h('ul', {},
+        h('li', {}, '選左邊的「使用案例」（Use cases），找到「管理粉絲專頁上的所有內容」（Manage everything on your Page），按「自訂」（Customize）。沒有的話先按「新增使用案例」。'),
+        h('li', {}, '在 ', h('code', {}, 'pages_manage_posts'), ' 和 ', h('code', {}, 'pages_read_engagement'), ' 旁邊各按一次「新增」（Add）。'),
+        h('li', {}, '回來重新連接，同意時勾選要上傳的粉絲專頁。'))));
 }
 
 function apiSection() {

@@ -1,7 +1,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { uploadGjwPoster } from '../src/upload/gjwPoster';
 import { createGjwVideo, decrypt, finishGjwVideo, gjwAccess, gjwUploadToken, tokenRow, upsertToken, type Env } from './index';
-import { channels, newToken, signedIn, signIn } from './odysee';
+import { channels, NotSignedIn } from './odysee';
 
 const YEAR = 365 * 86400;
 const GJW_GENERAL = 'cat13';
@@ -27,7 +27,7 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
         const response = await fetch(`https://graph.facebook.com/${this.graphVersion()}/${row.channel_id}?fields=id`, { headers: { Authorization: `Bearer ${token}` } });
         return response.ok;
       }),
-      check('odysee', async (row) => signedIn(await decrypt(this.env, row.access_token_enc))),
+      check('odysee', async (row) => (await channels(await decrypt(this.env, row.access_token_enc))).length > 0),
     ]);
     return { gjw, facebook, odysee };
   }
@@ -65,33 +65,19 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
 
   // ---------- Odysee ----------
 
-  /** 密碼只用來換一次權杖，不會儲存。帳號若只用 Google 登入、沒有密碼，可以改給 auth_token。 */
-  async connectOdysee({ email = '', password = '', token = '' }: { email?: string; password?: string; token?: string }) {
+  /** token 是使用者在 Odysee 登入後的 auth_token；能讀到頻道才儲存。 */
+  async connectOdysee({ token }: { token: string }) {
     try {
-      if (!token) {
-        const pending: any = await tokenRow(this.env, 'odysee_pending');
-        token = pending?.account_email === email ? await decrypt(this.env, pending.access_token_enc) : await newToken();
-        // 點過確認信之後，同一個權杖就已經是登入狀態。
-        if (!(await signedIn(token))) {
-          const result = await signIn(token, email, password);
-          if (result === 'verify') {
-            await upsertToken(this.env, 'odysee_pending', { access_token: token, expires_in: 86400 }, { email });
-            return { ok: false as const, verify: true, error: 'Odysee 寄了一封確認信給你，點信裡的連結後，回來再按一次「連接」' };
-          }
-          if (result !== 'ok') return { ok: false as const, error: result };
-        }
-      } else if (!(await signedIn(token))) return { ok: false as const, error: '這組 auth_token 沒有登入 Odysee，請重新複製' };
-
       const list = await channels(token);
       if (!list.length) return { ok: false as const, error: '這個 Odysee 帳號還沒有頻道，請先到 Odysee 建立一個頻道' };
       const current: any = await tokenRow(this.env, 'odysee');
       const channel = list.find((item) => item.id === current?.channel_id) || list[0];
-      await this.saveOdysee(token, email, channel);
-      await this.env.DB.prepare('DELETE FROM platform_tokens WHERE provider=?').bind('odysee_pending').run();
+      await this.saveOdysee(token, channel);
       return { ok: true as const, channel, channels: list };
     } catch (error) {
+      if (error instanceof NotSignedIn) return { ok: false as const, error: '這組 auth_token 沒有登入 Odysee。請確認已在瀏覽器登入 odysee.com，再重新複製一次' };
       console.error('Odysee connection failed', error);
-      return { ok: false as const, error: 'Odysee 暫時無法連接，請稍後再試' };
+      return { ok: false as const, error: `Odysee 暫時無法連接（${(error instanceof Error ? error.message : String(error)).slice(0, 120)}）` };
     }
   }
 
@@ -100,16 +86,16 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
     if (!row) return false;
     const token = await decrypt(this.env, row.access_token_enc);
     const channel = (await channels(token)).find((item) => item.id === id);
-    if (channel) await this.saveOdysee(token, row.account_email || '', channel);
+    if (channel) await this.saveOdysee(token, channel);
     return Boolean(channel);
   }
 
-  private saveOdysee(token: string, email: string, channel: { id: string; name: string }) {
-    return upsertToken(this.env, 'odysee', { access_token: token, expires_in: YEAR }, { email, name: channel.name, channelId: channel.id, channelName: channel.name });
+  private saveOdysee(token: string, channel: { id: string; name: string }) {
+    return upsertToken(this.env, 'odysee', { access_token: token, expires_in: YEAR }, { name: channel.name, channelId: channel.id, channelName: channel.name });
   }
 
   async disconnectOdysee() {
-    await this.env.DB.prepare("DELETE FROM platform_tokens WHERE provider IN ('odysee','odysee_pending')").run();
+    await this.env.DB.prepare("DELETE FROM platform_tokens WHERE provider='odysee'").run();
   }
 
   async odyseeTarget() {

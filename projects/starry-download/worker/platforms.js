@@ -234,9 +234,9 @@ export async function connectOdysee(request, env) {
     if (!await env.PLATFORMS.chooseOdyseeChannel({id: text('channelId')})) throw new HttpError(400, '找不到這個 Odysee 頻道');
     return json({ok: true});
   }
-  const token = text('token');
-  if (token ? !/^[A-Za-z0-9]{20,100}$/.test(token) : !text('email') || !input.password) throw new HttpError(400, token ? 'auth_token 格式不正確' : '請填寫 Odysee 的 Email 和密碼');
-  const result = await env.PLATFORMS.connectOdysee(token ? {token} : {email: text('email').toLowerCase(), password: String(input.password).slice(0, 500)});
+  const token = text('token').replace(/^auth_token[\s=:]+/i, '');
+  if (!/^[A-Za-z0-9]{20,100}$/.test(token)) throw new HttpError(400, 'auth_token 格式不正確，請只複製 Value 那一欄的內容');
+  const result = await env.PLATFORMS.connectOdysee({token});
   if (!result.ok) throw new HttpError(422, result.error);
   return json({channel: result.channel, channels: result.channels});
 }

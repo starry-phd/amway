@@ -16,5 +16,8 @@ export async function odyseeCheck() {
   await ask('me', 'https://api.odysee.com/user/me', form({ auth_token: token }));
   await ask('signin', 'https://api.odysee.com/user/signin', form({ auth_token: token, email: 'nobody@example.com', password: 'not-a-real-one' }));
   await ask('channels', 'https://api.na-backend.odysee.com/api/v1/proxy?m=channel_list', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Lbry-Auth-Token': token }, body: JSON.stringify({ jsonrpc: '2.0', method: 'channel_list', params: { page: 1, page_size: 50, resolve: true }, id: Date.now() }) });
+  await ask('upload token', 'https://api.na-backend.odysee.com/api/v1/asynqueries/uploads/', { method: 'POST', headers: { 'X-Lbry-Auth-Token': token } });
+  await ask('tus host', 'https://uploads-v4.na-backend.odysee.com/v1/uploads/', { method: 'OPTIONS' });
+  await ask('thumbs', 'https://thumbs.odycdn.com/upload', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'upload=Upload' });
   return Response.json(out, { headers: { 'Cache-Control': 'no-store' } });
 }
