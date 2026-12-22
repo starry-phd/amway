@@ -47,6 +47,8 @@
       removeLegacyVisualLayers();
       window.DownloadStarryAdvancedMember?.ensurePlacement?.();
       window.DownloadStarryResultLayout?.syncActionWidth?.();
+      // 選用功能：載入失敗不影響下載結果。
+      loadScript('/static/youtube-upload.js?v=20261223-1').catch(() => {});
       return true;
     })
     .catch(error => {

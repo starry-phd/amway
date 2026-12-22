@@ -1,0 +1,32 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { youtubeAccess, youtubeChannelName, type Env } from './index';
+import { startUploadSession } from './youtubeSession';
+
+/**
+ * 只給同一個 Cloudflare 帳號內、綁定了這個 entrypoint 的 Worker 呼叫（繁星捕手 amway-download）。
+ * 這個 entrypoint 沒有公開網址；呼叫端負責先確認操作者是管理員。
+ */
+export class YouTubeUpload extends WorkerEntrypoint<Env> {
+  /** 實際換一次權杖，不只看資料庫有沒有舊紀錄，避免授權已失效還顯示「已連接」。 */
+  async status() {
+    try {
+      await youtubeAccess(this.env);
+      return { connected: true, channelName: await youtubeChannelName(this.env) };
+    } catch (error) {
+      console.error('YouTube authorization unavailable', error);
+      return { connected: false, channelName: '' };
+    }
+  }
+
+  async createSession(video: { title: string; description: string; privacy: string; fileSize: number; mimeType: string }) {
+    let accessToken: string;
+    try {
+      accessToken = await youtubeAccess(this.env);
+    } catch (error) {
+      console.error('YouTube authorization unavailable', error);
+      return { ok: false as const, status: 401, error: 'YouTube 授權已失效，請到繁星共振重新授權' };
+    }
+    const session = await startUploadSession(accessToken, { ...video, notifySubscribers: false });
+    return session.ok ? { ...session, accessToken } : session;
+  }
+}

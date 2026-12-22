@@ -84,3 +84,11 @@ pnpm exec wrangler deploy --dry-run --containers-rollout=none
 2026-10-12 本機實測使用者提供的 `AAes3OFGNS` 分享連結，透過騰訊登入解析並下載原始 MP4（14,122,824 bytes）。不同影片仍可能因存取限制而失敗。
 
 正式網站驗證：同一微信連結解析成功，MP4 14,122,824 bytes、MP3 6,777,982 bytes 均下載完成。前端使用原始畫質選項；元寶登入憑證已由管理員授權存入 Cloudflare Secret。
+
+## 一鍵上傳 YouTube（管理員限定）
+
+- 只有超級管理員解析微信影片時，結果下方才會出現「上傳到 YouTube」。預設隱私為「私人」。
+- 流程：容器下載影片 → `cloudflare/youtube-upload.js` 確認管理員 → 透過 service binding `YOUTUBE` 呼叫 `amway-starsvideosync` 的 `YouTubeUpload` entrypoint 取得上傳工作階段 → Worker 直接把檔案串流到 YouTube。權杖不會送到瀏覽器。
+- YouTube 授權由繁星共振（`sync.starry.phd`）管理；失效時到那裡重新授權。
+- **部署順序**：先部署 `projects/starry-sync`，再部署 `projects/starry-download`，否則 service binding 找不到 entrypoint。
+- 上傳中斷不會自動重試，避免 YouTube 出現重複影片。

@@ -18,6 +18,12 @@
   "send_email": [{
     "name": "REPORT_EMAIL"
   }],
+  // 一鍵上傳 YouTube：呼叫繁星共振的內部入口（無公開網址）。繁星共振必須先部署含 YouTubeUpload 的版本。
+  "services": [{
+    "binding": "YOUTUBE",
+    "service": "amway-starsvideosync",
+    "entrypoint": "YouTubeUpload"
+  }],
   "containers": [{
     "name": "amway-download-videodownloader",
     "class_name": "VideoDownloader",

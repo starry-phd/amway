@@ -1,6 +1,9 @@
 import app from './aiRouter';
 import { checkCentralAppEntitlement } from './centralAppAccess';
 
+// 供繁星捕手以 service binding 呼叫的內部上傳入口。
+export { YouTubeUpload } from './youtubeRpc';
+
 type Env = {
   DB: D1Database;
   STARRY_ID_DB: D1Database;

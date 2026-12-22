@@ -8,6 +8,7 @@ import {enforceMemberReport, handleReportRepairRequest} from './report-repair.js
 import {authenticatedDownloadStarryMember, handleFavoritesRequest} from './favorites.js';
 import {isSuperAdminRequest} from './super-admin.js';
 import {handleAdminReportList} from './admin-reports.js';
+import {handleYouTubeRequest} from './youtube-upload.js';
 
 export class VideoDownloader extends Container {
   defaultPort = 8080;
@@ -112,6 +113,15 @@ async function fetchHandler(request, env, ctx) {
       return await handleAdminReportList(request, env);
     } catch {
       return Response.json({error: '回報管理服務暫時無法使用'}, {status: 503, headers: {'Cache-Control': 'no-store'}});
+    }
+  }
+
+  if (url.pathname.startsWith('/api/youtube/')) {
+    try {
+      return await handleYouTubeRequest(request, env, ctx);
+    } catch (error) {
+      console.error('YouTube upload unavailable', error);
+      return Response.json({error: 'YouTube 上傳服務暫時無法使用'}, {status: 503, headers: {'Cache-Control': 'no-store'}});
     }
   }
 
