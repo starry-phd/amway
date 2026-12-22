@@ -117,9 +117,19 @@ img { display: block; }
 .range-label { margin-right: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .youtube { margin-bottom: 18px; }
-.pin { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; max-width: 100%; padding: 6px 16px 6px 10px; border: 0; border-radius: 14px; background: var(--sun); color: var(--sun-ink); font-weight: 800; text-align: left; }
-.pin[aria-pressed="true"] { background: var(--ink); color: var(--page); }
-.pin .i { width: 20px; height: 20px; }
+.pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.pin { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 54px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); cursor: pointer; }
+.field .pin input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; opacity: 0; }
+.pin i { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 50%; }
+.pin .i { width: 16px; height: 16px; stroke: var(--card); stroke-width: 3.5; opacity: 0; }
+.pin span { min-width: 0; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.pin:has(:checked) { border-color: var(--blue); background: var(--well); }
+.pin:has(:checked) i { border-color: var(--blue); background: var(--blue); }
+.pin:has(:checked) .i { opacity: 1; }
+.pin:has(:checked) span { font-weight: 800; }
+.pin:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.yt-summary { color: var(--muted); }
+.yt-summary strong { color: var(--ink); overflow-wrap: anywhere; }
 .creator { padding: 12px; border-radius: 18px; background: var(--well); }
 .creator input { flex: 2 1 200px; width: auto; }
 .youtube h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -169,7 +179,7 @@ img { display: block; }
 .intro span { font-size: 15px; }
 
 .foot { display: flex; flex-wrap: wrap; gap: 4px 22px; width: min(1000px, 100% - 36px); margin: 52px auto 0; color: var(--muted); font-size: 15px; }
-.foot button, .foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.foot button, .foot a { display: inline-flex; color: inherit; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .foot [hidden] { display: none; }
 .foot p { width: 100%; }
 

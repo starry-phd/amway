@@ -50,10 +50,10 @@ export function youtubePanel(url, info) {
 
 const readPins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
 
-/** 播放清單：釘選的直接點，其餘用選單，也能當場新增。 */
-function playlistPicker(channel, initial) {
+/** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。選擇改變時呼叫 onChange(清單名稱)。 */
+function playlistPicker(channel, initial, onChange) {
   const select = h('select', {'aria-label': '所有播放清單'});
-  const pinned = h('div', {className: 'chips'});
+  const pinned = h('div', {className: 'pins', role: 'radiogroup', 'aria-label': '釘選的播放清單'});
   const pin = h('button', {className: 'btn small', type: 'button'});
   const add = h('button', {className: 'btn small', type: 'button', 'aria-expanded': 'false'}, icon('plus'), '新增播放清單');
   const name = h('input', {type: 'text', maxLength: 150, placeholder: '播放清單名稱', 'aria-label': '新播放清單名稱'});
@@ -67,11 +67,18 @@ function playlistPicker(channel, initial) {
   };
   const draw = () => {
     const ids = readPins();
-    pinned.replaceChildren(...channel.playlists.filter(item => ids.includes(item.id)).map(item => h('button', {
-      className: 'pin', type: 'button', 'aria-pressed': String(item.id === select.value),
-      onclick: () => { select.value = item.id === select.value ? '' : item.id; draw(); },
-    }, icon('pin'), item.title)));
-    pinned.hidden = !pinned.childElementCount;
+    // 依釘選的先後排列，位置固定，新增其他清單時不會跳動。
+    const items = ids.map(id => channel.playlists.find(item => item.id === id)).filter(Boolean);
+    const shown = items.map(({id}) => id).join();
+    if (pinned.dataset.shown !== shown) {
+      pinned.dataset.shown = shown;
+      pinned.replaceChildren(...[...items, {id: '', title: '不加入播放清單'}].map(item => h('label', {className: 'pin'},
+        h('input', {type: 'radio', name: 'pinned-playlist', value: item.id, onchange: () => { select.value = item.id; draw(); }}),
+        h('i', {}, icon('check')), h('span', {}, item.title))));
+    }
+    pinned.querySelectorAll('input').forEach(input => { input.checked = input.value === select.value; });
+    pinned.hidden = !items.length;
+    onChange(select.value && select.selectedOptions[0].textContent);
     pin.hidden = !select.value;
     pin.replaceChildren(icon('pin'), ids.includes(select.value) ? '取消釘選' : '釘選這個清單');
   };
@@ -114,7 +121,9 @@ function form(url, info, channel) {
   const last = saved();
   const title = h('input', {type: 'text', required: true, maxLength: 100, value: caption.title});
   const description = h('textarea', {rows: 6, value: caption.description});
-  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId);
+  const summary = h('p', {className: 'yt-summary', 'aria-live': 'polite'});
+  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, name => summary.replaceChildren(
+    ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
 
   const publishAt = h('input', {type: 'datetime-local', value: localInput(new Date(Date.now() + 24 * 3600000))});
   const publishField = field('預約公開時間', publishAt, '改這個時間就會切到「預約公開」：先以私人上傳，時間到自動公開');
@@ -133,7 +142,7 @@ function form(url, info, channel) {
     coverField, field('標題', title), field('說明', description),
     playlistField,
     h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices),
-    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate)), h('div', {className: 'row'}, submit, result));
+    h('div', {className: 'pair'}, publishField, field('拍攝日期（選填）', recordingDate)), summary, h('div', {className: 'row'}, submit, result));
 
   const privacy = () => new FormData(node).get('privacy');
   // 沒有預約時不檢查時間，避免放太久的預設時間擋住上傳。
