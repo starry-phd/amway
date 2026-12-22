@@ -7,7 +7,7 @@ import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner} from './session.js';
-import {uploadToYouTube, youtubeStatus} from './youtube.js';
+import {createPlaylist, uploadToYouTube, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
   const member = await currentMember(request, env);
@@ -26,6 +26,7 @@ const API = {
   'POST /api/reports': async (request, env, ctx) => createReport(request, env, ctx, await currentMember(request, env)),
   'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
   'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
+  'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
   'POST /api/youtube': async (request, env, ctx) => { await requireOwner(request, env); return uploadToYouTube(request, env, ctx); },
 };
 

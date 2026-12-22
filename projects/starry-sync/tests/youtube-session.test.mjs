@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUploadRequest, insertPlaylistItem, listPlaylists, startUploadSession} from '../worker/youtubeSession.ts';
+import {buildUploadRequest, insertPlaylist, insertPlaylistItem, listPlaylists, startUploadSession} from '../worker/youtubeSession.ts';
 
 test('uploads are private unless another privacy is chosen',()=>{
   assert.equal(buildUploadRequest({title:'a'}).body.status.privacyStatus,'private');
@@ -40,4 +40,11 @@ test('playlist insertion reports YouTube rejections',async()=>{
   assert.deepEqual(await insertPlaylistItem('tok','PL1','vid',async(_url,init)=>{sent=JSON.parse(init.body);return new Response('{}');}),{ok:true});
   assert.deepEqual(sent.snippet,{playlistId:'PL1',resourceId:{kind:'youtube#video',videoId:'vid'}});
   assert.equal((await insertPlaylistItem('tok','PL1','vid',async()=>new Response('playlistNotFound',{status:404}))).status,404);
+});
+test('a playlist can be created',async()=>{
+  let sent;
+  const r=await insertPlaylist('tok','健康','unlisted',async(_url,init)=>{sent=JSON.parse(init.body);return Response.json({id:'PL9',snippet:{title:'健康'}});});
+  assert.deepEqual(sent,{snippet:{title:'健康'},status:{privacyStatus:'unlisted'}});
+  assert.deepEqual(r,{ok:true,playlist:{id:'PL9',title:'健康',privacy:'unlisted'}});
+  assert.equal((await insertPlaylist('tok','x','private',async()=>new Response('quotaExceeded',{status:403}))).status,403);
 });

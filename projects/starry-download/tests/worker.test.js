@@ -115,6 +115,18 @@ test('YouTube and report management belong to the owner only', async () => {
   assert.equal((await call('/api/youtube', {user: OWNER})).status, 200);
 });
 
+test('the owner can create a playlist', async () => {
+  const made = [];
+  const {call} = await setup({youtube: {createPlaylist: async item => { made.push(item); return item.title === '滿' ? {ok: false, status: 403, error: 'quotaExceeded'} : {ok: true, playlist: {id: 'PL9', ...item}}; }}});
+  const create = (body, user) => call('/api/youtube/playlists', {method: 'POST', body, user});
+  assert.equal((await create({title: 'x'})).status, 401);
+  assert.equal((await create({title: 'x'}, MEMBER)).status, 403);
+  assert.equal((await create({title: ' <> '}, OWNER)).status, 400);
+  assert.equal((await create({title: '滿'}, OWNER)).status, 502);
+  assert.deepEqual(await (await create({title: ' 健康 <b>', privacy: 'public'}, OWNER)).json(), {id: 'PL9', title: '健康 b', privacy: 'public'});
+  assert.equal(made.length, 2);
+});
+
 test('history and favorites are kept per member', async () => {
   const {call} = await setup();
   const url = 'https://x.com/a';

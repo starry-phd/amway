@@ -64,6 +64,17 @@ export async function listPlaylists(accessToken: string, fetcher: typeof fetch =
   return playlists;
 }
 
+export async function insertPlaylist(accessToken: string, title: string, privacy: string, fetcher: typeof fetch = fetch) {
+  const r = await fetcher('https://www.googleapis.com/youtube/v3/playlists?part=snippet,status', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ snippet: { title }, status: { privacyStatus: privacy } }),
+  });
+  if (!r.ok) return { ok: false as const, status: r.status, error: (await r.text()).slice(0, 300) };
+  const item: any = await r.json();
+  return { ok: true as const, playlist: { id: String(item.id), title: String(item.snippet?.title || title), privacy } as Playlist };
+}
+
 export async function insertPlaylistItem(accessToken: string, playlistId: string, videoId: string, fetcher: typeof fetch = fetch) {
   const r = await fetcher('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet', {
     method: 'POST',

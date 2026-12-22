@@ -18,7 +18,6 @@ function showNotice(message, url) {
 function refresh() {
   const url = findUrl(input.value);
   const platform = platformOf(url);
-  $('#go').textContent = input.value.trim() ? '抓取' : '貼上';
   $('#clear').hidden = !input.value;
   $('#platforms').querySelectorAll('li').forEach(item => item.classList.toggle('on', item.dataset.name === platform?.name));
   return {url, platform};
@@ -50,9 +49,13 @@ async function grab(text) {
   }
 }
 
-$('#grab').addEventListener('submit', async event => {
+$('#grab').addEventListener('submit', event => {
   event.preventDefault();
-  if (input.value.trim()) return grab(input.value);
+  if (input.value.trim()) return void grab(input.value);
+  input.focus();
+  toast('請先貼上影片連結');
+});
+$('#paste').addEventListener('click', async () => {
   try {
     const text = await navigator.clipboard.readText();
     if (text.trim()) return grab(text);

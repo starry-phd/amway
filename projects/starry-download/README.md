@@ -42,6 +42,7 @@
 2. `worker/youtube.js` 透過 service binding `YOUTUBE` 呼叫繁星共振（`amway-starsvideosync`）的 `YouTubeUpload`，取得上傳網址。
 3. Worker 把檔案直接串流到 YouTube，完成後加入選定的播放清單。
 
+- 可以當場新增播放清單，也能釘選常用的（釘選存在瀏覽器）。
 - 可以設定標題、說明、播放清單、拍攝日期，以及私人／不公開／公開／預約公開。預約公開會先以私人上傳，時間到由 YouTube 自動公開。
 - 授權由繁星共振（https://sync.starry.phd ）保管，失效時到那裡重新授權。權杖不會送到瀏覽器。
 - 上傳中斷不會自動重試，避免 YouTube 出現重複影片。

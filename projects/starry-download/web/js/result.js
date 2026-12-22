@@ -87,7 +87,7 @@ export function showResult(url, info) {
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
       h('h2', {}, info.title), quality.node, main, tools),
     panels));
-  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.append(youtubePanel(url, info));
+  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
   section.hidden = false;
 }
 

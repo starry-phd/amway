@@ -78,6 +78,19 @@ export async function youtubeStatus(env) {
   return json(await env.YOUTUBE.status());
 }
 
+export async function createPlaylist(request, env) {
+  if (!env.YOUTUBE) throw new HttpError(503, '尚未連接繁星共振');
+  const input = await readJson(request);
+  const title = Array.from(String(input.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
+  if (!title) throw new HttpError(400, '請填寫播放清單名稱');
+  const result = await env.YOUTUBE.createPlaylist({title, privacy: PRIVACY.has(input.privacy) ? input.privacy : 'private'});
+  if (!result.ok) {
+    console.error('playlist creation rejected', result.status, result.error);
+    throw new HttpError(502, youtubeErrorMessage(result.status, result.error).replace('YouTube 上傳失敗', '無法新增播放清單'));
+  }
+  return json(result.playlist);
+}
+
 export async function uploadToYouTube(request, env, ctx) {
   if (!env.YOUTUBE) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);

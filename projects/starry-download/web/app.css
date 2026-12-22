@@ -116,11 +116,16 @@ img { display: block; }
 .range input::-moz-range-thumb { width: 22px; height: 40px; border: 0; border-radius: 9px; background: var(--ink); pointer-events: auto; cursor: ew-resize; }
 .range-label { margin-right: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.youtube { margin-top: 18px; }
+.youtube { margin-bottom: 18px; }
+.pin { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; max-width: 100%; padding: 6px 16px 6px 10px; border: 0; border-radius: 14px; background: var(--sun); color: var(--sun-ink); font-weight: 800; text-align: left; }
+.pin[aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.pin .i { width: 20px; height: 20px; }
+.creator { padding: 12px; border-radius: 18px; background: var(--well); }
+.creator input { flex: 2 1 200px; width: auto; }
 .youtube h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .yt-form { display: grid; gap: 16px; }
 .pair { display: grid; gap: 16px; }
-.field { display: grid; gap: 6px; font-weight: 700; }
+.field { display: grid; align-content: start; gap: 6px; font-weight: 700; }
 .field small { color: var(--muted); font-size: 14px; font-weight: 500; }
 .field input, .field textarea, select, .panel select { width: 100%; min-width: 0; min-height: 50px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 15px; background: var(--card); font-weight: 500; }
 .field textarea { resize: vertical; }
@@ -245,7 +250,10 @@ img { display: block; }
 }
 @media (max-width: 480px) {
   .grab { gap: 2px; padding: 7px; }
-  .grab .btn { min-width: 82px; padding: 0 14px; }
+  .grab input { padding-left: 10px; font-size: 16px; }
+  .grab .btn { min-width: 0; padding: 0 13px; font-size: 17px; }
+  .grab #go { margin-left: 5px; }
+  .clear { width: 34px; }
   .meta .btn.big, .yt-form .btn.big { width: 100%; }
   .hero::before { display: none; }
   .intro ul { grid-template-columns: 1fr 1fr; }
