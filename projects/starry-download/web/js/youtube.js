@@ -1,6 +1,7 @@
 /** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Facebook 粉專。 */
 import {api, apiStream} from './api.js';
 import {h, icon, publishedText, size, toast} from './dom.js';
+import {hashtag} from './hashtag.js';
 import {run, track} from './jobs.js';
 
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
@@ -15,13 +16,13 @@ const MEANING = {
 };
 
 /** 選好的播放清單在每個平台會怎麼處理。 */
-function playlistMeaning(names, privacy) {
+function playlistMeaning(names, privacy, title) {
   const odysee = names.includes('odysee');
   const joins = names.filter(name => ['youtube', 'gjw'].includes(name) || (name === 'odysee' && privacy === 'public'));
   return [
     joins.some(name => name !== 'youtube') && `${joins.map(name => PLATFORMS[name]).join('、')} 都會放進這個清單，其他平台沒有同名清單會自動建立`,
     odysee && (privacy === 'public' ? 'Odysee 的播放清單一定是公開的' : 'Odysee 只有「公開」的影片能放進播放清單'),
-    names.includes('facebook') && 'FB 粉專官方不開放，需要手動加入',
+    names.includes('facebook') && (hashtag(title) ? `FB 粉專不開放加入清單，改在貼文加上 ${hashtag(title)}` : 'FB 粉專不開放加入清單，需要手動加入'),
   ].filter(Boolean).join('。');
 }
 let status;
@@ -193,7 +194,7 @@ function form(url, info, channel, platforms) {
     const names = targets.chosen();
     const privacy = new FormData(node).get('privacy');
     playlistField.hidden = summary.hidden = !names.some(name => name !== 'facebook');
-    playlistNote.textContent = playlist.value ? playlistMeaning(names, privacy) : '';
+    playlistNote.textContent = playlist.value ? playlistMeaning(names, privacy, playlist.selectedOptions[0].textContent) : '';
     submit.disabled = !names.length;
     const texts = names.map(name => MEANING[privacy][name]);
     meaning.textContent = !names.length ? '請至少選一個平台' : privacy === 'public' ? `上傳後立即公開：${texts.join('、')}` : `${texts.join('、')}`;

@@ -107,7 +107,7 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
 ## 乾淨世界、Odysee、Facebook 粉專
 GET  /api/platforms          → {gjw, odysee, facebook}，每個都是 {connected, name}。要連接請用網站的設定頁
 POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
-    playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入；Facebook 不支援
+    playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入；Facebook 改在貼文最後加上標籤（#清單名稱）
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：乾淨世界與 Odysee 是有連結才看得到，Facebook 存成草稿；private：乾淨世界與 Facebook 存成草稿，Odysee 是私人。不支援 publishAt
     乾淨世界一定要有 coverJobId。Facebook 只能傳到粉絲專頁（官方已關閉社團的發文接口）

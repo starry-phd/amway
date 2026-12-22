@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {explain, odyseeName, publish} from '../worker/platforms.js';
 import {RemoteError, tusUpload} from '../worker/tus.js';
+import {hashtag} from '../web/js/hashtag.js';
 
 const JOB = 'a'.repeat(32);
 const COVER = 'b'.repeat(32);
@@ -172,6 +173,28 @@ test('a missing Odysee playlist is created on the channel', async t => {
     name: '微信安利君-紐崔萊', title: '微信安利君-紐崔萊', bid: '0.001', claims: ['ab12'], channel_id: 'chan', thumbnail_url: 'https://thumbs.odycdn.com/x.jpg', blocking: true,
   }]);
   assert.equal(done.playlist, true);
+});
+
+test('a Facebook post gets the playlist as one hashtag at the end', async t => {
+  const post = async input => {
+    let description;
+    const events = await run(t, 'facebook', {input, platforms: {facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'})}, fetcher: async (url, init) => {
+      if (url.hostname === 'graph.facebook.com') return Response.json({});
+      const form = await new Response(init.body).formData();
+      if (form.get('upload_phase') === 'start') return Response.json({video_id: '9', upload_session_id: 's', start_offset: '1', end_offset: '1'});
+      description = form.get('description').replace(/\r\n/g, '\n'); // 表單編碼會把換行統一成 CRLF
+      return Response.json({success: true});
+    }});
+    return {description, done: events.at(-1)};
+  };
+  const tagged = await post({playlist: PLAYLIST});
+  assert.equal(tagged.description, '說明\n\n#微信安利君紐崔萊');
+  assert.deepEqual([tagged.done.type, tagged.done.playlistNote], ['done', '已在貼文加上標籤 #微信安利君紐崔萊']);
+  assert.equal((await post({playlist: PLAYLIST, description: ''})).description, '#微信安利君紐崔萊');
+  assert.equal((await post({playlist: PLAYLIST, description: '看 #微信安利君紐崔萊'})).description, '看 #微信安利君紐崔萊');
+  assert.equal((await post({})).description, '說明');
+  assert.match((await post({playlist: {title: '2026'}})).done.playlistNote, /手動加入/);
+  assert.deepEqual([hashtag('事業 OPP！'), hashtag('--'), hashtag(undefined)], ['#事業OPP', '', '']);
 });
 
 test('hidden Odysee videos never reach a public playlist', async t => {

@@ -68,7 +68,7 @@
 - 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
   - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制）。
-  - Facebook：Graph API 的 `video_lists` 只能讀取，只能手動加入。
+  - Facebook：Graph API 的 `video_lists` 只能讀取，改在貼文最後加上標籤（`web/js/hashtag.js`，去掉名稱裡的符號）。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
 - Facebook 授權只要求 `pages_show_list`、`pages_read_engagement`、`pages_manage_posts`；Meta 應用程式沒有加上其中任何一個就會顯示「Invalid Scopes」。

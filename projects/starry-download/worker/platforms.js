@@ -3,6 +3,7 @@ import {HttpError, json, readJson} from './http.js';
 import {countedBody, eventStream, openVideo, progress, readCover} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata} from './youtube.js';
+import {hashtag} from '../web/js/hashtag.js';
 
 const MB = 1024 * 1024;
 const NAMES = {gjw: '乾淨世界', facebook: 'Facebook 粉專', odysee: 'Odysee'};
@@ -119,10 +120,14 @@ async function toFacebook({env, video, metadata, cover, playlist, send}) {
     }
   }
 
+  // Graph API 的 video_lists 只能讀取，不能加入影片；改在貼文最後加上標籤分類。
+  const tag = hashtag(playlist?.title);
+  const tagged = metadata.description.split(/\s+/).includes(tag);
+  const description = tag && !tagged ? `${metadata.description}\n\n${tag}`.trim() : metadata.description;
   const live = metadata.privacy === 'public';
   const finish = new FormData();
   for (const [name, value] of Object.entries({
-    upload_phase: 'finish', upload_session_id: session.upload_session_id, title: metadata.title, description: metadata.description,
+    upload_phase: 'finish', upload_session_id: session.upload_session_id, title: metadata.title, description,
     published: String(live), ...(!live && {unpublished_content_type: 'DRAFT'}),
   })) finish.set(name, value);
   if (cover) finish.set('thumb', new Blob([cover.image], {type: cover.mimeType}), cover.mimeType === 'image/png' ? 'cover.png' : 'cover.jpg');
@@ -133,8 +138,7 @@ async function toFacebook({env, video, metadata, cover, playlist, send}) {
   return {
     url: info.permalink_url ? new URL(info.permalink_url, 'https://www.facebook.com').href : `https://www.facebook.com/${target.pageId}`,
     note: live ? 'Facebook 處理完就會公開' : '已存成草稿，可到粉專的 Meta Business Suite 發布',
-    // Graph API 的 video_lists 只能讀取，不能新增清單或加入影片。
-    ...(playlist && {playlist: false, playlistNote: 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
+    ...(playlist && {playlist: false, playlistNote: tag ? `已在貼文加上標籤 ${tag}` : 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
   };
 }
 
