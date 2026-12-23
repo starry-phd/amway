@@ -10,7 +10,8 @@ export function ScrollRow({ children, className = '', row = '', role, label }: {
   const drag = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const [more, setMore] = useState({ left: false, right: false });
   const check = useCallback(() => {
-    const { scrollLeft, clientWidth, scrollWidth } = box.current!;
+    if (!box.current) return; // 換頁的瞬間，大小改變的通知可能比清理早一步
+    const { scrollLeft, clientWidth, scrollWidth } = box.current;
     const left = scrollLeft > 4, right = scrollLeft + clientWidth < scrollWidth - 4;
     setMore(now => now.left === left && now.right === right ? now : { left, right });
   }, []);

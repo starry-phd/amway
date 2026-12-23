@@ -26,7 +26,7 @@ function Profile({ speaker }: { speaker: SpeakerInfo }) {
             <h1 className="text-3xl font-extrabold">{speaker.name}</h1>
             {speaker.rank && <p className="text-lg font-semibold text-brand-ink">{speaker.rank}</p>}
           </div>
-          <RankBadge rank={speaker.rank} size={84} />
+          <RankBadge rank={speaker.rank} size={84} zoom />
         </div>
         <p className="text-lg">共 <b>{speaker.tracks.length}</b> 場錄音，<b>{hours(speaker.seconds)}</b></p>
         <Stars value={speaker.rating} count={speaker.ratingCount} size={24} />

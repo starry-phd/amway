@@ -1,0 +1,237 @@
+/*
+ * 3D 星際。只有選了這一款才會下載，全部寫在 [data-skin=cosmos] 底下，不會影響別款。
+ * 顏色仍然從使用者選的主題色（--brand）推出來。--edge 是東西的「側面」，厚度都靠它。
+ */
+html[data-skin=cosmos] {
+  --page: #eef0fb; --surface: rgb(255 255 255 / .88); --solid: #f8f8ff; --sunken: rgb(255 255 255 / .6); --tint: color-mix(in oklab, var(--brand) 13%, rgb(255 255 255 / .94)); --line: color-mix(in oklab, var(--brand) 20%, #cfd7ee);
+  --ink: #161b38; --muted: #4d577a; --edge: color-mix(in oklab, var(--brand) 26%, #a9b3d8); --lit: rgb(255 255 255 / .95); --cast: rgb(40 48 110 / .35); --well: rgb(60 70 130 / .22);
+  --bar: calc(env(safe-area-inset-bottom) + 86px); --radius-card: 1.4rem;
+}
+html[data-skin=cosmos].dark, html[data-skin=cosmos] .dark {
+  --page: #0a0d22; --surface: color-mix(in oklab, var(--brand) 7%, rgb(24 30 68 / .84)); --solid: color-mix(in oklab, var(--brand) 8%, #161b3e); --sunken: rgb(5 8 26 / .55); --tint: color-mix(in oklab, var(--brand) 38%, rgb(32 38 84 / .92)); --line: color-mix(in oklab, var(--brand) 26%, rgb(150 165 230 / .26));
+  --ink: #f6f8ff; --muted: #b9c2e0; --brand-ink: color-mix(in oklab, var(--brand) 36%, white); --edge: color-mix(in oklab, var(--brand) 26%, #0a0e2c); --lit: rgb(255 255 255 / .26); --cast: rgb(0 0 12 / .75); --well: rgb(0 0 10 / .5);
+}
+html[data-skin=cosmos] body { background: none; }
+.cosmos-stage { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100lvh; pointer-events: none; }
+@layer base { html[data-skin=cosmos] .card { position: relative; } }
+
+/* ── 材質：有厚度的玻璃板、會沉下去的鍵帽、凹槽 ── */
+html[data-skin=cosmos] {
+  & .card, & .mini-player, & .cosmos-console, & .ring-caption { background: linear-gradient(168deg, color-mix(in oklab, var(--surface), white 9%), var(--surface) 40%); border-color: var(--line); box-shadow: 0 1px 0 var(--lit) inset, 0 5px 0 -1px var(--edge), 0 26px 36px -20px var(--cast); }
+  & .card.overflow-hidden { box-shadow: 0 5px 0 -1px var(--edge), 0 26px 36px -20px var(--cast); }
+
+  & .ui-btn:not(.ui-btn-ghost), & .ui-chip:not(.ui-label) { --lift: 5px; --side: var(--edge); transform: translateY(0); box-shadow: 0 1px 0 var(--shine, rgb(255 255 255 / .5)) inset, 0 -3px 8px rgb(0 0 0 / .1) inset, 0 var(--lift) 0 var(--side), 0 calc(var(--lift) + 9px) 18px -7px var(--cast); transition: transform .14s, box-shadow .14s, filter .2s; }
+  & .ui-btn:not(.ui-btn-ghost):active, & .ui-chip:not(.ui-label):active { transform: translateY(calc(var(--lift) - 1px)); box-shadow: 0 2px 6px rgb(0 0 0 / .25) inset, 0 1px 0 var(--side), 0 4px 8px -4px var(--cast); transition-duration: .04s; }
+  & .ui-btn-primary { --side: color-mix(in oklab, var(--brand) 58%, black); background: linear-gradient(color-mix(in oklab, var(--brand) 88%, white), var(--brand) 55%, color-mix(in oklab, var(--brand) 90%, black)); text-shadow: 0 1px 2px rgb(0 0 0 / .35); }
+  & .ui-btn-soft { --side: color-mix(in oklab, var(--brand) 42%, var(--edge)); }
+  & .ui-btn-danger { --side: color-mix(in oklab, var(--bad) 60%, black); }
+  & .ui-btn-outline, & .ui-btn-soft, & .ui-chip { --shine: var(--lit); }
+  & .ui-btn-outline { background: var(--surface); }
+  & .ui-chip:not(.ui-label) { --lift: 3px; margin-bottom: 4px; }
+  & .ui-chip[aria-pressed=true] { --side: color-mix(in oklab, var(--brand) 55%, black); background: linear-gradient(color-mix(in oklab, var(--brand) 86%, white), var(--brand)); transform: translateY(2px); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 1px 0 var(--side), 0 0 18px -2px var(--glow); }
+  & .ui-icon-btn:active { transform: scale(.86) translateY(2px); }
+
+  & .ui-input, & .ui-tabs { background: var(--sunken); box-shadow: 0 3px 9px var(--well) inset, 0 1px 0 var(--lit); }
+  & .ui-input { background: color-mix(in oklab, var(--surface), var(--sunken) 40%); }
+  & .ui-input option { background: var(--solid); color: var(--ink); }
+  & .ui-tabs [role=tab][aria-selected=true] { background: linear-gradient(color-mix(in oklab, var(--brand) 86%, white), var(--brand)); color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .35); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 3px 0 color-mix(in oklab, var(--brand) 55%, black), 0 8px 14px -6px var(--cast); transform: translateY(-1px); }
+  & .ui-switch { box-shadow: 0 3px 7px var(--well) inset, 0 1px 0 var(--lit); }
+  & .ui-switch::after { background: radial-gradient(circle at 34% 28%, #fff 30%, #cfd6ea 78%, #a6b0cd); box-shadow: 0 3px 6px rgb(0 0 0 / .4); transition: transform .3s cubic-bezier(.3, 1.7, .5, 1); }
+
+  /* 播放進度：發光的能量管與圓球 */
+  & [role=slider] > span:first-child { height: .75rem; background: var(--sunken); box-shadow: 0 2px 5px var(--well) inset, 0 1px 0 var(--lit); }
+  & [role=slider] > span:first-child > span { background: linear-gradient(90deg, color-mix(in oklab, var(--brand) 70%, #7c5cff), var(--brand) 60%, color-mix(in oklab, var(--brand) 45%, #ffd98a)); box-shadow: 0 0 14px var(--brand), 0 1px 0 rgb(255 255 255 / .6) inset; }
+  & [role=slider] > span:nth-child(2) { width: 1.75rem; height: 1.75rem; border: 0; background: radial-gradient(circle at 34% 28%, #fff 12%, color-mix(in oklab, var(--brand) 40%, white) 40%, var(--brand) 80%); box-shadow: 0 4px 9px rgb(0 0 0 / .45), 0 0 16px var(--glow); }
+
+  & .ui-sheet { background: radial-gradient(120% 14rem at 50% 0, color-mix(in oklab, var(--brand) 20%, transparent), transparent), var(--solid); border-top: 1px solid var(--lit); box-shadow: 0 -20px 60px -10px rgb(0 0 20 / .7); animation: cosmos-sheet .42s cubic-bezier(.2, 1.1, .3, 1) both; }
+  & dialog::backdrop { background: radial-gradient(circle at 50% 100%, rgb(20 24 70 / .7), rgb(3 5 18 / .82)); }
+  & .ui-toast { box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 4px 0 rgb(0 0 0 / .45), 0 24px 40px -12px rgb(0 0 20 / .8); animation: cosmos-toast .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+  & .ui-toast-reward { background: linear-gradient(100deg, var(--brand), color-mix(in oklab, var(--brand) 55%, #ffb52e)); }
+  & .mini-player { border-radius: 1.4rem; background: linear-gradient(168deg, color-mix(in oklab, var(--solid), white 9%), var(--solid) 40%); }
+  & .play-orb { background: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 40%, white), var(--brand) 58%, color-mix(in oklab, var(--brand) 62%, black)); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 5px 0 color-mix(in oklab, var(--brand) 50%, black), 0 14px 22px -6px var(--cast), 0 0 26px var(--glow); }
+  & .play-orb:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in oklab, var(--brand) 50%, black), 0 0 26px var(--glow); }
+}
+@keyframes cosmos-sheet { from { opacity: 0; transform: perspective(1200px) translateY(45%) rotateX(-24deg) } }
+@keyframes cosmos-toast { from { opacity: 0; transform: perspective(700px) rotateX(-80deg) translateY(20px) } }
+
+/* 新的一頁從遠方飛進來；飛走的那一半在 index.ts */
+html[data-skin=cosmos] #main > :first-child :is(h1, p) { text-shadow: 0 1px 10px var(--page), 0 0 3px var(--page); }
+html[data-skin=cosmos] #main { animation: cosmos-arrive .5s cubic-bezier(.15, .85, .25, 1) backwards; transform-origin: 50% 45vh; }
+@keyframes cosmos-arrive { from { opacity: 0; transform: perspective(1000px) translateZ(-420px) rotateX(5deg) } }
+html[data-skin=cosmos][data-lite] #main { animation: fade .2s ease-out backwards; }
+
+/* ── 上方控制台 ── */
+.cosmos-top { position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .5rem) .625rem .25rem; }
+.cosmos-console { position: relative; display: flex; align-items: center; gap: .25rem; height: 3.75rem; max-width: 80rem; margin-inline: auto; padding-inline: .7rem .4rem; border: 1px solid var(--line); border-radius: 1.4rem; backdrop-filter: blur(14px); }
+.cosmos-coin { position: relative; flex-shrink: 0; width: 38px; height: 38px; transform-style: preserve-3d; animation: coin 9s cubic-bezier(.5, 0, .3, 1) infinite; }
+.cosmos-coin img { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; box-shadow: 0 0 0 2px #ffe3a3, 0 0 14px var(--glow); transform: translateZ(2px); }
+.cosmos-coin img:last-child { transform: rotateY(180deg) translateZ(2px); }
+@keyframes coin { 0%, 62% { transform: perspective(300px) rotateY(0) } 88%, 100% { transform: perspective(300px) rotateY(360deg) } }
+.cosmos-name { white-space: nowrap; font-size: min(1.25rem, 5.4vw); font-weight: 800; letter-spacing: .06em; background: linear-gradient(100deg, var(--brand-ink), var(--ink) 45%, var(--brand-ink)); background-clip: text; color: transparent; }
+.cosmos-link { display: flex; align-items: center; min-height: 2.6rem; padding-inline: 1rem; border-radius: 99px; font-weight: 600; color: var(--muted); transition: transform .15s, color .15s; }
+.cosmos-link:hover { color: var(--brand-ink); transform: translateY(-2px); }
+.cosmos-link[aria-current] { color: #fff; background: linear-gradient(color-mix(in oklab, var(--brand) 86%, white), var(--brand)); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 3px 0 color-mix(in oklab, var(--brand) 55%, black); }
+.cosmos-fuel { display: flex; align-items: center; min-height: 2.5rem; padding-inline: .8rem; border-radius: 99px; font-size: min(1rem, 4.6vw); color: #4a2f00; background: linear-gradient(#ffeeb0, #ffc93f 60%, #f3a71d); box-shadow: 0 1px 0 #fff9 inset, 0 3px 0 #a86a08, 0 8px 14px -6px var(--cast); }
+.cosmos-fuel:active { transform: translateY(2px); box-shadow: 0 1px 0 #a86a08; }
+
+/* ── 底座 ── */
+.cosmos-dock { position: fixed; inset: auto .75rem calc(env(safe-area-inset-bottom) + .7rem); z-index: 30; }
+.cosmos-dock > div { display: flex; max-width: 34rem; margin-inline: auto; border-radius: 1.9rem; border: 1px solid var(--line); background: linear-gradient(color-mix(in oklab, var(--solid), white 10%), color-mix(in oklab, var(--solid) 94%, transparent)); box-shadow: 0 1px 0 var(--lit) inset, 0 6px 0 -1px var(--edge), 0 24px 34px -14px var(--cast); touch-action: none; user-select: none; }
+.cosmos-tab { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: .1rem; min-height: 66px; font-size: min(.8rem, 3.7vw); white-space: nowrap; font-weight: 600; color: var(--muted); -webkit-touch-callout: none; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); }
+.cosmos-key { display: grid; place-items: center; width: 2.9rem; height: 2rem; border-radius: .8rem; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1), background .2s, box-shadow .2s; }
+.cosmos-tab[aria-current] { color: var(--brand-ink); }
+.cosmos-tab[aria-current] .cosmos-key { color: #fff; background: linear-gradient(color-mix(in oklab, var(--brand) 82%, white), var(--brand)); box-shadow: 0 1px 0 rgb(255 255 255 / .55) inset, 0 3px 0 color-mix(in oklab, var(--brand) 55%, black), 0 0 20px var(--glow); transform: translateY(-3px); }
+.cosmos-tab:active .cosmos-key { transform: translateY(1px) scale(.94); }
+.cosmos-hot { transform: translateY(-.9rem) scale(1.22); color: var(--brand-ink); }
+.cosmos-badge { position: absolute; left: 50%; top: .3rem; margin-left: .5rem; min-width: 1.25rem; padding-inline: .25rem; border-radius: 99px; text-align: center; font-size: .75rem; line-height: 1.25rem; color: #fff; background: #e0344b; box-shadow: 0 2px 5px rgb(0 0 0 / .4); }
+.cosmos-tab-orb { font-weight: 800; color: var(--brand-ink); align-content: end; padding-bottom: .55rem; }
+.cosmos-orb { position: relative; display: grid; place-items: center; width: 4rem; height: 4rem; margin-top: -2.4rem; border-radius: 50%; color: #fff; transform-style: preserve-3d; background: radial-gradient(circle at 34% 26%, #fff 2%, #ffe2a0 14%, color-mix(in oklab, var(--brand) 75%, #ff9a3d) 42%, var(--brand) 62%, color-mix(in oklab, var(--brand) 45%, #14052e)); box-shadow: 0 0 0 4px color-mix(in oklab, var(--solid) 85%, transparent), 0 0 22px var(--brand), 0 10px 16px -4px var(--cast), 0 -8px 14px rgb(0 0 0 / .3) inset; transition: transform .15s; }
+.cosmos-tab-orb::before { content: ""; position: absolute; left: 50%; top: -3.3rem; width: 7.4rem; height: 7.4rem; margin-left: -3.7rem; border-radius: 50%; background: radial-gradient(closest-side, var(--brand) 40%, transparent); pointer-events: none; animation: orb-breathe 2.4s ease-in-out infinite alternate; }
+.cosmos-orb svg { filter: drop-shadow(0 2px 3px rgb(0 0 0 / .5)); }
+.cosmos-orb i { position: absolute; inset: -.55rem; border-radius: 50%; border: 2px solid transparent; border-top-color: #ffe3a3; border-right-color: color-mix(in oklab, var(--brand) 50%, white); animation: orb-ring 3.2s linear infinite; }
+.cosmos-orb i:nth-child(2) { inset: -.3rem; border-color: transparent transparent #b9d2ff; animation-duration: 4.6s; animation-direction: reverse; }
+.cosmos-tab-orb:active .cosmos-orb { transform: scale(.88); }
+@keyframes orb-breathe { from { opacity: .15; transform: scale(.8) } to { opacity: .75 } }
+@keyframes orb-ring { from { transform: rotateX(66deg) rotateZ(0) } to { transform: rotateX(66deg) rotateZ(360deg) } }
+
+/* ── 星卡 ── */
+html[data-skin=cosmos] .track-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.3rem), 1fr)); gap: 1rem .8rem; }
+@media (min-width: 640px) { html[data-skin=cosmos] .track-grid { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 1.4rem 1.2rem; } }
+html[data-skin=cosmos] .track-grid > .animate-pulse { height: 20rem; }
+/* 捲到才畫的卡片，影子超出外框會被切掉，所以外框留大一點再用負的邊界拉回來 */
+.star-slot { display: grid; padding: 4px 12px 32px; margin: -4px -12px -24px; pointer-events: none; }
+.star-card { pointer-events: auto; }
+.star-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: .5rem .5rem .1rem; border-radius: 1.35rem; border: 1px solid transparent; background: linear-gradient(170deg, color-mix(in oklab, var(--solid), white 8%), var(--solid) 55%) padding-box, linear-gradient(150deg, var(--gem2), var(--gem) 30%, color-mix(in oklab, var(--gem) 35%, var(--edge)) 60%, var(--gem2)) border-box; border-width: 2px; box-shadow: 0 6px 0 -1px color-mix(in oklab, var(--gem) 26%, var(--edge)), 0 20px 26px -14px var(--cast); transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2, 1.3, .4, 1), box-shadow .3s; }
+.star-card.tilting { transition: transform .08s linear, box-shadow .3s; box-shadow: 0 6px 0 -1px color-mix(in oklab, var(--gem) 26%, var(--edge)), 0 26px 34px -12px var(--cast), 0 0 30px -4px color-mix(in oklab, var(--gem) 70%, transparent); }
+.star-card:has(a:focus-visible) { outline: 3px solid var(--brand); outline-offset: 3px; }
+.star-on { box-shadow: 0 6px 0 -1px color-mix(in oklab, var(--brand) 60%, black), 0 0 34px var(--brand), 0 20px 26px -14px var(--cast); }
+.star-photo { position: relative; overflow: clip; border-radius: .95rem; box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 3px 8px rgb(0 0 0 / .3); }
+.star-photo > img, .star-photo > span:first-child { transform: scale(1.06) translate(calc(var(--ry, 0deg) / 9deg * -2.4%), calc(var(--rx, 0deg) / 9deg * 2.4%)); transition: transform .3s; }
+@supports not (transform: translate(calc(1deg / 1deg * 1%))) { .star-photo > img { transform: none; } }
+/* 全像箔：傾斜時彩虹光跟著手指跑 */
+.star-foil { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / .75), transparent 42%), repeating-linear-gradient(115deg, rgb(255 90 160 / .55) 0 6%, rgb(255 225 110 / .55) 12%, rgb(90 255 190 / .5) 20%, rgb(80 150 255 / .55) 28%, rgb(255 90 160 / .55) 34%) var(--mx, 50%) var(--my, 50%) / 260% 260%; mix-blend-mode: color-dodge; }
+.tilting .star-foil { opacity: .55; }
+.star-play { position: absolute; right: .4rem; bottom: .4rem; z-index: 10; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: #fff; background: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 45%, white), var(--brand) 60%); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 4px 0 color-mix(in oklab, var(--brand) 52%, black), 0 9px 14px rgb(0 0 0 / .5); transition: transform .12s, box-shadow .12s; }
+.star-play:active { transform: translateY(3px); box-shadow: 0 1px 0 color-mix(in oklab, var(--brand) 52%, black); }
+.star-lock { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 1.9rem; padding-inline: .25rem; font-size: .8rem; font-weight: 600; color: #fff; background: rgb(10 13 38 / .84); }
+.star-progress { position: absolute; inset: auto 0 0; height: .4rem; background: rgb(0 0 0 / .5); }
+.star-progress > span { display: block; height: 100%; background: linear-gradient(90deg, #ff9f2e, #ffe08a); box-shadow: 0 0 8px #ffc23d; }
+.star-plate { display: flex; align-items: baseline; gap: .4rem; min-width: 0; margin: .5rem .1rem .1rem; font-weight: 700; color: var(--brand-ink); }
+.star-plate > span { flex-shrink: 0; max-width: 100%; }
+.star-plate > small { font-weight: 600; color: color-mix(in oklab, var(--gem) 45%, var(--ink)); }
+.star-title { margin-inline: .1rem; font-size: 1.05rem; font-weight: 700; line-height: 1.38; }
+.star-card > p:not(.star-plate) { margin-inline: .1rem; }
+.star-actions { position: relative; z-index: 10; display: flex; margin-left: -.15rem; font-size: .9rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.star-actions > * { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; min-width: 3.2rem; padding-inline: .3rem; transition: transform .2s cubic-bezier(.3, 2, .5, 1); }
+.star-actions > :active { transform: scale(.8); }
+.star-actions [aria-pressed=true] { color: #ff6b98; }
+.star-actions [aria-pressed=true] svg { filter: drop-shadow(0 0 6px #ff5f8f); animation: heart-pop .5s cubic-bezier(.3, 2, .5, 1); }
+@keyframes heart-pop { from { transform: scale(.3) rotateY(180deg) } }
+.star-menu { position: absolute; right: .55rem; top: .55rem; z-index: 10; }
+.star-menu .ui-icon-btn { color: #fff; background: rgb(10 13 38 / .5); width: 2.5rem; height: 2.5rem; }
+/* 捲動時從下方翻上來；不支援的瀏覽器直接出現 */
+@supports (animation-timeline: view()) {
+  html[data-skin=cosmos]:not([data-lite]) .track-grid > .star-slot { animation: slot-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 75%; transform-origin: 50% 0; }
+  @keyframes slot-rise { from { opacity: .2; transform: perspective(900px) translateY(50px) rotateX(-34deg) scale(.9) } }
+}
+
+/* ── 首頁星環 ── */
+.star-ring { margin-top: -.25rem; }
+.ring-stage { --w: clamp(9rem, 42vw, 13.5rem); position: relative; height: calc(var(--w) * 1.62); margin-inline: -1rem; perspective: 1100px; perspective-origin: 50% 20%; overflow-x: clip; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ring-stage:active { cursor: grabbing; }
+.ring { --r: calc(var(--w) * .6 / tan(180deg / var(--slots))); position: absolute; left: 50%; top: 47%; transform-style: preserve-3d; transform: translateZ(calc(var(--r) * -1)) rotateX(-5deg) rotateY(var(--turn, 0deg)); }
+.ring-card { position: absolute; width: var(--w); height: calc(var(--w) * 1.12); margin: calc(var(--w) * -.56) calc(var(--w) * -.5); overflow: hidden; border-radius: 1.3rem; border: 3px solid transparent; background: #0c1030 padding-box, linear-gradient(150deg, var(--gem2), var(--gem) 40%, color-mix(in oklab, var(--gem) 40%, #0c1030) 70%, var(--gem2)) border-box; transform: rotateY(var(--at)) translateZ(var(--r)); -webkit-touch-callout: none; }
+.ring-card > img, .ring-card > span:first-child { width: 100%; height: 100%; aspect-ratio: auto; pointer-events: none; }
+.ring-card::after { content: ""; position: absolute; inset: 0; background: #060920; opacity: calc(var(--away, 0) * .92); }
+.ring-label { position: absolute; left: .5rem; top: .5rem; padding: .05rem .6rem; border-radius: 99px; font-size: .85rem; font-weight: 700; color: #2b1a00; background: linear-gradient(#fff0bf, #ffc93f); box-shadow: 0 2px 6px rgb(0 0 0 / .5); }
+.ring-bars { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(5 7 25 / .45); }
+.ring-floor { position: absolute; left: 50%; bottom: -6%; width: 130%; height: 44%; transform: translateX(-50%) rotateX(74deg); border-radius: 50%; background: repeating-radial-gradient(closest-side, color-mix(in oklab, var(--brand) 60%, white) 0 1.5px, transparent 2px 13%), radial-gradient(closest-side, color-mix(in oklab, var(--brand) 60%, transparent), transparent); opacity: .5; mask: radial-gradient(closest-side, #000 30%, transparent); }
+.ring-arrow { position: absolute; top: 40%; z-index: 5; display: none; background: var(--solid); color: var(--brand-ink); box-shadow: 0 1px 0 var(--lit) inset, 0 4px 0 var(--edge), 0 12px 18px -6px var(--cast); }
+@media (pointer: fine) { .ring-arrow { display: inline-grid; } }
+.ring-caption { display: flex; align-items: center; gap: .9rem; min-height: 5.4rem; max-width: 34rem; margin-inline: auto; padding: .7rem .8rem .7rem 1.1rem; border: 1px solid var(--line); border-radius: 1.4rem; }
+.orb-play { position: relative; display: grid; flex-shrink: 0; place-items: center; width: 3.9rem; height: 3.9rem; border-radius: 50%; color: #fff; background: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 35%, white), var(--brand) 58%, color-mix(in oklab, var(--brand) 60%, black)); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 5px 0 color-mix(in oklab, var(--brand) 50%, black), 0 12px 20px -4px var(--cast), 0 0 24px var(--glow); transition: transform .12s, box-shadow .12s; }
+.orb-play::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(#ffd34d var(--done), color-mix(in oklab, var(--ink) 18%, transparent) 0); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.orb-play:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in oklab, var(--brand) 50%, black), 0 0 24px var(--glow); }
+
+/* ── 錄音頁：照片與軌道 ── */
+html[data-skin=cosmos] .track-hero { background: linear-gradient(rgb(16 20 56 / .5), rgb(10 13 40 / .82)); border: 1px solid rgb(255 255 255 / .16); box-shadow: 0 1px 0 rgb(255 255 255 / .3) inset, 0 7px 0 -1px color-mix(in oklab, var(--brand) 26%, #0a0e2c), 0 34px 50px -24px rgb(0 0 20 / .7); }
+.orbit { position: relative; display: block; width: 100%; aspect-ratio: 1; perspective: 900px; }
+.orbit-player { margin-block: .5rem; }
+.orbit-aura { position: absolute; inset: -6%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 65%, transparent), color-mix(in oklab, var(--brand) 40%, transparent) 55%, transparent); opacity: .5; transition: opacity .6s; }
+.orbit-on .orbit-aura { opacity: 1; animation: aura 1.1s ease-in-out infinite alternate; }
+@keyframes aura { to { transform: scale(1.12) } }
+.orbit-world { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateX(calc(var(--rx, 0deg) * 1.6)) rotateY(calc(var(--ry, 0deg) * 1.6)); transition: transform .6s cubic-bezier(.2, 1.3, .4, 1); }
+.orbit:not(.tilting) .orbit-world { animation: sway 9s ease-in-out infinite; }
+.tilting .orbit-world { transition: transform .08s linear; }
+@keyframes sway { 0%, 100% { transform: rotateX(3deg) rotateY(-11deg) } 50% { transform: rotateX(-3deg) rotateY(11deg) } }
+.orbit-photo { position: absolute; inset: 9%; border-radius: 1.7rem; transform-style: preserve-3d; }
+.orbit-photo > img, .orbit-photo > span:not([class]) { position: absolute; inset: 0; height: 100%; border-radius: inherit; }
+.orbit-photo > img { box-shadow: 0 0 0 3px color-mix(in oklab, var(--gem) 70%, white); }
+.orbit-edge { position: absolute; inset: 0; border-radius: inherit; background: color-mix(in oklab, var(--gem) 45%, #0c1030); transform: translateZ(calc(var(--layer) * -5px)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--gem) 45%, #0c1030); }
+.orbit-ring { position: absolute; inset: -13%; translate: 0 13%; border-radius: 50%; transform-style: preserve-3d; animation: orbit-a 14s linear infinite; }
+.orbit-ring + .orbit-ring { inset: -4%; animation: orbit-b 19s linear infinite reverse; }
+.orbit-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 90deg, color-mix(in oklab, var(--gem) 25%, transparent), var(--gem) 30%, #fff 34%, color-mix(in oklab, var(--gem2) 40%, transparent) 50%, var(--gem2) 78%, #fff 82%, color-mix(in oklab, var(--gem) 25%, transparent)); mask: radial-gradient(closest-side, transparent calc(100% - 9px), rgb(0 0 0 / .45) calc(100% - 8px), rgb(0 0 0 / .45) calc(100% - 5px), #000 calc(100% - 4px)); }
+.orbit-on .orbit-ring { animation-duration: 4.5s; }
+.orbit-on .orbit-ring + .orbit-ring { animation-duration: 6s; }
+@keyframes orbit-a { from { transform: rotateY(-14deg) rotateX(77deg) rotateZ(0) } to { transform: rotateY(-14deg) rotateX(77deg) rotateZ(360deg) } }
+@keyframes orbit-b { from { transform: rotateY(28deg) rotateX(66deg) rotateZ(0) } to { transform: rotateY(28deg) rotateX(66deg) rotateZ(360deg) } }
+.orbit-ring i { position: absolute; left: 50%; top: -3px; width: 13px; height: 13px; margin-left: -6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 30%, var(--gem)); }
+.orbit-ring i:nth-child(2) { top: auto; bottom: -3px; background: radial-gradient(circle at 35% 30%, #fff 30%, var(--gem2)); }
+
+/* ── 獎章 ── */
+.medal { position: relative; display: inline-block; flex-shrink: 0; perspective: 420px; }
+.medal-swing { position: absolute; inset: 0; transform-origin: 50% 8%; }
+.medal img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 1px 0 color-mix(in oklab, var(--gem) 45%, #2a1c00)) drop-shadow(0 1.5px 0 color-mix(in oklab, var(--gem) 35%, #1a1000)); }
+.medal-big img, .medal-big .medal-shine { scale: 1.3; }
+.medal-big .medal-swing { animation: medal-swing 5.5s ease-in-out infinite; }
+.medal-big::before { content: ""; position: absolute; inset: -24%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 38%, transparent), transparent); animation: medal-breathe 3.6s ease-in-out infinite; }
+.medal-shine { position: absolute; inset: 0; mask: var(--badge) center / contain no-repeat; background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / .95) 50%, transparent 60%) 130% 0 / 260% 100% no-repeat; animation: medal-shine-pass 5.5s ease-in-out infinite; }
+.medal-zoom:active { transform: scale(.88); }
+@keyframes medal-swing { 0%, 100% { transform: rotateY(-34deg) rotateZ(-2deg) } 50% { transform: rotateY(34deg) rotateZ(2deg) } }
+@keyframes medal-breathe { 0%, 100% { opacity: .35; transform: scale(.88) } 50% { opacity: .9; transform: scale(1.06) } }
+@keyframes medal-shine-pass { 0%, 30% { background-position: 130% 0 } 60%, 100% { background-position: -30% 0 } }
+.crown-art { display: grid; place-items: center; width: min(100%, 22rem); height: 13.5rem; }
+
+/* ── 頒獎台 ── */
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; max-width: 30rem; margin: 1rem auto 1.75rem; padding-inline: .5rem; perspective: 1000px; perspective-origin: 50% -30%; }
+.podium-spot { --h: 4.6rem; --metal: #e09a62; --metal2: #7c4520; position: relative; display: grid; justify-items: center; transform-style: preserve-3d; animation: podium-rise .9s cubic-bezier(.2, 1.35, .4, 1) both; }
+.podium-2 { --h: 6.2rem; --metal: #e3e9f5; --metal2: #7783a0; }
+.podium-1 { --h: 8.2rem; --metal: #ffd65c; --metal2: #a86a08; z-index: 1; }
+@keyframes podium-rise { from { opacity: 0; transform: translateY(9rem) scale(.8) } }
+.podium-face { display: grid; width: 4.75rem; height: 4.75rem; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 4px var(--metal), 0 5px 0 4px var(--metal2), 0 0 28px color-mix(in oklab, var(--metal) 60%, transparent); animation: podium-float 3.4s ease-in-out infinite alternate; }
+.podium-1 .podium-face { width: 6rem; height: 6rem; }
+.podium-face > * { width: 100% !important; height: 100% !important; }
+@keyframes podium-float { to { transform: translateY(-7px) } }
+.podium-name { max-width: 100%; margin-top: .9rem; padding-inline: .3rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: center; font-size: .98rem; line-height: 1.3; }
+.podium-block { position: relative; display: grid; align-content: center; justify-items: center; width: 100%; height: var(--h); margin-top: 1.3rem; color: #241500; }
+.podium-block i { position: absolute; inset: 0; background: linear-gradient(100deg, color-mix(in oklab, var(--metal) 82%, black), var(--metal) 30%, #fff 46%, var(--metal) 62%, color-mix(in oklab, var(--metal) 70%, black)); border-radius: 0 0 .5rem .5rem; box-shadow: 0 16px 24px -10px var(--cast); }
+.podium-block i:nth-child(2) { inset: -.95rem 0 auto; height: 1rem; border-radius: 0; background: linear-gradient(90deg, color-mix(in oklab, var(--metal) 90%, white), #fff, color-mix(in oklab, var(--metal) 90%, white)); clip-path: polygon(9% 0, 91% 0, 100% 100%, 0 100%); box-shadow: none; }
+.podium-block i:nth-child(3) { inset: auto 0 0; height: .5rem; background: var(--metal2); box-shadow: none; }
+.podium-block b, .podium-block small { position: relative; }
+.podium-block b { font-size: 2.4rem; font-weight: 900; line-height: 1; text-shadow: 0 1px 0 rgb(255 255 255 / .7), 0 -1px 0 rgb(0 0 0 / .25); }
+.podium-block small { font-size: .88rem; font-weight: 700; }
+
+/* ── 電池能量槽 ── */
+html[data-skin=cosmos] .battery-hero { min-height: 196px; padding-right: 118px; white-space: nowrap; background: linear-gradient(150deg, color-mix(in oklab, var(--brand) 60%, rgb(20 24 66 / .9)), rgb(12 15 46 / .92)); box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 6px 0 -1px color-mix(in oklab, var(--brand) 30%, #0a0e2c), 0 30px 44px -22px var(--cast); }
+html[data-skin=cosmos] .battery-hero p { flex-wrap: wrap; }
+@media (width < 40rem) { html[data-skin=cosmos] .battery-hero .ui-btn { margin-left: 0; } }
+/* 用 px：放大字級時玻璃槽不跟著變大，才不會壓到數字 */
+.cell { position: absolute; right: 20px; top: 50%; width: clamp(50px, calc(100% - 12.4rem), 84px); height: 152px; margin-top: -76px; transform: perspective(500px) rotateY(-16deg) rotateX(4deg); }
+.cell-cap { position: absolute; inset: 0 17% auto; height: .8rem; border-radius: .5rem .5rem 0 0; background: linear-gradient(90deg, #8b94b5, #fff 35%, #a7b0cc 70%, #5f6888); }
+.cell-base { inset: auto 6% 0; height: .7rem; border-radius: 0 0 .7rem .7rem; }
+.cell-glass { position: absolute; inset: .8rem 0 .55rem; overflow: hidden; border-radius: 1.1rem; border: 2px solid rgb(255 255 255 / .55); background: linear-gradient(90deg, rgb(255 255 255 / .3), rgb(255 255 255 / .04) 30%, rgb(255 255 255 / .04) 70%, rgb(255 255 255 / .22)); box-shadow: 0 0 26px color-mix(in oklab, #ffd34d 50%, transparent), 0 0 14px rgb(0 0 0 / .4) inset; }
+.cell-fluid { position: absolute; inset: auto 0 0; height: var(--level); animation: cell-fill 1.6s cubic-bezier(.2, .9, .3, 1) both; }
+.cell-fluid::after { content: ""; position: absolute; inset: .7rem 0 0; background: linear-gradient(90deg, #d97b00, #ffcb3d 30%, #ffe58c 50%, #ffc02e 70%, #c96a00); }
+.cell-fluid i { position: absolute; left: -60%; top: 0; width: 220%; aspect-ratio: 1; border-radius: 41%; background: #ffe9a0; animation: cell-wave 6s linear infinite; }
+.cell-fluid i:last-child { top: .2rem; background: #ffc93f; animation-duration: 8s; animation-direction: reverse; }
+.cell-glass u { position: absolute; bottom: -10%; width: .45rem; height: .45rem; border-radius: 50%; border: 1.5px solid rgb(255 255 255 / .9); animation: cell-bubble 3s ease-in infinite; }
+.cell-shine { position: absolute; left: 14%; top: 5%; width: 15%; height: 88%; border-radius: 99px; background: linear-gradient(rgb(255 255 255 / .85), rgb(255 255 255 / .1)); }
+@keyframes cell-fill { from { height: 0 } }
+@keyframes cell-wave { to { transform: rotate(360deg) } }
+@keyframes cell-bubble { to { transform: translateY(-8.5rem) translateX(.3rem); opacity: 0 } }
+
+/* 省電模式與減少動態：停掉一直轉的東西，立體的樣子都還在 */
+html[data-lite] :is(.cosmos-coin, .cosmos-orb i, .orbit-world, .orbit-ring, .orbit-aura, .medal-swing, .medal-shine, .podium-face, .cell-fluid i, .cell-glass u), html[data-lite] .cosmos-tab-orb::before, html[data-lite] .medal-big::before { animation: none; }
+html[data-lite] .cosmos-orb i { transform: rotateX(66deg); }
+html[data-lite] .orbit-ring { transform: rotateY(-14deg) rotateX(77deg); }
+html[data-lite] .orbit-ring + .orbit-ring { transform: rotateY(28deg) rotateX(66deg); }

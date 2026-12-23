@@ -1,0 +1,49 @@
+# 介面模組
+
+整個網站的樣子可以一款一款換。每一款是 `app/web/skins/` 裡的一個資料夾，在 `registry.ts` 登記後，第一次進首頁的選擇畫面和「介面設定」頁會自動列出來。使用者選的那款存在他的裝置（`echo_skin`），下次打開直接用。
+
+```
+types.ts        約定：一款介面可以提供什麼（SkinParts、SkinModule、SkinInfo）
+registry.ts     登記：有哪些款、預設哪一款
+runtime.tsx     載入、切換、記住；part() 讓零件可以被換掉
+cue.ts          事件：頁面說「按了讚」，由目前的介面決定要不要發聲、震動、噴愛心
+kit/            每一款都能用的工具：音效合成、震動、傾斜、噴發、開關設定
+FirstChoice、Chooser、SkinPreview   第一次選擇的畫面
+flat/           平面經典。什麼都沒換，就是每個零件的底
+cosmos/         3D 星際（預設）
+```
+
+## 新增第三款
+
+1. 建 `skins/<代碼>/Preview.tsx`：選擇畫面上的小預覽，放在 4:5 的框裡，用 `cqw`、`cqh` 當單位。
+2. 建 `skins/<代碼>/index.ts`，把這款的樣式檔 import 進來，然後：
+
+   ```ts
+   export default {
+     parts: { TrackCard: PaperCard },              // 只寫想換的，其他自動用平面版
+     paint: { light: '#fff8ec', dark: '#1d1710' }, // 載入前的底色
+     mount() { /* 掛背景、接聲音 */ return () => { /* 全部收掉 */ }; }
+   } satisfies SkinModule;
+   ```
+3. 在 `registry.ts` 加一筆。`options` 寫這款用得到哪些設定（音效、震動、省電模式）。
+4. `npx tsc --noEmit && node --import tsx --test tests/skins.test.ts`
+
+要改預設，改 `registry.ts` 的 `DEFAULT_SKIN`，再把 `public/boot.js` 裡第一次來的底色一起換掉（測試會檢查兩邊一致）。
+
+## 規則
+
+- **樣式一定要寫在 `[data-skin=<代碼>]` 底下，或只用自己的類別名稱**。換成別款後，載入過的樣式檔還留在頁面上。動畫名稱也不能和別人重複。
+- 顏色改 `--brand` 以外的色名就好（`--surface`、`--ink`、`--line`…），24 種主題色和深淺色會自動正確。
+- 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。平面版沒有用到它們，改了不會影響別款。
+- 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
+- 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，原本的元件改成 `export const X = part('X', 原本的元件)`。
+- 大型套件（例如 three.js）要用 `lazy()`，用到才下載。
+- 遵守 `prefers-reduced-motion`；沒有人操作、分頁在背景、被視窗蓋住時，動畫要放慢或停下。
+- 絕對不要把播放錄音的 `<audio>` 接進 WebAudio：手機鎖定畫面會停止播放。
+
+## 3D 星際怎麼做的
+
+- `stage/`：背景的銀河，自己寫的 WebGL，十幾 KB。每一頁有自己的天體，換頁時曲速飛過去。跑不動會先降解析度，再拿掉水晶；25 秒沒人碰放慢，90 秒停下。
+- `cosmos.css`：材質與厚度。`--edge` 是東西的側面。
+- `three/`：召喚抽卡、獎章館、皇冠。獎章是把原本的圖沿邊緣長出厚度，新增獎章圖不用另外建模。
+- 裝置不支援 WebGL，或使用者要求減少動態效果時，召喚會改用平面版。

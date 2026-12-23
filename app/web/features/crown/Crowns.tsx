@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { to } from '../../core/links';
 import { useMe, useTracks } from '../../core/query';
+import { part } from '../../skins/runtime';
 import { Avatar, Page } from '../../ui';
 
 /** 照片代碼、姓名、名言。照片在 R2 的 Success_Crown/，故事頁在安麗官網，兩邊用同一個代碼。 */
@@ -30,13 +31,15 @@ const Ring = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
+const CrownArt = part('CrownArt', () => <Crown className="size-12 text-star" aria-hidden />);
+
 export default function Crowns() {
   const me = useMe();
   const { data: tracks = [] } = useTracks();
   return (
     <Page title="臺灣皇冠大使" hideTitle wide>
       <header className="mb-6 grid justify-items-center gap-1 pt-4 text-center">
-        <Crown className="size-12 text-star" aria-hidden />
+        <CrownArt />
         <h1 className="text-3xl font-extrabold text-brand-ink">臺灣皇冠大使</h1>
         {me && <p className="text-muted">下一位，就是{me.name}</p>}
       </header>

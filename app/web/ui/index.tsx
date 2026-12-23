@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttribut
 import { Link } from 'wouter';
 import type { Person } from '../../shared/types';
 import { formatBatteries } from '../../shared/battery';
+import { cue } from '../skins/cue';
 import { ScrollRow } from './ScrollRow';
 
 export { ScrollRow };
@@ -22,7 +23,7 @@ const SIZES = { sm: 'min-h-10 px-3.5 text-sm gap-1.5', md: 'min-h-12 px-5 gap-2'
 
 type ButtonLook = { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES; icon?: LucideIcon; busy?: boolean; block?: boolean };
 const buttonClass = ({ variant = 'primary', size = 'md', block }: ButtonLook, extra?: string) => cx(
-  'inline-flex items-center justify-center rounded-full font-semibold text-center transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none',
+  `ui-btn ui-btn-${variant} inline-flex items-center justify-center rounded-full font-semibold text-center transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none`,
   VARIANTS[variant], SIZES[size], block && 'w-full', extra
 );
 
@@ -45,7 +46,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
   { label, icon: Icon, active, filled, className, type = 'button', ...rest }, ref) {
   return (
     <button ref={ref} type={type} aria-label={label} title={label} aria-pressed={active} className={cx(
-      'inline-grid size-11 shrink-0 place-items-center rounded-full transition duration-150 active:scale-90 disabled:opacity-40',
+      'ui-icon-btn inline-grid size-11 shrink-0 place-items-center rounded-full transition duration-150 active:scale-90 disabled:opacity-40',
       active ? 'text-brand-ink bg-tint' : 'text-muted hover:bg-tint hover:text-brand-ink', className)} {...rest}>
       <Icon className="size-[1.35rem]" fill={filled ? 'currentColor' : 'none'} aria-hidden />
     </button>
@@ -58,7 +59,7 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
 export function Page({ title, subtitle, actions, children, wide, hideTitle }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean; hideTitle?: boolean }) {
   useEffect(() => { document.title = title === '繁星回聲' ? title : `${title}｜繁星回聲`; }, [title]);
   return (
-    <main id="main" className={cx('mx-auto w-full px-4 pb-10 pt-4 sm:px-6 animate-fade', wide ? 'max-w-7xl' : 'max-w-3xl')}>
+    <main id="main" className={cx('ui-page mx-auto w-full px-4 pb-10 pt-4 sm:px-6 animate-fade', wide ? 'max-w-7xl' : 'max-w-3xl')}>
       <div className={cx('mb-5 flex flex-wrap items-center gap-x-4 gap-y-3', hideTitle && 'sr-only')}>
         <div className="min-w-0 flex-1"><h1 className="text-2xl font-bold">{title}</h1>{subtitle && <p className="text-muted">{subtitle}</p>}</div>
         {actions}
@@ -78,10 +79,10 @@ export function Card({ children, className, title, actions }: { children: ReactN
 }
 
 export function Chip({ children, active, onClick, href, icon: Icon, className }: { children: ReactNode; active?: boolean; onClick?: () => void; href?: string; icon?: LucideIcon; className?: string }) {
-  const look = cx('inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition', active ? 'bg-brand text-white' : 'bg-tint text-brand-ink', className);
+  const look = cx('ui-chip inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition', active ? 'bg-brand text-white' : 'bg-tint text-brand-ink', className);
   const content = <>{Icon && <Icon className="size-4" aria-hidden />}{children}</>;
   if (href) return <Link href={href} className={look}>{content}</Link>;
-  return onClick ? <button type="button" aria-pressed={active} onClick={onClick} className={look}>{content}</button> : <span className={cx(look, 'min-h-7 px-2.5 text-xs')}>{content}</span>;
+  return onClick ? <button type="button" aria-pressed={active} onClick={onClick} className={look}>{content}</button> : <span className={cx(look, 'ui-label min-h-7 px-2.5 text-xs')}>{content}</span>;
 }
 
 /** 正在播放的跳動音柱。高度用 className 給。 */
@@ -90,9 +91,9 @@ export const PlayingBars = ({ className }: { className?: string }) => <span aria
 /** 同一頁的分頁切換；選項多時可以左右滑。 */
 export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (value: T) => void; options: { value: T; label: ReactNode }[]; label: string }) {
   return (
-    <ScrollRow role="tablist" label={label} className="overflow-clip rounded-full border border-line bg-sunken" row="gap-1 p-1">
+    <ScrollRow role="tablist" label={label} className="ui-tabs overflow-clip rounded-full border border-line bg-sunken" row="gap-1 p-1">
       {options.map(option => (
-        <button key={option.value} type="button" role="tab" aria-selected={value === option.value} onClick={() => onChange(option.value)}
+        <button key={option.value} type="button" role="tab" aria-selected={value === option.value} onClick={() => { cue('select'); onChange(option.value); }}
           className={cx('min-h-10 flex-1 whitespace-nowrap rounded-full px-4 font-semibold transition', value === option.value ? 'bg-surface text-brand-ink shadow-card' : 'text-muted')}>{option.label}</button>
       ))}
     </ScrollRow>
@@ -101,7 +102,7 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
 
 // ── 表單 ────────────────────────────────────────────────────────────────────
 
-const INPUT = 'w-full min-h-12 rounded-2xl border border-line bg-surface px-4 text-ink placeholder:text-muted/80 transition focus:border-brand focus:outline-none focus:ring-4 focus:ring-[var(--glow)] aria-[invalid=true]:border-bad disabled:opacity-60';
+const INPUT = 'ui-input w-full min-h-12 rounded-2xl border border-line bg-surface px-4 text-ink placeholder:text-muted/80 transition focus:border-brand focus:outline-none focus:ring-4 focus:ring-[var(--glow)] aria-[invalid=true]:border-bad disabled:opacity-60';
 
 export function Field({ label, hint, error, required, children }: { label: ReactNode; hint?: ReactNode; error?: string; required?: boolean; children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode }) {
   const id = useId();
@@ -123,8 +124,8 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
   return (
     <label className="flex min-h-12 items-center gap-3">
       <span className="min-w-0 flex-1"><span className="block font-semibold">{label}</span>{hint && <span className="block text-sm text-muted">{hint}</span>}</span>
-      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
-      <span aria-hidden className="relative h-8 w-14 shrink-0 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50 after:absolute after:left-1 after:top-1 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-6" />
+      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => { cue(event.target.checked ? 'toggle-on' : 'toggle-off'); onChange(event.target.checked); }} />
+      <span aria-hidden className="ui-switch relative h-8 w-14 shrink-0 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50 after:absolute after:left-1 after:top-1 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-6" />
     </label>
   );
 }
@@ -195,6 +196,7 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
     const dialog = ref.current;
     if (!open || !dialog) return;
     dialog.showModal();
+    cue('open');
     dialog.querySelector('h2')?.focus();
     const overflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
@@ -208,13 +210,14 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
       removeEventListener('popstate', onPop);
       document.documentElement.style.overflow = overflow;
       dialog.close();
+      cue('close');
       if (!popped && history.state?.sheet === marker.sheet) history.back();
     };
   }, [open]);
   if (!open) return null;
   return (
     <dialog ref={ref} aria-label={typeof title === 'string' ? title : undefined} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-      className={cx('fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[1.75rem] border-0 bg-surface p-0 text-ink shadow-float open:flex animate-[sheet_.32s_var(--ease-out)_both] sm:inset-0 sm:m-auto sm:h-fit sm:rounded-[1.75rem] sm:animate-rise', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
+      className={cx('ui-sheet fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[1.75rem] border-0 bg-surface p-0 text-ink shadow-float open:flex animate-[sheet_.32s_var(--ease-out)_both] sm:inset-0 sm:m-auto sm:h-fit sm:rounded-[1.75rem] sm:animate-rise', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
       <header className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2"><h2 tabIndex={-1} className="min-w-0 flex-1 text-lg font-bold outline-none">{title}</h2><IconButton label="關閉" icon={X} onClick={onClose} /></header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
       {footer && <footer className="flex gap-3 border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+.9rem)] pt-3">{footer}</footer>}

@@ -1,17 +1,17 @@
-import { ALargeSmall, BarChart3, BatteryCharging, Bell, BookOpen, Crown, Download, Heart, History, House, LogIn, LogOut, Menu, Mic, Moon, Palette, ScrollText, Settings, Sparkles, Sun, UploadCloud, User, Users, type LucideIcon } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { BarChart3, Bell, House, Menu, Moon, Sparkles, Sun, User, type LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { askLogin, logout } from '../core/login';
+import { askLogin } from '../core/login';
 import { to } from '../core/links';
 import { useMe } from '../core/query';
-import { FONT_ZOOMS, PALETTES, setDark, setPalette, setZoom, surprisePalette, theme } from '../core/theme';
+import { setDark, theme } from '../core/theme';
 import { UploadElsewhere } from '../features/studio/UploadProgress';
-import { install } from '../install/banner';
 import { MiniPlayer } from '../player/MiniPlayer';
 import { PlayerSheet } from '../player/PlayerSheet';
 import { player } from '../player/engine';
-import { Avatar, Batteries, Button, IconButton, Sheet, cx } from '../ui';
-import { toast } from '../ui/feedback';
+import { part } from '../skins/runtime';
+import { Avatar, Batteries, Button, IconButton, cx } from '../ui';
+import { MainMenu } from './MainMenu';
 
 const STARS = Array.from({ length: 14 }, (_, i) => ({ left: `${(i * 37 + 9) % 100}%`, top: `${(i * 53 + 17) % 86}%`, delay: `${(i * 0.7) % 3.6}s`, size: 5 + i % 4 * 3 }));
 const Twinkles = () => (
@@ -29,65 +29,6 @@ function Logo() {
   );
 }
 
-function MenuLink({ href, icon: Icon, children, badge, onGo }: { href: string; icon: LucideIcon; children: ReactNode; badge?: ReactNode; onGo: () => void }) {
-  const [path] = useLocation();
-  return <Link href={href} onClick={onGo} aria-current={path === href ? 'page' : undefined} className="flex min-h-12 items-center gap-3 rounded-2xl px-3 font-semibold hover:bg-tint aria-[current=page]:bg-tint aria-[current=page]:text-brand-ink"><Icon className="size-5 text-brand-ink" aria-hidden /><span className="flex-1">{children}</span>{badge}</Link>;
-}
-
-/** 外觀：主題色、深淺色、字級。設定頁和選單共用。 */
-export function Appearance() {
-  const { palette, dark, zoom } = theme.use(state => state);
-  return (
-    <div className="grid gap-4">
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" className="flex-1" icon={dark ? Sun : Moon} onClick={() => setDark(!dark)}>{dark ? '淺色' : '深色'}</Button>
-        <Button size="sm" variant="outline" className="flex-1" icon={Palette} onClick={() => toast.ok(`今天的心情是「${surprisePalette()}」`)}>好心情</Button>
-      </div>
-      <div className="flex items-center gap-2" role="group" aria-label="字級">
-        <ALargeSmall className="size-6 text-muted" aria-hidden />
-        {FONT_ZOOMS.map((value, i) => <button key={value} type="button" aria-pressed={zoom === value} aria-label={`字級 ${Math.round(value * 100)}%`} onClick={() => setZoom(value)} style={{ fontSize: `${14 + i * 3}px` }} className={cx('grid min-h-11 flex-1 place-items-center rounded-xl font-bold', zoom === value ? 'bg-brand text-white' : 'bg-tint text-brand-ink')}>字</button>)}
-      </div>
-      <div className="grid grid-cols-8 gap-1.5" role="group" aria-label="主題顏色">
-        {PALETTES.map(([id, name, color]) => <button key={id} type="button" aria-label={name} title={name} aria-pressed={palette === id} onClick={() => setPalette(id)} className="grid aspect-square place-items-center rounded-full"><span className={cx('size-8 rounded-full border-2 border-surface ring-2', palette === id ? 'ring-ink' : 'ring-transparent')} style={{ background: color }} /></button>)}
-      </div>
-    </div>
-  );
-}
-
-function MainMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const me = useMe();
-  const staff = me && me.role !== 'member';
-  return (
-    <Sheet open={open} onClose={onClose} title="選單">
-      <nav aria-label="主選單" className="grid gap-1">
-        {me
-          ? <Link href={to.me} onClick={onClose} className="mb-2 flex items-center gap-3 rounded-2xl bg-tint p-3"><Avatar person={me} size={52} /><span className="min-w-0 flex-1"><b className="block truncate text-lg">{me.name}</b><span className="text-sm text-muted">{me.rankStatus === 'pending' ? '獎銜審核中' : me.rank}</span></span><Batteries amount={me.batteries} className="text-brand-ink" /></Link>
-          : <Button block size="lg" icon={LogIn} className="mb-2" onClick={() => { onClose(); askLogin(); }}>登入會員</Button>}
-        <MenuLink href={to.home} icon={House} onGo={onClose}>首頁</MenuLink>
-        <MenuLink href={to.speakers} icon={Mic} onGo={onClose}>講師</MenuLink>
-        <MenuLink href={to.rankings} icon={BarChart3} onGo={onClose}>排行榜</MenuLink>
-        <MenuLink href={to.crowns} icon={Crown} onGo={onClose}>臺灣皇冠大使</MenuLink>
-        {me && <>
-          <MenuLink href={to.history} icon={History} onGo={onClose}>收聽紀錄</MenuLink>
-          <MenuLink href={to.favorites} icon={Heart} onGo={onClose}>我的收藏</MenuLink>
-          <MenuLink href={to.battery} icon={BatteryCharging} onGo={onClose}>我的電池</MenuLink>
-          <MenuLink href={to.notifications} icon={Bell} onGo={onClose} badge={me.unread > 0 && <span className="rounded-full bg-brand px-2 text-sm font-bold text-white">{me.unread}</span>}>通知</MenuLink>
-          <MenuLink href={to.team} icon={Users} onGo={onClose}>我的組織</MenuLink>
-        </>}
-        {(me?.canUpload || staff) && <hr className="my-2 border-line" />}
-        {me?.canUpload && <MenuLink href={to.studio} icon={UploadCloud} onGo={onClose}>音檔管理</MenuLink>}
-        {staff && <MenuLink href={to.manage} icon={Settings} onGo={onClose}>後台管理</MenuLink>}
-        <hr className="my-2 border-line" />
-        <MenuLink href={to.guide} icon={BookOpen} onGo={onClose}>使用教學</MenuLink>
-        <MenuLink href={to.changelog} icon={ScrollText} onGo={onClose}>更新紀錄</MenuLink>
-        <button type="button" onClick={() => { onClose(); void install(); }} className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left font-semibold hover:bg-tint"><Download className="size-5 text-brand-ink" aria-hidden />安裝到手機桌面</button>
-        <div className="mt-3 rounded-2xl bg-sunken p-4"><Appearance /></div>
-        {me && <Button variant="ghost" icon={LogOut} className="mt-2" onClick={() => { onClose(); void logout().catch(toast.error); }}>登出</Button>}
-      </nav>
-    </Sheet>
-  );
-}
-
 function Tab({ href, icon: Icon, children, badge, onClick }: { href?: string; icon: LucideIcon; children: string; badge?: number; onClick?: () => void }) {
   const [path] = useLocation();
   const active = href && (href === '/' ? path === '/' || path.startsWith('/track/') : path.startsWith(href));
@@ -96,7 +37,8 @@ function Tab({ href, icon: Icon, children, badge, onClick }: { href?: string; ic
   return href ? <Link href={href} aria-current={active ? 'page' : undefined} className={look}>{inside}</Link> : <button type="button" onClick={onClick} className={look}>{inside}</button>;
 }
 
-export function Shell({ children, onLucky }: { children: ReactNode; onLucky: () => void }) {
+/** 整個網站的外框：上方列、底部選單、播放器。換介面時整個換掉。 */
+export const Shell = part('Frame', function FlatShell({ children, onLucky }) {
   const me = useMe();
   const [menu, setMenu] = useState(false);
   const [path] = useLocation();
@@ -139,4 +81,4 @@ export function Shell({ children, onLucky }: { children: ReactNode; onLucky: () 
       <MainMenu open={menu} onClose={() => setMenu(false)} />
     </div>
   );
-}
+});

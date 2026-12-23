@@ -1,0 +1,14 @@
+.cp { position: absolute; inset: 0; perspective: 120cqw; overflow: hidden; background: radial-gradient(60% 40% at 80% 12%, color-mix(in oklab, var(--brand) 60%, #6a4bff), transparent 70%), radial-gradient(80% 50% at 10% 60%, #1d4d9c, transparent 70%), radial-gradient(1px 1px at 20% 20%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 45%, #fff, transparent), radial-gradient(1px 1px at 40% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 88% 78%, #ffe9b8, transparent), #070a1c; }
+.cp i, .cp b, .cp > span { display: block; }
+.cp-planet { position: absolute; right: -8cqw; top: -4cqh; width: 46cqw; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #ffe3f1, var(--brand) 38%, #1a0f3a 78%); box-shadow: 0 0 14cqw color-mix(in oklab, var(--brand) 70%, transparent); }
+.cp-ring { position: absolute; left: 50%; top: 42%; transform-style: preserve-3d; animation: cp-turn 14s linear infinite; }
+.cp-ring i { position: absolute; width: 30cqw; height: 38cqw; margin: -19cqw -15cqw; border-radius: 4cqw; border: .8cqw solid rgb(255 255 255 / .85); background: linear-gradient(150deg, #ffd9f0, var(--brand) 45%, #2a1c6e); box-shadow: 0 0 5cqw color-mix(in oklab, var(--brand) 60%, transparent); transform: rotateY(calc(var(--i) * 60deg)) translateZ(36cqw); }
+.cp-ring i:nth-child(2n) { background: linear-gradient(150deg, #d5f2ff, #3f8cff 50%, #14265e); }
+.cp-ring i:nth-child(3n) { background: linear-gradient(150deg, #fff2c4, #ffb02e 50%, #6a3208); }
+.cp-rows { position: absolute; inset: auto 8cqw 21cqh; display: grid !important; grid-template-columns: 1fr 1fr; gap: 4cqw; }
+.cp-rows i { height: 13cqh; border-radius: 4cqw; background: linear-gradient(rgb(255 255 255 / .28), rgb(255 255 255 / .08)); box-shadow: 0 .4cqw 0 rgb(255 255 255 / .5) inset, 0 1.6cqw 0 rgb(0 0 0 / .4); }
+.cp-dock { position: absolute; inset: auto 6cqw 5cqh; display: flex !important; align-items: center; justify-content: space-around; height: 11cqh; border-radius: 99px; background: linear-gradient(rgb(255 255 255 / .3), rgb(255 255 255 / .1)); box-shadow: 0 .4cqw 0 rgb(255 255 255 / .5) inset, 0 1.8cqw 0 rgb(0 0 0 / .45); }
+.cp-dock i { width: 7cqw; height: 7cqw; border-radius: 2.4cqw; background: rgb(255 255 255 / .65); }
+.cp-dock b { width: 21cqw; height: 21cqw; margin-top: -9cqh; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #ffd98a 22%, var(--brand) 58%, #4b0f3c); box-shadow: 0 0 7cqw var(--brand); animation: cp-pulse 1.6s ease-in-out infinite alternate; }
+@keyframes cp-turn { from { transform: rotateX(-7deg) rotateY(0) } to { transform: rotateX(-7deg) rotateY(-360deg) } }
+@keyframes cp-pulse { to { transform: scale(1.12) } }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { clock } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { play, player, toggle } from '../../player/engine';
+import { part } from '../../skins/runtime';
 import { Cover, cx, PlayingBars, ScrollRow } from '../../ui';
 
 const left = (seconds: number) => seconds >= 60 ? `還剩 ${Math.round(seconds / 60)} 分鐘` : `還剩 ${clock(Math.max(0, seconds))}`;
@@ -31,13 +32,18 @@ function Item({ track, alone }: { track: Track; alone: boolean }) {
   );
 }
 
-/** 聽到一半的錄音，點一下從上次的地方接著播。 */
-export function Continue({ tracks }: { tracks: Track[] }) {
-  // 播放中會一直更新「最後收聽時間」；順序用第一次看到的時間排，正在播的那張才不會跳走
+/** 聽到一半的錄音，最近聽的在前面。播放中會一直更新「最後收聽時間」；順序用第一次看到的時間排，正在播的那張才不會跳走。 */
+export function useUnfinished(tracks: Track[]): Track[] {
   const [seen] = useState(() => new Map<string, number>());
   const recent = tracks.filter(track => track.access === 'play' && track.listen && !track.listen.completed && track.listen.position > 10);
   for (const { id, listen } of recent) if (!seen.has(id)) seen.set(id, listen!.lastAt);
   recent.sort((a, b) => seen.get(b.id)! - seen.get(a.id)!).splice(10);
+  return recent;
+}
+
+/** 首頁最上面：聽到一半的錄音，點一下從上次的地方接著播。 */
+export const Continue = part('HomeLead', function FlatContinue({ tracks }) {
+  const recent = useUnfinished(tracks);
   if (!recent.length) return null;
   return (
     <section aria-label="繼續收聽" className="mb-4">
@@ -47,4 +53,4 @@ export function Continue({ tracks }: { tracks: Track[] }) {
       </ScrollRow>
     </section>
   );
-}
+});
