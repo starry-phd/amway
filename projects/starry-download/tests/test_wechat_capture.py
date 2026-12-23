@@ -21,6 +21,9 @@ def test_link_is_parsed_and_only_wechat_hosts_are_accepted():
     item = wechat_capture.parse(LINK)
     assert (item['url'], item['key'], item['title'], item['formats']) == (MEDIA, KEY, '《高畫質》#健康', ['xWT111', 'xWT112'])
     assert item['cover'] == 'https://wxapp.tc.qq.com/251/c?encfilekey=C&token=A'
+    # 舊影片附好幾個封面網址：全部留著，下載時取實際最大的。
+    several = wechat_capture.parse(f"{MEDIA}#key={KEY}&cover={quote('https://wxapp.tc.qq.com/251/c?encfilekey=C', safe='')}&cover={quote('https://wxapp.tc.qq.com/251/d?encfilekey=D', safe='')}&cover=https://evil.example/c")
+    assert several['covers'] == ['https://wxapp.tc.qq.com/251/c?encfilekey=C', 'https://wxapp.tc.qq.com/251/d?encfilekey=D'] and several['cover'] == several['covers'][0]
     assert platform_for(LINK) == platform_for(MEDIA) == 'WeChat'
     for bad in ('https://evil.example/a?token=1#key=1', 'https://finder.video.qq.com.evil.example/a?t=1', 'http://finder.video.qq.com/a?t=1',
                 'https://user@finder.video.qq.com/a?t=1', 'https://finder.video.qq.com/a', None):

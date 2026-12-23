@@ -3,7 +3,7 @@ import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {nextQuotaReset, plain, tick} from '../worker/sync.js';
-import {parse} from '../worker/tikhub.js';
+import {parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
 import {createD1, wasteful} from './d1.js';
 import {fakeDrive} from './fake-drive.js';
@@ -1425,6 +1425,16 @@ test('several accounts share the time, and never share a name', async () => {
   await w.tick();
   const {sources} = await w.api('GET', '/api/sync');
   assert.deepEqual(sources.map(({indexed, count}) => [indexed, count.total]), [[true, 3], [true, 3], [true, 3]]);
+});
+
+test('the full cover is used, and every other one is kept when there is none', () => {
+  const covers = media => new URLSearchParams(page(media).link.split('#')[1]).getAll('cover');
+  const page = media => toVideo({id: '1', objectDesc: {description: 'x', media: [{url: 'http://finder.video.qq.com/a?b=1', urlToken: '&token=T', ...media}]}});
+  const all = {coverUrl: 'http://wxapp.tc.qq.com/c?i=1', coverUrlToken: '&token=C', fullThumbUrl: 'http://wxapp.tc.qq.com/f?i=1', fullThumbUrlToken: '&token=F', thumbUrl: 'http://wxapp.tc.qq.com/t?i=1', thumbUrlToken: '&token=S'};
+  assert.deepEqual(covers({...all, fullCoverUrl: 'http://wxapp.tc.qq.com/u?i=1', fullCoverUrlToken: '&token=U'}), ['https://wxapp.tc.qq.com/u?i=1&token=U']);
+  assert.deepEqual(covers({...all, coverUrl: ''}), ['https://wxapp.tc.qq.com/f?i=1&token=F', 'https://wxapp.tc.qq.com/t?i=1&token=S']);
+  assert.equal(covers(all).length, 3);
+  assert.deepEqual(covers({}), []);
 });
 
 test('helpers', () => {

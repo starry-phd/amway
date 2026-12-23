@@ -89,7 +89,7 @@ export function archive(value, name = '') {
 }
 
 /** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
-function toVideo(item, known = {}) {
+export function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};
   const description = String(about.description ?? item.title ?? '');
@@ -97,17 +97,18 @@ function toVideo(item, known = {}) {
   const named = Array.isArray(about.shortTitle) ? about.shortTitle.map(part => part?.shortTitle).find(Boolean) : about.shortTitle;
   const name = typeof named === 'string' ? named.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
   const publishedAt = known.publishedAt || Number(item.createtime ?? item.createTime ?? item.create_time) || 0;
-  const cover = withToken(media.fullCoverUrl || media.coverUrl || media.thumbUrl, media.fullCoverUrl ? media.fullCoverUrlToken : media.coverUrl ? media.coverUrlToken : media.thumbUrlToken);
+  // 完整的封面最好。沒有時把其餘的都附上，下載時比較實際大小：舊影片的 thumbUrl 是小圖，完整的在 fullThumbUrl。
+  const covers = (media.fullCoverUrl ? ['fullCoverUrl'] : ['coverUrl', 'fullThumbUrl', 'thumbUrl']).filter(field => media[field]).map(field => ['cover', secure(withToken(media[field], media[`${field}Token`]))]);
   const url = secure(withToken(media.url, media.urlToken));
   const type = Number(media.mediaType ?? about.mediaType);
   const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
     id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
     isVideo: !type || type === 4, duration, raw: archive(item),
-    link: url && `${url}#${new URLSearchParams({
-      key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), cover: secure(cover), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
+    link: url && `${url}#${new URLSearchParams([...Object.entries({
+      key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
       formats: (media.spec || []).map(spec => spec.fileFormat).filter(Boolean).join(','),
-    })}`,
+    }), ...covers])}`,
   };
 }
 
