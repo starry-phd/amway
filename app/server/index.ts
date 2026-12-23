@@ -6,6 +6,7 @@ import { migrate } from './db/migrate';
 import { modules } from './modules';
 import { ecosystem } from './ecosystem';
 import { googleReturn, ticketReturn } from './modules/session';
+import { sharePage } from './modules/share';
 import { gate, page, secure } from './pages';
 
 const api = createApi(modules);
@@ -19,7 +20,7 @@ async function handle(request: Request, env: Env, background: Background): Promi
   if (path.startsWith('/api/')) { await migrate(env); return api.fetch(request, env, background as any); }
   if (path === '/' && request.method === 'POST') { await migrate(env); return googleReturn(request, env); }
   if (path === '/auth/callback') { await migrate(env); return ticketReturn(env, url); }
-  return gate(request, url) || page(request, env, url);
+  return gate(request, url) || await sharePage(request, env, url) || page(request, env, url);
 }
 
 export default {

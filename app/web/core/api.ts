@@ -6,12 +6,12 @@ export class RequestError extends Error {
   constructor(readonly status: number, message: string, readonly code = '') { super(message); }
 }
 
-type Options = { body?: unknown; signal?: AbortSignal; /** 上傳檔案用。 */ form?: FormData };
+type Options = { body?: unknown; signal?: AbortSignal; /** 上傳檔案用。 */ form?: FormData; /** 網址裡沒有錄音代碼，但和某場錄音有關時填；私密連結的通行證才會一起送出。 */ trackId?: string };
 
-async function send<T>(method: string, path: string, { body, signal, form }: Options = {}): Promise<T> {
+async function send<T>(method: string, path: string, { body, signal, form, trackId }: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  const trackId = path.match(/^\/api\/(?:tracks|transcripts|qa)\/([^/?]+)/)?.[1];
-  const grant = trackId && grantFor(decodeURIComponent(trackId));
+  const inPath = path.match(/^\/api\/(?:tracks|transcripts|qa)\/([^/?]+)/)?.[1];
+  const grant = grantFor(trackId ?? decodeURIComponent(inPath || ''));
   if (grant) headers['X-Echo-Grant'] = grant;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
