@@ -120,7 +120,7 @@ test('獎銜審核獎勵：每個級距一次，升級再領，降級不重領�
   rank('翡翠');
   assert.equal(await awardRank(app.env, 'silver', 'owner'), 0);
   assert.equal(balance(app, 'silver'), 606);
-  assert.deepEqual(app.central.rows("SELECT uniqueKey FROM battery_transactions WHERE type='rank_approval_reward' ORDER BY createdAt").map(row => row.uniqueKey), ['global:rank-approval:silver:platinum', 'global:rank-approval:silver:diamond']);
+  assert.deepEqual(app.central.rows("SELECT uniqueKey FROM battery_transactions WHERE type='rank_approval_reward' ORDER BY createdAt,rowid").map(row => row.uniqueKey), ['global:rank-approval:silver:platinum', 'global:rank-approval:silver:diamond']);
 });
 
 test('收支紀錄：分頁不重複不漏掉，舊紀錄的貼紙改叫電池，看不到別人的', async () => {

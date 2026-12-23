@@ -24,7 +24,7 @@ export async function loadTranscripts(env: Env, trackIds: string[]): Promise<Map
   const [index, corrections, { rules }] = await Promise.all([
     env.DB.prepare("SELECT trackId,r2Key,updatedAt FROM transcript_index WHERE trackId IN (SELECT value FROM json_each(?)) AND COALESCE(r2Key,'')<>''").bind(ids).all(),
     env.DB.prepare(`SELECT trackId,segmentId,createdAt,COALESCE(NULLIF(adminText,''),newText) AS text FROM transcript_correction_events
-      WHERE trackId IN (SELECT value FROM json_each(?)) AND status<>'revoked' ORDER BY createdAt,id`).bind(ids).all(),
+      WHERE trackId IN (SELECT value FROM json_each(?)) AND status<>'revoked' ORDER BY createdAt,rowid`).bind(ids).all(),
     loadCleanup(env)
   ]);
   const loaded = await Promise.all(index.results.map(async ({ trackId, r2Key, updatedAt }: any): Promise<[string, Transcript] | null> => {

@@ -21,12 +21,12 @@ export async function submitCorrection(env: Env, viewer: Viewer, trackId: string
   const segment = transcript.segments[index];
   if (segment.text !== before) throw new HttpError(409, '這句剛剛有人改過了，畫面會更新成最新的內容', 'CHANGED');
   if (segment.text === text) throw new HttpError(400, '內容沒有改變');
-  const latest = await env.DB.prepare(`SELECT id FROM transcript_correction_events WHERE trackId=? AND segmentId=? AND createdAt>=? AND ${VALID} ORDER BY createdAt DESC,id DESC LIMIT 1`).bind(trackId, segmentId, transcript.createdAt).first('id');
+  const latest = await env.DB.prepare(`SELECT id FROM transcript_correction_events WHERE trackId=? AND segmentId=? AND createdAt>=? AND ${VALID} ORDER BY createdAt DESC,rowid DESC LIMIT 1`).bind(trackId, segmentId, transcript.createdAt).first('id');
   const id = `transcript-correction-${crypto.randomUUID()}`;
   const now = Date.now();
   // 兩個人同時改同一句，只有先送出的那個成功
   const saved = await env.DB.prepare(`INSERT INTO transcript_correction_events(id,trackId,segmentId,parentId,segmentStart,segmentEnd,oldText,newText,userId,userName,status,createdAt,updatedAt)
-    SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?13,?11,?11 WHERE COALESCE((SELECT id FROM transcript_correction_events WHERE trackId=?2 AND segmentId=?3 AND createdAt>=?12 AND ${VALID} ORDER BY createdAt DESC,id DESC LIMIT 1),'')=COALESCE(?4,'') RETURNING id`)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?13,?11,?11 WHERE COALESCE((SELECT id FROM transcript_correction_events WHERE trackId=?2 AND segmentId=?3 AND createdAt>=?12 AND ${VALID} ORDER BY createdAt DESC,rowid DESC LIMIT 1),'')=COALESCE(?4,'') RETURNING id`)
     .bind(id, trackId, segmentId, latest, segment.start, segment.end, segment.text, text, viewer.centralId, viewer.name, now, transcript.createdAt, viewer.role === 'owner' ? 'accepted' : 'pending_review').first();
   if (!saved) throw new HttpError(409, '這句剛剛有人改過了，畫面會更新成最新的內容', 'CHANGED');
 
@@ -80,7 +80,7 @@ export async function reviewCorrection(env: Env, viewer: Viewer, id: string, act
 
 export async function listCorrections(env: Env, view: 'pending' | 'done'): Promise<Correction[]> {
   const { results } = await env.DB.prepare(`SELECT e.*,t.title,t.speaker,
-      e.id=(SELECT id FROM transcript_correction_events WHERE trackId=e.trackId AND segmentId=e.segmentId AND ${VALID} ORDER BY createdAt DESC,id DESC LIMIT 1) AS latest
+      e.id=(SELECT id FROM transcript_correction_events WHERE trackId=e.trackId AND segmentId=e.segmentId AND ${VALID} ORDER BY createdAt DESC,rowid DESC LIMIT 1) AS latest
     FROM transcript_correction_events e LEFT JOIN tracks t ON t.id=e.trackId
     WHERE e.status${view === 'pending' ? '=' : '<>'}'pending_review' ORDER BY e.createdAt DESC LIMIT 100`).all();
   return results.map((row: any): Correction => ({
