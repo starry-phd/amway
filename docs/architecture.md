@@ -1,0 +1,42 @@
+# 繁星回聲 v4 架構
+
+舊版（`src/`、`worker/`、`server.ts`）將在切換上線後刪除。新程式全部在 `app/`。
+
+```
+app/shared/            伺服器與網頁共用的純規則：獎銜、權限、電池單位、時間、資料型別
+app/server/index.ts    唯一入口：/media、/api、引導頁、網頁、排程
+app/server/core/       登入身分、權限登記、帳本、簽章、會員、錄音、檔案
+app/server/modules/    一個功能一個檔，匯出 Module（routes、jobs），在 modules/index.ts 登記
+app/server/db/         資料庫升級（只新增，不刪除不改名）
+app/web/core/          請求、快取、登入、主題、站內網址
+app/web/ui/            共用元件與提示、確認視窗
+app/web/player/        全站唯一的播放器
+app/web/features/      一個功能一個資料夾
+tests/support/app.ts   用正式資料庫結構跑整個伺服器的測試工具
+scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
+```
+
+## 規則
+
+**伺服器**
+- API 一律用 `route(方法, 路徑, 誰可以用, { body, query }, 處理函式)` 登記。輸入用 zod 驗證，中文錯誤訊息寫在 schema 裡。
+- 身分只看 `context.viewer`，絕不相信請求裡自稱的 Email、會員代碼。
+- 要碰某一場錄音，用 `openTrack`（看得到就行）或 `openPlayable`（要能聽）。不要自己寫權限判斷。
+- 電池增減只用 `record`（帳本）或 `reward`（互動獎勵，白金以上加倍）。`uniqueKey` 沿用舊格式，才不會重複發給已經領過的人。
+- 回傳的資料一律是明確挑過的欄位，不把資料表整列丟出去。別人的 Email、電話、生日、直銷商編號、裝置代碼不出伺服器；頭像用 `people()` 給的網址。
+- 出錯丟 `HttpError(狀態碼, 給人看的中文, 代碼)`。
+- 一次查完，不要在迴圈裡查資料庫。大量代碼用 `json_each(?)`，D1 一個查詢最多 100 個參數。
+- 「今天」用 `taiwanDay`、`taiwanDayStart`。
+- 新資料表、新欄位寫成 `Migration`，欄位和用到它的資料搬移分成兩步。
+
+**網頁**
+- 伺服器資料用 react-query，跨頁狀態用 `createStore`。不寫直接改 DOM 的補丁。
+- 顏色只用 `styles.css` 的色名（brand、ink、muted、surface、tint、line…），深色模式和 24 個主題就會自動正確。
+- 先用 `ui/` 的元件；按鈕高度至少 44px，只有圖示的按鈕要有中文 label。
+- 手機優先：360px 寬不能左右捲動；`grid` 要寫 `grid-cols-1`，否則長標題會撐破版面。
+- 每個畫面都要有載入中、沒有資料、出錯三種狀態。刪除、花電池這類動作先 `await confirm(...)`。
+- 文案用台灣繁體中文，說人話：按鈕寫出會發生什麼事，錯誤說明怎麼辦。
+
+**測試**
+- 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
+- `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build --config vite.next.config.ts`

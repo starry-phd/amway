@@ -1,0 +1,59 @@
+import { Check, EyeOff, Heart, KeyRound, Lock, MessageCircle, Pause, Play, Star, BatteryCharging, LogIn } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link } from 'wouter';
+import type { Track } from '../../../shared/types';
+import { minutesLabel } from '../../../shared/time';
+import { formatBatteries } from '../../../shared/battery';
+import { to } from '../../core/links';
+import { play, player, toggle } from '../../player/engine';
+import { Cover, cx } from '../../ui';
+import { toggleLike } from './actions';
+
+/** 為什麼還不能聽，一句話。能聽就是 null。 */
+export function lockLabel(track: Track): { icon: typeof Lock; text: string } | null {
+  switch (track.access) {
+    case 'login': return { icon: LogIn, text: '登入後可聽' };
+    case 'rank': return { icon: Lock, text: `${track.requiredRank}以上` };
+    case 'battery': return { icon: BatteryCharging, text: `${formatBatteries(track.unlockCost)} 顆解鎖` };
+    case 'vip': return { icon: KeyRound, text: '私密分享' };
+    default: return null;
+  }
+}
+
+/** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。menu 放右上角的更多選單。 */
+export function TrackCard({ track, menu, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
+  const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
+  const lock = lockLabel(track);
+  const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
+  return (
+    <article className="card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand">
+      <div className="relative w-28 shrink-0 self-start overflow-hidden rounded-2xl sm:w-32">
+        <Cover track={track} eager={eager} />
+        {lock
+          ? <span className="absolute inset-x-0 bottom-0 flex min-h-7 items-center justify-center gap-1 bg-[#10142a]/80 px-1 text-xs font-semibold text-white"><lock.icon className="size-3.5" aria-hidden />{lock.text}</span>
+          : <button type="button" aria-label={playing ? `暫停：${track.title}` : `播放：${track.title}`} onClick={() => playing ? toggle() : void play(track)} className="absolute bottom-1.5 right-1.5 z-10 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg transition active:scale-90">
+              {playing ? <Pause className="size-5" fill="currentColor" aria-hidden /> : <Play className="size-5 translate-x-px" fill="currentColor" aria-hidden />}
+            </button>}
+        {progress > 0 && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35"><span className="block h-full bg-star" style={{ width: `${progress}%` }} /></span>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <h3 className={cx('text-lg font-bold leading-snug', Boolean(menu) && 'pr-9')}><Link href={to.track(track.id)} className="after:absolute after:inset-0 after:rounded-[inherit] line-clamp-2 outline-none">{track.title}</Link></h3>
+        <p className="truncate font-medium text-brand-ink">{track.speakers.join('、')}{track.speakerRank && <span className="ml-1.5 text-sm text-muted">{track.speakerRank}</span>}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+          <span>{minutesLabel(track.duration)}</span>
+          {track.categories[0] && <span>・{track.categories.join('、')}</span>}
+          {track.isHidden && <span className="inline-flex items-center gap-1"><EyeOff className="size-3.5" aria-hidden />隱藏</span>}
+          {track.listen?.completed && <span className="inline-flex items-center gap-1 text-good"><Check className="size-4" aria-hidden />聽完了</span>}
+        </p>
+        <div className="relative z-10 -mb-1.5 -ml-2 mt-auto flex items-center gap-1 pt-1 text-sm font-semibold text-muted tabular-nums">
+          <button type="button" aria-pressed={track.liked} aria-label={`按讚，目前 ${track.likes}`} onClick={() => void toggleLike(track)} className={cx('inline-flex min-h-11 items-center gap-1 rounded-full px-2 transition active:scale-90', track.liked && 'text-brand-ink')}><Heart className="size-5" fill={track.liked ? 'currentColor' : 'none'} aria-hidden />{track.likes}</button>
+          <Link href={`${to.track(track.id)}#comments`} aria-label={`${track.comments} 則心得`} className="inline-flex min-h-11 items-center gap-1 rounded-full px-2"><MessageCircle className="size-5" aria-hidden />{track.comments}</Link>
+          {track.ratingCount > 0 && <span className="inline-flex items-center gap-1 px-2"><Star className="size-5 text-star" fill="currentColor" aria-hidden />{track.rating.toFixed(1)}</span>}
+        </div>
+      </div>
+      {menu && <div className="absolute right-1 top-1 z-10">{menu}</div>}
+    </article>
+  );
+}
+
+export const TrackGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;

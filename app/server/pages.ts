@@ -8,7 +8,7 @@ const CSP = [
   "script-src 'self' https://accounts.google.com https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline' https://accounts.google.com",
   "img-src 'self' data: blob: https:",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: data:",
   "font-src 'self' data:",
   "connect-src 'self' https://accounts.google.com https://cloudflareinsights.com",
   "frame-src https://accounts.google.com",

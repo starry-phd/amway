@@ -4,6 +4,7 @@ import { runJobs } from './jobs';
 import { legacyPicture, serveMedia } from './core/media';
 import { migrate } from './db/migrate';
 import { modules } from './modules';
+import { googleReturn } from './modules/session';
 import { gate, page, secure } from './pages';
 
 const api = createApi(modules);
@@ -14,6 +15,7 @@ async function handle(request: Request, env: Env, background: Background): Promi
   if (path.startsWith('/media/')) { await migrate(env); return serveMedia(request, env); }
   if (path.startsWith('/api/r2/file/')) return legacyPicture(url);
   if (path.startsWith('/api/')) { await migrate(env); return api.fetch(request, env, background as any); }
+  if (path === '/' && request.method === 'POST') { await migrate(env); return googleReturn(request, env); }
   return gate(request, url) || page(request, env, url);
 }
 

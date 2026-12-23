@@ -4,7 +4,7 @@ import type { Me, SessionInfo, SiteSettings } from '../../shared/types';
 import { toBatteries } from '../../shared/battery';
 import { route, type Module } from '../core/api';
 import { GOOGLE_CLIENT_IDS, type Env } from '../core/env';
-import { HttpError, isUniqueError } from '../core/http';
+import { HttpError, isUniqueError, readCookie } from '../core/http';
 import { centralIdFor } from '../core/members';
 import { balanceOf } from '../core/ledger';
 import { missingProfile } from '../core/profile';
@@ -69,6 +69,36 @@ async function rememberIdentity(env: Env, centralId: string, identity: GoogleIde
   ]);
 }
 
+async function signIn(env: Env, credential: string, headers: Headers) {
+  const identity = await verifyGoogle(credential);
+  const { user, isNew } = await memberFor(env, identity);
+  const centralId = await centralIdFor(env, user);
+  await rememberIdentity(env, centralId, identity);
+  const viewer = await viewerFrom(env, user);
+  if (!viewer) throw new HttpError(403, '這個會員帳號目前已停用，請聯絡管理員', 'BLOCKED');
+  await createSession(env, user.id, headers);
+  return { viewer, isNew };
+}
+
+/**
+ * iPhone／iPad 的 Google 登入會整頁跳去 Google 再用 POST / 帶憑證回來（已在 Google 後台登記的回程網址）。
+ * 這個請求來自 Google，所以不檢查同源，改用 Google 的雙重 Cookie（g_csrf_token）確認是使用者自己發起的。
+ */
+export async function googleReturn(request: Request, env: Env): Promise<Response> {
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  const go = (result: string) => { headers.set('Location', `/?login=${encodeURIComponent(result)}`); return new Response(null, { status: 303, headers }); };
+  try {
+    const form = await request.formData();
+    const token = String(form.get('g_csrf_token') || '');
+    if (!token || token !== decodeURIComponent(readCookie(request, 'g_csrf_token'))) return go('登入逾時，請再試一次');
+    const { isNew } = await signIn(env, String(form.get('credential') || ''), headers);
+    return go(isNew ? 'new' : 'ok');
+  } catch (error) {
+    if (!(error instanceof HttpError)) console.error('google return failed', error);
+    return go(error instanceof HttpError ? error.message : '登入服務暫時忙碌，請稍後再試');
+  }
+}
+
 async function toMe(env: Env, viewer: Viewer): Promise<Me> {
   const [units, unread, missing] = await Promise.all([
     balanceOf(env, viewer.centralId),
@@ -97,13 +127,7 @@ export const session: Module = {
       return { me, settings, googleClientId: env.STARRY_ID_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_IDS[0] };
     }),
     route('POST', '/api/session', 'public', { body: z.object({ credential: z.string().min(20).max(8000) }) }, async ({ env, body, headers }) => {
-      const identity = await verifyGoogle(body.credential);
-      const { user, isNew } = await memberFor(env, identity);
-      const centralId = await centralIdFor(env, user);
-      await rememberIdentity(env, centralId, identity);
-      const viewer = await viewerFrom(env, user);
-      if (!viewer) throw new HttpError(403, '這個會員帳號目前已停用，請聯絡管理員', 'BLOCKED');
-      await createSession(env, user.id, headers);
+      const { viewer, isNew } = await signIn(env, body.credential, headers);
       return { me: await toMe(env, viewer), isNew };
     }),
     route('DELETE', '/api/session', 'public', {}, async ({ env, request, headers }) => endSession(request, env, headers).then(() => ({ ok: true }))),
