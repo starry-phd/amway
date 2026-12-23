@@ -3,7 +3,7 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, h, icon, toast} from './dom.js';
-import {syncSection} from './sync.js';
+import {syncSection, TIKHUB} from './sync.js';
 
 const root = $('#settings');
 const day = value => new Date(value).toLocaleString('zh-TW', {year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'});
@@ -168,6 +168,24 @@ function apiSection() {
   ];
 }
 
+/** 這個網站用到的外部服務，只記網址與用途。 */
+const PROVIDERS = [
+  ['TikHub', '讀取微信影片清單、高畫質（付費，儲值與金鑰在這裡）', TIKHUB],
+  ['Google Cloud', 'YouTube 上傳授權與每日額度', 'https://console.cloud.google.com/apis/dashboard'],
+  ['Meta 開發者平台', 'Facebook 粉專上傳', 'https://developers.facebook.com/apps/'],
+  ['乾淨世界開發者平台', '乾淨世界上傳', 'https://www.ganjingworld.com/developers/apps'],
+  ['Odysee', 'Odysee 上傳', 'https://odysee.com/'],
+  ['繁星共振', '連接 YouTube、乾淨世界、Facebook 帳號', 'https://sync.starry.phd/'],
+  ['Cloudflare', '網站主機與帳單', 'https://dash.cloudflare.com/'],
+];
+
+function providerSection() {
+  return h('section', {className: 'box', id: 'providers'}, h('h2', {}, '服務商網址'),
+    h('ul', {className: 'keys'}, PROVIDERS.map(([name, use, href]) => h('li', {},
+      h('div', {}, h('strong', {}, name), h('span', {}, use), h('span', {}, new URL(href).hostname)),
+      h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener', 'aria-label': `打開 ${name}`}, '打開')))));
+}
+
 /** Excel 會把 = + - @ 開頭的內容當成公式執行，因此前面補一個單引號。 */
 function toCsv(videos) {
   const labels = [...new Map(videos.flatMap(({fields}) => fields.map(({key, label}) => [key, label])))];
@@ -201,7 +219,7 @@ function detailsSection() {
 
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [platformSection(), syncSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [platformSection(), syncSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
-if (['#platforms', '#sync'].includes(location.hash)) $(location.hash)?.scrollIntoView();
+if (['#platforms', '#sync', '#providers'].includes(location.hash)) $(location.hash)?.scrollIntoView();

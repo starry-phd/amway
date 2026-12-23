@@ -6,6 +6,7 @@ time 與 author 由 TikHub（worker/tikhub.js）提供，手動貼上的資料�
 """
 from __future__ import annotations
 
+import base64
 import re
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -34,9 +35,24 @@ def parse(url: str) -> dict | None:
     }
 
 
+def _signed_formats(url: str) -> list[str]:
+    """新的網址帶有簽過名的 basedata，裡面列出微信開放哪些畫質；不在清單上的一律被拒絕，包括去掉參數的原始版本。"""
+    query = parse_qs(urlsplit(url).query)
+    if not query.get('sign'):
+        return []
+    value = query.get('basedata', [''])[0]
+    try:
+        data = base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
+    except ValueError:
+        return []
+    return list(dict.fromkeys(name.decode() for name in re.findall(rb'xWT\d{1,5}', data)))[:8]
+
+
 def _candidates(item: dict) -> list[tuple[str, str]]:
     """去掉轉檔參數的是原始版本，其餘是微信列出的各種畫質。"""
-    named = [('原始', wechat._ultra_hd_url(item['url'])), *((name, wechat._spec_url(item['url'], name)) for name in item['formats']), ('預設', item['url'])]
+    signed = _signed_formats(item['url'])
+    formats = dict.fromkeys([*item['formats'], *signed])
+    named = [*([] if signed else [('原始', wechat._ultra_hd_url(item['url']))]), *((name, wechat._spec_url(item['url'], name)) for name in formats), ('預設', item['url'])]
     unique: dict[str, str] = {}
     for name, url in named:
         unique.setdefault(url, name)

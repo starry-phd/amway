@@ -6,6 +6,7 @@ const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', fa
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const PER_DAY = [5, 10, 20, 30, 50, 80];
+export const TIKHUB = 'https://user.tikhub.io/';
 const PRICE = 0.01; // TikHub 每查一次的美元價格
 /** 查一次清單大約有 15 支影片的下載網址，每天要上傳的影片可能跨到下一頁。 */
 const queries = (waiting, perDay) => Math.min(waiting, Math.ceil(waiting / perDay) * Math.ceil(perDay / 15 + 0.5));
@@ -160,7 +161,7 @@ export function syncSection() {
   const setup = h('div', {className: 'sync-body'},
     h('p', {}, '微信不讓外部程式列出帳號的影片，所以要透過付費服務 TikHub 讀取，每查一次約 US$0.01。'),
     h('ol', {className: 'steps'},
-      h('li', {}, '到 ', h('a', {href: 'https://user.tikhub.io/login', target: '_blank', rel: 'noopener'}, 'TikHub'), ' 註冊並登入。'),
+      h('li', {}, '到 ', h('a', {href: TIKHUB, target: '_blank', rel: 'noopener'}, 'TikHub 後台（user.tikhub.io）'), ' 註冊並登入。'),
       h('li', {}, '儲值。贈送的試用額度不能查視頻號；同步 1,000 支影片大約需要 US$4。'),
       h('li', {}, '在後台建立 API 金鑰，複製後貼到這裡。')),
     h('form', {className: 'row', onsubmit: event => {
@@ -174,7 +175,7 @@ export function syncSection() {
     }}, key, connect));
 
   const balance = h('span', {});
-  const service = h('div', {className: 'sync-key'}, h('strong', {}, 'TikHub'), balance, button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
+  const service = h('div', {className: 'sync-key'}, h('strong', {}, 'TikHub'), balance, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
     button('中斷', async event => {
       if (!confirm('中斷 TikHub？所有帳號都會停止同步，進度會保留。')) return;
       await busy(event.target, async () => { await api('/api/sync/key', {}, 'DELETE'); await load(); });

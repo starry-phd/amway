@@ -35,6 +35,17 @@ def test_original_version_is_tried_first():
     assert [name for name, _ in names] == ['原始', 'xWT111', 'xWT112']
 
 
+def test_signed_link_uses_the_list_of_versions_wechat_allows():
+    # 真實資料的格式：預設 xWT113，開放 113、112、111，另外兩個只有聲音。
+    allowed = 'CAMSBnhXVDExMyI2CgoKBnhXVDExMxAACgoKBnhXVDExMhABCgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAAOgQIAhAC'
+    base = 'https://wxapp.tc.qq.com/251/20302/stodownload?encfilekey=K&token=T'
+    names = wechat_capture._candidates(wechat_capture.parse(f'{base}&basedata={allowed}&sign=S#key={KEY}&formats=xWT111'))
+    assert [name for name, _ in names] == ['xWT111', 'xWT113', 'xWT112', '預設']
+    assert all('basedata=' in url and 'sign=S' in url for _, url in names)
+    for broken in (f'&basedata={allowed}', '&basedata=%%%&sign=S', '&basedata=AAAA&sign=S'):
+        assert wechat_capture._candidates(wechat_capture.parse(f'{base}{broken}#key={KEY}'))[0][0] == '原始'
+
+
 def test_oversized_original_falls_back(monkeypatch):
     base = {'width': 3840, 'height': 2160, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0}
     found = [{**base, 'name': '原始', 'url': 'big', 'size': wechat_capture.MAX_BYTES + 1}, {**base, 'width': 1920, 'height': 1080, 'name': 'xWT111', 'url': 'hd', 'size': 9}]
