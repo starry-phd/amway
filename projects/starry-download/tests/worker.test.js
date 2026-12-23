@@ -156,6 +156,23 @@ test('the owner can create a playlist', async () => {
   assert.equal(made.length, 2);
 });
 
+test('pinned playlists follow the account, not the browser', async () => {
+  const {call, db} = await setup({youtube: {status: async () => ({connected: true, playlists: []})}});
+  db.exec('DROP TABLE downloadstarry_pinned_playlists'); // 既有的資料庫還沒有這個資料表
+  const pins = async () => (await (await call('/api/youtube', {user: OWNER})).json()).pins;
+  const change = (body, user = OWNER) => call('/api/youtube/pins', {method: 'POST', body, user});
+  assert.deepEqual(await pins(), []);
+  assert.deepEqual(await (await change({add: ['PLb', 'PLa']})).json(), {pins: ['PLb', 'PLa']});
+  await change({add: ['PLa', 'PLc']}); // 另一台裝置合併自己的釘選
+  assert.deepEqual(await pins(), ['PLb', 'PLa', 'PLc']);
+  await change({remove: ['PLa']});
+  assert.deepEqual((await (await call('/api/youtube/pins', {user: OWNER})).json()).pins, ['PLb', 'PLc']);
+  for (const body of [{}, {add: 'PLa'}, {add: ['a b']}, {remove: Array(51).fill('PLa')}]) assert.equal((await change(body)).status, 400);
+  assert.equal((await change({add: ['PLx']}, MEMBER)).status, 403);
+  assert.equal((await call('/api/youtube/pins')).status, 401);
+  assert.deepEqual(await pins(), ['PLb', 'PLc']);
+});
+
 test('an API key gives another app the full rights of the owner', async () => {
   const {call, db, env, sent} = await setup({youtube: {status: async () => ({connected: true, playlists: []})}});
   env.LIMITER = {limit: async () => ({success: false})};

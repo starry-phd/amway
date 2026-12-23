@@ -6,6 +6,8 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_video_details (
     userId TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, publishedAt TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
     createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_pinned_playlists (
+    userId TEXT NOT NULL, playlistId TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY (userId, playlistId))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
     id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
     createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,

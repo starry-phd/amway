@@ -7,6 +7,7 @@ import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
 import {connectOdysee, disconnectOdysee, isPlatform, platformStatus, publish} from './platforms.js';
+import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
@@ -28,7 +29,9 @@ const API = {
   'POST /api/push': async (request, env) => subscribe(request, env, await requireMember(request, env)),
   'POST /api/reports': async (request, env, ctx) => createReport(request, env, ctx, await currentMember(request, env)),
   'GET /api/reports': async (request, env) => { await requireOwner(request, env); return listReports(env); },
-  'GET /api/youtube': async (request, env) => { await requireOwner(request, env); return youtubeStatus(env); },
+  'GET /api/youtube': async (request, env) => youtubeStatus(env, await requireOwner(request, env)),
+  'GET /api/youtube/pins': async (request, env) => json({pins: await readPins(env, await requireOwner(request, env))}),
+  'POST /api/youtube/pins': async (request, env) => changePins(request, env, await requireOwner(request, env)),
   'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
   'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
   'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },

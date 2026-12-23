@@ -27,6 +27,7 @@ function playlistMeaning(names, privacy, title) {
 }
 let status;
 let others;
+let showPins = () => {};
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
 const today = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -41,10 +42,12 @@ export function youtubePanel(url, info) {
   const panel = h('section', {className: 'youtube'}, head, body);
   const load = async () => {
     try {
+      if (status) void refreshPins();
       status ||= api('/api/youtube');
       others ||= api('/api/platforms').catch(() => ({}));
       const [channel, platforms] = await Promise.all([status, others]);
       if (channel.connected) {
+        moveOldPins(channel);
         const {node, submit} = form(url, info, channel, platforms);
         head.append(submit);
         return body.replaceChildren(node);
@@ -63,7 +66,27 @@ export function youtubePanel(url, info) {
   return panel;
 }
 
-const readPins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
+/** 釘選存在帳號裡。舊版存在瀏覽器的，第一次開啟時合併進帳號，成功後才刪掉。 */
+const oldPins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
+
+function moveOldPins(channel) {
+  // 已經刪除的播放清單不用搬。
+  const old = oldPins().filter(id => channel.playlists.some(item => item.id === id));
+  channel.pins = [...new Set([...channel.pins || [], ...old])];
+  if (old.length) api('/api/youtube/pins', {add: old}).then(() => localStorage.removeItem(PINS), () => {});
+  else localStorage.removeItem(PINS);
+}
+
+/** 從別的分頁或 App 切回來時，換成其他裝置剛改過的釘選。 */
+async function refreshPins() {
+  const channel = await status?.catch(() => null);
+  if (!channel?.connected) return;
+  try {
+    channel.pins = (await api('/api/youtube/pins')).pins;
+    showPins();
+  } catch { /* 沒有網路時維持目前的釘選 */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshPins(); });
 
 /** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。選擇改變時呼叫 onChange(清單名稱)。 */
 function playlistPicker(channel, initial, note, onChange) {
@@ -81,7 +104,7 @@ function playlistPicker(channel, initial, note, onChange) {
     select.value = channel.playlists.some(item => item.id === value) ? value : '';
   };
   const draw = () => {
-    const ids = readPins();
+    const ids = channel.pins;
     // 依釘選的先後排列，位置固定，新增其他清單時不會跳動。
     const items = ids.map(id => channel.playlists.find(item => item.id === id)).filter(Boolean);
     const shown = items.map(({id}) => id).join();
@@ -98,11 +121,23 @@ function playlistPicker(channel, initial, note, onChange) {
     pin.replaceChildren(icon('pin'), ids.includes(select.value) ? '取消釘選' : '釘選這個清單');
   };
   select.onchange = draw;
-  pin.onclick = () => {
-    const ids = readPins();
-    localStorage.setItem(PINS, JSON.stringify(ids.includes(select.value) ? ids.filter(id => id !== select.value) : [...ids, select.value]));
+  pin.onclick = async () => {
+    const id = select.value;
+    const before = channel.pins;
+    const remove = before.includes(id);
+    channel.pins = remove ? before.filter(item => item !== id) : [...before, id];
+    draw();
+    pin.disabled = true;
+    try {
+      channel.pins = (await api('/api/youtube/pins', remove ? {remove: [id]} : {add: [id]})).pins;
+    } catch (error) {
+      channel.pins = before;
+      toast(error.message, 'bad');
+    }
+    pin.disabled = false;
     draw();
   };
+  showPins = draw;
   add.onclick = () => {
     creator.hidden = !creator.hidden;
     add.setAttribute('aria-expanded', String(!creator.hidden));

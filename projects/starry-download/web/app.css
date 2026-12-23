@@ -106,7 +106,7 @@ img { display: block; }
 .chip.tick .i { width: 17px; height: 17px; opacity: .25; }
 .chip.tick input:checked + span { background: var(--well); color: var(--ink); box-shadow: inset 0 0 0 2px var(--blue); }
 .chip.tick input:checked + span .i { color: var(--blue); opacity: 1; }
-.chip.link { text-decoration: none; color: var(--muted); }
+.chip.link { padding: 0; text-decoration: none; color: var(--muted); }
 .chip.link span { background: none; box-shadow: inset 0 0 0 2px var(--line); }
 .chips .meaning { flex-basis: 100%; color: var(--muted); }
 .chip input:focus-visible + span { outline: 3px solid var(--blue); outline-offset: 2px; }

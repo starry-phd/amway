@@ -96,7 +96,8 @@ YouTube 會不定時擋住雲端主機，和速度或同時幾支無關，而且
 3. 影片如果是從微信視頻號來的，直接用原本的視頻號連結取聲音，最穩定。
 
 ## YouTube
-GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}]}
+GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}], pins: [播放清單 id]}
+POST /api/youtube/pins       {"add": [id], "remove": [id]} → {pins}，釘選的播放清單，所有裝置同步
 POST /api/youtube/playlists  {"title", "privacy"} → {id, title, privacy}
 POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）

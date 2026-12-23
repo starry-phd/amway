@@ -1,6 +1,7 @@
 /** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權由繁星共振保管，不會送到瀏覽器。 */
 import {callContainer} from './container.js';
 import {HttpError, json, readJson} from './http.js';
+import {readPins} from './pins.js';
 import {countedBody, eventStream, progress, readCover, videoType} from './stream.js';
 
 const PRIVACY = new Set(['private', 'unlisted', 'public']);
@@ -91,9 +92,10 @@ async function setCover(env, videoId, cover) {
   return false;
 }
 
-export async function youtubeStatus(env) {
-  if (!env.YOUTUBE) return json({connected: false, channelName: '', playlists: []});
-  return json(await env.YOUTUBE.status());
+export async function youtubeStatus(env, member) {
+  if (!env.YOUTUBE) return json({connected: false, channelName: '', playlists: [], pins: []});
+  const [status, pins] = await Promise.all([env.YOUTUBE.status(), readPins(env, member)]);
+  return json({...status, pins});
 }
 
 export async function createPlaylist(request, env) {
