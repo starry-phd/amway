@@ -1540,6 +1540,8 @@ test('the description of a platform has what was chosen, and always the time it 
   const {notes, technical} = enrich(draft, {id: '1', raw, size: 2000000});
   assert.ok(notes.endsWith('畫質：1080×1920（H.264）\n位元率：1,600 kbps') && notes.match(/畫質：/g).length === 1 && notes.includes('原始連結：https://x'));
   assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
+  // 部分舊影片微信給的就是作者的原檔。
+  assert.match(enrich(draft, {id: '1', raw, size: 5e6}).technical, /作者上傳的原檔（就是存到的這個檔案）：9×9・4\.8 MB/);
 });
 
 test('data files never take time from saving videos, also not those of another account', async () => {

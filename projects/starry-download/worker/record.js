@@ -25,6 +25,7 @@ function versionOf(raw, size) {
 /** 補上存檔時還沒有的資料：以前存的沒有畫質，公開連結是後來才取得的，技術資料來自微信的原始資料。 */
 export function enrich(draft, {id = '', raw = null, share = '', size = 0, width = 0, height = 0, duration = 0, lists = []}) {
   const spec = versionOf(raw, size), media = raw?.objectDesc?.media?.[0] || {}, seconds = spec.durationMs / 1000 || duration;
+  const original = size > 0 && size === Number(media.fileSize);
   let notes = (draft.notes || '【原始資料】\n來源：微信視頻號').split('\n');
   if (share) {
     notes = notes.filter(line => !LINK.test(line));
@@ -38,8 +39,8 @@ export function enrich(draft, {id = '', raw = null, share = '', size = 0, width 
   const technical = lines(
     ['影片編號', id], ['影片長度', seconds && clock(seconds)], ['檔案大小', size > 0 && megabytes(size)], ['微信版本', spec.fileFormat],
     ['影像', [codec, spec.vfps && `${spec.vfps} fps`, spec.videoBitrate && `${number(spec.videoBitrate)} kbps`].filter(Boolean).join('・')], ['聲音', spec.audioBitrate && `${number(spec.audioBitrate)} kbps`],
-    // 這是作者上傳的檔案，微信不開放下載，不是存到的畫質。
-    ['作者上傳的原檔（微信不開放下載）', Number(media.fileSize) > 0 && [media.width && `${media.width}×${media.height}`, megabytes(media.fileSize), media.bitrate && `${number(Math.round(media.bitrate / 1000))} kbps`].filter(Boolean).join('・')],
+    // 微信多半不開放下載作者上傳的檔案，不是存到的畫質；只有部分舊影片（xV0）給的就是原檔，大小會完全相同。
+    [original ? '作者上傳的原檔（就是存到的這個檔案）' : '作者上傳的原檔（微信不開放下載）', Number(media.fileSize) > 0 && [media.width && `${media.width}×${media.height}`, megabytes(media.fileSize), media.bitrate && `${number(Math.round(media.bitrate / 1000))} kbps`].filter(Boolean).join('・')],
     ['檔案指紋（MD5）', media.md5Sum], ['微信合集', lists.join('、')], ['認證', raw?.contact?.authInfo?.authProfession], ['發布地區', raw?.ipRegionInfo?.regionText],
   );
   return {...draft, notes: notes.join('\n'), technical: technical ? `【技術資料】\n${technical}` : draft.technical || ''};
@@ -60,6 +61,9 @@ export function readable(draft, raw) {
   return [compose(draft, PARTS), stats && `【互動數字】（讀取清單時）\n${stats}`].filter(Boolean).join('\n\n');
 }
 
+/** 檔案比微信列出的最高版本小超過這個比例，就算不是最高畫質。 */
+export const NEARLY = 0.995;
+
 const FORMAT = 'starry-download/video/1';
 /** 資料檔的內容。 */
 export const recordOf = (draft, {id, raw, share, size, best, width, height, duration, published, account, lists, fileId, coverId}) => `${JSON.stringify({
@@ -68,7 +72,7 @@ export const recordOf = (draft, {id, raw, share, size, best, width, height, dura
   upload: Object.fromEntries(['title', 'guessed_title', 'caption', 'notes', 'technical', 'tags', 'recording_date'].filter(name => draft[name] !== undefined).map(name => [name, draft[name]])),
   video: {
     id, account, publishedAt: taipei(published), duration, lists, wechatUrl: share || '',
-    file: {drive: fileId, cover: coverId, bytes: size, width, height, isBest: !best || size >= best * 0.98},
+    file: {drive: fileId, cover: coverId, bytes: size, width, height, isBest: !best || size >= best * NEARLY},
   },
   stats: statsOf(raw), wechat: raw,
 }, null, 2)}\n`;

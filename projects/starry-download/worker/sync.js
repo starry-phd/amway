@@ -11,7 +11,7 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {compose, enrich, readable, readRecord, recordOf} from './record.js';
+import {NEARLY, compose, enrich, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
@@ -134,7 +134,6 @@ export const chosen = settings => `(${included(settings)}${batched(settings)})`;
 export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 
 /** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
-const NEARLY = 0.995;
 export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
 
 /** 第一階段還沒存、或存到的不是最高畫質，而且下載網址還在的影片，不篩選；試太多次的不算。 */

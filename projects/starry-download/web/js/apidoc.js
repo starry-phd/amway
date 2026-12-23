@@ -172,6 +172,7 @@ POST /api/jobs/{id}/cancel
 視頻號分享連結只拿得到微信網頁版的畫質（常見 1024×576 或 1280×720）。電腦版微信搭配 res-downloader 攔到的資料可以取得 App 裡的版本：
 把「复制数据」得到的內容先 decodeURIComponent 再 JSON.parse，組成下面這個網址，當成 url 傳給 /api/info 和 /api/jobs：
     {Url}#key={DecodeKey}&title={Description}&cover={CoverUrl}&formats={OtherData.wx_file_formats，把 # 換成逗號}
+    res-downloader 4.0 起欄位改名：{tracks[0].url}#key={tracks[0].processors[0].options.seed}&title={title}&cover={coverUrl}&formats={metadata["wechat.fileFormats"]，用逗號連接}&time={metadata.createdAt ÷ 1000}
     title 與 cover 要先 encodeURIComponent。這種網址有時效，取得後請馬上使用，不要儲存。
 
 ## 被平台擋住時（code: BLOCKED）
