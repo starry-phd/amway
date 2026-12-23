@@ -27,6 +27,7 @@ const pages: [path: string, page: ReturnType<typeof lazy>][] = [
   [to.me, lazy(() => import('./features/me/Me'))],
   [to.editProfile, lazy(() => import('./features/me/EditProfile'))],
   [to.team, lazy(() => import('./features/team/Team'))],
+  ['/upline/:code', lazy(() => import('./features/team/Invite'))],
   [to.changelog, lazy(() => import('./features/about/Changelog'))],
   [to.guide, lazy(() => import('./features/about/Guide'))],
   [to.install, lazy(() => import('./features/about/Install'))],
@@ -54,26 +55,26 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { failed
   }
 }
 
+// 一定要比 wouter 早登記：它一收到 popstate 就會立刻重畫，晚一步就不知道這次是「返回」。關掉視窗也會觸發 popstate，但沒有換頁，不算。
+let goingBack = false;
+let shownPath = location.pathname;
+addEventListener('popstate', () => { goingBack = location.pathname !== shownPath; });
+
 /** 換頁回到頂端；按返回則回到原本捲到的位置。 */
 function useScrollMemory(path: string) {
   const [memory] = useState(() => new Map<string, number>());
-  const [navigation] = useState(() => ({ back: false }));
-  useEffect(() => {
-    history.scrollRestoration = 'manual';
-    const onPop = () => { navigation.back = !history.state?.sheet; };
-    addEventListener('popstate', onPop);
-    return () => removeEventListener('popstate', onPop);
-  }, [navigation]);
+  useEffect(() => { history.scrollRestoration = 'manual'; }, []);
   useLayoutEffect(() => {
-    const target = navigation.back ? memory.get(path) || 0 : 0;
-    navigation.back = false;
+    const target = goingBack ? memory.get(path) || 0 : 0;
+    goingBack = false;
+    shownPath = location.pathname;
     scrollTo(0, target);
     // 內容可能晚一點才長高，等一下再補捲一次
     const timer = target ? setTimeout(() => scrollTo(0, target), 120) : 0;
     const remember = () => memory.set(path, scrollY);
     addEventListener('scroll', remember, { passive: true });
     return () => { clearTimeout(timer); removeEventListener('scroll', remember); };
-  }, [path, memory, navigation]);
+  }, [path, memory]);
 }
 
 function Routes() {

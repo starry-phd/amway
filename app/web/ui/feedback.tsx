@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Sparkles, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { queryClient, keys } from '../core/query';
 import { createStore } from '../core/store';
 import type { SessionInfo } from '../../shared/types';
@@ -38,9 +38,12 @@ export function FeedbackHost() {
   const question = feedback.use(state => state.question);
   const [shown, setShown] = useState<Question | null>(null);
   useEffect(() => { if (question) setShown(question); }, [question]);
+  // 視窗（dialog）會蓋住整個畫面；提示用 popover 重新疊到最上層，開著視窗時才看得到
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (toasts.length) { host.current?.hidePopover?.(); host.current?.showPopover?.(); } }, [toasts.length]);
   return (
     <>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--bar)+5.5rem)] z-50 grid justify-items-center gap-2 px-4">
+      <div ref={host} popover="manual" aria-live="polite" className={cx(toasts.length ? 'grid' : 'hidden', 'pointer-events-none fixed inset-x-0 top-auto m-0 h-auto w-full justify-items-center gap-2 overflow-visible border-0 bg-transparent px-4 py-0 text-inherit bottom-[calc(var(--bar)+5.5rem)]')}>
         {toasts.map(({ id, kind, message, action, ms }) => {
           const Icon = ICONS[kind];
           return (

@@ -7,7 +7,7 @@ import { toast } from '../../ui/feedback';
 
 /** 按讚、收藏、評分：先改畫面再送出，失敗就改回來。reward 是這次拿到的電池。 */
 type Reaction = { reward?: number };
-const signedIn = () => Boolean(queryClient.getQueryData<SessionInfo>(keys.session)?.me);
+export const signedIn = () => Boolean(queryClient.getQueryData<SessionInfo>(keys.session)?.me);
 
 async function react(track: Track, change: Partial<Track>, send: () => Promise<Reaction>) {
   const before = Object.fromEntries(Object.keys(change).map(key => [key, track[key as keyof Track]])) as Partial<Track>;

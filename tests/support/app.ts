@@ -49,7 +49,7 @@ export async function testApp() {
       const jar = jars.get(as) ?? new Map(isMember ? [['echostars_session', token(as)]] : []);
       jars.set(as, jar);
       const response = await worker.fetch(new Request(host + path, {
-        method, body: body === undefined ? undefined : typeof body === 'string' || body instanceof FormData ? body : JSON.stringify(body),
+        method, body: body === undefined ? undefined : typeof body === 'string' || body instanceof FormData || body instanceof Uint8Array ? body as BodyInit : JSON.stringify(body),
         headers: { ...(method === 'GET' ? {} : { Origin: host }), Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), ...headers }
       }), env, background);
       for (const line of response.headers.getSetCookie()) { const [pair] = line.split(';'); const at = pair.indexOf('='); jar.set(pair.slice(0, at), pair.slice(at + 1)); }

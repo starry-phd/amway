@@ -42,7 +42,7 @@ const refresh = (db: any, account: string) => db.prepare(`INSERT INTO battery_ac
 
 const openAccount = (db: any, account: string) => db.prepare(`INSERT INTO battery_transactions(id,userId,deltaUnits,balanceAfterUnits,type,sourceApp,sourceId,description,actorUserId,uniqueKey,createdAt)
   SELECT ?1,?2,?3,?3+COALESCE((SELECT SUM(deltaUnits) FROM battery_transactions WHERE userId=?2),0),'initial','starry-id',?2,'會員初始電池','system',?4,?5
-  WHERE true ON CONFLICT(uniqueKey) DO NOTHING`).bind(`battery-${crypto.randomUUID()}`, account, INITIAL_UNITS, `global:initial:${account}`, Date.now());
+  WHERE NOT EXISTS(SELECT 1 FROM battery_transactions WHERE uniqueKey=?4) ON CONFLICT(uniqueKey) DO NOTHING`).bind(`battery-${crypto.randomUUID()}`, account, INITIAL_UNITS, `global:initial:${account}`, Date.now());
 
 /** 一次記多筆時，後面的必須等第一筆成功才會記（例如「我扣 5 顆」成功，對方才會加 5 顆）。 */
 export async function record(env: Env, ...entries: LedgerEntry[]): Promise<LedgerResult> {

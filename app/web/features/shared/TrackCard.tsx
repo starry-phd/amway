@@ -1,5 +1,5 @@
 import { Check, EyeOff, Heart, KeyRound, Lock, MessageCircle, Pause, Play, Star, BatteryCharging, LogIn } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { Track } from '../../../shared/types';
 import { minutesLabel } from '../../../shared/time';
@@ -8,6 +8,7 @@ import { to } from '../../core/links';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx } from '../../ui';
 import { toggleLike } from './actions';
+import { TrackMenu } from './TrackMenu';
 
 /** 為什麼還不能聽，一句話。能聽就是 null。 */
 export function lockLabel(track: Track): { icon: typeof Lock; text: string } | null {
@@ -20,13 +21,21 @@ export function lockLabel(track: Track): { icon: typeof Lock; text: string } | n
   }
 }
 
-/** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。menu 放右上角的更多選單。 */
-export function TrackCard({ track, menu, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
+/**
+ * 捲到才排版，一百多張卡片切換條件時才不會卡住。
+ * 量過的高度要記著，返回清單時才能捲回原來的位置。
+ */
+const heights = new Map<string, number>();
+const measure = new ResizeObserver(entries => entries.forEach(({ target, contentRect }) => heights.set((target as HTMLElement).dataset.id!, contentRect.height)));
+const watch = (card: HTMLElement | null) => { if (card) measure.observe(card); return () => { if (card) measure.unobserve(card); }; };
+
+/** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。右上角預設是更多選單，傳 menu 可以換掉，傳 null 就不顯示。 */
+export const TrackCard = memo(function TrackCard({ track, menu = <TrackMenu track={track} />, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const lock = lockLabel(track);
   const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
   return (
-    <article className="card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand">
+    <article ref={watch} data-id={track.id} style={{ contentVisibility: 'auto', containIntrinsicHeight: `auto ${heights.get(track.id) || 138}px` }} className="card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand">
       <div className="relative w-28 shrink-0 self-start overflow-hidden rounded-2xl sm:w-32">
         <Cover track={track} eager={eager} />
         {lock
@@ -37,11 +46,10 @@ export function TrackCard({ track, menu, eager }: { track: Track; menu?: ReactNo
         {progress > 0 && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35"><span className="block h-full bg-star" style={{ width: `${progress}%` }} /></span>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <h3 className={cx('text-lg font-bold leading-snug', Boolean(menu) && 'pr-9')}><Link href={to.track(track.id)} className="after:absolute after:inset-0 after:rounded-[inherit] line-clamp-2 outline-none">{track.title}</Link></h3>
-        <p className="truncate font-medium text-brand-ink">{track.speakers.join('、')}{track.speakerRank && <span className="ml-1.5 text-sm text-muted">{track.speakerRank}</span>}</p>
+        <h3 className={cx('text-lg font-bold leading-snug text-pretty', Boolean(menu) && 'pr-9')}><Link href={to.track(track.id)} className="after:absolute after:inset-0 after:rounded-[inherit] line-clamp-2 outline-none">{track.title}</Link></h3>
+        <p className="flex flex-wrap items-baseline gap-x-1.5 font-medium text-brand-ink">{track.speakers.join('、')}{track.speakerRank && <span className="text-sm text-muted">{track.speakerRank}</span>}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted">
-          <span>{minutesLabel(track.duration)}</span>
-          {track.categories[0] && <span>・{track.categories.join('、')}</span>}
+          <span>{[minutesLabel(track.duration), track.categories.join('、')].filter(Boolean).join('・')}</span>
           {track.isHidden && <span className="inline-flex items-center gap-1"><EyeOff className="size-3.5" aria-hidden />隱藏</span>}
           {track.listen?.completed && <span className="inline-flex items-center gap-1 text-good"><Check className="size-4" aria-hidden />聽完了</span>}
         </p>
@@ -54,6 +62,6 @@ export function TrackCard({ track, menu, eager }: { track: Track; menu?: ReactNo
       {menu && <div className="absolute right-1 top-1 z-10">{menu}</div>}
     </article>
   );
-}
+});
 
 export const TrackGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
