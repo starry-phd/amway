@@ -72,7 +72,7 @@ function Feed({ feed }: { feed: NotificationFeed }) {
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      {feed.pendingAudits > 0 && <Link href={to.manageAt('members')} className="card flex items-center gap-3.5 border-brand/50 bg-tint p-4">
+      {feed.pendingAudits > 0 && <Link href={to.manageAt('ranks')} className="card flex items-center gap-3.5 border-brand/50 bg-tint p-4">
         <UserRoundCheck className="size-7 shrink-0 text-brand-ink" aria-hidden /><b className="min-w-0 flex-1">{feed.pendingAudits} 位夥伴的獎銜等你審核</b><ChevronRight className="size-5 text-muted" aria-hidden />
       </Link>}
       <Tabs label="通知分類" value={tab} onChange={setTab} options={[{ value: 'mine', label: count('我的', fresh.size) }, { value: 'tracks', label: count('新錄音', tab === 'tracks' ? 0 : newTracks) }, { value: 'people', label: '新夥伴' }]} />

@@ -9,8 +9,8 @@ import { Button, Cover, Empty, ErrorNote, IconButton, Sheet, Skeleton, cx } from
 import { toast } from '../../ui/feedback';
 import { SearchBox } from '../shared/SearchBox';
 
-/** 還沒上傳的新封面。存檔時才送出，中途放棄就不會在圖庫留下沒人用的圖。 */
-export type NewCover = { image: Blob; thumb: Blob; preview: string };
+/** 還沒上傳的新封面，內容是 data: 網址，可以跟草稿一起存。儲存錄音時才送出，中途放棄就不會在圖庫留下沒人用的圖。 */
+export type NewCover = { image: string; thumb: string };
 const COVER = 1000;
 const THUMB = 320;
 
@@ -34,30 +34,25 @@ function draw(canvas: HTMLCanvasElement, image: ImageBitmap, { x, y, size }: Squ
   context.drawImage(image, x - size / 2, y - size / 2, size, size, 0, 0, canvas.width, canvas.height);
 }
 
-async function render(image: ImageBitmap, square: Square, side: number, type: string): Promise<Blob> {
+function render(image: ImageBitmap, square: Square, side: number, type: string): string {
   const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
   draw(canvas, image, square);
-  const encode = (format: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, format, .85));
-  const blob = await encode(type);
+  const result = canvas.toDataURL(type, .85);
   // iPhone 的 Safari 做不出 WebP，會偷偷改給很大的 PNG
-  const result = blob?.type === type ? blob : await encode('image/jpeg');
-  if (!result) throw new Error('圖片處理失敗，請換一張再試');
-  return result;
+  return result.startsWith(`data:${type}`) ? result : canvas.toDataURL('image/jpeg', .85);
 }
 
 const open = (file: Blob) => createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => { throw new Error('這張圖打不開，請換一張 JPG 或 PNG'); });
-async function makeCover(image: ImageBitmap, square: Square): Promise<NewCover> {
-  const [full, thumb] = await Promise.all([render(image, square, COVER, 'image/jpeg'), render(image, square, THUMB, 'image/webp')]);
-  return { image: full, thumb, preview: URL.createObjectURL(full) };
-}
+const makeCover = (image: ImageBitmap, square: Square): NewCover => ({ image: render(image, square, COVER, 'image/jpeg'), thumb: render(image, square, THUMB, 'image/webp') });
 /** 錄音檔裡附的封面，取中間的正方形。 */
 export const coverFrom = async (file: Blob) => { const image = await open(file); return makeCover(image, wholeSquare(image)); };
 
+const toBlob = (address: string) => new Blob([Uint8Array.from(atob(address.split(',')[1]), char => char.charCodeAt(0))], { type: address.slice(5, address.indexOf(';')) });
 export async function saveNewCover({ image, thumb }: NewCover, name: string): Promise<string> {
   const form = new FormData();
   form.set('name', name);
-  form.set('image', image);
-  form.set('thumb', thumb);
+  form.set('image', toBlob(image));
+  form.set('thumb', toBlob(thumb));
   const saved = await api.post<CoverItem>('/api/covers', undefined, { form });
   void queryClient.invalidateQueries({ queryKey: ['covers'] });
   return saved.cover;
@@ -68,7 +63,6 @@ export async function saveNewCover({ image, thumb }: NewCover, name: string): Pr
 function CropSheet({ image, onDone, onClose }: { image: ImageBitmap; onDone: (cover: NewCover) => void; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [square, setSquare] = useState(() => wholeSquare(image));
-  const [busy, setBusy] = useState(false);
   const short = Math.min(image.width, image.height);
   const change = useCallback((edit: (square: Square) => Square) => setSquare(square => keepInside(edit(square), image)), [image]);
   useEffect(() => { if (canvas.current) draw(canvas.current, image, square); }, [image, square]);
@@ -84,12 +78,8 @@ function CropSheet({ image, onDone, onClose }: { image: ImageBitmap; onDone: (co
     event.preventDefault();
     change(square => ({ ...square, x: square.x + x * square.size * .03, y: square.y + y * square.size * .03 }));
   };
-  const finish = async () => {
-    setBusy(true);
-    try { onDone(await makeCover(image, square)); } catch (error) { toast.error(error); setBusy(false); }
-  };
   return (
-    <Sheet open onClose={onClose} title="裁切封面" footer={<><Button block variant="outline" onClick={onClose}>取消</Button><Button block busy={busy} onClick={() => void finish()}>使用這張</Button></>}>
+    <Sheet open onClose={onClose} title="裁切封面" footer={<><Button block variant="outline" onClick={onClose}>取消</Button><Button block onClick={() => onDone(makeCover(image, square))}>使用這張</Button></>}>
       <div className="grid gap-3">
         <canvas ref={canvas} width={640} height={640} tabIndex={0} role="img" aria-label="封面裁切範圍，可以拖曳，或用方向鍵移動" onKeyDown={keys}
           onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={drag} className="mx-auto aspect-square w-full max-w-80 cursor-move touch-none rounded-3xl" />
@@ -135,7 +125,7 @@ export function CoverPicker({ cover, fresh, speakers, onPick, onFresh }: { cover
     if (input.current) input.current.value = '';
     if (file) await open(file).then(setImage, toast.error);
   };
-  const shown = fresh?.preview || cover;
+  const shown = fresh?.image || cover;
   return (
     <div className="flex items-center gap-4">
       <div className="relative w-28 shrink-0 sm:w-32">

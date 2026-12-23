@@ -101,13 +101,13 @@ function List() {
     <div className="grid grid-cols-1 gap-3">
       <Uploading />
       <SearchBox value={q} onSearch={value => set('q', value)} label="找標題、講師、關鍵字" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Select aria-label="分類" value={cat} onChange={event => set('cat', event.target.value)}><option value="">所有分類</option>{categories.map(name => <option key={name}>{name}</option>)}</Select>
         <Select aria-label="狀態" value={state} onChange={event => set('state', event.target.value)}><option value="">所有狀態</option>{STATES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
-        <Select aria-label="排序" value={sort} onChange={event => set('sort', event.target.value)} className="max-sm:hidden">{SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
+        <Select aria-label="排序" value={sort} onChange={event => set('sort', event.target.value)}>{SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
+        <Button variant={picked ? 'soft' : 'outline'} icon={ListChecks} onClick={() => setPicked(picked ? null : [])}>{picked ? '結束選取' : '選取多場'}</Button>
       </div>
-      <div className="flex min-h-11 items-center gap-2"><p className="flex-1 font-semibold text-muted" role="status">{shown.length === data.length ? `共 ${data.length} 場` : `${shown.length}／${data.length} 場`}</p>
-        <Button size="sm" variant={picked ? 'soft' : 'ghost'} icon={ListChecks} className="min-h-11!" onClick={() => setPicked(picked ? null : [])}>{picked ? '結束選取' : '選取多場'}</Button></div>
+      <p className="font-semibold text-muted" role="status">{shown.length === data.length ? `共 ${data.length} 場` : `${shown.length}／${data.length} 場`}</p>
       {shown.length ? <ul className="grid grid-cols-1 gap-3">{shown.map(track => (
         <Row key={track.id} track={track} showUploader={me?.role === 'owner' && track.uploader?.id !== me.id} picked={picked && picked.includes(track.id)} onDelete={() => setDeleting(track)}
           onPick={() => setPicked(list => list?.includes(track.id) ? list.filter(id => id !== track.id) : [...list || [], track.id])} />

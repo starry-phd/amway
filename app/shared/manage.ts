@@ -72,6 +72,11 @@ export type MemberDetail = MemberRow & {
 /** 後台可以替會員修改的基本資料。 */
 export const EDITABLE_FIELDS = { name: '姓名', amwayId: '直銷商編號', phone: '手機', residence: '居住地', center: '直銷商中心', birthday: '生日' } as const;
 export type EditableField = keyof typeof EDITABLE_FIELDS;
+/** 修改紀錄裡的欄位名稱，包含會員自己改的。 */
+export const FIELD_NAMES: Record<string, string> = {
+  ...EDITABLE_FIELDS, rank: '自己填的獎銜', approvedRank: '核定獎銜', joinReason: '加入原因', stayReason: '留下來的原因', motto: '座右銘', email: 'Email',
+  sponsor: '推薦人', platinumUpline: '上手白金', diamondUpline: '上手鑽石', spouse: '共同經營', zodiac: '星座', talentNumber: '天賦數', lifeNumber: '命數'
+};
 export type MemberChange = { role?: 'member' | 'auditor'; canUpload?: boolean; blocked?: boolean; rank?: string; profile?: Partial<Record<EditableField, string>> };
 
 /** 刪除會員前給管理員確認：哪些會刪掉、哪些會留下。 */

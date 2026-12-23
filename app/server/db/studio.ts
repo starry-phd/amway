@@ -11,12 +11,10 @@ export const studio: Migration[] = [
     'CREATE TABLE IF NOT EXISTS admin_logs(id TEXT PRIMARY KEY,actorId TEXT NOT NULL,actorName TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,detail TEXT NOT NULL,createdAt INTEGER NOT NULL)',
     'CREATE INDEX IF NOT EXISTS admin_logs_created ON admin_logs(createdAt DESC)'
   ] },
-  // D1 照讀到的列數收費：刪除一場錄音、後台報表都是用這些欄位找資料，沒有索引就會每次讀完整張表
+  // D1 照讀到的列數收費：刪除錄音、錄音報表都用 trackId 找資料，沒有索引就會每次讀完整張表
   { id: 'studio-002-indexes', sql: [
     'CREATE INDEX IF NOT EXISTS sticker_unlocks_track ON sticker_unlocks(trackId)',
     'CREATE INDEX IF NOT EXISTS sticker_comment_rewards_track ON sticker_comment_rewards(trackId)',
-    'CREATE INDEX IF NOT EXISTS sticker_lucky_draws_track ON sticker_lucky_draws(trackId)',
-    'CREATE INDEX IF NOT EXISTS track_ratings_actor ON track_ratings(actor)',
-    'CREATE INDEX IF NOT EXISTS comments_created ON comments(createdAt)'
+    'CREATE INDEX IF NOT EXISTS sticker_lucky_draws_track ON sticker_lucky_draws(trackId)'
   ] }
 ];

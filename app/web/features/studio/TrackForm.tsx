@@ -6,7 +6,7 @@ import { MAX_KEYWORDS } from '../../../shared/catalog';
 import { SOCIAL_PLATFORMS } from '../../../shared/options';
 import { GAR_RANKS, isPublicRank, SPEAKER_RANKS } from '../../../shared/ranks';
 import { audienceText, EMPTY_TRACK, MAX_CATEGORIES, MAX_COMMENT_REWARD, MAX_SPEAKERS, MAX_UNLOCK, MAX_VIP_TRACKS, REQUIRED_RANKS, speakerNames, splitSpeakerRank, type EditableTrack, type NewAudio, type StudioOptions, type TrackInput } from '../../../shared/studio';
-import { transcribeCostUsd } from '../../../shared/transcripts';
+import { LANGUAGES, transcribeCostUsd, type LanguageHint } from '../../../shared/transcripts';
 import type { LinkItem } from '../../../shared/types';
 import { api, RequestError, url } from '../../core/api';
 import { to } from '../../core/links';
@@ -16,7 +16,7 @@ import { confirm, toast } from '../../ui/feedback';
 import { StickyBar } from '../me/StickyBar';
 import { AudioCard } from './AudioCard';
 import { CoverPicker, coverFrom, saveNewCover, type NewCover } from './CoverPicker';
-import { drafts, rankLabel, refreshStudio, useCategories, useEditable, useStudioOptions, useSuggestions } from './data';
+import { drafts, rankLabel, refreshStudio, useCategories, useEditable, useLanguage, useStudioOptions, useSuggestions } from './data';
 import { DeleteTrack } from './DeleteTrack';
 import { DateInput, LinkInput, NameInput } from './inputs';
 import { guessFromName, readDuration, readTags } from './tags';
@@ -36,13 +36,15 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
   const [draft] = useState(() => drafts.read(draftKey));
   const [operationId, setOperationId] = useState(() => draft?.operationId || crypto.randomUUID());
   const [input, setInput] = useState<TrackInput>(() => draft ? { ...server, ...draft.input } : server);
-  const [restored, setRestored] = useState(() => Boolean(draft) && !same(input, server));
-  const [fresh, setFresh] = useState<NewCover | null>(null);
+  const [restored, setRestored] = useState(Boolean(draft));
+  const [fresh, setFresh] = useState<NewCover | null>(draft?.cover || null);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Partial<Record<'audio' | 'title' | 'speakers', string>>>({});
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [naming, setNaming] = useState(false);
+  const savedLanguage = useLanguage(original ? id : '').data || 'auto';
+  const [language, setLanguage] = useState<LanguageHint | null>(null);
   const mounted = useRef(true);
   const categories = useCategories();
   const suggestions = useSuggestions();
@@ -52,11 +54,10 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { void restore(id); }, [id]);
-  useEffect(() => () => { if (fresh) URL.revokeObjectURL(fresh.preview); }, [fresh]);
   useEffect(() => {
-    const timer = setTimeout(() => drafts.write(draftKey, same(input, server) ? null : { operationId, input }), 400);
+    const timer = setTimeout(() => drafts.write(draftKey, same(input, server) && !fresh ? null : { operationId, input, cover: fresh }), 400);
     return () => clearTimeout(timer);
-  }, [input, operationId, draftKey, server]);
+  }, [input, fresh, operationId, draftKey, server]);
   // 檔名要用到標題和講師，所以等兩個都填好、手也離開欄位才開始傳
   const nameFor = { title: input.title, speakers: input.speakers, speakerRank: input.speakerRank };
   const resume = () => void start(nameFor).catch(() => undefined); // 失敗原因會顯示在錄音檔那張卡片
@@ -126,6 +127,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
       if (fresh && mounted.current) { set({ cover }); setFresh(null); } // 後面如果失敗要重存，不必再傳一次圖
       const body = { ...payment, audio, input: { ...input, cover, videos: tidyLinks(input.videos), slides: tidyLinks(input.slides), files: tidyLinks(input.files), socials: tidyLinks(input.socials) } };
       const result = original ? await api.put<{ id: string }>(url`/api/studio/tracks/${id}`, body) : await api.post<{ id: string }>('/api/studio/tracks', { ...body, operationId });
+      if (language && language !== savedLanguage) await api.put(url`/api/transcripts/${result.id}/language`, { language }).catch(toast.error);
       drafts.write(draftKey, null);
       if (audio) forget();
       void refreshStudio();
@@ -183,7 +185,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
           {amount('解鎖要用', input.unlockCost, MAX_UNLOCK, unlockCost => set({ unlockCost }))}
           {amount('寫心得送', input.commentReward, MAX_COMMENT_REWARD, commentReward => set({ commentReward }))}
         </div>
-        <div className="grid divide-y divide-line">
+        <div className="grid divide-y divide-line *:py-2.5">
           <Switch label="顯示在訪客的首頁" hint={publicRank ? undefined : '看得到標題，要登入而且獎銜足夠才能聽'} checked={input.guestVisible} disabled={input.isHidden} onChange={guestVisible => set({ guestVisible })} />
           <Switch label="隱藏" hint="只有聽得到的會員看得到這場錄音" checked={input.isHidden} onChange={isHidden => set({ isHidden, guestVisible: isHidden ? false : publicRank, hiddenShare: false })} />
           {input.isHidden && <Switch label="隱藏但可以分享" hint="拿到分享連結的人打得開" checked={input.hiddenShare} onChange={hiddenShare => set({ hiddenShare })} />}
@@ -195,6 +197,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
       <details className="card group p-4 sm:p-5" open={Boolean(original)}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-lg font-bold [&::-webkit-details-marker]:hidden"><span className="flex-1">更多資料</span><ChevronDown className="size-6 text-muted transition group-open:rotate-180" aria-hidden /></summary>
         <div className="mt-3 grid grid-cols-1 gap-5">
+          <Field label="錄音的語言" hint="選對語言，逐字稿會比較準">{props => <Select {...props} value={language || savedLanguage} onChange={event => setLanguage(event.target.value as LanguageHint)}>{LANGUAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</Select>}</Field>
           <Field label="關鍵字">{({ id: field }) => <NameInput id={field} values={input.keywords} max={Math.max(MAX_KEYWORDS, server.keywords.length)} onChange={keywords => set({ keywords })} suggestions={suggestions.keywords} placeholder="輸入後按 Enter" />}</Field>
           <div className="grid grid-cols-[1fr_6.5rem] gap-4">
             <Field label="系列">{props => <><Input {...props} list="series-names" value={input.series} maxLength={80} placeholder="例：安麗表揚大會" onChange={event => set({ series: event.target.value })} /><datalist id="series-names">{suggestions.series.map(name => <option key={name} value={name} />)}</datalist></>}</Field>

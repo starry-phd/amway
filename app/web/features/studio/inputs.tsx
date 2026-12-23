@@ -56,16 +56,16 @@ export function DateInput({ value, onChange }: { value: string; onChange: (value
   // 年份清掉時，月和日也跟著清掉
   const set = (next: string[]) => onChange(next.slice(0, [...next, ''].indexOf('')).map(part => part.padStart(2, '0')).join('-'));
   const oldest = Math.min(1990, Number(year) || 1990);
-  const part = (label: string, current: string, list: number[], unit: string, disabled: boolean, change: (value: string) => void): ReactNode => (
+  const part = (label: string, current: string, list: number[], disabled: boolean, change: (value: string) => void): ReactNode => (
     <Select aria-label={label} value={current && String(Number(current))} disabled={disabled} onChange={event => change(event.target.value)}>
-      <option value="">{label}</option>{list.map(item => <option key={item} value={item}>{item} {unit}</option>)}
+      <option value="">{label}</option>{list.map(item => <option key={item} value={item}>{item}</option>)}
     </Select>
   );
   return (
     <div className="grid grid-cols-[1.3fr_1fr_1fr] gap-2" role="group" aria-label="演講日期">
-      {part('年', year, numbers(THIS_YEAR, THIS_YEAR - oldest + 1, -1), '年', false, next => set([next, month, day]))}
-      {part('月', month, numbers(1, 12), '月', !year, next => set([year, next, day]))}
-      {part('日', day, numbers(1, new Date(Date.UTC(Number(year) || 2024, Number(month) || 1, 0)).getUTCDate()), '日', !month, next => set([year, month, next]))}
+      {part('年', year, numbers(THIS_YEAR, THIS_YEAR - oldest + 1, -1), false, next => set([next, month, day]))}
+      {part('月', month, numbers(1, 12), !year, next => set([year, next, day]))}
+      {part('日', day, numbers(1, new Date(Date.UTC(Number(year) || 2024, Number(month) || 1, 0)).getUTCDate()), !month, next => set([year, month, next]))}
     </div>
   );
 }
