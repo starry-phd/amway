@@ -52,7 +52,7 @@ function targetPicker(picked, onpick) {
 function channelPicker(onpick) {
   const select = h('select', {'aria-label': 'Odysee 頻道', onchange: () => onpick(select.value)});
   const node = h('div', {className: 'field'}, h('span', {}, 'Odysee 頻道'), select,
-    h('div', {className: 'row'}, h('a', {className: 'btn small', href: 'https://odysee.com/$/channel/new', target: '_blank', rel: 'noopener'}, icon('plus'), '開新頻道')));
+    h('div', {className: 'row'}, h('a', {className: 'btn small', href: 'https://odysee.com/$/channel/new', target: '_blank', rel: 'noopener'}, '開新頻道')));
   let shown = '';
   return {node, update({targets, odyseeChannel}) {
     node.hidden = !targets.includes('odysee') || !linked?.odysee?.connected;

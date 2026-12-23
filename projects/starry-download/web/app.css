@@ -350,6 +350,8 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .sync progress::-webkit-progress-bar { background: var(--well); }
 .sync progress::-webkit-progress-value { border-radius: 8px; background: var(--mint); transition: width .5s; }
 .sync progress::-moz-progress-bar { border-radius: 8px; background: var(--mint); }
+.problems { display: grid; gap: 8px; }
+.problems:empty { display: none; }
 .sync .bad { color: var(--coral-text); font-weight: 700; }
 .sync .link { justify-self: start; color: var(--muted); }
 .sync-settings { display: grid; gap: 18px; padding-top: 14px; }
