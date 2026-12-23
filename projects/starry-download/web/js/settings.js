@@ -62,6 +62,38 @@ function platformSection(returned) {
     h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void connect(); }}, token, submit),
     h('p', {className: 'warn'}, 'auth_token 等於你的登入，不要傳給任何人或截圖。在 Odysee 登出後它就會失效，要重新連接。'));
 
+  // 乾淨世界的應用程式：App ID 與 App Secret 在開發者平台建立後取得。
+  const appId = h('input', {required: true, inputMode: 'numeric', autocomplete: 'off', placeholder: '一長串數字', 'aria-label': 'App ID'});
+  const appSecret = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 App Secret', 'aria-label': 'App Secret'});
+  const appNote = h('p', {className: 'hint', role: 'status'});
+  const appSave = h('button', {className: 'btn sun', type: 'submit'}, '儲存');
+  const showApp = ({appId: id, approved}) => {
+    appNote.textContent = `目前使用的 App ID：${id}・${approved === false ? '還沒通過審核' : approved ? '已通過審核' : '暫時查不到審核狀態'}`;
+  };
+  const saveApp = async () => {
+    appSave.disabled = true;
+    try {
+      showApp(await api('/api/platforms/gjw', {appId: appId.value, appSecret: appSecret.value}));
+      appId.value = appSecret.value = '';
+      toast('已換成新的應用程式');
+      await load();
+    } catch (error) { appNote.textContent = error.message; }
+    appSave.disabled = false;
+  };
+  const code = text => h('span', {className: 'copyable'}, h('code', {}, text), h('button', {className: 'btn small', type: 'button', 'aria-label': `複製 ${text}`, onclick: () => copy(text, '已複製')}, '複製'));
+  const developers = path => h('a', {href: `https://www.ganjingworld.com/developers${path}`, target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台');
+  const gjwSetup = h('details', {id: 'gjw-app'}, h('summary', {}, '乾淨世界怎麼設定、換帳號？'),
+    h('ol', {},
+      h('li', {}, '登入要用的乾淨世界帳號，打開 ', developers('/apps'), '，按「Create App」，名稱填 StarsVideoSync，按「Next」。'),
+      h('li', {}, 'Redirect URL 貼上：', code('https://sync.starry.phd/api/auth/gjw/callback')),
+      h('li', {}, 'Redirect Domain Allow List 貼上後按鍵盤的 Enter：', code('https://sync.starry.phd')),
+      h('li', {}, '按「Create App」，把畫面上的 App ID 和 App Secret 貼到這裡，按「儲存」。Secret 只會出現這一次。',
+        h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void saveApp(); }}, appId, appSecret, appSave), appNote),
+      h('li', {}, '按「Go to Settings」，Scopes 勾 user.read、content.read、content.write、media.read、media.write、playlist.read、playlist.write，按「Update」。'),
+      h('li', {}, '捲到最下面按「Submit for review」，再按「Submit」送審。旁邊紅色的「Delete app」不要按。'),
+      h('li', {}, '通過審核後，在同一個瀏覽器登入要收影片的乾淨世界帳號，打開 ', h('a', {href: 'https://sync.starry.phd/', target: '_blank', rel: 'noopener'}, '繁星共振'), '，在 Gan Jing World 按「重新授權」。')),
+    h('p', {}, '只想換頻道帳號，不必重新建立應用程式：通過審核後，任何乾淨世界帳號都能用它登入，做最後一步就好。沒通過審核之前，任何帳號都會看到「Invalid Request」。'));
+
   // 一鍵上傳預設的頻道；上傳時還是可以改選。
   const preferred = h('select', {onchange: async () => {
     try { await api('/api/youtube/channels', {default: preferred.value}); toast('已儲存'); await load(); } catch (error) { toast(error.message, 'bad'); }
@@ -76,6 +108,8 @@ function platformSection(returned) {
     }
     const [youtube, others, {channels, default: chosen}] = await Promise.all([api('/api/youtube'), api('/api/platforms'), api('/api/youtube/channels')]);
     const {gdrive = {connected: false, name: ''}} = others;
+    const app = others.gjw.connected ? null : await api('/api/platforms/gjw').catch(() => null);
+    if (app) showApp(app);
     const remove = (label, warning, path, body = {}) => h('button', {className: 'btn small', type: 'button', 'aria-label': `中斷${label}`, onclick: async () => {
       if (!confirm(warning)) return;
       try { await api(path, body, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
@@ -87,7 +121,9 @@ function platformSection(returned) {
       row('YouTube', {connected: youtube.connected, name: youtube.channelName}, youtube.connected ? google('加入另一個頻道', '/api/youtube/channels') : link('https://sync.starry.phd/', '去連接')),
       ...channels.filter(({id}) => id).map(channel => row('YouTube', channel, h('div', {className: 'row'}, !channel.connected && google('重新連接', '/api/youtube/channels'),
         remove(channel.name, `中斷 YouTube 頻道「${channel.name}」？影片都會保留，之後不會再傳過去。`, '/api/youtube/channels', {id: channel.id})))),
-      row('乾淨世界', others.gjw, link('https://sync.starry.phd/', others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : '去連接')),
+      row('乾淨世界', {...others.gjw, note: app?.approved === false && '應用程式還沒通過審核，通過後才能連接'}, app?.approved === false
+        ? h('button', {className: 'btn small', type: 'button', onclick: () => { gjwSetup.open = true; gjwSetup.scrollIntoView({behavior: 'smooth'}); }}, '怎麼做？')
+        : link('https://sync.starry.phd/', others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : '去連接')),
       row('Odysee', others.odysee, others.odysee.connected
         ? remove('Odysee', '中斷 Odysee 連接？之後上傳就不會包含 Odysee。', '/api/platforms/odysee')
         : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
@@ -120,19 +156,7 @@ function platformSection(returned) {
         h('li', {}, '直接選那個頻道自己的 Google 帳號登入，權限全部打勾。只是被邀請來管理的帳號不行，YouTube 不讓它用 API 上傳。'),
         h('li', {}, '加入後就會成為預設頻道。一鍵上傳時可以改選，自動同步在「微信自動同步」的「YouTube 頻道」選。')),
       h('p', {}, '新頻道請先完成 ', h('a', {href: 'https://www.youtube.com/verify', target: '_blank', rel: 'noopener'}, '手機驗證'), '，才能換封面和上傳 15 分鐘以上的影片。如果 Google 顯示「已封鎖存取權」，代表授權設定還在測試中，要把這個帳號加進測試使用者，或改成正式版。')),
-    h('details', {}, h('summary', {}, '乾淨世界怎麼換頻道帳號？'),
-      h('ol', {},
-        h('li', {}, '先確認應用程式已經通過審核（看下面「Invalid Request」那一題）。沒通過之前，任何帳號都無法連接。'),
-        h('li', {}, '用同一個瀏覽器打開 ', h('a', {href: 'https://www.ganjingworld.com/', target: '_blank', rel: 'noopener'}, '乾淨世界'), '，登出舊帳號，登入要用的頻道帳號。'),
-        h('li', {}, '打開 ', h('a', {href: 'https://sync.starry.phd/', target: '_blank', rel: 'noopener'}, '繁星共振'), '，在 Gan Jing World 按「重新授權」，同意後就換好了。')),
-      h('p', {}, '應用程式不必用新帳號重新建立。通過審核後，任何乾淨世界帳號都能用它登入。')),
-    h('details', {}, h('summary', {}, '乾淨世界顯示「Invalid Request」怎麼辦？'),
-      h('p', {}, '這代表乾淨世界不接受這個應用程式。請用建立它的帳號登入 ', h('a', {href: 'https://www.ganjingworld.com/developers/apps', target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台'), '，打開應用程式，確認：'),
-      h('ul', {},
-        h('li', {}, '狀態是 Approved 或 Active。如果是 Draft 或 Rejected，按「Submit for review」送審，通過後才能連接。'),
-        h('li', {}, 'Redirect URL：', h('code', {}, 'https://sync.starry.phd/api/auth/gjw/callback')),
-        h('li', {}, 'Redirect Domain Allow List：', h('code', {}, 'https://sync.starry.phd')),
-        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write；要自動放進播放清單，再加勾 playlist.read、playlist.write，然後重新連接一次。'))));
+    gjwSetup);
 }
 
 /** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */

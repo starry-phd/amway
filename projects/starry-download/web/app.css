@@ -220,6 +220,10 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 #platforms > details summary, .sync summary { width: fit-content; cursor: pointer; font-weight: 700; }
 #platforms > details :is(ul, ol) { display: grid; gap: 8px; padding-left: 1.4em; list-style: disc; }
 #platforms > details ol { list-style: decimal; }
+#platforms .copyable { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+#platforms .copyable code { overflow-wrap: anywhere; }
+#gjw-app form { margin: 10px 0 6px; }
+#gjw-app form input { flex: 1 1 200px; }
 #platforms code { overflow-wrap: anywhere; }
 .task[data-state="failed"] span { color: #ffb3bb; font-size: 15px; }
 

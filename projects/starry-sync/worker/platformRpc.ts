@@ -2,7 +2,9 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { uploadGjwPoster } from '../src/upload/gjwPoster';
 import { addToPlaylist, canUsePlaylists, MissingScope, type Playlist } from './gjwPlaylist';
 import { DriveDisabled, driveAccount, enableUrl } from './googleDrive';
-import { createGjwVideo, decrypt, driveAccess, finishGjwVideo, gjwAccess, gjwUploadToken, startGoogleLogin, tokenRow, upsertToken, type Env } from './index';
+import { approved, authorizeUrl } from './gjwLogin';
+import { SITE } from './googleLogin';
+import { createGjwVideo, decrypt, driveAccess, finishGjwVideo, gjwAccess, gjwApp, gjwUploadToken, startGoogleLogin, tokenRow, upsertToken, type Env } from './index';
 import { channels, NotSignedIn } from './odysee';
 
 const YEAR = 365 * 86400;
@@ -36,6 +38,18 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
   }
 
   // ---------- 乾淨世界 ----------
+
+  /** approved 是 false 時，乾淨世界還不讓任何帳號用這個應用程式登入；null 是暫時問不到。 */
+  async gjwApp() {
+    const { id } = await gjwApp(this.env);
+    // 只是問問看，不會真的登入，所以用固定的 challenge（RFC 7636 附錄 B 的範例值）。
+    return { id, approved: await approved(authorizeUrl(id, SITE, 'check', 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')) };
+  }
+
+  async saveGjwApp({ id, secret }: { id: string; secret: string }) {
+    await upsertToken(this.env, 'gjw-app', { access_token: secret, expires_in: YEAR }, { channelId: id });
+    return this.gjwApp();
+  }
 
   async createGjw(video: { title: string; description: string; privacy: string; cover?: { image: ArrayBuffer; mimeType: string } | null }) {
     try {

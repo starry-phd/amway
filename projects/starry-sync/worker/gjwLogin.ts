@@ -3,12 +3,17 @@
 const APPS = 'https://www.ganjingworld.com/developers/apps';
 const SCOPES = ['user.read', 'content.read', 'content.write', 'media.read', 'media.write', 'playlist.read', 'playlist.write'];
 
-/** 只有明確的 400 才算被拒絕；連不上或其他狀況仍讓使用者照常前往。 */
-export async function refused(url: string, fetcher: typeof fetch = fetch) {
+export const authorizeUrl = (appId: string, origin: string, state: string, challenge: string) => `https://www.ganjingworld.com/v1/oauth2/authorize?${new URLSearchParams({
+  client_id: appId, redirect_uri: `${origin}/api/auth/gjw/callback`, response_type: 'code', state, code_challenge: challenge, code_challenge_method: 'S256',
+})}`;
+
+/** 應用程式通過審核了嗎？只有明確的 400 才算沒通過；連不上或其他狀況是 null，不下結論。 */
+export async function approved(url: string, fetcher: typeof fetch = fetch): Promise<boolean | null> {
   try {
-    return (await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) })).status === 400;
+    const { status } = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) });
+    return status === 400 ? false : status < 400 ? true : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

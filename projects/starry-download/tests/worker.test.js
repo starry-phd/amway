@@ -124,11 +124,12 @@ test('other platforms are managed by the owner, and connecting needs a real logi
     disconnectOdysee: async () => { seen.push('gone'); },
     odyseeChannels: async () => ({channel: 'c', channels: [{id: 'c', name: 'n'}]}),
     driveLogin: async () => 'https://accounts.google.com/x', disconnectDrive: async () => { seen.push('drive gone'); },
+    gjwApp: async () => ({id: '1234567890', approved: false}), saveGjwApp: async ({id, secret}) => { seen.push(secret); return {id, approved: null}; },
   };
   for (const user of [undefined, MEMBER]) {
     const status = user ? 403 : 401;
     assert.equal((await call('/api/platforms', {user})).status, status);
-    for (const path of ['/api/platforms/odysee', '/api/platforms/gdrive', '/api/publish/gjw', '/api/publish/odysee', '/api/publish/gdrive']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
+    for (const path of ['/api/platforms/gjw', '/api/platforms/odysee', '/api/platforms/gdrive', '/api/publish/gjw', '/api/publish/odysee', '/api/publish/gdrive']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
   }
   const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
   const headers = {Authorization: `Bearer ${key}`};
@@ -144,7 +145,13 @@ test('other platforms are managed by the owner, and connecting needs a real logi
   assert.match((await (await call('/api/platforms/gdrive', {method: 'POST', body: {}, user: OWNER})).json()).url, /accounts\.google\.com/);
   assert.equal((await call('/api/platforms/gdrive', {method: 'DELETE', user: OWNER})).status, 200);
   assert.equal((await call('/api/publish/facebook', {method: 'POST', body: {jobId: JOB, title: 'a'}, user: OWNER})).status, 404); // 已移除
-  assert.deepEqual(seen, [{token: 'a'.repeat(32)}, {token: `bad${'a'.repeat(32)}`}, 'gone', 'drive gone']);
+  const app = (body, as) => call('/api/platforms/gjw', {method: 'POST', body, ...as});
+  assert.deepEqual(await (await call('/api/platforms/gjw', {headers})).json(), {appId: '1234567890', approved: false});
+  assert.equal((await call('/api/platforms/gjw', {user: MEMBER})).status, 403);
+  assert.equal((await app({appId: '1234567890', appSecret: 's'.repeat(32)}, {headers})).status, 403); // API 金鑰不能換應用程式
+  for (const body of [{}, {appId: 'abc', appSecret: 's'.repeat(32)}, {appId: '1234567890', appSecret: '••••••••••••••••••••'}]) assert.equal((await app(body, {user: OWNER})).status, 400);
+  assert.deepEqual(await (await app({appId: ' 1234567890 ', appSecret: ` ${'s'.repeat(32)} `}, {user: OWNER})).json(), {appId: '1234567890', approved: null}); // 不傳回 Secret
+  assert.deepEqual(seen, [{token: 'a'.repeat(32)}, {token: `bad${'a'.repeat(32)}`}, 'gone', 'drive gone', 's'.repeat(32)]);
   for (const [path, body] of [['/api/publish/gjw', {title: 'a'}], ['/api/publish/gjw', {jobId: JOB}], ['/api/publish/odysee', {jobId: JOB, title: 'a', publishAt: '2099-01-01T00:00:00Z'}], ['/api/publish/gdrive', {jobId: JOB, title: 'a', key: "' or trashed"}]]) {
     assert.equal((await call(path, {method: 'POST', body, user: OWNER})).status, 400);
   }

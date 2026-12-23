@@ -282,6 +282,24 @@ export async function disconnectOdysee(env) {
   return json({ok: true});
 }
 
+/** approved 是 false 時，乾淨世界還沒核准這個應用程式，任何帳號都無法連接；null 是暫時問不到。 */
+const gjwAppStatus = ({id, approved}) => json({appId: id, approved});
+
+export async function gjwApp(env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  return gjwAppStatus(await env.PLATFORMS.gjwApp());
+}
+
+/** 換成在乾淨世界開發者平台建立的另一個應用程式。Secret 只存進繁星共振的加密授權庫，不會再傳回來。 */
+export async function saveGjwApp(request, env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  const input = await readJson(request);
+  const id = String(input.appId ?? '').trim(), secret = String(input.appSecret ?? '').trim();
+  if (!/^\d{10,30}$/.test(id)) throw new HttpError(400, 'App ID 格式不正確，應該是一長串數字');
+  if (!/^[\x21-\x7e]{16,500}$/.test(secret)) throw new HttpError(400, 'App Secret 格式不正確，請按它旁邊的「Copy」複製完整內容');
+  return gjwAppStatus(await env.PLATFORMS.saveGjwApp({id, secret}));
+}
+
 export async function connectDrive(env) {
   if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   return json({url: await env.PLATFORMS.driveLogin()});

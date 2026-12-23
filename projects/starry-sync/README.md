@@ -75,6 +75,8 @@ TOKEN_ENCRYPTION_KEY
 
 `TOKEN_ENCRYPTION_KEY` 已存在時部署流程會保留原值，不會輪替。
 
+乾淨世界的應用程式可以在繁星捕手的設定頁更換，存在 `platform_tokens` 的 `gjw-app`（Secret 加密）。有存過就以它為準，`GJW_CLIENT_ID`、`GJW_CLIENT_SECRET` 只在沒有存過時使用。
+
 ## Cloudflare D1
 
 ```bash

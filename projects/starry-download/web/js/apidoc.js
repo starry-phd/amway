@@ -90,6 +90,7 @@ export function guide(origin, key) {
 - 已移除 Facebook：/api/platforms 沒有 facebook，/api/publish/facebook 已關閉。程式裡的平台清單請拿掉 facebook
 - POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee、gdrive（不公開）。要傳到 Odysee 必須指定 odyseeChannel
 - 新增 GET /api/platforms/odysee（頻道清單）；/api/publish/odysee 可以用 channelId 指定頻道
+- 新增 GET /api/platforms/gjw：查乾淨世界的應用程式有沒有通過審核
 - /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
 - 新增 GET /api/sync/usage（TikHub 花費明細）
 - 影片標題改用創作者在微信填的標題（youtube.title），沒有填才從說明判斷；GET /api/sync/{id}/videos 可加 raw=1 讀取微信的完整資料
@@ -153,6 +154,7 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
 ## 乾淨世界、Odysee、Google 雲端硬碟
 GET  /api/platforms          → {gjw, odysee, gdrive}，每個都是 {connected, name}。要連接請用網站的設定頁
     gjw 另有 playlists，false 表示沒有播放清單權限；gdrive 另有 free、total（剩餘與全部空間，bytes；null 是沒有上限）
+GET  /api/platforms/gjw      → {appId, approved}，approved 是 false 表示乾淨世界還沒核准應用程式，要等通過審核才能連接；null 是暫時問不到
 GET  /api/platforms/odysee   → {channel, channels: [{id, name}]}，channel 是一鍵上傳預設使用的頻道
 POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
     playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入

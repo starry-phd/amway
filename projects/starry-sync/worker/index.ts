@@ -1,7 +1,7 @@
 import {safeReturnTo, readLoginContext} from './authReturn';
 import {insertPlaylistItem,startUploadSession} from './youtubeSession';
 import {driveAccount} from './googleDrive';
-import { refused, reviewPage } from './gjwLogin';
+import { approved, authorizeUrl, reviewPage } from './gjwLogin';
 import {CALLBACK,granted,loginUrl,settingsUrl,SITE,type LoginKind} from './googleLogin';
 export interface Env {
   DB: D1Database;
@@ -76,11 +76,16 @@ async function googleAccess(env:Env, provider:string, label:string) {
 export const youtubeProvider=(channel='')=>channel?`youtube:${channel}`:'youtube';
 export const youtubeAccess=(env:Env,channel='')=>googleAccess(env,youtubeProvider(channel),'YouTube');
 export const driveAccess=(env:Env)=>googleAccess(env,'gdrive','Google 雲端硬碟');
+/** 乾淨世界的應用程式：以設定頁存的為準，沒有存過就用環境變數的那一組。 */
+export async function gjwApp(env:Env) {
+  const row:any=await tokenRow(env,'gjw-app');
+  return row?{id:String(row.channel_id||''),secret:await decrypt(env,row.access_token_enc)}:{id:env.GJW_CLIENT_ID,secret:env.GJW_CLIENT_SECRET||''};
+}
 export async function gjwAccess(env:Env) {
   const row:any=await tokenRow(env,'gjw'); if(!row) throw new Error('Gan Jing World 尚未連接');
   if(Number(row.access_expires_at||0)>Date.now()+60000) return decrypt(env,row.access_token_enc);
   const refresh=await decrypt(env,row.refresh_token_enc); if(!refresh) throw new Error('Gan Jing World refresh token 不存在，請重新授權');
-  const r=await fetch('https://api.ganjingworld.com/v1/oauth2/refresh',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({grant_type:'refresh_token',refresh_token:refresh,client_id:env.GJW_CLIENT_ID})}); const t:any=await r.json();
+  const r=await fetch('https://api.ganjingworld.com/v1/oauth2/refresh',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({grant_type:'refresh_token',refresh_token:refresh,client_id:(await gjwApp(env)).id})}); const t:any=await r.json();
   if(!r.ok) throw new Error(t.message||t.error_description||'Gan Jing World token 更新失敗'); await upsertToken(env,'gjw',t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
 }
 export async function gjwUploadToken(env:Env){const access=await gjwAccess(env);const r=await fetch('https://api.ganjingworld.com/v1/media/token',{headers:{Authorization:access}});const d:any=await r.json();if(!r.ok)throw new Error(d.message||'無法取得 Gan Jing World upload token');return String(d?.data?.upload_token||d?.upload_token||d?.data?.token||d?.token||'');}
@@ -155,8 +160,8 @@ async function youtubeCallback(request:Request,env:Env){
   const sid=randomToken();await env.DB.prepare('INSERT INTO admin_sessions(id,email,expires_at,created_at) VALUES(?,?,?,?)').bind(sid,me.email,Date.now()+30*DAY,Date.now()).run();
   return redirect(context.returnTo,{'set-cookie':`${SESSION}=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30*86400}`});
 }
-async function gjwStart(request:Request,env:Env){await requireAdmin(request,env);const url=new URL(request.url),state=randomToken(),verifier=randomToken(48),challenge=base64url(await sha256(verifier));const q=new URLSearchParams({client_id:env.GJW_CLIENT_ID,redirect_uri:`${url.origin}/api/auth/gjw/callback`,response_type:'code',state,code_challenge:challenge,code_challenge_method:'S256'});const target=`https://www.ganjingworld.com/v1/oauth2/authorize?${q}`;if(await refused(target))return new Response(reviewPage(env.GJW_CLIENT_ID,url.origin),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});await env.DB.prepare('INSERT INTO oauth_states(state,provider,verifier,expires_at) VALUES(?,?,?,?)').bind(state,'gjw',verifier,Date.now()+10*60*1000).run();return redirect(target);}
-async function gjwCallback(request:Request,env:Env){const url=new URL(request.url),state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||'';const st:any=await env.DB.prepare('DELETE FROM oauth_states WHERE state=? AND provider=? AND expires_at>? RETURNING verifier').bind(state,'gjw',Date.now()).first();if(!st)return json({error:'Gan Jing World OAuth state 無效或逾時'},400);const form=new URLSearchParams({code,code_verifier:st.verifier,client_id:env.GJW_CLIENT_ID,redirect_uri:`${url.origin}/api/auth/gjw/callback`,grant_type:'authorization_code'});if(env.GJW_CLIENT_SECRET)form.set('client_secret',env.GJW_CLIENT_SECRET);const r=await fetch('https://www.ganjingworld.com/v1/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});const t:any=await r.json();if(!r.ok)return json({error:t.error_description||t.message||'Gan Jing World OAuth 失敗'},400);const meR=await fetch('https://api.ganjingworld.com/v1/oauth2/me',{headers:{Authorization:String(t.access_token)}});const me:any=await meR.json();const data=me.data||me;await upsertToken(env,'gjw',t,{email:data.email,name:data.name||data.nickname,channelId:data.pid,channelName:data.channel_name||data.name||data.nickname});return redirect('/');}
+async function gjwStart(request:Request,env:Env){await requireAdmin(request,env);const url=new URL(request.url),state=randomToken(),verifier=randomToken(48),challenge=base64url(await sha256(verifier));const app=await gjwApp(env),target=authorizeUrl(app.id,url.origin,state,challenge);if(await approved(target)===false)return new Response(reviewPage(app.id,url.origin),{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});await env.DB.prepare('INSERT INTO oauth_states(state,provider,verifier,expires_at) VALUES(?,?,?,?)').bind(state,'gjw',verifier,Date.now()+10*60*1000).run();return redirect(target);}
+async function gjwCallback(request:Request,env:Env){const url=new URL(request.url),state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||'';const st:any=await env.DB.prepare('DELETE FROM oauth_states WHERE state=? AND provider=? AND expires_at>? RETURNING verifier').bind(state,'gjw',Date.now()).first();if(!st)return json({error:'Gan Jing World OAuth state 無效或逾時'},400);const app=await gjwApp(env);const form=new URLSearchParams({code,code_verifier:st.verifier,client_id:app.id,redirect_uri:`${url.origin}/api/auth/gjw/callback`,grant_type:'authorization_code'});if(app.secret)form.set('client_secret',app.secret);const r=await fetch('https://www.ganjingworld.com/v1/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});const t:any=await r.json();if(!r.ok)return json({error:t.error_description||t.message||'Gan Jing World OAuth 失敗'},400);const meR=await fetch('https://api.ganjingworld.com/v1/oauth2/me',{headers:{Authorization:String(t.access_token)}});const me:any=await meR.json();const data=me.data||me;await upsertToken(env,'gjw',t,{email:data.email,name:data.name||data.nickname,channelId:data.pid,channelName:data.channel_name||data.name||data.nickname});return redirect('/');}
 
 async function youtubeOptions(env:Env){
   const access=await youtubeAccess(env);
