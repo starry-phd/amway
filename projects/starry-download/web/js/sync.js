@@ -7,7 +7,8 @@ export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odys
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const LISTS = '微信的合集變成播放清單';
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
-const PER_DAY = [5, 10, 20, 30, 50, 80];
+const PER_DAY = [1, 5, 10, 20, 30, 50, 80, 0]; // 1 用來測試；0 是不限
+const MOST = 80; // 不限時，YouTube 一天大約也只能傳這麼多
 export const TIKHUB = 'https://user.tikhub.io/';
 export const PRICE = 0.01; // TikHub 每查一次的美元價格
 /** 上傳前要重讀影片所在的那一頁清單（一頁約 15 支，略過的短影片也佔位置），每天的進度可能停在一頁中間。 */
@@ -156,7 +157,7 @@ function sourceCard(source, onremove, redraw) {
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, save));
   const prefix = h('input', {type: 'text', maxLength: 60, value: source.settings.prefix, onchange: () => save({prefix: prefix.value}).then(() => { drawn = ''; draw(); })});
   const perDay = h('select', {onchange: () => save({perDay: Number(perDay.value)})},
-    [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => a - b).map(value => h('option', {value}, `${value} 支`)));
+    [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => (a || Infinity) - (b || Infinity)).map(value => h('option', {value}, value ? `${value} 支` : '不限')));
   perDay.value = source.settings.perDay;
   const skip = h('input', {type: 'number', min: 0, max: 3600, step: 1, inputMode: 'numeric', value: source.settings.skipSeconds, onchange: () => {
     if (skip.value === '' || !skip.checkValidity()) {
@@ -210,8 +211,9 @@ function sourceCard(source, onremove, redraw) {
     meter.max = Math.max(1, total);
     meter.value = done;
     meter.hidden = !total;
-    const days = Math.ceil(waiting / source.settings.perDay);
+    const days = Math.ceil(waiting / (source.settings.perDay || MOST));
     plan.textContent = source.reading ? '影片很多時需要一個小時左右，可以先離開這個頁面。'
+      : waiting && source.settings.perDay === 1 ? `還有 ${waiting} 支。現在一天只傳 1 支，測試沒問題後，再到「同步設定」調高。`
       : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(source.count, days) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
     problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]

@@ -6,9 +6,11 @@ import {DEFAULTS, included, plain} from './sync.js';
 
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
-/** synced 全部平台都有了、partial 只傳到一部分平台、excluded 是設定成不同步的（太短、圖文、沒勾選的合集）。 */
+/** synced 選的平台都有了、partial 只傳到一部分平台（例如有平台還沒連接）、excluded 是設定成不同步的（太短、圖文、沒勾選的合集）。 */
 const STATES = ['synced', 'partial', 'waiting', 'working', 'failed', 'excluded'];
 
+/** 選的平台裡，有還沒處理過這支影片的。status 是 done 只代表目前連接的平台都傳好了。 */
+const MISSING = "EXISTS (SELECT 1 FROM json_each(?4) t WHERE json_type(v.done, '$.' || t.value) IS NULL)";
 /** 至少有一個平台已經有這支影片。 */
 const SOMEWHERE = "EXISTS (SELECT 1 FROM json_each(v.done) e WHERE json_extract(e.value, '$.error') IS NULL AND json_extract(e.value, '$.sending') IS NULL)";
 
@@ -47,9 +49,9 @@ export async function readVideos(request, env, member, id) {
   const status = query.get('status') || '', state = query.get('state') || '', raw = query.get('raw') === '1';
   if (status && !STATUSES.includes(status)) throw new HttpError(400, `status 只能是 ${STATUSES.join('、')}`);
   if (state && !STATES.includes(state)) throw new HttpError(400, `state 只能是 ${STATES.join('、')}`);
-  const values = [id, query.get('list') || '', await search(env, id, query.get('q'))];
+  const values = [id, query.get('list') || '', await search(env, id, query.get('q')), JSON.stringify(settings.targets)];
   const videos = `WITH videos AS (
-    SELECT v.*, CASE WHEN v.status = 'done' THEN 'synced' WHEN v.status = 'skipped' OR NOT (${included(settings)}) THEN 'excluded'
+    SELECT v.*, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR NOT (${included(settings)}) THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
     FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1
       AND (?2 = '' OR EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
@@ -58,8 +60,8 @@ export async function readVideos(request, env, member, id) {
     db.prepare(`${videos} SELECT videoId, title, publishedAt, duration, error, done, state, CASE state WHEN 'excluded' THEN 'skipped' ELSE status END AS status,
         (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = videos.sourceId AND m.videoId = videos.videoId) AS lists
         ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = videos.sourceId AND r.videoId = videos.videoId) AS raw' : ''}
-      FROM videos WHERE (?4 = '' OR state = ?4) AND (?5 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?5)
-      ORDER BY publishedAt DESC, videoId DESC LIMIT ?6 OFFSET ?7`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),
+      FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?6)
+      ORDER BY publishedAt DESC, videoId DESC LIMIT ?7 OFFSET ?8`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),
     db.prepare(`${videos} SELECT state, COUNT(*) AS total FROM videos GROUP BY state`).bind(...values),
   ]));
   const counts = Object.fromEntries(STATES.map(name => [name, groups.find(group => group.state === name)?.total || 0]));

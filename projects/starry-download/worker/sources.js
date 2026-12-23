@@ -25,7 +25,8 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   if (typeof input.lists === 'boolean') next.lists = input.lists;
-  next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
+  const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
+  next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
   next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
   next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
   return next;

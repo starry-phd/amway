@@ -357,7 +357,7 @@ class Run {
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     return this.sql(`
       SELECT v.* FROM downloadstarry_sync_videos v
-      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? ${used >= this.settings.perDay ? 'AND v.fresh = 1' : ''} AND ${included(this.settings)}
+      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? ${this.settings.perDay && used >= this.settings.perDay ? 'AND v.fresh = 1' : ''} AND ${included(this.settings)}
       ORDER BY v.fresh DESC, v.publishedAt ${this.settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId LIMIT 1
     `, this.id, now).first();
   }

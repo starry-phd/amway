@@ -1075,3 +1075,29 @@ test('disconnecting the main channel moves the sync to the remaining one', async
   // 使用者自己傳過的，新頻道沒有，所以補傳；同步傳過的不重傳。
   assert.deepEqual(w.uploads.youtube.map(({title, channel}) => [title, channel]), [['《影片2》', ''], ['《影片1》', other]]);
 });
+
+test('a video is only marked as synced when every chosen platform has it', async () => {
+  w.add(1);
+  const id = await add({targets: ['youtube', 'gjw']}); // 乾淨世界還沒連接
+  await start(id);
+  await w.tick();
+  const look = async () => { const {counts, videos: [video]} = await videosOf(id); return [video.state, video.status, video.platforms.youtube.state, video.platforms.gjw.state, counts.partial, counts.synced]; };
+  assert.deepEqual(await look(), ['partial', 'done', 'done', 'waiting', 1, 0]);
+  // 連接以後自動補傳，YouTube 不重傳。
+  w.connected.push('gjw');
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt') RETURNING 1");
+  await w.tick();
+  assert.deepEqual([await look(), w.uploads.youtube.length, w.uploads.gjw.length], [['synced', 'done', 'done', 'done', 0, 1], 1, 1]);
+});
+
+test('one video a day is enough for a trial, and the limit can be lifted', async () => {
+  for (let number = 1; number <= 5; number++) w.add(number);
+  const id = await add({perDay: 1});
+  await start(id);
+  await w.tick(); await w.tick();
+  assert.equal(w.uploads.youtube.length, 1);
+  const change = async perDay => (await w.api('POST', `/api/sync/${id}`, {settings: {perDay}})).settings.perDay;
+  assert.deepEqual([await change(-3), await change(''), await change('x'), await change(0), await change(undefined)], [1, 1, 1, 0, 0]);
+  await w.tick();
+  assert.equal(w.uploads.youtube.length, 5);
+});

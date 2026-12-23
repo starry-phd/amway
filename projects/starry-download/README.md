@@ -141,7 +141,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 開始後同步會暫停，之後上傳的也是私人。由排程分批處理，YouTube 改一支要 50 點，一天大約 200 支，和上傳共用額度。
   - 原本的狀態記在每支影片 `done` 的 `was`，恢復時還原。平台不接受的記在 `refused`，不會擋住其他影片。
   - 乾淨世界的 `content/update` 沒有帶到的欄位會被清空，所以上傳時把整份資料存在 `downloadstarry_gjw_records`，改的時候原樣送回。Odysee 用標籤（`c:private`）控制，資料已經寫進區塊鏈，不能保證完全收回。
-- YouTube 每天最多接受 100 支上傳，所以「每天最多」的上限是 80。
+- YouTube 每天最多接受 100 支上傳，所以「每天最多」的上限是 80。0 是不限：一直傳到 YouTube 說額度用完，隔天繼續；那天的一鍵上傳也會沒有額度。
 
 ## 設定
 
