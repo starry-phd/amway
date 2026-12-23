@@ -11,7 +11,7 @@ type Status = {
   authenticated: boolean;
   email?: string;
   youtube: { connected: boolean; channelTitle?: string };
-  gjw: { connected: boolean; channelName?: string };
+  gjw: { connected: boolean; channelName?: string; expired?: boolean };
 };
 
 type PlatformProgress = { state: 'idle'|'waiting'|'uploading'|'processing'|'done'|'error'; pct: number; message?: string; url?: string };
@@ -383,7 +383,7 @@ export default function App() {
 
     <section className="panel connections"><h2>① 連接平台</h2><div className="connection-grid">
       <Connection name="YouTube" connected={!!status?.youtube.connected} detail={status?.youtube.channelTitle} href="/api/auth/youtube/start" icon={<Video size={22}/>} />
-      <Connection name="Gan Jing World" connected={!!status?.gjw.connected} detail={status?.gjw.channelName} href="/api/auth/gjw/start" icon={<CloudUpload size={22}/>} />
+      <Connection name="Gan Jing World" connected={!!status?.gjw.connected} detail={status?.gjw.channelName} expired={status?.gjw.expired} href="/api/auth/gjw/start" icon={<CloudUpload size={22}/>} />
       <div className="connection"><div className="connection-title"><CheckCircle2 size={22}/><strong>Odysee</strong></div><span className="badge neutral">YouTube Sync</span><p>讓 Odysee 官方同步 YouTube，不搬運第三份影片。</p></div>
     </div></section>
 
@@ -485,5 +485,5 @@ export default function App() {
 }
 
 function Toggle({checked,onChange,label}:{checked:boolean;onChange:(value:boolean)=>void;label:string}){return <label className="toggle-row"><input type="checkbox" checked={checked} onChange={e=>onChange(e.target.checked)}/><span>{label}</span></label>;}
-function Connection({name,connected,detail,href,icon}:{name:string;connected:boolean;detail?:string;href:string;icon:React.ReactNode}) {return <div className="connection"><div className="connection-title">{icon}<strong>{name}</strong></div><span className={`badge ${connected?'ok':'neutral'}`}>{connected?'已連接':'尚未連接'}</span><p>{detail||(connected?'授權正常':'需要授權後才能發佈')}</p><a className="small-button" href={href}>{connected?'重新授權':'連接帳號'} <ExternalLink size={14}/></a></div>;}
+function Connection({name,connected,detail,expired=false,href,icon}:{name:string;connected:boolean;detail?:string;expired?:boolean;href:string;icon:React.ReactNode}) {return <div className="connection"><div className="connection-title">{icon}<strong>{name}</strong></div><span className={`badge ${connected&&!expired?'ok':'neutral'}`}>{expired?'授權失效':connected?'已連接':'尚未連接'}</span><p>{detail||(connected?'授權正常':'需要授權後才能發佈')}</p><a className="small-button" href={href}>{connected?'重新授權':'連接帳號'} <ExternalLink size={14}/></a></div>;}
 function Progress({name,data}:{name:string;data:PlatformProgress}) {const icon=data.state==='done'?<CheckCircle2 size={20}/>:<Circle size={20}/>;return <div className={`progress-row ${data.state}`}><div className="progress-title">{icon}<b>{name}</b><span>{data.message||'尚未開始'}</span>{data.url&&<a href={data.url} target="_blank" rel="noreferrer">開啟 <ExternalLink size={13}/></a>}</div><div className="bar"><i style={{width:`${Math.max(0,Math.min(100,data.pct))}%`}}/></div></div>;}
