@@ -81,7 +81,7 @@ test('音檔依獎銜、VIP 密碼、電池解鎖逐檔放行', async () => {
 
 test('公開清單不含別人的 Email 與裝置代碼', async () => {
   const db = await setup();
-  const tracks = [{ id: 'a', uploaderEmail: 'up@x.com', likedBy: ['m@x.com', 'v@x.com', 'dev-1'], favoritedBy: ['v@x.com'], ratings: { 'v@x.com': 5 }, authorizedOnlyVisible: false },
+  const tracks = [{ id: 'a', uploaderEmail: 'up@x.com', likedBy: ['m@x.com', 'v@x.com', 'dev-1'], favoritedBy: JSON.stringify(['v@x.com', 'm@x.com']), ratings: { 'v@x.com': 5 }, authorizedOnlyVisible: false },
     { id: 'h', authorizedOnlyVisible: true, requiredRank: '白金' }];
   const guest = await call(db, 'GET', '/api/tracks', { reply: tracks });
   assert.equal(guest.data.length, 1);
@@ -89,6 +89,7 @@ test('公開清單不含別人的 Email 與裝置代碼', async () => {
   assert.deepEqual(guest.data[0].likedBy.length, 3);
   const member = await call(db, 'GET', '/api/tracks', { as: 'member', reply: tracks });
   assert.deepEqual(member.data[0].likedBy.filter((x: string) => x.includes('@')), ['m@x.com']);
+  assert.deepEqual(JSON.parse(member.data[0].favoritedBy).filter((x: string) => x.includes('@')), ['m@x.com']); // 正式資料是 JSON 字串
   assert.equal((await call(db, 'GET', '/api/tracks', { as: 'platinum', reply: tracks })).data.length, 2);
 
   const comments = [{ id: 'c', authorName: 'V', authorEmail: 'v@x.com', deviceId: 'dev-secret', likedBy: ['v@x.com'] }];

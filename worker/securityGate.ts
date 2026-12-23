@@ -179,11 +179,20 @@ function ownKeys(viewer: Viewer) {
   return new Set(viewer ? [email(viewer.email), String(viewer.id)] : []);
 }
 
-function maskList(value: unknown, mine: Set<string>) {
+/** 舊資料有些欄位是「JSON 字串」而不是陣列；字串也要遮，並維持原本的型別回傳。 */
+function maskList(value: unknown, mine: Set<string>): unknown {
+  if (typeof value === 'string') {
+    if (!value.trim()) return value;
+    try { return JSON.stringify(maskList(JSON.parse(value), mine)); } catch { return '[]'; }
+  }
   return Array.isArray(value) ? value.map((entry, i) => mine.has(String(entry).toLowerCase()) || mine.has(String(entry)) ? entry : `u${i}`) : value;
 }
 
-function maskRatings(value: any, mine: Set<string>) {
+function maskRatings(value: any, mine: Set<string>): any {
+  if (typeof value === 'string') {
+    if (!value.trim()) return value;
+    try { return JSON.stringify(maskRatings(JSON.parse(value), mine)); } catch { return '{}'; }
+  }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   return Object.fromEntries(Object.entries(value).map(([key, score], i) => [mine.has(key) || mine.has(key.toLowerCase()) ? key : `u${i}`, score]));
 }
