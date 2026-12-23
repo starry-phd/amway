@@ -1271,6 +1271,27 @@ test('input is checked', async () => {
   assert.match((await w.api('POST', '/api/sync', {channelId: 'sphAnother12345', pay: true})).error, /先貼上/);
 });
 
+test('several accounts share the time, and never share a name', async () => {
+  const {tikhub} = w;
+  w.tikhub = (path, body) => {
+    const name = path.split('/').at(-1), other = /\/OTHER(\d)$/.exec(body.share_url || '');
+    if (other) return new Response(`{"code":200,"params":{},"data":{"id":"1","username":"v2_other${other[1]}@finder","nickname":"纽崔莱","title":"x"}}`);
+    return tikhub(path, body);
+  };
+  for (let number = 1; number <= 3; number++) w.add(number);
+  await add();
+  const join = more => w.api('POST', '/api/sync', {lists: false, pay: true, ...more});
+  const calls = w.calls.length;
+  assert.match((await join({channelId: 'https://weixin.qq.com/sph/OTHER1', prefix: '微信安利君'})).error, /已經有帳號用「微信安利君」/);
+  assert.equal(w.calls.length, calls, '付費之前就擋下');
+  const names = [];
+  for (const [number, more] of [[1, {}], [2, {prefix: ''}]]) names.push((await join({channelId: `https://weixin.qq.com/sph/OTHER${number}`, ...more})).settings.prefix);
+  assert.deepEqual(names, ['微信紐崔萊', '微信紐崔萊 2']);
+  await w.tick();
+  const {sources} = await w.api('GET', '/api/sync');
+  assert.deepEqual(sources.map(({indexed, count}) => [indexed, count.total]), [[true, 3], [true, 3], [true, 3]]);
+});
+
 test('helpers', () => {
   assert.equal(parse('{"id":14690000000000000001,"small":5,"s":"1"}').id, '14690000000000000001');
   assert.equal(parse('{"small":5}').small, 5);

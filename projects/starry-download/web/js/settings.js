@@ -3,7 +3,7 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, h, icon, size, toast} from './dom.js';
-import {syncSection, TIKHUB} from './sync.js';
+import {adoptChannel, TIKHUB} from './sync.js';
 import {googleLogin} from './sync-card.js';
 import {usageSection} from './usage.js';
 
@@ -105,6 +105,7 @@ function platformSection(returned) {
   const load = async () => {
     if (joined) {
       await api('/api/youtube/channels', {default: joined});
+      await adoptChannel(joined);
       joined = '';
     }
     const [youtube, others, {channels, default: chosen}] = await Promise.all([api('/api/youtube'), api('/api/platforms'), api('/api/youtube/channels')]);
@@ -141,7 +142,6 @@ function platformSection(returned) {
     preferredField.hidden = channels.length < 2;
     preferred.replaceChildren(...channels.map(({id, name}) => h('option', {value: id}, name)));
     preferred.value = chosen;
-    document.dispatchEvent(new CustomEvent('platforms', {detail: {youtube, channels, defaultChannel: chosen, ...others}})); // 「微信自動同步」也要知道
     if (others.odysee.connected) login.hidden = true;
   };
   const enable = h('a', {href: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', target: '_blank', rel: 'noopener'}, 'Google Drive API');
@@ -298,9 +298,9 @@ function detailsSection() {
 const returned = new URLSearchParams(location.search);
 if (returned.has('drive') || returned.has('youtube')) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
 
-/** 頁面很長，每天用的「微信自動同步」放最上面，其他用按鈕直接跳過去。 */
-const PLACES = {sync: '微信自動同步', platforms: '上傳平台', spend: 'TikHub 花費', providers: '服務商網址', keys: 'API 串接'};
-const jumps = h('nav', {className: 'chips', 'aria-label': '快速前往'}, h('a', {className: 'chip link', href: '/videos'}, h('span', {}, '影片庫')),
+/** 頁面很長，用按鈕直接跳過去。「微信帳號」和影片庫是另外的頁面。 */
+const PLACES = {platforms: '上傳平台', spend: 'TikHub 花費', providers: '服務商網址', keys: 'API 串接'};
+const jumps = h('nav', {className: 'chips', 'aria-label': '快速前往'}, h('a', {className: 'chip link', href: '/accounts'}, h('span', {}, '微信帳號')), h('a', {className: 'chip link', href: '/videos'}, h('span', {}, '影片庫')),
   Object.entries(PLACES).map(([id, label]) => h('a', {className: 'chip link', href: `#${id}`}, h('span', {}, label))));
 
 /** 各區的內容陸續載入，會把要看的那一區往下推，所以跟著捲，直到使用者自己動手。 */
@@ -311,9 +311,10 @@ function jumpTo(id) {
   setTimeout(() => follow.disconnect(), 8000);
 }
 
+if (location.hash === '#sync') location.replace('/accounts'); // 以前的通知與書籤
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [jumps, syncSection(returned), platformSection(returned), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [jumps, h('section', {className: 'box', id: 'sync'}, h('h2', {}, '微信帳號'), h('p', {}, '加入微信視頻號、看存檔進度、設定要傳到哪些平台。'), h('div', {className: 'row'}, h('a', {className: 'btn sun', href: '/accounts'}, '管理微信帳號'))), platformSection(returned), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
 if (member?.isOwner && Object.hasOwn(PLACES, location.hash.slice(1))) jumpTo(location.hash.slice(1));

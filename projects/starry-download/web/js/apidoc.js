@@ -87,6 +87,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
 - 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
@@ -212,7 +213,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
         skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
-        lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
+        lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total, done, waiting, failed, today, short}，符合條件的影片，short 是不傳的短影片數量；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）

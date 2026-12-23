@@ -9,17 +9,23 @@ export function createD1() {
     async first() { return (await this.all()).results[0] ?? null; },
     async run() { return {meta: {changes: Number(db.prepare(sql).run(...values).changes)}}; },
   });
+  let last = Promise.resolve();
   return {
     exec: sql => db.exec(sql),
     prepare: sql => statement(sql),
-    async batch(statements) {
-      db.exec('BEGIN');
-      try {
-        const results = [];
-        for (const item of statements) results.push(await item.all());
-        db.exec('COMMIT');
-        return results;
-      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    /** 和 D1 一樣，同時送來的批次會排隊。 */
+    batch(statements) {
+      const work = last.then(async () => {
+        db.exec('BEGIN');
+        try {
+          const results = [];
+          for (const item of statements) results.push(await item.all());
+          db.exec('COMMIT');
+          return results;
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+      });
+      last = work.catch(() => {});
+      return work;
     },
   };
 }

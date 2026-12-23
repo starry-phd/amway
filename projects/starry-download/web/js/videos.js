@@ -92,6 +92,6 @@ if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁�
 else {
   try {
     const {sources} = await api('/api/sync');
-    root.replaceChildren(sources.length ? library(sources, new URLSearchParams(location.search)) : box('還沒有同步帳號', '加入一個視頻號帳號後，這裡就會列出每一支影片。', '去加入', '/settings#sync'));
+    root.replaceChildren(sources.length ? library(sources, new URLSearchParams(location.search)) : box('還沒有同步帳號', '加入一個視頻號帳號後，這裡就會列出每一支影片。', '去加入', '/accounts'));
   } catch (error) { root.replaceChildren(h('p', {}, error.message)); }
 }

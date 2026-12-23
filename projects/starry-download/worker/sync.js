@@ -115,12 +115,31 @@ export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, 
     db.prepare('SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY s.createdAt'),
   ]));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
-  for (const {id, changing} of results) {
-    const row = (!only || id === only) && await claim(env, id, lease);
-    if (!row) continue;
-    if (changing) await applyPrivacy(env, ctx, row, deadline, nextQuotaReset).catch(error => console.error('privacy change failed', error));
-    await new Run(env, ctx, row, deadline).start(upload);
-  }
+  // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
+  let round = results.filter(({id}) => !only || id === only);
+  do {
+    const again = [];
+    for (const [index, {id, changing}] of round.entries()) {
+      const now = Date.now(), share = now + (deadline - now) / (round.length - index);
+      const row = await claim(env, id, lease);
+      if (!row) continue;
+      if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
+      const run = new Run(env, ctx, row, share);
+      await run.start(upload);
+      if (run.late) again.push({id, changing});
+    }
+    round = again;
+  } while (round.length && deadline - Date.now() > MINUTE / 2);
+}
+
+/** 名稱轉成繁體；影音服務暫時連不上時先用原名。 */
+export async function toTraditional(env, texts) {
+  try {
+    const response = await callContainer(new Request(`${ORIGIN}/api/convert`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({texts})}), env);
+    const {texts: converted} = await response.json();
+    if (response.ok && converted.length === texts.length) return converted;
+  } catch (error) { console.error('names not converted', error); }
+  return texts;
 }
 
 /** 貼連結付費抓過的影片也存進雲端硬碟（資料夾「繁星捕手」）：以後再貼同一支，或要傳到其他平台，都不必再付費。 */
@@ -242,7 +261,7 @@ class Run {
     const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
     const known = new Map(results.map(list => [list.listId, list]));
     if (found.length) {
-      const names = await this.convert(found.map(({topic}) => topic));
+      const names = await toTraditional(this.env, found.map(({topic}) => topic)); // 暫時轉不了的，下次檢查會更新
       await this.env.STARRY_ID_DB.batch(found.map(({id, topic, type, total}, position) => this.sql(`
         INSERT INTO downloadstarry_sync_lists (sourceId, listId, topic, topicType, name, total, position) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(sourceId, listId) DO UPDATE SET topic = excluded.topic, name = excluded.name, total = excluded.total, position = excluded.position
@@ -252,7 +271,7 @@ class Run {
       if (added.length) {
         this.state.news = [...this.state.news || [], ...added.map(title => ({title, at: Date.now()}))].slice(-10);
         this.ctx.waitUntil(notify(this.env, 's.userId = ?', this.row.userId, {
-          title: `繁星捕手｜「${this.row.name}」有新的播放清單`, body: `${added.join('、')}。影片會自動放進去，不必設定。`.slice(0, 700), url: '/settings#sync',
+          title: `繁星捕手｜「${this.row.name}」有新的播放清單`, body: `${added.join('、')}。影片會自動放進去，不必設定。`.slice(0, 700), url: '/accounts',
         }).catch(error => console.error('new list not announced', error)));
       }
     }
@@ -260,16 +279,6 @@ class Run {
     this.state.queue = found.filter(({id, total}) => total !== (known.get(id)?.seen || 0))
       .map(list => ({...list, buffer: '', tail: known.get(list.id)?.cursor || '', mode: known.get(list.id)?.seen ? 'check' : 'full', pages: 0}));
     this.state.phase = 'walk';
-  }
-
-  /** 合集名稱轉成繁體；影音服務暫時連不上時先用原名，下次檢查會更新。 */
-  async convert(texts) {
-    try {
-      const response = await this.container('/api/convert', {texts});
-      const {texts: converted} = await response.json();
-      if (response.ok && converted.length === texts.length) return converted;
-    } catch (error) { console.error('names not converted', error); }
-    return texts;
   }
 
   async readCollectionPage() {

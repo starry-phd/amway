@@ -1,11 +1,11 @@
-/** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
+/** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {renameHome} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, homeOf, included, listTitle, nextCheck, settingsOf, short, tick, unsaved} from './sync.js';
+import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, homeOf, included, listTitle, nextCheck, settingsOf, short, tick, unsaved, toTraditional} from './sync.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer, PRICE} from './usage.js';
@@ -194,12 +194,23 @@ export async function addSource(request, env, ctx, member) {
   const settings = await checked(env, cleanSettings(input));
   requireConsent(input, '加入帳號要付費讀取影片清單，每 1,000 支影片約 US$1.3。');
   const key = await tikhubKey(env);
-  const {results} = await withDb(env, db => db.prepare('SELECT id FROM downloadstarry_sync_sources WHERE userId = ? AND channelId = ?').bind(member.id, channelId).all());
-  if (results.length) throw new HttpError(409, '這個帳號已經加入了');
+  const {results} = await withDb(env, db => db.prepare('SELECT channelId, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
+  if (results.some(row => row.channelId === channelId)) throw new HttpError(409, '這個帳號已經加入了');
+  // 名稱開頭相同，兩個帳號的資料夾與播放清單會混在一起。付費之前就擋下。
+  const taken = new Set(results.map(row => settingsOf(row.settings).prefix));
+  if (settings.prefix && taken.has(settings.prefix)) {
+    if (input.prefix !== undefined) throw new HttpError(400, `已經有帳號用「${settings.prefix}」當名稱開頭，請換一個`);
+    settings.prefix = '';
+  }
   const found = await tikhub.account(payer(env, key, 'add'), channelId).catch(explain);
   if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
   // 同一個帳號可能用不同的影片或 ID 加入。
   if (await env.STARRY_ID_DB.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first()) throw new HttpError(409, '這個帳號已經加入了');
+  if (!settings.prefix) { // 沒有取名時用帳號名稱
+    const [name] = await toTraditional(env, [found.name]), base = text(`微信${name}`, 50);
+    settings.prefix = base;
+    for (let number = 2; taken.has(settings.prefix); number++) settings.prefix = `${base} ${number}`;
+  }
   const id = crypto.randomUUID();
   await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, member.id, channelId, found.username, text(found.name, 100), 'active', JSON.stringify(settings), Date.now()).run();

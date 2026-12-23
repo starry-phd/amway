@@ -30,7 +30,7 @@ export const known = {linked: null, channels: null};
 function missing(name, {youtubeChannel, odyseeChannel}) {
   const {linked} = known;
   if (!linked) return null;
-  const link = h('a', {href: '#platforms'}, '去處理');
+  const link = h('a', {href: '/settings#platforms'}, '去處理');
   const ready = name === 'youtube' && youtubeChannel ? linked.channels.some(({id, connected}) => id === youtubeChannel && connected) : linked[name]?.connected;
   if (!ready) return ['還沒連接，連接後會自動補傳。', link];
   if (name === 'gjw' && linked.gjw.playlists === false) return ['沒有播放清單權限，開通後會自動補傳。', link];
@@ -183,7 +183,7 @@ function driveState(source) {
   const {backup, now, problems, pauses, settings} = source, pause = pauses.find(({platform}) => platform === 'gdrive');
   if (!settings.backup) return ['已關閉', '打開後會把全部影片存到雲端硬碟。', ''];
   if (!source.indexed) return problems.read ? ['讀清單時停下來了', again(problems.read), 'bad'] : ['正在讀取影片清單', '影片很多時，大約要一個小時。', 'work'];
-  if (known.linked && !known.linked.gdrive?.connected) return ['還沒連接 Google 雲端硬碟', '到下面的「上傳平台」連接，就會自動開始。', 'bad'];
+  if (known.linked && !known.linked.gdrive?.connected) return ['還沒連接 Google 雲端硬碟', '到設定頁的「上傳平台」連接，就會自動開始。', 'bad'];
   if (pause || problems.backup) return ['先停下來了', again(pause || problems.backup), 'bad'];
   if (now?.kind === 'backup') return ['正在存到雲端硬碟', now.title, 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
@@ -204,6 +204,18 @@ function publishState(source) {
   if (quota) return ['YouTube 先休息', `${quota.reason}（${when(quota.until)} 繼續）`, 'wait'];
   if (source.resumeAt > Date.now()) return [`今天的 ${settings.perDay} 支傳完了`, `${when(source.resumeAt)} 之後自動傳下一批。`, 'rest'];
   return ['正在上傳', '幾分鐘內接著傳下一支。', 'work'];
+}
+
+/** 帳號清單上的一行：存了幾支、傳了幾支，有沒有問題。 */
+export function summaryOf(source) {
+  const states = [driveState(source), publishState(source)], {backup, settings} = source;
+  const bad = states.find(([, , tone]) => tone === 'bad');
+  const sent = Object.entries(source.platforms).map(([name, {done}]) => `${PLATFORMS[name]} ${done}`).join('、');
+  return {
+    text: bad || !source.indexed ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${settings.publish ? sent : '還沒打開上傳'}`,
+    tone: bad ? 'bad' : states.some(([, , tone]) => tone === 'work') ? 'work' : states[0][2] === 'done' ? 'done' : '',
+    share: backup.total ? backup.done / backup.total : 0,
+  };
 }
 
 /** 狀況的大面板，下面可以放按鈕。 */

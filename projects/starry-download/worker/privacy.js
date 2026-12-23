@@ -147,7 +147,7 @@ export async function applyPrivacy(env, ctx, row, deadline, reset) {
   if (finished) {
     const {refused} = await describePrivacy(env, row.id);
     ctx.waitUntil(notify(env, 's.userId = ?', row.userId, {
-      title: `繁星捕手｜「${row.name}」${kind === 'hide' ? '已全部改成私人' : '已恢復原本的瀏覽權限'}`, body: refused ? `有 ${refused} 支改不了，請到設定頁查看。` : '所有影片都處理好了。', url: '/settings#sync',
+      title: `繁星捕手｜「${row.name}」${kind === 'hide' ? '已全部改成私人' : '已恢復原本的瀏覽權限'}`, body: refused ? `有 ${refused} 支改不了，請到「微信帳號」頁查看。` : '所有影片都處理好了。', url: '/accounts',
     }).catch(error => console.error('privacy change not announced', error)));
   }
 }
