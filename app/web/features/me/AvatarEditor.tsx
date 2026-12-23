@@ -94,7 +94,7 @@ function Cropper({ image, view, onChange }: { image: ImageBitmap; view: View; on
   };
   const release = (event: PointerEvent) => { fingers.current.delete(event.pointerId); };
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-80 overflow-hidden rounded-3xl">
+    <div className="relative mx-auto aspect-square w-full max-w-80 overflow-clip rounded-3xl">
       <canvas ref={canvas} width={640} height={640} tabIndex={0} role="img" aria-label="照片裁切範圍，可以拖曳，或用方向鍵移動" className="size-full cursor-move touch-none" onKeyDown={keys}
         onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); if (fingers.current.size < 2) fingers.current.set(event.pointerId, place(event)); }}
         onPointerMove={move} onPointerUp={release} onPointerCancel={release} />

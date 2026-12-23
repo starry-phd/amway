@@ -30,7 +30,7 @@ export default function BatteryPage() {
 
 function Balance({ data, onGift }: { data: BatteryOverview; onGift: () => void }) {
   return (
-    <section className="relative overflow-hidden rounded-[var(--radius-card)] bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_78%,#101532)] to-[#101532] p-6 text-white shadow-float">
+    <section className="relative overflow-clip rounded-[var(--radius-card)] bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_78%,#101532)] to-[#101532] p-6 text-white shadow-float">
       <BatteryCharging aria-hidden className="absolute -right-6 -top-6 size-40 text-white/10" />
       <p className="font-semibold text-white/80">目前有</p>
       <p className="flex items-baseline gap-2"><span className="text-5xl font-bold tabular-nums">{formatBatteries(data.balance)}</span><span className="text-xl">顆電池</span></p>

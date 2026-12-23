@@ -18,7 +18,7 @@ const decode = (value: string) => { try { return decodeURIComponent(value); } ca
 function Profile({ speaker }: { speaker: SpeakerInfo }) {
   const hidden = isHiddenBy(useHiddenSpeakers().data || [])({ speakers: [speaker.name] });
   return (
-    <section className="card relative mb-6 grid grid-cols-1 overflow-hidden sm:grid-cols-[18rem_1fr]">
+    <section className="card relative mb-6 grid grid-cols-1 overflow-clip sm:grid-cols-[18rem_1fr]">
       <Cover track={{ ...speaker.photo, speakers: [speaker.name] }} full eager className="max-h-96 sm:h-full sm:max-h-none" />
       <div className="grid content-center gap-3 p-5 sm:p-7">
         <div className="flex items-center gap-4">

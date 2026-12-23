@@ -57,7 +57,7 @@ async function logoutEverywhere() {
 function Identity({ me, motto }: { me: Member; motto: string }) {
   const waiting = me.rankStatus === 'pending' && me.claimedRank !== '無';
   return (
-    <section className="card relative overflow-hidden p-5">
+    <section className="card relative overflow-clip p-5">
       <span aria-hidden className="absolute inset-x-0 top-0 h-20 bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_75%,#101532)] to-[#101532]" />
       <div className="relative flex items-end gap-4 pt-4">
         <Avatar person={me} size={92} className="border-4 border-surface" />

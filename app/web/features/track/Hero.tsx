@@ -23,7 +23,7 @@ function Action({ icon: Icon, active, label, onClick, children }: { icon: Lucide
 export function Hero({ track }: { track: TrackDetail }) {
   const [card, setCard] = useState(false);
   return (
-    <section className="dark relative isolate overflow-hidden rounded-[1.75rem] bg-[#101532] text-ink shadow-float">
+    <section className="dark relative isolate overflow-clip rounded-[1.75rem] bg-[#101532] text-ink shadow-float">
       {track.thumb && <img src={track.thumb} alt="" className="absolute inset-0 -z-20 size-full scale-125 object-cover opacity-45 blur-3xl" />}
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#101532]/55 to-[#101532]/95" />
       <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-10 lg:p-9">

@@ -36,7 +36,7 @@ export const TrackCard = memo(function TrackCard({ track, menu = <TrackMenu trac
   const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
   return (
     <article ref={watch} data-id={track.id} style={{ contentVisibility: 'auto', containIntrinsicHeight: `auto ${heights.get(track.id) || 138}px` }} className="card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand">
-      <div className="relative w-28 shrink-0 self-start overflow-hidden rounded-2xl sm:w-32">
+      <div className="relative w-28 shrink-0 self-start overflow-clip rounded-2xl sm:w-32">
         <Cover track={track} eager={eager} />
         {lock
           ? <span className="absolute inset-x-0 bottom-0 flex min-h-7 items-center justify-center gap-1 bg-[#10142a]/80 px-1 text-xs font-semibold text-white"><lock.icon className="size-3.5" aria-hidden />{lock.text}</span>
