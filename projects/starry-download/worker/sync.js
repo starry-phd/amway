@@ -76,11 +76,16 @@ export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Num
 export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
 export const unwanted = ({without}) => `(${titled(without).join(' OR ') || '0'})`;
 const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)}`;
+/**
+ * 一支影片屬於哪些合集。一定要指定索引與順序：資料庫自己選時，會為每一支影片把整個帳號的合集資料讀一遍，
+ * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
+ */
+export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video';
 /** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。不分播放清單時就是全部。 */
 export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
-    SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    SELECT 1 FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
     WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
-    ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
+    ? ` OR NOT EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)` : ''})`;
 
 /** 台灣時間那一天開始的秒數。 */
 const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
@@ -90,7 +95,7 @@ const matches = ({list, seconds, most, from, to, words}) => [
   most && `(v.duration > 0 AND v.duration < ${Number(most)})`,
   from && `v.publishedAt >= ${dayStart(from)}`,
   to && `v.publishedAt < ${dayStart(to) + 86400}`,
-  list && `EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
+  list && `EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
   ...titled(words),
 ].filter(Boolean).join(' AND ') || '1';
 /** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
@@ -506,7 +511,7 @@ class Run {
     const {results: videos} = await this.sql(`
       SELECT v.* FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
       WHERE v.sourceId = ? AND json_extract(v.done, '$.gdrive.id') IS NOT NULL AND EXISTS (
-        SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
+        SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
           AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.gdrive.lists') WHERE value = m.listId))
       ORDER BY v.publishedAt DESC LIMIT ${SHELF}
     `, this.id).all();

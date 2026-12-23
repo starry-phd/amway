@@ -2,7 +2,7 @@
 import {withDb} from './db.js';
 import {HttpError, json} from './http.js';
 import {simplify} from './simplified.js';
-import {chosen, plain, settingsOf} from './sync.js';
+import {chosen, MEMBERS, plain, settingsOf} from './sync.js';
 
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
@@ -59,11 +59,11 @@ export async function readVideos(request, env, member, id) {
     SELECT v.*, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR NOT ${chosen(settings)} THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
     FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
-      AND (?2 = '' OR EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
+      AND (?2 = '' OR EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
       AND (?3 IS NULL OR v.videoId IN (SELECT value FROM json_each(?3))))`;
   const [{results}, {results: groups}] = await withDb(env, db => db.batch([
     db.prepare(`${videos} SELECT videoId, title, publishedAt, duration, error, done, state, CASE state WHEN 'excluded' THEN 'skipped' ELSE status END AS status,
-        (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = videos.sourceId AND m.videoId = videos.videoId) AS lists
+        (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = videos.sourceId AND m.videoId = videos.videoId) AS lists
         ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = videos.sourceId AND r.videoId = videos.videoId) AS raw' : ''}
       FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?6)
       ORDER BY ${SORTS[sort]}, publishedAt DESC, videoId DESC LIMIT ?7 OFFSET ?8`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),

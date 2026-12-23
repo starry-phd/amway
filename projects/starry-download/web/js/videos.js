@@ -1,7 +1,7 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, clock, h, lasting, toast} from './dom.js';
+import {$, clock, h, keepFresh, lasting, toast} from './dom.js';
 import {LOGOS, NAMES} from './sync-card.js';
 
 const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
@@ -95,7 +95,7 @@ function library(sources, wanted) {
   }
   void load();
   // 同步中的狀況會變，停在第一頁時自動更新。
-  setInterval(() => { if (!document.hidden && page === 1 && ![words, least, most].includes(document.activeElement)) void load(); }, 30000);
+  keepFresh(() => 60, () => { if (page === 1 && ![words, least, most].includes(document.activeElement)) void load(); });
 
   return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, sort, own), sum, h('div', {className: 'row'}, retry), h('p', {className: 'legend'}, '彩色圖示：已傳好，點一下可以打開。灰色：還沒傳。'), videos, empty, more);
 }

@@ -5,7 +5,7 @@ import {handle} from '../worker/router.js';
 import {nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {parse} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
-import {createD1} from './d1.js';
+import {createD1, wasteful} from './d1.js';
 import {fakeDrive} from './fake-drive.js';
 
 const KEY = 'tikhub-key-0123456789';
@@ -1477,4 +1477,19 @@ test('one video a day is enough for a trial, and the limit can be lifted', async
   assert.deepEqual([await change(-3), await change(''), await change('x'), await change(0), await change(undefined)], [1, 1, 1, 0, 0]);
   await w.tick();
   assert.equal(w.uploads.youtube.length, 5);
+});
+
+test('no query may read a whole account again for every video, because D1 bills every row it reads', async () => {
+  // 這條就是一天讀了 85 億列的寫法。測試用的資料庫會檢查每一條查詢，再寫成這樣所有測試都會失敗。
+  const bad = `SELECT COUNT(*) FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND EXISTS (
+    SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)`;
+  await add();
+  await assert.rejects(async () => w.env.STARRY_ID_DB.prepare(bad).bind('s').all(), /會重複讀整個帳號的資料/);
+  const good = bad.replace('downloadstarry_sync_members m JOIN', 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video CROSS JOIN');
+  assert.deepEqual((await w.env.STARRY_ID_DB.prepare(good).bind('s').all()).results, [{'COUNT(*)': 0}]);
+  const {DatabaseSync} = await import('node:sqlite'), db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE downloadstarry_sync_videos (sourceId, videoId); CREATE TABLE downloadstarry_sync_files (sourceId, videoId)');
+  assert.match(wasteful(db, 'SELECT 1 FROM downloadstarry_sync_videos v, downloadstarry_sync_files f'), /SCAN/); // JOIN 的內層整個讀
+  assert.equal(wasteful(db, 'SELECT * FROM downloadstarry_sync_videos'), ''); // 只讀一遍的沒關係
 });

@@ -1,7 +1,7 @@
 /** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
-import {h, toast} from './dom.js';
+import {h, keepFresh, toast} from './dom.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
 import {busy, button, known, sourceCard, summaryOf} from './sync-card.js';
 
@@ -143,13 +143,7 @@ export function syncSection() {
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
   // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
-  let skipped = 0;
-  const refresh = () => {
-    skipped = 0;
-    if (!document.hidden && shown.length) api('/api/sync').then(show, () => {}); // 暫時連不上就等下一次
-  };
-  setInterval(() => { if (running || ++skipped >= 3) refresh(); }, 5000);
-  document.addEventListener('visibilitychange', refresh);
+  keepFresh(() => running ? 15 : 60, () => { if (shown.length) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
 
   return h('section', {className: 'box', id: 'sync'}, body);
 }

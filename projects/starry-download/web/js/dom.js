@@ -47,6 +47,21 @@ export function dialog(title, ...content) {
   return node;
 }
 
+/**
+ * 自動更新畫面。每次更新都要讀資料庫，會用掉 Cloudflare 的額度，所以頁面在背景時停止，
+ * 十分鐘沒有操作就放慢到五分鐘一次，回來操作時馬上更新。every() 回傳現在要隔幾秒。
+ */
+export function keepFresh(every, refresh) {
+  const IDLE = 10 * 60000, SLOW = 300;
+  let touched = Date.now(), last = touched;
+  const idle = () => Date.now() - touched > IDLE;
+  const run = () => { last = Date.now(); refresh(); };
+  const touch = () => { const was = idle(); touched = Date.now(); if (was && !document.hidden) run(); };
+  for (const name of ['pointerdown', 'keydown', 'scroll']) addEventListener(name, touch, {passive: true});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { touched = Date.now(); run(); } });
+  setInterval(() => { if (!document.hidden && Date.now() - last >= (idle() ? SLOW : every()) * 1000) run(); }, 5000);
+}
+
 export function clock(seconds) {
   const total = Math.max(0, Math.floor(seconds || 0));
   const parts = [Math.floor(total / 60) % 60, total % 60].map(value => String(value).padStart(2, '0'));
