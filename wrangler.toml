@@ -53,6 +53,11 @@ database_id = "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
 binding = "R2_BUCKET"
 bucket_name = "echo-starry"
 
+# 備份專用：錄音、封面、逐字稿與兩個資料庫的每日匯出（app/server/backup.ts）
+[[r2_buckets]]
+binding = "BACKUP_BUCKET"
+bucket_name = "starry-backups"
+
 # 3. Cloudflare KV 快取與連線狀態儲存庫
 [[kv_namespaces]]
 binding = "KV"

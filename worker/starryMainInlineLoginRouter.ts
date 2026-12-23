@@ -1,3 +1,4 @@
+import { runBackup } from '../app/server/backup';
 import type { Env } from './index';
 import { secureFetch } from './securityGate';
 import appWorker from './starryMainBatteryGameRouter';
@@ -361,6 +362,7 @@ export default {
       ctx.waitUntil(runNextStoryAttribution(env as any));
       return;
     }
+    ctx.waitUntil(runBackup(env as any));
     ctx.waitUntil(queueNextTranscriptV293(env as any));
     ctx.waitUntil(generateNextSpeakerBiography(env as any));
   }
