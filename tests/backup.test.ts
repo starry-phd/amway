@@ -8,15 +8,23 @@ test('檔案分批備份，換過內容會更新，原檔刪除時備份還在',
   const env = { R2_BUCKET: new FakeR2(), BACKUP_BUCKET: new FakeR2() };
   await env.R2_BUCKET.put('uploads/a.mp3', 'aaaa', { httpMetadata: { contentType: 'audio/mpeg' } });
   await env.R2_BUCKET.put('uploads/b.mp3', 'bbbb');
-  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 1 });
-  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 0 });
-  assert.deepEqual(await backupFiles(env, 5), { copied: 0, left: 0 });
+  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 1, full: false });
+  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 0, full: false });
+  assert.deepEqual(await backupFiles(env, 5), { copied: 0, left: 0, full: false });
   assert.equal(env.BACKUP_BUCKET.files.get('echo-files/uploads/a.mp3')?.httpMetadata.contentType, 'audio/mpeg');
   await env.R2_BUCKET.put('uploads/a.mp3', 'changed');
   await env.R2_BUCKET.delete('uploads/b.mp3');
-  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 0 });
+  assert.deepEqual(await backupFiles(env, 5), { copied: 1, left: 0, full: false });
   assert.equal(await (await env.BACKUP_BUCKET.get('echo-files/uploads/a.mp3'))!.text(), 'changed');
   assert.ok(env.BACKUP_BUCKET.files.has('echo-files/uploads/b.mp3'));
+});
+
+test('快到免費額度就停止備份，不會自動產生費用', async () => {
+  const env = { R2_BUCKET: new FakeR2(), BACKUP_BUCKET: new FakeR2() };
+  await env.R2_BUCKET.put('uploads/a.mp3', 'aaaa');
+  await env.R2_BUCKET.put('uploads/b.mp3', 'bbbb');
+  assert.deepEqual(await backupFiles(env, 100, 13), { copied: 1, left: 1, full: true });
+  assert.equal(env.BACKUP_BUCKET.files.size, 1);
 });
 
 test('資料庫每天匯出一份，不含登入憑證，只留 30 天', async () => {
