@@ -87,7 +87,7 @@ function platformSection(returned) {
       row('YouTube', {connected: youtube.connected, name: youtube.channelName}, youtube.connected ? google('加入另一個頻道', '/api/youtube/channels') : link('https://sync.starry.phd/', '去連接')),
       ...channels.filter(({id}) => id).map(channel => row('YouTube', channel, h('div', {className: 'row'}, !channel.connected && google('重新連接', '/api/youtube/channels'),
         remove(channel.name, `中斷 YouTube 頻道「${channel.name}」？影片都會保留，之後不會再傳過去。`, '/api/youtube/channels', {id: channel.id})))),
-      row('乾淨世界', others.gjw, (!others.gjw.connected || others.gjw.playlists === false) && link('https://sync.starry.phd/', '去連接')),
+      row('乾淨世界', others.gjw, link('https://sync.starry.phd/', others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : '去連接')),
       row('Odysee', others.odysee, others.odysee.connected
         ? remove('Odysee', '中斷 Odysee 連接？之後上傳就不會包含 Odysee。', '/api/platforms/odysee')
         : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
@@ -120,6 +120,11 @@ function platformSection(returned) {
         h('li', {}, '直接選那個頻道自己的 Google 帳號登入，權限全部打勾。只是被邀請來管理的帳號不行，YouTube 不讓它用 API 上傳。'),
         h('li', {}, '加入後就會成為預設頻道。一鍵上傳時可以改選，自動同步在「微信自動同步」的「YouTube 頻道」選。')),
       h('p', {}, '新頻道請先完成 ', h('a', {href: 'https://www.youtube.com/verify', target: '_blank', rel: 'noopener'}, '手機驗證'), '，才能換封面和上傳 15 分鐘以上的影片。如果 Google 顯示「已封鎖存取權」，代表授權設定還在測試中，要把這個帳號加進測試使用者，或改成正式版。')),
+    h('details', {}, h('summary', {}, '乾淨世界怎麼換頻道帳號？'),
+      h('ol', {},
+        h('li', {}, '用同一個瀏覽器打開 ', h('a', {href: 'https://www.ganjingworld.com/', target: '_blank', rel: 'noopener'}, '乾淨世界'), '，登出舊帳號，登入要用的頻道帳號。'),
+        h('li', {}, '打開 ', h('a', {href: 'https://sync.starry.phd/', target: '_blank', rel: 'noopener'}, '繁星共振'), '，在 Gan Jing World 按「重新授權」，同意後就換好了。')),
+      h('p', {}, '應用程式不必重新建立，它可以讓任何乾淨世界帳號登入。')),
     h('details', {}, h('summary', {}, '乾淨世界顯示「Invalid Request」怎麼辦？'),
       h('p', {}, '這代表乾淨世界不接受這個應用程式。請用建立它的帳號登入 ', h('a', {href: 'https://www.ganjingworld.com/developers/apps', target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台'), '，打開應用程式，確認：'),
       h('ul', {},
