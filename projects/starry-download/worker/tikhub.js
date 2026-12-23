@@ -91,7 +91,6 @@ export function archive(value, name = '') {
 /** 說明裡的 # 標籤，規則和 server/youtube_draft.py 的 hashtags 相同。 */
 export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
 
-/** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
 /** 微信列出的最高畫質檔案有多大（bytes），下載後用來核對；0 是沒有寫。先比解析度，再比大小，HEVC 同樣畫質的檔案比較小。 */
 export function bestSize(specs) {
   const sizes = (Array.isArray(specs) ? specs : []).map(spec => ({
@@ -100,6 +99,7 @@ export function bestSize(specs) {
   return sizes.sort((a, b) => b.area - a.area || b.size * (b.hevc ? 1.5 : 1) - a.size * (a.hevc ? 1.5 : 1))[0]?.size || 0;
 }
 
+/** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
 export function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};

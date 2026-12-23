@@ -5,7 +5,8 @@
  * 所以趁網址還能用時全部存好，之後補傳到任何平台都讀這裡。
  */
 import {withDb} from './db.js';
-import {listVideos, openDriveVideo, readDriveCover, saveCover} from './drive.js';
+import {listVideos, openDriveVideo, readDriveCover, readRecordFile, saveCover} from './drive.js';
+import {readRecord} from './record.js';
 
 export const TRIES = 3;
 
@@ -15,13 +16,16 @@ export const forgetBackup = (env, sourceId, videoId) => env.STARRY_ID_DB.batch([
   env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.gdrive') WHERE sourceId = ? AND videoId = ?").bind(sourceId, videoId),
 ]);
 
-/** 沒有備份或暫時讀不到時回傳 null，擁有者刪掉了則是 false。video 與 cover 的格式見 stream.js。 */
+/** 沒有備份或暫時讀不到時回傳 null，擁有者刪掉了則是 false。video 與 cover 的格式見 stream.js。標題與說明以影片旁邊的資料檔為準，沒有或改壞了才用資料庫裡的。 */
 export async function openBackup(env, sourceId, videoId) {
   const row = await withDb(env, db => db.prepare("SELECT * FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ? AND fileId != ''").bind(sourceId, videoId).first());
   if (!row) return null;
   try {
-    const [video, cover] = await Promise.all([openDriveVideo(env, row.fileId), readDriveCover(env, row.coverId).catch(error => { console.error('backup cover unavailable', error); return null; })]);
-    return {draft: JSON.parse(row.draft), video, cover};
+    const [video, cover, record] = await Promise.all([
+      openDriveVideo(env, row.fileId), readDriveCover(env, row.coverId).catch(error => { console.error('backup cover unavailable', error); return null; }),
+      readRecordFile(env, row.dataId).catch(error => { console.error('data file unavailable', error); return ''; }),
+    ]);
+    return {draft: readRecord(record) || JSON.parse(row.draft), video, cover};
   } catch (error) {
     console.error('backup unavailable', videoId, error);
     if (error.status !== 404) return null;
@@ -34,7 +38,7 @@ export async function openBackup(env, sourceId, videoId) {
 export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, size = 0, tries = 0}) {
   const coverId = cover ? await saveCover(env, {cover, beside: fileId, key: videoId}) : '';
   await withDb(env, db => db.prepare(`INSERT INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt, size, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(sourceId, videoId) DO UPDATE SET fileId = excluded.fileId, coverId = excluded.coverId, draft = excluded.draft, tries = excluded.tries, savedAt = excluded.savedAt, size = CASE WHEN excluded.size THEN excluded.size ELSE size END`)
+    ON CONFLICT(sourceId, videoId) DO UPDATE SET fileId = excluded.fileId, coverId = excluded.coverId, draft = excluded.draft, tries = excluded.tries, savedAt = excluded.savedAt, recordedAt = 0, size = CASE WHEN excluded.size THEN excluded.size ELSE size END`)
     .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now(), size, tries).run());
   return coverId;
 }

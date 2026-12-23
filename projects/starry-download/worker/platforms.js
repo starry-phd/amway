@@ -66,7 +66,7 @@ async function toGjw({env, video, metadata, cover, playlists, send}) {
   if (!made.ok) throw new Refused(made.error, /授權|審核|停用/.test(made.error) ? 'auth' : '');
   if (made.record) await saveRecord(env, made.contentId, made.record).catch(error => console.error('gjw record not saved', error));
   const url = await tusUpload({
-    endpoint: 'https://vodapi.cloudokyo.cloud/api/v1/tus/upload', video, chunk: 10 * MB, onProgress: progress(send, video.size),
+    endpoint: 'https://vodapi.cloudokyo.cloud/api/v1/tus/upload', video, chunk: 10 * MB, onProgress: progress(send, video),
     authorization: async () => `Bearer ${await env.PLATFORMS.gjwToken()}`,
     metadata: {
       content_id: made.contentId, content_type: 'Video', channel_id: made.channelId, filetype: video.mimeType, filename: 'video.mp4', language: 'zh-TW',
@@ -156,7 +156,7 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, send
   if (!token || !location) throw new RemoteError(granted.status, text);
 
   const [thumbnail, uploaded] = await Promise.all([odyseeThumbnail(cover), tusUpload({
-    endpoint: location, video, chunk: 50 * MB, onProgress: progress(send, video.size), authorization: async () => `Bearer ${token}`,
+    endpoint: location, video, chunk: 50 * MB, onProgress: progress(send, video), authorization: async () => `Bearer ${token}`,
     metadata: {filename: 'video.mp4', filetype: video.mimeType},
   })]);
   await send({type: 'stage', message: 'Odysee 正在發布'});
@@ -234,7 +234,7 @@ async function toDrive({env, video, metadata, playlists, folder, key, send}) {
   if (!connected) throw new Refused(problem === 'api' ? NO_API : 'Google 雲端硬碟還沒連接，或授權已失效，請到設定頁連接', 'auth');
   if (free !== null && free < video.size) throw new Refused(FULL, 'space');
   const [first, ...rest] = playlists;
-  const file = await saveToDrive(env, {video, metadata, published: publishedIn(metadata.description), folders: first ? [first.title] : [], home: folder, key, onProgress: progress(send, video.size)});
+  const file = await saveToDrive(env, {video, metadata, published: publishedIn(metadata.description), folders: first ? [first.title] : [], home: folder, key, onProgress: progress(send, video)});
   const filed = await fileInto(rest, ' Google 雲端硬碟', playlist => fileInDrive(env, file.id, playlist, folder));
   return {id: file.id, url: file.webViewLink, note: '只有你自己看得到', ...(first && {playlist: true}), ...filed};
 }

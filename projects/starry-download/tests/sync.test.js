@@ -3,6 +3,7 @@ import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {compose, enrich} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
@@ -1484,6 +1485,60 @@ test('hashtags decide what goes to the platforms too, in either script, before a
   assert.equal((await read()).backup.done, 5, '雲端硬碟照樣全部都存');
   await all('存好以後');
   assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?state=excluded`)).videos.map(video => video.id), [idOf(3)]);
+});
+
+test('every saved video has a data file next to it, which is what the platforms get', async () => {
+  w.connected = ['gdrive'];
+  w.collection('健康说');
+  for (let number = 1; number <= 3; number++) w.add(number, number === 1 ? ['健康说'] : []);
+  const id = await add({perDay: 0});
+  await w.tick(); await w.tick();
+  const of = (kind, number) => w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(number)), data = number => JSON.parse(of('data', number).bytes);
+  for (const number of [1, 2, 3]) assert.equal(w.drive.path(of('data', number)), w.drive.path(of('video', number)).replace(/mp4$/, 'json'), '同一個資料夾、同樣的檔名');
+  const {upload, video, stats, wechat} = data(1);
+  assert.deepEqual([upload.title, video.id, video.account, video.lists, video.file.isBest, wechat.contact.nickname, wechat.objectDesc.media[0].spec.length], ['《影片1》', idOf(1), '安利', ['健康說'], true, '安利', 1]);
+  assert.ok(stats);
+  assert.match(upload.notes, /^【原始資料】\n.*原發布時間：[^\n]+\n畫質：1280×720（H\.264）/s);
+  assert.doesNotMatch(of('data', 1).bytes.toString(), /token=|decodeKey|encfilekey/i, '下載授權不可以寫進檔案');
+  // 說明只給人看：看得懂的都有。
+  assert.match(of('video', 1).description, /【原始資料】[^]+畫質：[^]+【技術資料】\n影片編號：1469[^]+微信版本：xWT111/);
+  // 寫過的不再重寫；取得公開連結以後，兩邊都補上。
+  const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n;
+  assert.equal(await written(), 3);
+  await w.rows(`INSERT INTO downloadstarry_sync_shares (sourceId, videoId, url) VALUES ('${id}', '${idOf(2)}', 'https://weixin.qq.com/sph/ABC')`);
+  await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(2)}'`);
+  await w.tick();
+  assert.match(data(2).upload.notes, /^【原始資料】\n原始連結：https:\/\/weixin\.qq\.com\/sph\/ABC\n/);
+  assert.ok(of('video', 2).description.includes('原始連結：https://weixin.qq.com/sph/ABC') && data(2).video.wechatUrl.endsWith('/ABC'));
+  // 擁有者改了資料檔的標題：平台用改過的，之後更新資料也不會蓋掉。改壞的用資料庫裡的。
+  const edited = data(1);
+  edited.upload.title = '我改的標題';
+  of('data', 1).bytes = Buffer.from(JSON.stringify(edited));
+  of('data', 3).bytes = Buffer.from('{oops');
+  await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(1)}'`);
+  await w.tick();
+  assert.equal(data(1).upload.title, '我改的標題');
+  w.connected.push('youtube');
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt')");
+  await w.api('POST', `/api/sync/${id}`, {settings: {parts: ['technical', 'x']}, action: 'start'});
+  await w.tick();
+  const sent = Object.fromEntries(w.uploads.youtube.map(video => [video.title, video.description]));
+  assert.deepEqual(Object.keys(sent).sort(), ['《影片2》', '《影片3》', '我改的標題']);
+  assert.match(sent['《影片2》'], /原作者|原發布時間：/);
+  assert.match(sent['《影片2》'], /【技術資料】/);
+  assert.doesNotMatch(sent['《影片2》'], /原始連結：|\n畫質：|位元率：/, '沒有勾的不帶');
+});
+
+test('the description of a platform has what was chosen, and always the time it was published', () => {
+  const draft = {caption: '說明', notes: '【原始資料】\n來源：微信視頻號\n原始連結：https://x\n原作者：安利\n原發布時間：2026-08-01 07:00:01\n畫質：1×1\n位元率：9 kbps', technical: '【技術資料】\n影片編號：1'};
+  assert.equal(compose(draft), `說明\n\n${draft.notes}`);
+  assert.equal(compose(draft, []), '說明\n\n【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-01 07:00:01');
+  assert.ok(compose(draft, ['technical']).endsWith('【技術資料】\n影片編號：1'));
+  // 換成更高畫質以後，數字跟著換。
+  const raw = {objectDesc: {media: [{fileSize: 5e6, width: 9, height: 9, spec: [{fileFormat: 'xWR113', width: 720, height: 1280, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":1000000}'}, {fileFormat: 'xWR111', width: 1080, height: 1920, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":2000000}'}]}]}};
+  const {notes, technical} = enrich(draft, {id: '1', raw, size: 2000000});
+  assert.ok(notes.endsWith('畫質：1080×1920（H.264）\n位元率：1,600 kbps') && notes.match(/畫質：/g).length === 1 && notes.includes('原始連結：https://x'));
+  assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
 });
 
 test('a saved file that is not the best version of WeChat is fetched again and replaced in place', async () => {

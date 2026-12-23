@@ -195,12 +195,12 @@ export async function sendToYouTube(env, ctx, input, {video: source, cover}) {
   }
 
   return eventStream(ctx, async send => {
-    const report = progress(send, fileSize);
+    const report = progress(send, source);
     let sent = 0;
     const response = await fetch(session.uploadUrl, {
       method: 'PUT',
       headers: {Authorization: `Bearer ${session.accessToken}`, 'Content-Type': mimeType},
-      body: countedBody(file, fileSize, bytes => report(sent += bytes)),
+      body: countedBody(file, fileSize, report && (bytes => report(sent += bytes))),
       duplex: 'half',
     });
     const text = await response.text();

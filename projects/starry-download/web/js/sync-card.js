@@ -8,6 +8,7 @@ export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odys
 export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
 export const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
+const PARTS = {link: '原始連結', quality: '畫質與位元率', technical: '技術資料'};
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const CHECKS = {0: '不自動檢查', 6: '每 6 小時', 12: '每 12 小時', 24: '每天', 48: '每 2 天', 168: '每週'};
 const PER_DAY = [1, 5, 10, 20, 30, 50, 80, 0]; // 1 用來測試；0 是不限
@@ -55,6 +56,13 @@ function targetPicker(picked, onpick) {
   const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
   return {update: names => inputs.forEach(input => { input.checked = names.includes(input.value); }), node: h('fieldset', {className: 'chips'}, h('legend', {}, '同步到哪些平台'),
     inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PLATFORMS[input.value]))))};
+}
+
+/** 說明要帶哪些資料到平台。說明文字、作者與原發布時間一定會帶，上傳中斷時要靠發布時間找回同一支。 */
+function partPicker(picked, onpick) {
+  const inputs = Object.keys(PARTS).map(name => h('input', {type: 'checkbox', value: name, checked: picked.includes(name), onchange: () => onpick(inputs.filter(input => input.checked).map(input => input.value))}));
+  return {update: names => inputs.forEach(input => { input.checked = names.includes(input.value); }), node: h('fieldset', {className: 'chips'}, h('legend', {}, '說明另外要帶的資料（說明文字、作者、原發布時間一定會帶）'),
+    inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PARTS[input.value]))))};
 }
 
 /** 同步要傳到哪個頻道，可以和一鍵上傳用的不同。空的選項：YouTube 是主要頻道，Odysee 是還沒選。 */
@@ -275,6 +283,7 @@ function driveState(source) {
   if (!settings.backup) return ['已關閉', '打開後會把全部影片存到雲端硬碟。', ''];
   if (known.linked && !known.linked.gdrive?.connected) return ['還沒連接 Google 雲端硬碟', '到設定頁的「上傳平台」連接，就會自動開始。', 'bad'];
   if (pause || problems.backup) return ['先停下來了', again(pause || problems.backup), 'bad'];
+  if (now?.kind === 'record') return ['正在補影片資料', '把完整資料寫進雲端硬碟的說明，並在影片旁邊放一個同名的 .json。不用重新下載，也不花錢。', 'work'];
   if (now?.kind === 'tidy') return ['正在整理雲端硬碟', '封面搬到影片旁邊，檔名改成一樣。', 'work'];
   if (!source.indexed && problems.read) return ['讀清單時停下來了', again(problems.read), 'bad'];
   if (!source.indexed && !backup.done && now?.kind !== 'backup') return ['正在讀取影片清單', '讀到的影片會馬上開始存，不必等全部讀完。', 'work'];
@@ -459,7 +468,7 @@ const agreeToChecks = hours => agree({
 
 const SETTINGS = {
   name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭', skipSeconds: '太短的不傳', maxSeconds: '太長的不傳', without: '標題有這些字的不傳', withoutTags: '標籤有這些的不傳', batches: '條件', rest: '不符合條件的也傳',
-  targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單', loose: '沒有放進合集的影片也要傳',
+  targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', parts: '說明另外要帶的資料', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單', loose: '沒有放進合集的影片也要傳',
 };
 /** 一項設定的內容寫成看得懂的字。 */
 function tell(name, value, lists) {
@@ -470,6 +479,7 @@ function tell(name, value, lists) {
   if (name === 'maxSeconds') return value ? `${minutes(value)} 分鐘以上` : '不限';
   if (name === 'perDay') return value ? `${value} 支` : '不限';
   if (name === 'targets') return value.map(target => PLATFORMS[target]).join('、');
+  if (name === 'parts') return value.map(part => PARTS[part]).join('、') || '都不帶';
   if (name === 'batches') return value.map((batch, index) => `第 ${index + 1} 批 ${sentence(batch, lists)}`).join('；') || '沒有';
   return {privacy: PRIVACY, order: ORDER}[name]?.[value] || value || '沒有';
 }
@@ -599,10 +609,10 @@ export function sourceCard(source, reload, redraw) {
   }});
   const [listsLabel, listsFee] = paid('微信的合集變成播放清單');
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => stage({loose: loose.checked})});
-  const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
+  const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked})), parts = partPicker(source.settings.parts, names => stage({parts: names}));
   const looseField = h('label', {className: 'check'}, loose, '沒有放進合集的影片也要傳');
   const options = h('details', {}, h('summary', {}, '平台與上傳設定'), h('div', {className: 'sync-settings'},
-    targets.node, pickers.map(({node}) => node), privacy.node,
+    targets.node, pickers.map(({node}) => node), privacy.node, parts.node,
     h('label', {className: 'field'}, h('span', {}, '每天最多傳幾支（新影片不算）'), perDay),
     order.node,
     h('label', {className: 'check'}, useLists, listsLabel, listsFee), naming.prefix.node, looseField));
@@ -696,6 +706,7 @@ export function sourceCard(source, reload, redraw) {
     for (const picker of pickers) picker.update(wanted);
     targets.update(wanted.targets);
     privacy.update(wanted.privacy);
+    parts.update(wanted.parts);
     order.update(wanted.order);
     if (document.activeElement !== perDay) perDay.value = wanted.perDay;
     useLists.checked = wanted.lists;

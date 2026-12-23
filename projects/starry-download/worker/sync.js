@@ -11,11 +11,12 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
+import {compose, enrich, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
-import {fileInDrive, HOME, openHome, pairCovers, replaceVideo} from './drive.js';
+import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -42,6 +43,7 @@ const LANES = 4; // 同時備份幾支
  */
 export const AHEAD = 600;
 export const SAVED = 70;
+const RECORDS = 200; // 一次讀幾支的資料來寫資料檔，一支大約 12 KB
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
 export const UNSORTED = '未分類'; // 它們的資料夾，裡面再照發布月份分
@@ -52,6 +54,7 @@ export const DEFAULTS = {
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
+  parts: ['link', 'quality'], // 說明另外要帶哪些資料到平台，見 record.js 的 PARTS
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
@@ -578,7 +581,7 @@ class Run {
   }
 
   /** 影片與封面一起放進合集的資料夾。沒有合集的照發布月份放進「未分類」：一個資料夾有上千個檔案時，雲端硬碟會很難捲動。 */
-  async shelve(video, done, coverId) {
+  async shelve(video, done, coverId, dataId = '') {
     const {results} = await this.sql(`
       SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
       WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
@@ -589,16 +592,61 @@ class Run {
     for (const place of left) {
       const filed = done.gdrive.lists || [], target = {...place, move: filed.includes(LOOSE)}; // 後來才加進合集的，從「未分類」搬過去
       await fileInDrive(this.env, done.gdrive.id, target, this.home);
-      if (coverId) await fileInDrive(this.env, coverId, target, this.home).catch(error => { if (error.status !== 404) throw error; }); // 封面被擁有者刪掉了
+      for (const id of [coverId, dataId].filter(Boolean)) await fileInDrive(this.env, id, target, this.home).catch(error => { if (error.status !== 404) throw error; }); // 被擁有者刪掉了
       done.gdrive.lists = [...filed.filter(id => id !== LOOSE), place.listId];
     }
-    if (left.length) await this.update(video, {done: JSON.stringify(done)});
+    if (!left.length) return;
+    await this.update(video, {done: JSON.stringify(done)});
+    await this.sql('UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).run(); // 資料檔裡的合集要更新
+  }
+
+  /**
+   * 幫存好的影片寫說明與資料檔。以前存的、換了更高畫質的、後來才取得連結或加進合集的，都從這裡補，不必重新下載。
+   * 只用資料庫裡的資料，不查微信也不付費。
+   */
+  async record(until) {
+    const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
+    const write = async video => {
+      const raw = JSON.parse(video.raw || 'null'), about = {...video, id: video.videoId, raw, lists: JSON.parse(video.lists), published: video.publishedAt, account: this.row.name};
+      // 擁有者可能改過資料檔裡的標題或說明，更新時要保留。
+      const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), draft = enrich(edited || JSON.parse(video.draft), about);
+      try {
+        await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft, raw), text: recordOf(draft, about), published: video.publishedAt}), draft);
+      } catch (error) {
+        if (error.status === 404) return forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
+        if (![400, 403].includes(error.status) || /[lL]imit|[qQ]uota/.test(error.detail)) throw error;
+        console.error('data file refused', video.videoId, error.message);
+        await keep(video, video.dataId, draft); // 只有這個檔案不能改，不要擋住其他的
+      }
+    };
+    for (let more = true; more && !this.late && Date.now() < until;) {
+      const {results: videos} = await this.sql(`
+        SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
+          (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
+        FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
+          LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId
+        WHERE f.sourceId = ? AND f.recordedAt = 0 AND f.fileId != '' LIMIT ${RECORDS}
+      `, this.id).all();
+      if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
+      more = videos.length === RECORDS;
+      await this.show({kind: 'record', title: ''});
+      const lane = async () => {
+        for (let video; !this.late && Date.now() < until && (video = videos.shift());) {
+          try { await write(video); } catch (error) {
+            console.error('data file not written', video.videoId, error.message);
+            videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
+            more = false;
+          }
+        }
+      };
+      await Promise.all(Array.from({length: LANES}, lane));
+    }
   }
 
   /** 還沒放好的檔案：以前存在最外層的，或後來才加進合集的。全部放好後，下次讀完合集才再看一次。 */
   async arrange() {
     const {results: videos} = await this.sql(`
-      SELECT v.*, f.coverId FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
+      SELECT v.*, f.coverId, f.dataId FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
       WHERE v.sourceId = ? AND json_extract(v.done, '$.gdrive.id') IS NOT NULL AND (COALESCE(json_array_length(v.done, '$.gdrive.lists'), 0) = 0 OR EXISTS (
         SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
           AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.gdrive.lists') WHERE value = m.listId)))
@@ -607,7 +655,7 @@ class Run {
     if (!videos.length) this.state.arranged = true;
     const lane = async () => {
       for (let video; !this.late && (video = videos.shift());) {
-        try { await this.shelve(video, JSON.parse(video.done), video.coverId); } catch (error) {
+        try { await this.shelve(video, JSON.parse(video.done), video.coverId, video.dataId); } catch (error) {
           if (error.status === 404) await forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
           else {
             console.error('not filed in its folder', video.videoId, error.message);
@@ -628,6 +676,8 @@ class Run {
     }
     if (this.state.paired && !this.state.arranged && !['collections', 'walk'].includes(this.state.phase) && await this.driveReady()) await this.arrange(); // 合集還沒讀完時先不排
     let videos = await this.unsaved(200), fails = 0;
+    // 下載網址會過期，所以還有影片要存時，每一輪只花一分鐘補資料檔。
+    await this.record(videos.length ? Date.now() + MINUTE : this.deadline);
     if (!videos.length || !await this.driveReady()) return;
     await this.openHome();
     const pick = async () => {
@@ -673,7 +723,7 @@ class Run {
       await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
     const file = source.video, larger = file?.size > video.size; // 之前存的是較低的版本
-    if (larger) await replaceVideo(this.env, done.gdrive.id, file, {description: this.request(video, draft, []).description, published: video.publishedAt});
+    if (larger) await replaceVideo(this.env, done.gdrive.id, file, video.publishedAt);
     // 試到最後還是只有較低的版本：先留著，不再試，網頁會標出來。
     const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: larger || !video.size ? file?.size : video.size, tries: this.isLow(video, file) ? TRIES : 0});
     await this.shelve(video, done, coverId).catch(error => {
@@ -813,7 +863,7 @@ class Run {
   request(video, draft, lists) {
     const {privacy} = this.settings;
     return {
-      title: draft.title, description: [draft.caption, draft.notes].filter(Boolean).join('\n\n'), tags: draft.tags, recordingDate: draft.recording_date,
+      title: draft.title, description: compose(draft, this.settings.parts), tags: draft.tags, recordingDate: draft.recording_date,
       privacy, patience: 5 * MINUTE, playlists: lists.map(list => ({title: listTitle(this.settings, list), privacy})),
     };
   }
@@ -884,7 +934,8 @@ class Run {
   }
 
   /** 使用和網頁「一鍵上傳」相同的上傳程式，讀到最後一行就是結果。source 是 {video, cover}。 */
-  async send(name, body, source) {
+  async send(name, body, {video, cover}) {
+    const source = {video: {...video, quiet: true}, cover};
     try {
       const response = name === 'youtube' ? await sendToYouTube(this.env, this.ctx, body, source) : await publishFrom(this.env, this.ctx, name, body, source);
       const text = await response.text();

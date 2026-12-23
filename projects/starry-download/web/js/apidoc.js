@@ -87,6 +87,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的 upload 為準；檔案的「說明」只給人看
+- settings 多了 parts：說明另外要帶哪些資料，link 原始連結｜quality 畫質與位元率｜technical 技術資料，預設 ["link", "quality"]
 - 帳號不能再移除，改成隱藏：POST /api/sync/{id} {"action": "hide"}，用 show 恢復。settings.hidden 是 true 的帳號請不要顯示
 - 影片庫多了 share（微信視頻號的公開連結）與 better（存到的不是最高畫質）
 - 影片庫 GET /api/sync/{id}/videos 多了 size（雲端硬碟裡的實際檔案大小），可以用 minMB、maxMB 篩選，用 sort=largest｜smallest 排序

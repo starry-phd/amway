@@ -2,6 +2,7 @@
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {renameFolder} from './drive.js';
+import {PARTS} from './record.js';
 import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
@@ -53,6 +54,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
   if (input.youtubeChannel !== undefined) next.youtubeChannel = cleanChannel(input.youtubeChannel);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
+  if (Array.isArray(input.parts)) next.parts = PARTS.filter(name => input.parts.includes(name));
   if (Array.isArray(input.batches)) next.batches = input.batches.slice(0, 20).map(cleanBatch);
   const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
   next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
@@ -375,6 +377,7 @@ export async function buyShares(request, env, member, id) {
   const asked = await Promise.allSettled(results.map(async ({videoId}) => {
     const url = await tikhub.shareLink(payer(env, key, 'share', id), videoId);
     await withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_sync_shares (sourceId, videoId, url) VALUES (?, ?, ?)').bind(id, videoId, url).run());
+    await env.STARRY_ID_DB.prepare('UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE sourceId = ? AND videoId = ?').bind(id, videoId).run(); // 連結也要寫進說明與資料檔
   }));
   const failed = asked.find(({status}) => status === 'rejected');
   if (failed) explain(failed.reason); // 成功的已經存下來，再按一次不會重複付費

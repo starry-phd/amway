@@ -15,6 +15,7 @@ const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const CHUNK = 32 * 1024 * 1024; // Google 規定是 256 KB 的倍數
 const EXTENSIONS = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'image/jpeg': 'jpg', 'image/png': 'png'};
 const RETRIES = 4;
+const JSON_TYPE = 'application/json';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 沒有放進合集的影片，以及一鍵上傳，存在這個資料夾。 */
@@ -167,7 +168,7 @@ async function send(env, video, file, onProgress, id = '') {
     const from = offset, end = Math.min(from + CHUNK, video.size);
     try {
       let sent = 0;
-      const body = countedBody(await video.read(from, end), end - from, bytes => { sent += bytes; onProgress(from + sent); });
+      const body = countedBody(await video.read(from, end), end - from, onProgress && (bytes => { sent += bytes; onProgress(from + sent); }));
       const done = await put(`${from}-${end - 1}`, {body, duplex: 'half'});
       if (done) return done;
       if (offset <= from) throw new Error('Google Drive did not accept the chunk');
@@ -206,7 +207,7 @@ export async function saveToDrive(env, {video, metadata, published, folders, hom
 }
 
 /** 拿到更高畫質時換掉內容：同一個檔案，編號、名稱、位置與分享都不變。 */
-export const replaceVideo = (env, id, video, {description, published}) => send(env, video, {description, ...(published && {modifiedTime: new Date(published * 1000).toISOString()})}, () => {}, id);
+export const replaceVideo = (env, id, video, published) => send(env, video, published ? {modifiedTime: new Date(published * 1000).toISOString()} : {}, null, id);
 
 /** 封面也存一份，放在影片（beside）旁邊：之後補傳時還要用，乾淨世界也規定一定要有。回傳檔案編號。 */
 export async function saveCover(env, {cover, beside, key}) {
@@ -214,7 +215,38 @@ export async function saveCover(env, {cover, beside, key}) {
   if (found) return found.id;
   const {name, parents} = await call(env, `/${beside}`, {fields: 'name,parents'});
   const file = {size: cover.image.byteLength, mimeType: cover.mimeType, read: async (start, end) => new Blob([cover.image.slice(start, end)]).stream()};
-  return (await send(env, file, {name: coverName(name, cover.mimeType), mimeType: cover.mimeType, ...(parents && {parents}), appProperties: {cover: key}}, () => {})).id;
+  return (await send(env, file, {name: coverName(name, cover.mimeType), mimeType: cover.mimeType, ...(parents && {parents}), appProperties: {cover: key}}, null)).id;
+}
+
+/**
+ * 影片的說明，以及放在旁邊的資料檔（同名的 .json，見 record.js）。回傳資料檔的編號。
+ * 資料檔是我們寫的，內容更新時整份換掉；擁有者刪掉的就重新建立。
+ */
+export async function saveRecord(env, {fileId, dataId, key, description, text, published}) {
+  const time = published ? new Date(published * 1000).toISOString() : '';
+  const {name, parents} = await call(env, `/${fileId}`, {method: 'PATCH', fields: 'name,parents', body: {description, ...(time && {modifiedTime: time})}});
+  const write = async (path, method, type, body) => {
+    const response = await fetch(`${UPLOAD}${path}`, {method, headers: {...await authorization(env), 'Content-Type': type}, body}), answer = await response.text();
+    if (!response.ok) throw new RemoteError(response.status, answer);
+    return JSON.parse(answer).id;
+  };
+  const id = dataId || (await saved(env, 'data', key))?.id;
+  if (id) {
+    try { return await write(`/${id}?uploadType=media&fields=id`, 'PATCH', JSON_TYPE, text); } catch (error) { if (error.status !== 404) throw error; }
+  }
+  const file = {name: `${name.replace(/\.(mp4|mov|webm|mkv)$/i, '')}.json`, mimeType: JSON_TYPE, ...(parents && {parents}), ...(time && {createdTime: time, modifiedTime: time}), appProperties: {data: key}};
+  const edge = `starry-${key}`, part = body => `--${edge}\r\nContent-Type: ${JSON_TYPE}; charset=UTF-8\r\n\r\n${body}\r\n`;
+  return write('?uploadType=multipart&fields=id', 'POST', `multipart/related; boundary=${edge}`, `${part(JSON.stringify(file))}${part(text)}--${edge}--`);
+}
+
+/** 讀資料檔的內容；沒有或已經刪掉時是空字串。 */
+export async function readRecordFile(env, id) {
+  const response = id && await content(env, id);
+  if (!response) return '';
+  const text = await response.text();
+  if (response.ok) return text;
+  if (response.status === 404) return '';
+  throw new RemoteError(response.status, text);
 }
 
 const content = async (env, id, headers) => fetch(`${API}/${id}?alt=media`, {headers: {...await authorization(env), ...headers}});

@@ -35,6 +35,17 @@ export function fakeDrive({fail = {}} = {}) {
   drive.handle = async (url, init = {}) => {
     drive.tokens.add(new Headers(init.headers).get('Authorization'));
     const id = url.pathname.split('/files/')[1], pending = uploads[url.searchParams.get('upload_id')];
+    const type = url.searchParams.get('uploadType');
+    if (type === 'media') {
+      const file = drive.files.find(item => item.id === id);
+      if (!file || file.deleted) return refuse(404, 'notFound');
+      file.bytes = Buffer.from(init.body);
+      return Response.json({id});
+    }
+    if (type === 'multipart') {
+      const edge = init.headers['Content-Type'].match(/boundary=(.+)$/)[1], [about, body] = init.body.split(`--${edge}`).slice(1, 3).map(part => part.replace(/^\r\n[^\r]+\r\n\r\n/, '').replace(/\r\n$/, ''));
+      return Response.json(add({...JSON.parse(about), bytes: Buffer.from(body)}));
+    }
     if (url.pathname.startsWith('/upload/') && !init.method?.startsWith('PUT')) {
       drive.calls.push('upload');
       if (drive.full) return refuse(403, 'storageQuotaExceeded');
@@ -62,8 +73,9 @@ export function fakeDrive({fail = {}} = {}) {
     if (init.method === 'PATCH') {
       drive.calls.push('move');
       const file = drive.files.find(item => item.id === id), to = url.searchParams.get('addParents');
+      if (!file || file.deleted) return refuse(404, 'notFound');
       Object.assign(file, JSON.parse(init.body), to && {parents: [to]});
-      return Response.json({id});
+      return Response.json({id, name: file.name, parents: file.parents});
     }
     const file = drive.files.find(item => item.id === id);
     if (id && (!file || file.deleted)) return refuse(404, 'notFound'); // 在垃圾桶裡的還讀得到
