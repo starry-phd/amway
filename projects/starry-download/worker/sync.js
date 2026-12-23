@@ -192,6 +192,8 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
     round = again;
     if (idle && round.length) await pause(env.POLL_MS || 15000);
   } while (round.length && deadline - Date.now() > MINUTE / 2);
+  // 影片的下載網址會過期，資料檔不會：每個帳號該存的影片都存完，才用剩下的時間補資料檔。
+  if (upload && !round.length) for (const {id} of results) await hold(env, id, row => new Run(env, ctx, row, deadline).describe());
 }
 
 /** 名稱轉成繁體；影音服務暫時連不上時先用原名。 */
@@ -283,9 +285,18 @@ class Run {
       });
     }
     if (upload && backup && !this.late) await this.attempt('backup', () => this.backUp());
-    delete this.state.now;
-    await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), this.id).run();
+    await this.finish();
     if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
+  }
+
+  finish() {
+    delete this.state.now;
+    return this.sql('UPDATE downloadstarry_sync_sources SET state = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), this.id).run();
+  }
+
+  async describe() {
+    if (this.settings.backup) await this.record().catch(error => console.error('data files not written', error.message));
+    await this.finish();
   }
 
   saveState() { return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
@@ -613,9 +624,9 @@ class Run {
 
   /**
    * 幫存好的影片寫說明與資料檔。以前存的、換了更高畫質的、後來才取得連結或加進合集的，都從這裡補，不必重新下載。
-   * 只用資料庫裡的資料，不查微信也不付費。
+   * 只用資料庫裡的資料，不查微信也不付費。only 是只寫這一支：要傳到平台了，不等前面的寫完。
    */
-  async record(until) {
+  async record(only = '') {
     const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
     const write = async video => {
       const raw = JSON.parse(video.raw || 'null'), about = {...video, id: video.videoId, raw, lists: JSON.parse(video.lists), published: video.publishedAt, account: this.row.name};
@@ -630,19 +641,19 @@ class Run {
         await keep(video, video.dataId, draft); // 只有這個檔案不能改，不要擋住其他的
       }
     };
-    for (let more = true; more && !this.late && Date.now() < until;) {
+    for (let more = true; more && !this.late;) {
       const {results: videos} = await this.sql(`
         SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
           (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
         FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
           LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId
-        WHERE f.sourceId = ? AND f.recordedAt = 0 AND f.fileId != '' LIMIT ${RECORDS}
-      `, this.id).all();
+        WHERE f.sourceId = ?1 AND (?2 = '' OR f.videoId = ?2) AND f.recordedAt = 0 AND f.fileId != '' LIMIT ${RECORDS}
+      `, this.id, only).all();
       if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
       more = videos.length === RECORDS;
-      await this.show({kind: 'record', title: ''});
+      if (!only) await this.show({kind: 'record', title: ''});
       const lane = async () => {
-        for (let video; !this.late && Date.now() < until && (video = videos.shift());) {
+        for (let video; !this.late && (video = videos.shift());) {
           try { await write(video); } catch (error) {
             console.error('data file not written', video.videoId, error.message);
             videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
@@ -687,8 +698,6 @@ class Run {
     }
     if (this.state.paired && !this.state.arranged && !['collections', 'walk'].includes(this.state.phase) && await this.driveReady()) await this.arrange(); // 合集還沒讀完時先不排
     let videos = await this.unsaved(200), fails = 0;
-    // 下載網址會過期，所以還有影片要存時，每一輪只花一分鐘補資料檔。
-    await this.record(videos.length ? Date.now() + MINUTE : this.deadline);
     if (!videos.length || !await this.driveReady()) return;
     await this.openHome();
     const pick = async () => {
@@ -897,6 +906,7 @@ class Run {
   }
 
   async upload(video, done, wanted, lists) {
+    await this.record(video.videoId).catch(error => console.error('data file not written', video.videoId, error.message)); // 說明要帶的資料先補齊
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
     if (this.unfit(video)) return;
     const {draft} = found;

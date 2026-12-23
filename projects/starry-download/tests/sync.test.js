@@ -1541,6 +1541,24 @@ test('the description of a platform has what was chosen, and always the time it 
   assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
 });
 
+test('data files never take time from saving videos, also not those of another account', async () => {
+  w.connected.push('gdrive');
+  w.add(1);
+  const first = await add({perDay: 0, lists: false});
+  await w.tick();
+  const {tikhub: before} = w;
+  w.tikhub = (path, body) => body?.share_url?.endsWith('/OTHER1') ? new Response('{"code":200,"params":{},"data":{"id":"1","username":"v2_other@finder","nickname":"纽崔莱","title":"x"}}') : before(path, body);
+  await w.rows('UPDATE downloadstarry_sync_files SET recordedAt = 0');
+  const second = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
+  w.add(2); w.add(3);
+  const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n, early = [];
+  w.onJob = async () => { early.push(await written()); };
+  await w.tick();
+  assert.ok(first !== second && early.length >= 2 && early.every(count => count === 0), '還在下載影片時一個資料檔都沒有寫');
+  const [{n: saved}] = await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE fileId != ''");
+  assert.equal(await written(), saved, '影片存完，同一輪就把資料檔補齊');
+});
+
 test('a run keeps its account while it works, and one that was killed is taken over soon', async () => {
   w.connected.push('gdrive');
   w.env.LEASE_MS = 60;
