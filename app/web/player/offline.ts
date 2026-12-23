@@ -7,12 +7,12 @@ import { memberId, onMemberLeave } from './reports';
 import { discard, discardAll, keep, kept, source } from './vault';
 
 /**
- * 離線收聽：會員把聽得到的錄音存在這台裝置，只能在這裡播。檔案怎麼加密見 vault.ts。
+ * 離線收聽：會員把聽得到的錄音存在這台裝置，檔案怎麼放見 vault.ts。
  * 換人登入或登出就全部清掉。
  */
 const IMAGES = 'echo-images';
 const STORAGE = 'echo_offline';
-export const canSaveOffline = 'indexedDB' in globalThis && Boolean(globalThis.crypto?.subtle);
+export const canSaveOffline = 'indexedDB' in globalThis;
 export type OfflineTrack = { size: number; at: number; track: Track };
 type State = { owner: string | null; items: Record<string, OfflineTrack>; /** 下載中的，0 到 1。 */ loading: Record<string, number> };
 

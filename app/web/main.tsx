@@ -6,8 +6,9 @@ import { watchUpdates } from './features/about/update';
 import { mountInstallBanner } from './install/banner';
 
 applyTheme();
-// 剛改版時存的錄音沒有加密，刪掉；想離線聽要再存一次
+// 12 月 24 日凌晨改過兩次離線存檔的放法，用舊放法存的刪掉，不然會一直占著空間
 void globalThis.caches?.delete('echo-audio');
+globalThis.indexedDB?.deleteDatabase('echo-offline');
 createRoot(document.getElementById('app')!).render(<App />);
 mountInstallBanner();
 watchUpdates();

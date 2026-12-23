@@ -3,7 +3,7 @@
  * - 網頁一律先問網路，斷線才用存下來的，所以不會卡在舊版，這裡也不需要寫版本號。
  * - /assets/ 的檔名含內容雜湊：內容一變檔名就變，存一次永久有效。
  * - 存下來的網頁必須真的是這個網站的外殼；內建瀏覽器的引導頁、分享頁、錯誤頁都不存。
- * - 線上播放與其他 API 完全不經過這裡；存在裝置裡的錄音由這裡解密給播放器（見 savedAudio）。
+ * - 錄音與其他 API 完全不經過這裡；離線錄音由 app/web/player/vault.ts 自己存取。
  */
 const SHELL = 'echo-shell';
 const ASSETS = 'echo-assets';
@@ -83,35 +83,6 @@ async function networkFirst(event, name) {
   }
 }
 
-/**
- * 存在裝置裡的錄音：格式見 app/web/player/vault.ts。播放器要哪裡就只解開那一段，
- * 只回答播放器，把網址貼到網址列或用程式抓都拿不到。
- */
-const PART = 4 * 1024 * 1024;
-const answer = request => new Promise((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
-
-async function savedAudio(request, id) {
-  if (request.destination !== 'audio') return new Response('請在繁星回聲裡播放', { status: 403 });
-  const opening = indexedDB.open('echo-offline', 1);
-  opening.onupgradeneeded = () => opening.result.createObjectStore('files');
-  const db = await answer(opening);
-  try {
-    const read = key => answer(db.transaction('files').objectStore('files').get(key));
-    const file = await read(['file', id]);
-    if (!file) return new Response(null, { status: 404 });
-    const [, from = '0', to = ''] = /bytes=(\d*)-(\d*)/.exec(request.headers.get('Range') || '') || [];
-    const start = from ? Number(from) : Math.max(0, file.size - Number(to));
-    if (start >= file.size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${file.size}` } });
-    const part = Math.floor(start / PART), iv = new Uint8Array(12);
-    iv.set(file.salt);
-    new DataView(iv.buffer).setUint32(8, part);
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await read('key'), await read(['part', id, part]));
-    // 一次最多給一段，播放器會自己接著要下一段
-    const bytes = plain.slice(start - part * PART, from && to ? Number(to) + 1 - part * PART : undefined);
-    return new Response(bytes, { status: 206, headers: { 'Content-Type': file.type, 'Content-Range': `bytes ${start}-${start + bytes.byteLength - 1}/${file.size}`, 'Content-Length': String(bytes.byteLength), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' } });
-  } finally { db.close(); }
-}
-
 self.addEventListener('install', event => {
   // 沒存成功也要裝起來，才能換掉舊版；下次打開首頁會再存一次
   event.waitUntil(Promise.allSettled([
@@ -141,7 +112,6 @@ self.addEventListener('fetch', event => {
   if (request.method === 'DELETE' && path.startsWith('/api/session')) event.waitUntil(caches.delete(DATA));
   if (request.method !== 'GET') return;
   if (request.mode === 'navigate') event.respondWith(page(event));
-  else if (path.startsWith('/offline/')) event.respondWith(savedAudio(request, decodeURIComponent(path.slice('/offline/'.length))));
   else if (path.startsWith('/assets/')) event.respondWith(cacheFirst(event, ASSETS));
   else if (/^\/media\/(?:thumb|cover)\//.test(path)) event.respondWith(cacheFirst(event, IMAGES));
   else if (KEPT_DATA.includes(path)) event.respondWith(networkFirst(event, DATA));

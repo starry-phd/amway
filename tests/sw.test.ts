@@ -9,7 +9,7 @@ const js = (body: string) => new Response(body, { headers: { 'Content-Type': 'te
 const APP = (version: string) => `<div id="app"></div><script src="/assets/index-${version}.js"></script>`;
 
 /** 在假的瀏覽器環境裡跑 public/sw.js；site 是「現在網站上有什麼」。 */
-function browser(site: Record<string, () => Response>, existing: string[] = [], files = new Map<string, unknown>()) {
+function browser(site: Record<string, () => Response>, existing: string[] = []) {
   const stores = new Map<string, Map<string, Response>>(existing.map(name => [name, new Map()]));
   const key = (request: any) => new URL(typeof request === 'string' ? request : request.url, ORIGIN).pathname;
   const open = async (name: string) => {
@@ -21,7 +21,6 @@ function browser(site: Record<string, () => Response>, existing: string[] = [], 
       keys: async () => [...store.keys()].map(path => ({ url: ORIGIN + path }))
     };
   };
-  const settle = (result: unknown) => { const request = { result, onsuccess: () => undefined }; setTimeout(() => request.onsuccess()); return request; };
   const state = { online: true, requests: [] as string[], reloaded: [] as string[] };
   const handlers = new Map<string, (event: any) => void>();
   const fetch = async (request: any) => {
@@ -37,8 +36,7 @@ function browser(site: Record<string, () => Response>, existing: string[] = [], 
   const windows = [{ url: `${ORIGIN}/`, navigate: (url: string) => { state.reloaded.push(url); return new Promise(() => undefined); } }];
   runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), {
     self: { location: new URL(ORIGIN), addEventListener: (name: string, run: any) => handlers.set(name, run), skipWaiting: async () => undefined, clients: { claim: async () => undefined, matchAll: async () => windows } },
-    caches: { open, keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name) }, fetch, URL, Response, Set, Promise, crypto, Uint8Array, DataView,
-    indexedDB: { open: () => settle({ close: () => undefined, transaction: () => ({ objectStore: () => ({ get: (at: unknown) => settle(files.get(JSON.stringify(at))) }) }) }) }
+    caches: { open, keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name) }, fetch, URL, Response, Set, Promise
   });
   const dispatch = async (name: string, extra = {}) => {
     const waits: Promise<unknown>[] = [];
@@ -51,8 +49,6 @@ function browser(site: Record<string, () => Response>, existing: string[] = [], 
   return {
     state, stores,
     install: async () => { await dispatch('install'); await dispatch('activate'); },
-    /** 播放器或別人來要存在裝置裡的錄音。 */
-    audio: (range: string, destination = 'audio') => dispatch('fetch', { request: { url: `${ORIGIN}/offline/a%2Fb`, method: 'GET', mode: 'cors', destination, headers: new Headers({ Range: range }) } }) as Promise<Response>,
     /** 回應內容；null 代表 SW 不處理，交給瀏覽器。 */
     get: async (path: string, mode = 'cors', method = 'GET') => {
       const response = await dispatch('fetch', { request: { url: ORIGIN + path, method, mode } });
@@ -129,32 +125,4 @@ test('從舊版升級：清掉舊快取並把還開著的舊畫面換成新版�
   const broken = browser({}, ['echostars-shell-v1']);
   await broken.install();
   assert.equal(broken.stores.has('echostars-shell-v1'), false, '外殼沒存成功也要換掉舊版');
-});
-
-test('存在裝置裡的錄音是加密的；只解開播放器要的那一段，其他人拿不到', async () => {
-  const PART = 4 * 1024 * 1024, size = PART + 1000;
-  const whole = Uint8Array.from({ length: size }, (_, i) => i % 251);
-  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  const salt = crypto.getRandomValues(new Uint8Array(8));
-  const files = new Map<string, unknown>([['"key"', key], ['["file","a/b"]', { size, type: 'audio/mp4', salt }]]);
-  for (const part of [0, 1]) {
-    const iv = new Uint8Array([...salt, 0, 0, 0, part]);
-    files.set(`["part","a/b",${part}]`, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, whole.slice(part * PART, (part + 1) * PART)));
-  }
-  const app = browser(site(), [], files);
-  const ask = async (range: string) => { const response = await app.audio(range); return [response.status, response.headers.get('Content-Range'), Buffer.from(await response.arrayBuffer())] as const; };
-  const expect = async (range: string, start: number, end: number) => {
-    const [status, sent, bytes] = await ask(range);
-    assert.deepEqual([status, sent], [206, `bytes ${start}-${end}/${size}`], range);
-    assert.ok(bytes.equals(Buffer.from(whole.slice(start, end + 1))), range);
-  };
-  await expect('bytes=0-', 0, PART - 1);
-  await expect('bytes=0-1', 0, 1);
-  await expect(`bytes=${PART - 5}-${PART + 5}`, PART - 5, PART - 1);
-  await expect(`bytes=${PART + 3}-`, PART + 3, size - 1);
-  await expect('bytes=-10', size - 10, size - 1);
-  assert.equal((await ask(`bytes=${size}-`))[0], 416);
-  for (const other of ['document', '', 'iframe']) assert.equal((await app.audio('bytes=0-', other)).status, 403);
-  files.delete('["file","a/b"]');
-  assert.equal((await app.audio('bytes=0-')).status, 404);
 });
