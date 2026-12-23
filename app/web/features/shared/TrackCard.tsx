@@ -1,4 +1,4 @@
-import { Check, EyeOff, Heart, KeyRound, Lock, MessageCircle, Pause, Play, Star, BatteryCharging, LogIn } from 'lucide-react';
+import { Check, EyeOff, Heart, KeyRound, LoaderCircle, Lock, MessageCircle, Pause, Play, Star, BatteryCharging, LogIn } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { Track } from '../../../shared/types';
@@ -6,7 +6,7 @@ import { minutesLabel } from '../../../shared/time';
 import { formatBatteries } from '../../../shared/battery';
 import { to } from '../../core/links';
 import { play, player, toggle } from '../../player/engine';
-import { Cover, cx } from '../../ui';
+import { Cover, cx, PlayingBars } from '../../ui';
 import { toggleLike } from './actions';
 import { TrackMenu } from './TrackMenu';
 
@@ -31,18 +31,20 @@ const watch = (card: HTMLElement | null) => { if (card) measure.observe(card); r
 
 /** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。右上角預設是更多選單，傳 menu 可以換掉，傳 null 就不顯示。 */
 export const TrackCard = memo(function TrackCard({ track, menu = <TrackMenu track={track} />, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
-  const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
+  const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
+  const playing = status === 'playing', on = playing || status === 'loading';
   const lock = lockLabel(track);
   const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
   return (
-    <article ref={watch} data-id={track.id} style={{ contentVisibility: 'auto', containIntrinsicHeight: `auto ${heights.get(track.id) || 138}px` }} className="card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand">
+    <article ref={watch} data-id={track.id} style={{ contentVisibility: 'auto', containIntrinsicHeight: `auto ${heights.get(track.id) || 138}px` }} className={cx('card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand', on && 'border-brand! ring-2 ring-brand/35')}>
       <div className="relative w-28 shrink-0 self-start overflow-clip rounded-2xl sm:w-32">
         <Cover track={track} eager={eager} />
         {lock
           ? <span className="absolute inset-x-0 bottom-0 flex min-h-7 items-center justify-center gap-1 bg-[#10142a]/80 px-1 text-xs font-semibold text-white"><lock.icon className="size-3.5" aria-hidden />{lock.text}</span>
-          : <button type="button" aria-label={playing ? `暫停：${track.title}` : `播放：${track.title}`} onClick={() => playing ? toggle() : void play(track)} className="absolute bottom-1.5 right-1.5 z-10 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg transition active:scale-90">
-              {playing ? <Pause className="size-5" fill="currentColor" aria-hidden /> : <Play className="size-5 translate-x-px" fill="currentColor" aria-hidden />}
+          : <button type="button" aria-label={on ? `暫停：${track.title}` : `播放：${track.title}`} onClick={() => on ? toggle() : void play(track)} className="absolute bottom-1.5 right-1.5 z-10 grid size-11 place-items-center rounded-full bg-brand text-white shadow-lg transition active:scale-90">
+              {on && !playing ? <LoaderCircle className="size-6 animate-spin" aria-hidden /> : playing ? <Pause className="size-5" fill="currentColor" aria-hidden /> : <Play className="size-5 translate-x-px" fill="currentColor" aria-hidden />}
             </button>}
+        {playing && <span className="absolute left-1.5 top-1.5 rounded-lg bg-black/60 p-1.5 text-white"><PlayingBars className="h-5" /></span>}
         {progress > 0 && <span aria-hidden className="absolute inset-x-0 bottom-0 h-1.5 bg-black/35"><span className="block h-full bg-star" style={{ width: `${progress}%` }} /></span>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">

@@ -8,7 +8,7 @@ import { to } from '../../core/links';
 import { askLogin } from '../../core/login';
 import { useMe } from '../../core/query';
 import { play, player } from '../../player/engine';
-import { Button, ButtonLink, Card, cx, ErrorNote } from '../../ui';
+import { Button, ButtonLink, Card, cx, ErrorNote, ScrollRow } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { refreshBatteries } from '../battery/data';
 import { SearchBox } from '../shared/SearchBox';
@@ -47,13 +47,13 @@ function Reader({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
   };
   return (
     <Card title="逐字稿">
-      <div className="scroll-row mb-3 gap-2">
+      <ScrollRow className="mb-3" row="gap-2">
         <Tool icon={Captions} onClick={() => setSheet('caption')}>大字幕</Tool>
         <Tool icon={Search} active={panel === 'search'} onClick={() => choose('search')}>搜尋</Tool>
         <Tool icon={PencilLine} active={correcting} onClick={() => choose('correct')}>修正錯字</Tool>
         <Tool icon={Copy} onClick={() => void copy()}>複製</Tool>
         <Tool icon={Languages} onClick={() => setSheet('translate')}>翻譯</Tool>
-      </div>
+      </ScrollRow>
       {panel === 'search' && <div ref={focusInput} className="mb-3"><SearchBox value={word} onSearch={setWord} label="找這場講過的話" /></div>}
       {correcting && <p className="mb-3 rounded-2xl bg-tint px-4 py-3 font-semibold text-brand-ink">點一下寫錯的那一句{view.correctionReward > 0 && `，改好可以拿到 ${formatBatteries(view.correctionReward)} 顆電池`}</p>}
       <Lines sentences={sentences} active={active} word={word} onPick={pick} />

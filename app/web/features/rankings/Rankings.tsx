@@ -7,7 +7,7 @@ import type { Me, Track } from '../../../shared/types';
 import { relativeTime } from '../../../shared/time';
 import { api, url } from '../../core/api';
 import { useMe, useTracks } from '../../core/query';
-import { Avatar, Button, Card, Chip, Cover, Empty, ErrorNote, Page, Select, Spinner, Tabs, cx } from '../../ui';
+import { Avatar, Button, Card, Chip, Cover, Empty, ErrorNote, Page, ScrollRow, Select, Spinner, Tabs, cx } from '../../ui';
 import { SearchBox } from '../shared/SearchBox';
 import { useQueryParams } from '../shared/urlState';
 import { metricsOf, placeOf, rowsFor, tally, type Board, type Row } from './boards';
@@ -37,7 +37,7 @@ export default function Rankings() {
       <Tabs label="排行榜類別" value={board} onChange={value => go({ board: value, by: '' })} options={BOARDS} />
       {board === 'stats' ? <Stats tracks={tracks.data} member={Boolean(me)} /> : (
         <>
-          <div role="group" aria-label="排名依據" className="scroll-row -mx-4 my-3 gap-2 px-4 sm:-mx-6 sm:px-6">{metrics.map(({ key, label }) => <Chip key={key} active={key === metric.key} className="min-h-11 px-4!" onClick={() => go({ by: key })}>{label}</Chip>)}</div>
+          <ScrollRow role="group" label="排名依據" className="-mx-4 my-3 sm:-mx-6" row="gap-2 px-4 sm:px-6">{metrics.map(({ key, label }) => <Chip key={key} active={key === metric.key} className="min-h-11 px-4!" onClick={() => go({ by: key })}>{label}</Chip>)}</ScrollRow>
           {rows ? <List key={`${board}${period}${metric.key}`} rows={rows} me={me} members={board === 'members'} at={scores.data!.at} /> : error ? <ErrorNote error={error} onRetry={() => { void scores.refetch(); void tracks.refetch(); }} /> : <Spinner />}
         </>
       )}

@@ -5,7 +5,7 @@ import { clock, relativeTime } from '../../../../shared/time';
 import { api, url } from '../../../core/api';
 import { useTracks } from '../../../core/query';
 import { play } from '../../../player/engine';
-import { Button, Chip, cx, Empty, Field, Select, Sheet } from '../../../ui';
+import { Button, Chip, cx, Empty, Field, ScrollRow, Select, Sheet } from '../../../ui';
 import { toast } from '../../../ui/feedback';
 import { SearchBox } from '../../shared/SearchBox';
 import { isActive, refresh } from './data';
@@ -89,7 +89,7 @@ export function Recordings({ data }: { data: TranscriptAdminData }) {
             <span className="text-lg">{hit.text}</span><span className="text-sm text-muted">{clock(hit.start)} · {hit.title} · {hit.speaker}</span></button></li>)}</ul> : <Empty title="逐字稿裡沒有這個詞" />}
         </section>
       ) : <>
-        <div className="scroll-row gap-2">{FILTERS.map(([key, name, test]) => <Chip key={key} active={filter === key} className="min-h-11" onClick={() => { setFilter(key); setLimit(30); }}>{name} {matches.filter(test).length}</Chip>)}</div>
+        <ScrollRow row="gap-2">{FILTERS.map(([key, name, test]) => <Chip key={key} active={filter === key} className="min-h-11" onClick={() => { setFilter(key); setLimit(30); }}>{name} {matches.filter(test).length}</Chip>)}</ScrollRow>
         {shown.length ? <ul className="grid grid-cols-1 gap-3">{shown.slice(0, limit).map(row => <Row key={row.trackId} row={row} available={data.available} onOpen={() => setOpened(row)} onRedo={() => setRedo(row)} />)}</ul> : <Empty icon={FileText} title="這裡沒有錄音" />}
         {shown.length > limit && <Button variant="soft" onClick={() => setLimit(limit + 50)}>看更多</Button>}
       </>}

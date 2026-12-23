@@ -55,6 +55,19 @@ test('錄音只能用通過權限檢查的期限網址下載', async () => {
   const part = await app.call('GET', ticket.url, { headers: { Range: 'bytes=0-4' } });
   assert.deepEqual([part.status, part.data, part.headers.get('Content-Range')], [206, 'audio', 'bytes 0-4/13']);
   assert.equal((await app.call('GET', ticket.url.replace('/open/', '/gold/'))).status, 403);
+  // 只給播放器播：把網址貼到網址列、用程式整個抓下來都拿不到；Safari 的 empty 分不清楚，照常給
+  const as = async (dest: string, agent: string) => (await app.call('GET', ticket.url, { headers: { 'Sec-Fetch-Dest': dest, 'User-Agent': agent } })).status;
+  const CHROME = 'Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36', SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  assert.deepEqual([await as('audio', CHROME), await as('document', CHROME), await as('empty', CHROME), await as('iframe', CHROME)], [200, 403, 403, 403]);
+  assert.deepEqual([await as('audio', SAFARI), await as('empty', SAFARI), await as('document', SAFARI)], [200, 200, 403]);
+  // 離線存檔：會員才能存、只給程式抓、網址不能拿來播，每天有上限
+  assert.equal((await app.call('POST', '/api/tracks/open/save', { body: {} })).status, 401);
+  assert.equal((await app.call('POST', '/api/tracks/gold/save', { as: 'silver', body: {} })).status, 403);
+  const save = (await app.call('POST', '/api/tracks/open/save', { as: 'silver', body: {} })).data.url;
+  const grab = async (address: string, dest: string) => (await app.call('GET', address, { headers: { 'Sec-Fetch-Dest': dest, 'User-Agent': CHROME, Range: 'bytes=0-4' } })).status;
+  assert.deepEqual([await grab(save, 'empty'), await grab(save, 'document'), await grab(save, 'audio'), await grab(save.replace('/save/', '/audio/'), 'audio'), await grab(ticket.url.replace('/audio/', '/save/'), 'empty')], [206, 403, 403, 403, 403]);
+  for (let i = 1; i < 30; i++) assert.equal((await app.call('POST', '/api/tracks/open/save', { as: 'silver', body: {} })).status, 200);
+  assert.equal((await app.call('POST', '/api/tracks/open/save', { as: 'silver', body: {} })).status, 429);
   assert.equal((await app.call('GET', '/api/r2/file/uploads%2Fgold.mp3')).status, 404);
   assert.equal(app.db.rows("SELECT playCount FROM tracks WHERE id='open'")[0].playCount, 1);
   await app.files.put('uploads/open-2.mp3', 'new-audio');

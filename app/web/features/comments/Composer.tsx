@@ -4,7 +4,7 @@ import { COMMENT_MAX, GUEST_NAME_MAX } from '../../../shared/discussion';
 import type { Track } from '../../../shared/types';
 import { useMe } from '../../core/query';
 import { saved } from '../../core/store';
-import { Button, cx, Input, Textarea } from '../../ui';
+import { Button, cx, Input, ScrollRow, Textarea } from '../../ui';
 import { toast } from '../../ui/feedback';
 import { post, useMentions } from './data';
 import { guestName, randomName, saveGuestName } from './guest';
@@ -38,9 +38,9 @@ export function CommentBox({ label, value, onChange, names, submit, submitLabel,
       <Textarea ref={box} aria-label={label} placeholder={label} rows={onCancel ? 2 : 3} maxLength={COMMENT_MAX} value={value} autoFocus={autoFocus} className={cx('field-sizing-content max-h-80', !onCancel && 'min-h-28')}
         onChange={event => { onChange(event.target.value); setCaret(event.target.selectionStart); }} onSelect={event => setCaret(event.currentTarget.selectionStart)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && value.trim() && valid && !busy) { event.preventDefault(); void send(); } }} />
-      {matches.length > 0 && <div role="group" aria-label="要提到誰" className="scroll-row gap-2">
+      {matches.length > 0 && <ScrollRow role="group" label="要提到誰" row="gap-2">
         {matches.map(name => <button key={name} type="button" onPointerDown={event => event.preventDefault()} onClick={() => choose(name)} className="min-h-11 shrink-0 rounded-full bg-tint px-4 font-semibold text-brand-ink">@{name}</button>)}
-      </div>}
+      </ScrollRow>}
       <div className="flex items-center justify-end gap-2">
         {value.length > COMMENT_MAX - 200 && <span className="mr-auto text-sm text-muted tabular-nums">還可以寫 {COMMENT_MAX - value.length} 字</span>}
         {onCancel && <Button variant="ghost" onClick={onCancel}>取消</Button>}

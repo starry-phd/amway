@@ -6,7 +6,7 @@ import type { Track } from '../../../shared/types';
 import { api } from '../../core/api';
 import { askLogin } from '../../core/login';
 import { useMe, useSession, useTracks } from '../../core/query';
-import { Button, Chip, Empty, ErrorNote, Page, Select, Skeleton } from '../../ui';
+import { Button, Chip, Empty, ErrorNote, Page, ScrollRow, Select, Skeleton } from '../../ui';
 import { usePlaylist } from '../../player/engine';
 import { Lucky } from '../lucky/Lucky';
 import { isHiddenBy, useHiddenSpeakers } from '../shared/hidden';
@@ -68,9 +68,9 @@ export default function Home() {
         <Button variant={active.length ? 'primary' : 'outline'} icon={SlidersHorizontal} className="px-4!" disabled={!ready} onClick={() => setFiltering(true)}>篩選{active.length > 0 && <span className="tabular-nums">{active.length}</span>}</Button>
         <Button variant="soft" icon={Sparkles} className="max-lg:hidden" onClick={() => setLucky(true)}>召喚繁星</Button>
       </div>
-      <nav aria-label="分類" className="scroll-row -mx-4 mb-4 min-h-11 gap-2 px-4 sm:-mx-6 sm:px-6">
+      <ScrollRow role="navigation" label="分類" className="-mx-4 mb-4 sm:-mx-6" row="min-h-11 gap-2 px-4 sm:px-6">
         {categories.isFetched && names.length > 0 && ['', ...names].map(name => <Chip key={name} active={filters.cat === name} className="min-h-11 px-4! text-base!" onClick={() => update({ cat: name })}>{name || '全部'}</Chip>)}
-      </nav>
+      </ScrollRow>
       {ready && !searching && <Continue tracks={visible} />}
 
       {error && !data ? <ErrorNote error={error} onRetry={refetch} /> : (

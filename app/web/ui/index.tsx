@@ -3,6 +3,9 @@ import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttribut
 import { Link } from 'wouter';
 import type { Person } from '../../shared/types';
 import { formatBatteries } from '../../shared/battery';
+import { ScrollRow } from './ScrollRow';
+
+export { ScrollRow };
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 
@@ -81,15 +84,18 @@ export function Chip({ children, active, onClick, href, icon: Icon, className }:
   return onClick ? <button type="button" aria-pressed={active} onClick={onClick} className={look}>{content}</button> : <span className={cx(look, 'min-h-7 px-2.5 text-xs')}>{content}</span>;
 }
 
+/** 正在播放的跳動音柱。高度用 className 給。 */
+export const PlayingBars = ({ className }: { className?: string }) => <span aria-hidden className={cx('playing-bars', className)}><i /><i /><i /><i /></span>;
+
 /** 同一頁的分頁切換；選項多時可以左右滑。 */
 export function Tabs<T extends string>({ value, onChange, options, label }: { value: T; onChange: (value: T) => void; options: { value: T; label: ReactNode }[]; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="scroll-row gap-1 rounded-full bg-sunken p-1 border border-line">
+    <ScrollRow role="tablist" label={label} className="overflow-clip rounded-full border border-line bg-sunken" row="gap-1 p-1">
       {options.map(option => (
         <button key={option.value} type="button" role="tab" aria-selected={value === option.value} onClick={() => onChange(option.value)}
           className={cx('min-h-10 flex-1 whitespace-nowrap rounded-full px-4 font-semibold transition', value === option.value ? 'bg-surface text-brand-ink shadow-card' : 'text-muted')}>{option.label}</button>
       ))}
-    </div>
+    </ScrollRow>
   );
 }
 

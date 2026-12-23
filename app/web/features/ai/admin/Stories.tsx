@@ -6,7 +6,7 @@ import { clock } from '../../../../shared/time';
 import { api, url } from '../../../core/api';
 import { queryClient, useTracks } from '../../../core/query';
 import { play } from '../../../player/engine';
-import { Button, Chip, cx, Empty, ErrorNote, Select, Sheet, Spinner } from '../../../ui';
+import { Button, Chip, cx, Empty, ErrorNote, ScrollRow, Select, Sheet, Spinner } from '../../../ui';
 import { confirm, toast } from '../../../ui/feedback';
 
 const KEY = ['manage-stories'];
@@ -61,7 +61,7 @@ function Claims({ story, onClose }: { story: StoryTrack; onClose: () => void }) 
   return (
     <Sheet open onClose={onClose} title={story.title} wide>
       {error && !data ? <ErrorNote error={error} onRetry={refetch} /> : !data ? <Spinner /> : <>
-        <div className="scroll-row mb-4 gap-2">{['', ...owners].map(owner => <Chip key={owner} active={only === owner} className="min-h-11" onClick={() => setOnly(owner)}>{owner ? nameOf(owner) : '全部'} {data.claims.filter(claim => !owner || claim.owner === owner).length}</Chip>)}</div>
+        <ScrollRow className="mb-4" row="gap-2">{['', ...owners].map(owner => <Chip key={owner} active={only === owner} className="min-h-11" onClick={() => setOnly(owner)}>{owner ? nameOf(owner) : '全部'} {data.claims.filter(claim => !owner || claim.owner === owner).length}</Chip>)}</ScrollRow>
         {data.state !== 'approved' && <p className="mb-4 rounded-2xl bg-sunken px-4 py-3">整場分析完成後，才能修改是誰的故事。</p>}
         {claims.length ? <ul className="divide-y divide-line">{claims.map(claim => (
           <li key={claim.id} className="grid grid-cols-1 gap-2 py-4 first:pt-0">

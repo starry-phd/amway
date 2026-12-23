@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { PlayTicket } from '../../shared/types';
 import { route, type Module } from '../core/api';
-import { audioTicket } from '../core/media';
+import { rateLimit } from '../core/guest';
+import { audioTicket, saveTicket } from '../core/media';
 import { listTracks, openPlayable, trackDetail } from '../core/tracks';
 
 export const tracks: Module = {
@@ -19,6 +20,12 @@ export const tracks: Module = {
         WHERE resetAt<=?3 RETURNING 1 AS ok`).bind(`play:${params.id}:${listener}`, now + 1800_000, now).first();
       if (fresh) await env.DB.prepare('UPDATE tracks SET playCount=COALESCE(playCount,0)+1 WHERE id=?').bind(params.id).run();
       return audioTicket(env, row);
+    }),
+    /** 離線存檔：會員才能存，每天有上限，防止整批抓走。 */
+    route('POST', '/api/tracks/:id/save', 'member', { body: z.object({}) }, async (context): Promise<PlayTicket> => {
+      const { row } = await openPlayable(context, context.params.id);
+      await rateLimit(context.env, `save:${context.viewer!.id}`, 30, 86400, '今天已經存了 30 場，明天再繼續存');
+      return saveTicket(context.env, row);
     })
   ]
 };

@@ -70,6 +70,7 @@
 @keyframes twinkle { 0%, 100% { opacity: .25; transform: scale(.8) } 50% { opacity: 1; transform: scale(1) } }
 @keyframes sheet { from { transform: translateY(100%) } }
 @keyframes toast-bar { to { transform: scaleX(0) } }
+@keyframes playing { from { transform: scaleY(.25) } to { transform: scaleY(1) } }
 
 @layer base {
   html { font-size: calc(16px * var(--font-zoom, 1)); -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
@@ -88,4 +89,11 @@
 }
 
 @utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
-@utility scroll-row { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+@utility scroll-row { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none; }
+@utility playing-bars {
+  display: flex; gap: 3px;
+  & i { width: 5px; border-radius: 3px; background: currentColor; transform: scaleY(.7); transform-origin: bottom; animation: playing .5s ease-in-out infinite alternate; }
+  & i:nth-child(2) { animation-duration: .38s; animation-delay: -.2s; }
+  & i:nth-child(3) { animation-duration: .62s; animation-delay: -.35s; }
+  & i:nth-child(4) { animation-duration: .44s; animation-delay: -.1s; }
+}
