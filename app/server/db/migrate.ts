@@ -1,5 +1,11 @@
 import type { Env } from '../core/env';
 import { core } from './core';
+import { catalog } from './catalog';
+import { discussion } from './discussion';
+import { listening } from './listening';
+import { members } from './members';
+import { studio } from './studio';
+import { transcripts } from './transcripts';
 
 /**
  * 資料庫升級：依序執行、每一步只做一次、整步成功才算數。
@@ -7,7 +13,7 @@ import { core } from './core';
  */
 export type Migration = { id: string; sql: string[] };
 
-const ALL: Migration[] = [...core];
+const ALL: Migration[] = [...core, ...catalog, ...discussion, ...listening, ...members, ...studio, ...transcripts];
 
 const ready = new WeakMap<object, Promise<void>>();
 
