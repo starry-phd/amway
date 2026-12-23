@@ -9,7 +9,10 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { token, testApp } from '../tests/support/app';
+import { loadPilots } from '../app/server/ai/stories';
+import { migrate } from '../app/server/db/migrate';
 import worker from '../app/server/index';
+import { cleanName } from '../app/shared/studio';
 
 const PORT = Number(process.env.PORT || 4173);
 const DIST = resolve(process.env.DIST || 'dist-next');
@@ -56,6 +59,46 @@ list.slice(0, 40).forEach((t, i) => { const who = MEMBERS[i % 6]; const done = i
   app.db.insert('playback_memories', { key: `k${i}`, trackId: t.id, userIdentifier: who.id, memberId: who.id, currentTime: done ? 580 : 40 + i * 9, duration: t.durationSeconds || 600, progressPercent: done ? 100 : 5 + i * 2, lastPlayedAt: Date.now() - i * day, completed: Number(done), firstListenDate: '2026/10/05', finishDate: done ? '2026/10/08' : null }); });
 for (const [i, name] of ['事業', '心態思維', '營養', '安麗產品', '影集', '未分類'].entries()) app.db.insert('categories', { name, createdAt: i });
 await worker.fetch(new Request('http://localhost/api/session'), app.env, { waitUntil() {}, passThroughOnException() {} } as any);
+
+// 逐字稿、問答、講師介紹、多人故事的假資料；AI 一律回同一段話，不會真的付費
+{
+  const now = Date.now();
+  const talk = ['各位夥伴大家好，今天很高興可以站在這裡跟大家分享我這三年來的心路歷程。', '我記得剛開始的時候，身邊沒有一個人看好我。', '那時候我每天下班之後，還是堅持打三通電話，再累也不放棄。', '列名單的時候不要先替別人決定，先寫下一百個名字再說。', '名單分成三類，熟的朋友先聯絡，不熟的先關心，還不認識的就多參加聚會。', '有一次我媽媽問我，你這樣做到底值不值得？我說，媽，再給我一年的時間。', '結果那一年的年底，我帶著她一起去海外旅遊。', '所以我想跟大家說，堅持不是做大事，而是把小事每天做好。', '跟進要在四十八小時內完成，先關心對方，再談產品。', '最後我要謝謝我的上手，在我最低潮的時候陪我走過來。'];
+  for (const [i, t] of list.entries()) {
+    if (i % 9 === 7) { app.db.insert('transcript_index', { trackId: t.id, status: 'failed', error: '轉錄到一半中斷了，請按重試', createdAt: 1, updatedAt: now - i * 3600_000 }); continue; }
+    if (i === 5) { app.db.insert('transcript_index', { trackId: t.id, status: 'processing', createdAt: 1, updatedAt: now - 60_000 }); continue; }
+    if (i === 6) continue;
+    const duration = t.durationSeconds || 600, count = Math.min(400, Math.floor(duration / 7));
+    const segments = Array.from({ length: count }, (_, n) => ({ id: `s${String(n + 1).padStart(6, '0')}`, start: n * 7, end: n * 7 + 6.8, text: talk[n % talk.length] }));
+    const r2Key = `transcripts/${t.id}/transcript.json`;
+    await app.files.put(r2Key, JSON.stringify({ version: 5, trackId: t.id, model: 'whisper', language: 'zh-Hant-TW', createdAt: 1000, durationSeconds: duration, text: segments.map(s => s.text).join('\n'), segments }));
+    app.db.insert('transcript_index', { trackId: t.id, status: 'ready', r2Key, segmentCount: count, wordCount: count * 28, createdAt: 1, updatedAt: now - i * 3600_000 });
+  }
+  app.db.insert('qa_settings', { key: 'enabled', value: 'true', updatedAt: 1 });
+  const answer = '我相信你做得到！😊🌟💪 我剛剛分享的時候提到，先寫下一百個名字，不要替別人決定。\n\n名單分成三類，熟的朋友先聯絡，不熟的先關心。今天就從第一通電話開始，你想先打給誰呢？';
+  app.env.AI = { run: async (_: string, input: any) => { await new Promise(done => setTimeout(done, 1500)); return { response: /故事歸屬/.test(input.messages?.[0]?.content || '') ? '[]' : answer }; } } as any;
+  app.env.TRANSCRIPT_WORKFLOW = { create: async () => ({ id: 'x' }) } as any; app.env.AUDIO_SEGMENTER = {} as any;
+  const claims = JSON.stringify([{ trackId: list[0].id, title: list[0].title, start: 21, text: talk[3] }, { trackId: list[0].id, title: list[0].title, start: 28, text: talk[4] }]);
+  await migrate(app.env);
+  const asks: [string, string, string, string][] = [['silver', '列名單要怎麼開始？', 'done', ''], ['silver', '家人反對怎麼辦？', 'failed', '服務暫時無法回答，沒有扣電池'], ['platinum', '低潮的時候怎麼撐過來？', 'done', ''], ['m3', '跟進要多久一次？', 'done', '']];
+  for (const [n, [who, content, status, error]] of asks.entries()) {
+    const at = now - (n + 1) * 5400_000;
+    app.db.insert('comments', { id: `c-qa${n}`, trackId: list[0].id, authorId: who, authorName: who, content, createdAt: at });
+    app.db.insert('qa_claims', { commentId: `c-qa${n}`, identity: `member:${who}`, day: '2026-12-22', trackId: list[0].id, mode: 'current', status, error: error || null, citations: status === 'done' ? claims : '[]', createdAt: at });
+    if (status === 'done') app.db.insert('comments', { id: `qa-${n}`, trackId: list[0].id, authorName: list[0].speaker, authorBadge: 'AI_SPEAKER', content: `${answer}\n<本留言由ai回覆，僅供參考，非本人回覆！>`, createdAt: at + 20_000, replyToId: `c-qa${n}` });
+  }
+  const names = [...new Set(list.flatMap(t => t.speakers?.length ? t.speakers : [t.speaker]))] as string[];
+  names.forEach((name, i) => app.db.insert('ai_speaker_profiles', { id: `sp${i}`, nameKey: cleanName(name).replace(/\s+/g, '').toLowerCase(), displayName: name, bioStatus: i % 11 === 5 ? 'failed' : i % 11 === 8 ? 'pending' : 'ready', biography: i % 11 === 8 ? '' : `${name}從一份兼差開始，花了三年的時間，把每天打三通電話的小習慣，變成整個團隊的文化。他常說堅持不是做大事，而是把小事每天做好。\n\n在演講中，他多次提到媽媽的支持，以及在低潮時上手陪伴的故事。`, error: i % 11 === 5 ? '公開逐字稿目前讀不到' : null, bioUpdatedAt: now - i * day, sourceRevision: 'x', updatedAt: now }));
+  const multi = list.filter(t => t.speakers?.length > 1).slice(0, 5);
+  for (const [i, t] of multi.entries()) app.db.insert('ai_story_pilots', { trackId: t.id, updatedAt: i });
+  for (const [i, pilot] of [...(await loadPilots(app.env)).values()].entries()) {
+    const [a, b] = pilot.speakers;
+    const items = [[a, a, 'personal', '剛開始身邊沒有人看好，下班後堅持每天打三通電話', 1], ['shared', 'unknown', 'shared', '兩人一起帶媽媽去海外旅遊', 6], [b, a, 'retold', '媽媽問他這樣做值不值得，他請媽媽再給他一年', 5], ['unknown', 'unknown', 'unknown', '在最低潮的時候有上手陪伴', 9]].map(([owner, narrator, kind, summary, n]: any, k) => ({ id: `fact-${k}`, segmentId: `s${String(n + 1).padStart(6, '0')}`, owner, narrator, kind, summary, evidence: talk[n], start: n * 7, end: n * 7 + 6 }));
+    const cursor = i === 0 ? 85 : i === 1 ? 50 : i === 2 ? 25 : 0;
+    if (cursor) await app.files.put(`transcripts/${encodeURIComponent(pilot.trackId)}/story-owner-draft-v1.json`, JSON.stringify({ version: 2, trackId: pilot.trackId, revision: pilot.revision, items, cursor, total: 85, done: i === 0 }));
+    app.db.sqlite.prepare('UPDATE ai_story_pilots SET revision=?,cursor=?,status=?,autoRun=?,error=?,approvedAt=? WHERE trackId=?').run(pilot.revision, cursor, i === 0 ? 'approved' : i === 2 ? 'failed' : 'pending', Number(i === 1), i === 2 ? 'AI 回傳的格式不完整，已重試一次；進度保留著，可以再繼續' : null, i === 0 ? 1 : 0, pilot.trackId);
+  }
+}
 
 /** 沒有真的錄音檔：做一段很小的測試音（每秒一聲），長度照實。 */
 function tone(seconds: number) {
