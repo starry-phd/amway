@@ -31,7 +31,7 @@ def test_the_sharpest_playable_version_wins(monkeypatch):
     monkeypatch.setattr(wechat_quality, '_probe', probe)
     found = wechat_quality.measure([(name, name) for name in files])
     assert [item['name'] for item in found] == ['hevc', 'hd', 'sd']
-    assert sorted(probed) == ['broken', 'hd', 'hevc', 'sd']
+    assert sorted(probed) == ['broken', 'broken', 'hd', 'hevc', 'sd']  # 量不到的再試一次
     assert wechat_quality.label(found[1]).startswith('1920×1080・H.264・900 kbps')
 
 

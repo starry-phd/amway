@@ -38,10 +38,16 @@ async function grab(text) {
   showLoading(platform);
   const current = lookup = new AbortController();
   try {
-    const info = await api('/api/info', {url, original: true}, 'POST', current.signal);
+    let info = await api('/api/info', {url, original: true}, 'POST', current.signal);
+    // 不能悄悄給畫質較低的版本：要再付費，或改用網頁版，都先問過。
+    if (info.original_expired && confirm(`${info.original_error}。\n\n按「確定」再花 US$0.01 抓最高畫質；\n按「取消」不花錢。`)) info = await api('/api/info', {url, original: 'again'}, 'POST', current.signal);
+    if (info.original_error && !confirm(`這次拿不到最高畫質：${info.original_error}。\n\n要改用畫質較低的網頁版（${info.resolution?.split('・')[0] || '畫質不明'}）嗎？`)) {
+      clearResult();
+      mood('sad');
+      return showNotice(`這次拿不到最高畫質：${info.original_error}`);
+    }
     showResult(url, info);
     if (info.original_charged === false) toast('用之前查到的結果，沒有再扣 TikHub 費用');
-    if (info.original_error) toast(`這次是網頁版畫質：${info.original_error}`, 'bad');
     mood('happy');
   } catch (error) {
     if (current !== lookup) return;

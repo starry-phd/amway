@@ -1,9 +1,8 @@
 /** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權由繁星共振保管，不會送到瀏覽器。 */
-import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {readPins} from './pins.js';
-import {countedBody, eventStream, failureCode, progress, readCover, videoType} from './stream.js';
+import {countedBody, eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
 
 const PRIVACY = new Set(['private', 'unlisted', 'public']);
 const encoder = new TextEncoder();
@@ -174,26 +173,24 @@ export async function uploadToYouTube(request, env, ctx) {
   if (playlistId && !/^[A-Za-z0-9_-]{2,80}$/.test(playlistId)) throw new HttpError(400, '播放清單不正確');
   const coverJobId = String(input.coverJobId || '');
   if (coverJobId && !/^[a-f0-9]{32}$/.test(coverJobId)) throw new HttpError(400, '封面圖不正確');
-  const channel = cleanChannel(input.channelId);
-  const metadata = cleanMetadata(input);
-  const cover = await readCover(request, env, coverJobId);
+  cleanMetadata(input); // 內容有問題就不必去讀影片
+  const cover = await readCover(env, coverJobId);
+  const video = await openVideo(env, input.jobId);
+  return video.response || sendToYouTube(env, ctx, input, {video, cover});
+}
 
-  const file = await callContainer(new Request(new URL(`/api/jobs/${input.jobId}/file`, request.url)), env);
-  if (!file.ok || !file.body) return file;
-  const fileSize = Number(file.headers.get('Content-Length'));
-  const mimeType = videoType(file);
-  if (!(fileSize > 0) || !mimeType) {
-    await file.body.cancel();
-    throw new HttpError(422, mimeType ? '無法判斷影片大小，請重新下載後再試' : '只能上傳影片檔到 YouTube');
-  }
-
+/** 自動同步也用這裡；影片可能在容器裡，也可能在雲端硬碟。source 與 cover 的格式見 stream.js。 */
+export async function sendToYouTube(env, ctx, input, {video: source, cover}) {
+  const channel = cleanChannel(input.channelId), playlistId = String(input.playlistId || ''), metadata = cleanMetadata(input);
+  const {size: fileSize, mimeType} = source;
+  const file = await source.read(0, fileSize); // 先確定讀得到影片，才用掉一次上傳額度
   const session = await env.YOUTUBE.createSession({...metadata, fileSize, mimeType, channel}).catch(error => {
     console.error('Starry Sync createSession failed', error);
     return {ok: false, status: 503};
   });
   if (!session.ok) {
     console.error('YouTube session rejected', session.status, session.error);
-    await file.body.cancel();
+    await file.cancel();
     throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : '繁星共振暫時無法連線，請稍後再試', session.error && failureCode(session.status, session.error));
   }
 
@@ -203,7 +200,7 @@ export async function uploadToYouTube(request, env, ctx) {
     const response = await fetch(session.uploadUrl, {
       method: 'PUT',
       headers: {Authorization: `Bearer ${session.accessToken}`, 'Content-Type': mimeType},
-      body: countedBody(file.body, fileSize, bytes => report(sent += bytes)),
+      body: countedBody(file, fileSize, bytes => report(sent += bytes)),
       duplex: 'half',
     });
     const text = await response.text();
@@ -216,7 +213,7 @@ export async function uploadToYouTube(request, env, ctx) {
     // 影片已經上傳成功；封面或清單失敗只提醒，不當成整體失敗。
     const [playlist, coverSet] = await Promise.all([
       playlistId ? addToPlaylist(env, channel, playlistId, video.id) : null,
-      coverJobId ? setCover(env, channel, video.id, cover) : null,
+      input.coverJobId || cover ? setCover(env, channel, video.id, cover) : null,
     ]);
     return {
       type: 'done', videoId: video.id, privacy: video.status?.privacyStatus || metadata.privacy,

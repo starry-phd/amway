@@ -6,7 +6,7 @@ const VIDEO_TYPES = {mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime',
 const PROGRESS_STEP = 512 * 1024;
 const encoder = new TextEncoder();
 
-export function videoType(response) {
+function videoType(response) {
   const extension = (response.headers.get('Content-Disposition') || '').match(/\.([a-z0-9]{2,4})(?:"|;|$)/i)?.[1]?.toLowerCase();
   const declared = (response.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
   return VIDEO_TYPES[extension] || (declared.startsWith('video/') ? declared : '');
@@ -23,13 +23,16 @@ export function countedBody(source, size, onBytes) {
   return typeof FixedLengthStream === 'function' ? counted.pipeThrough(new FixedLengthStream(size)) : counted;
 }
 
-const fileRequest = (request, jobId, headers) => new Request(new URL(`/api/jobs/${jobId}/file`, request.url), {headers});
+const fileRequest = (jobId, headers) => new Request(`https://container/api/jobs/${jobId}/file`, {headers});
+
+/** 要上傳的影片讀不到了：和平台無關，可以放心重試。message 直接顯示給使用者。 */
+export class SourceError extends Error {}
 
 /** 先把封面讀進記憶體（最多 2 MB）：影片傳很久時，容器裡的暫存檔可能已經過期。 */
-export async function readCover(request, env, jobId) {
+export async function readCover(env, jobId) {
   if (!jobId) return null;
   try {
-    const response = await callContainer(fileRequest(request, jobId), env);
+    const response = await callContainer(fileRequest(jobId), env);
     const mimeType = (response.headers.get('Content-Type') || '').split(';')[0];
     if (response.ok && /^image\/(jpeg|png)$/.test(mimeType) && Number(response.headers.get('Content-Length')) <= 2 * 1024 * 1024) {
       return {image: await response.arrayBuffer(), mimeType};
@@ -42,18 +45,18 @@ export async function readCover(request, env, jobId) {
 }
 
 /** 開啟影片以便分段讀取。找不到檔案時回傳容器原本的錯誤回應。 */
-export async function openVideo(request, env, jobId) {
-  const first = await callContainer(fileRequest(request, jobId, {Range: 'bytes=0-0'}), env);
+export async function openVideo(env, jobId) {
+  const first = await callContainer(fileRequest(jobId, {Range: 'bytes=0-0'}), env);
   if (!first.ok) return {response: first};
   await first.body?.cancel();
   const size = Number((first.headers.get('Content-Range') || '').split('/')[1]);
   const mimeType = videoType(first);
   if (first.status !== 206 || !(size > 0) || !mimeType) throw new HttpError(422, mimeType ? '無法判斷影片大小，請重新下載後再試' : '只能上傳影片檔');
   return {size, mimeType, async read(start, end) {
-    const part = await callContainer(fileRequest(request, jobId, {Range: `bytes=${start}-${end - 1}`}), env);
+    const part = await callContainer(fileRequest(jobId, {Range: `bytes=${start}-${end - 1}`}), env);
     if (part.status !== 206 || !part.body) {
       await part.body?.cancel();
-      throw new Error('下載的影片已經過期，請重新上傳一次');
+      throw new SourceError('下載的影片已經過期，請重新上傳一次');
     }
     return part.body;
   }};

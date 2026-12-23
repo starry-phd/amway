@@ -81,6 +81,9 @@ def resolve(url: str) -> dict:
         if not wechat_quality.reachable(item['url']):
             raise wechat.WeChatError('這份視頻號資料已經過期，請在電腦版微信重新打開影片，再到 res-downloader 按一次「复制数据」')
         raise wechat.WeChatError('這份資料解不開。請確認按的是「复制数据」，不是「复制链接」')
+    # 微信開放的畫質只要有一個是因為連線問題讀不到，就可能漏掉最高的：寧可晚點再試，也不要悄悄拿較低的。
+    if item['time'] and any(not why.startswith('HTTP ') for name, why in missed.items() if name != '預設'):
+        raise wechat.WeChatError('暫時讀不到最高畫質，請稍後再試')
     best = fitting[0]
     title = item['title'] or '微信視頻號影片'
     return {

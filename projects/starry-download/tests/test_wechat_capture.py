@@ -206,3 +206,33 @@ def test_original_file_is_measured_wherever_its_index_is(tmp_path, monkeypatch, 
     assert [(item['name'], item['width'], item['height'], item['size'], round(item['duration'])) for item in found] == [('原始', 1920, 1080, len(data), 2)]
     assert missed == {'xWT111': 'HTTP 403'}
     assert sum(asked) < len(data)  # 只讀頭尾，不下載整支影片
+
+
+@pytest.mark.parametrize('why, accepted', [('TimeoutError', False), ('CalledProcessError', False), ('HTTP 400', True)])
+def test_a_lower_version_is_never_taken_silently(monkeypatch, why, accepted):
+    lower = {'width': 1024, 'height': 576, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0, 'name': 'xWT112', 'url': 'sd', 'size': 9}
+
+    def measure(_candidates, _unlock, missed):
+        missed['xWT111'] = why
+        return [lower]
+    monkeypatch.setattr(wechat_quality, 'measure', measure)
+    if accepted:  # 微信明確不開放的版本，再試也沒有用
+        assert wechat_capture.resolve(f'{LINK}&time=1786575601')['url'] == 'sd'
+    else:
+        with pytest.raises(wechat.WeChatError, match='最高畫質'):
+            wechat_capture.resolve(f'{LINK}&time=1786575601')
+
+
+def test_a_shaky_connection_is_tried_twice(monkeypatch):
+    calls = []
+
+    def peek(url):
+        calls.append(url)
+        if len(calls) == 1:
+            raise TimeoutError
+        return 9, True
+    monkeypatch.setattr(wechat_quality, '_peek', peek)
+    monkeypatch.setattr(wechat_quality, '_probe', lambda url: {'width': 1280, 'height': 720, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0})
+    missed = {}
+    assert [item['name'] for item in wechat_quality.measure([('xWT111', 'hd')], missed=missed)] == ['xWT111']
+    assert (len(calls), missed) == (2, {})

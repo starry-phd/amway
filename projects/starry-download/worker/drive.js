@@ -5,7 +5,7 @@
  * 所以使用者可以自由改名或搬動，也不會重複上傳同一支影片。
  */
 import {sha256} from './http.js';
-import {countedBody} from './stream.js';
+import {countedBody, SourceError} from './stream.js';
 import {RemoteError, temporary} from './tus.js';
 
 const API = 'https://www.googleapis.com/drive/v3/files';
@@ -13,7 +13,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER = 'application/vnd.google-apps.folder';
 const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const CHUNK = 32 * 1024 * 1024; // Google 規定是 256 KB 的倍數
-const EXTENSIONS = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv'};
+const EXTENSIONS = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'image/jpeg': 'jpg', 'image/png': 'png'};
 const RETRIES = 4;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -36,15 +36,52 @@ async function call(env, path, {method = 'GET', body, ...query} = {}) {
   }
 }
 
+/** 存放同步影片的最上層資料夾。 */
+export const homeFolder = (env, home) => folder(env, home || HOME);
+const covers = home => `${home || HOME} 封面`;
+
 const quoted = value => `'${String(value).replace(/[\\']/g, '\\$&')}'`;
 const marked = (name, value) => `trashed = false and appProperties has { key=${quoted(name)} and value=${quoted(value)} }`;
 
+const known = new WeakMap();
+const REMEMBER = 10 * 60000;
+
+/** 同時備份好幾支影片時，同一個資料夾只找一次，才不會各自建立一個。 */
+function folder(env, title, parent) {
+  if (!known.has(env)) known.set(env, new Map());
+  const folders = known.get(env), saved = folders.get(title);
+  if (saved?.at > Date.now() - REMEMBER) return saved.id;
+  const id = findFolder(env, title, parent);
+  folders.set(title, {id, at: Date.now()});
+  id.catch(() => folders.delete(title));
+  return id;
+}
+
 /** 用建立時的名稱找資料夾，沒有就建立。之後改名或搬到別處也找得到。 */
-async function folder(env, title, parent) {
+async function findFolder(env, title, parent) {
+  const {mark, id} = await lookUp(env, title);
+  return id || (await call(env, '', {method: 'POST', fields: 'id', body: {name: title, mimeType: FOLDER, appProperties: {folder: mark}, ...(parent && {parents: [parent]})}})).id;
+}
+
+async function lookUp(env, title) {
   const mark = (await sha256(title)).slice(0, 40); // 記號最多 124 bytes，中文名稱可能放不下
   const {files} = await call(env, '', {q: `${marked('folder', mark)} and mimeType = ${quoted(FOLDER)}`, orderBy: 'createdTime', pageSize: 1, fields: 'files(id)'});
-  if (files[0]) return files[0].id;
-  return (await call(env, '', {method: 'POST', fields: 'id', body: {name: title, mimeType: FOLDER, appProperties: {folder: mark}, ...(parent && {parents: [parent]})}})).id;
+  return {mark, id: files[0]?.id};
+}
+
+/** 使用者換了資料夾名稱：直接幫原本的資料夾改名，已經存好的影片不必搬。新名稱的資料夾已經存在時就改用那一個。 */
+export async function renameHome(env, from, to) {
+  for (const [before, after] of [[from || HOME, to || HOME], [covers(from), covers(to)]]) {
+    const [old, next] = await Promise.all([lookUp(env, before), lookUp(env, after)]);
+    if (old.id && !next.id) await call(env, `/${old.id}`, {method: 'PATCH', fields: 'id', body: {name: after, appProperties: {folder: next.mark}}});
+  }
+  known.delete(env);
+}
+
+/** 不分子資料夾時，把已經存在別處的影片搬回最上層。 */
+export async function bringHome(env, id, home) {
+  const top = await homeFolder(env, home), {parents = []} = await call(env, `/${id}`, {fields: 'parents'});
+  if (!parents.includes(top)) await call(env, `/${id}`, {method: 'PATCH', addParents: top, ...(parents.length && {removeParents: parents.join(',')}), fields: 'id', body: {}});
 }
 
 /** 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑。 */
@@ -105,10 +142,13 @@ function fileName({title, date}, mimeType) {
   return `${[date, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
 }
 
-/** key 是影片在來源的編號：同一支影片已經在硬碟裡就不再上傳。published 是原發布時間（秒）。 */
+/** 已經存過的檔案。kind 是 video 或 cover，key 是影片在來源的編號。 */
+const saved = async (env, kind, key) => key && (await call(env, '', {q: marked(kind, key), orderBy: 'createdTime', pageSize: 1, fields: 'files(id,webViewLink)'})).files[0];
+
+/** 同一支影片已經在硬碟裡就不再上傳。published 是原發布時間（秒）。 */
 export async function saveToDrive(env, {video, metadata, published, folders, home, key, onProgress}) {
-  const {files} = key ? await call(env, '', {q: marked('video', key), orderBy: 'createdTime', pageSize: 1, fields: 'files(id,webViewLink)'}) : {files: []};
-  if (files[0]) return files[0];
+  const found = await saved(env, 'video', key);
+  if (found) return found;
   const top = await folder(env, home || HOME);
   const time = published ? new Date(published * 1000).toISOString() : metadata.recordingDate && `${metadata.recordingDate}T04:00:00.000Z`; // 只有日期時，當作台灣的中午
   const date = published ? new Date((published + 8 * 3600) * 1000).toISOString().slice(0, 10) : metadata.recordingDate;
@@ -116,4 +156,37 @@ export async function saveToDrive(env, {video, metadata, published, folders, hom
     name: fileName({title: metadata.title, date}, video.mimeType), description: metadata.description, mimeType: video.mimeType,
     parents: [folders[0] ? await folder(env, folders[0], top) : top], ...(time && {createdTime: time, modifiedTime: time}), ...(key && {appProperties: {video: key}}),
   }, onProgress);
+}
+
+/** 封面另外存一份：之後補傳時還要用，乾淨世界也規定一定要有。回傳檔案編號。 */
+export async function saveCover(env, {cover, title, home, key}) {
+  const found = await saved(env, 'cover', key);
+  if (found) return found.id;
+  const top = await folder(env, home || HOME);
+  const file = {size: cover.image.byteLength, mimeType: cover.mimeType, read: async (start, end) => new Blob([cover.image.slice(start, end)]).stream()};
+  return (await send(env, file, {
+    name: fileName({title}, cover.mimeType), mimeType: cover.mimeType, parents: [await folder(env, covers(home), top)], appProperties: {cover: key},
+  }, () => {})).id;
+}
+
+const content = async (env, id, headers) => fetch(`${API}/${id}?alt=media`, {headers: {...await authorization(env), ...headers}});
+
+/** 開啟硬碟裡的影片以便分段讀取，格式和 stream.js 的 openVideo 相同。檔案已經刪除時丟出 404 的 RemoteError。 */
+export async function openDriveVideo(env, id) {
+  const {size, mimeType} = await call(env, `/${id}`, {fields: 'size,mimeType'});
+  return {size: Number(size), mimeType, async read(start, end) {
+    const part = await content(env, id, {Range: `bytes=${start}-${end - 1}`});
+    if (part.status !== 206 && !(part.ok && start === 0 && end === Number(size))) {
+      await part.body?.cancel();
+      throw new SourceError('暫時讀不到雲端硬碟裡的影片，稍後會自動再試');
+    }
+    return part.body;
+  }};
+}
+
+export async function readDriveCover(env, id) {
+  const response = id && await content(env, id);
+  if (!response) return null;
+  if (!response.ok) throw new RemoteError(response.status, await response.text());
+  return {image: await response.arrayBuffer(), mimeType: response.headers.get('Content-Type').split(';')[0]};
 }

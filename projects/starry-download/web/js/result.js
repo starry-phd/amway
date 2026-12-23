@@ -38,6 +38,7 @@ export function showResult(url, info) {
   // 視頻號的原始畫質要從另一個網址下載；紀錄和收藏仍然用原本的連結。
   const media = info.source || url;
   const photos = info.media === 'image';
+  const webOnly = info.original_charged === undefined && /^https:\/\/weixin\.qq\.com\/sph\//.test(url);
   const quality = qualityChips(info);
   const panels = h('div', {className: 'panels'});
   const save = recordGrab(url, info);
@@ -91,7 +92,7 @@ export function showResult(url, info) {
   const section = $('#result');
   section.append(h('article', {className: 'card'}, cover,
     h('div', {className: 'meta'},
-      h('div', {className: 'headline'}, h('p', {className: 'source'}, [info.platform === 'WeChat' ? '微信視頻號' : info.platform, info.channel, info.resolution?.split('・')[0], info.original_error && '網頁版'].filter(Boolean).join('・')), heart),
+      h('div', {className: 'headline'}, h('p', {className: 'source'}, [info.platform === 'WeChat' ? '微信視頻號' : info.platform, info.channel, info.resolution?.split('・')[0], webOnly && '網頁版（畫質較低）'].filter(Boolean).join('・')), heart),
       h('h2', {}, info.title),
       quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));

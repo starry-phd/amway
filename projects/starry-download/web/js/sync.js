@@ -4,6 +4,7 @@ import {api} from './api.js';
 import {dialog, h, icon, size, toast} from './dom.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
+const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const LISTS = '微信的合集變成播放清單';
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
@@ -11,8 +12,6 @@ const PER_DAY = [1, 5, 10, 20, 30, 50, 80, 0]; // 1 用來測試；0 是不限
 const MOST = 80; // 不限時，YouTube 一天大約也只能傳這麼多
 export const TIKHUB = 'https://user.tikhub.io/';
 export const PRICE = 0.01; // TikHub 每查一次的美元價格
-/** 上傳前要重讀影片所在的那一頁清單（一頁約 15 支，略過的短影片也佔位置），每天的進度可能停在一頁中間。 */
-export const queries = ({waiting, total, short}, days) => Math.min(waiting, Math.ceil(waiting * (1 + short / total) / 15) + days);
 const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 export const money = value => `US$${value.toFixed(2)}`;
 const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
@@ -32,17 +31,21 @@ let linked = null;
 /** Odysee 帳號裡的頻道，還沒讀到時是 null。 */
 let channels = null;
 
-/** 選好的平台有什麼還沒辦好。 */
-function advice({targets, youtubeChannel, odyseeChannel}, bytes = 0) {
+/** 這個平台還缺什麼才能上傳，都辦好了就是 null。 */
+function missing(name, {youtubeChannel, odyseeChannel}) {
+  if (!linked) return null;
   const link = h('a', {href: '#platforms'}, '去處理');
-  const ready = name => name === 'youtube' && youtubeChannel ? linked.channels.some(({id, connected}) => id === youtubeChannel && connected) : linked[name]?.connected;
+  const ready = name === 'youtube' && youtubeChannel ? linked.channels.some(({id, connected}) => id === youtubeChannel && connected) : linked[name]?.connected;
+  if (!ready) return ['還沒連接，連接後會自動補傳。', link];
+  if (name === 'gjw' && linked.gjw.playlists === false) return ['沒有播放清單權限，開通後會自動補傳。', link];
+  if (name === 'odysee' && !odyseeChannel) return ['還沒選頻道，選好後會自動補傳。'];
+  return null;
+}
+
+/** 還沒存到雲端硬碟的影片大約要多大，超過剩下的空間就提醒。 */
+function crowded(bytes) {
   const free = linked?.gdrive?.connected ? linked.gdrive.free : null;
-  return [
-    ...targets.filter(name => linked && !ready(name)).map(name => [`${PLATFORMS[name]}還沒連接，連接後會自動補傳。`, link.cloneNode(true)]),
-    targets.includes('gjw') && linked?.gjw?.connected && linked.gjw.playlists === false && ['乾淨世界沒有播放清單權限，開通後會自動補傳。', link],
-    targets.includes('odysee') && linked?.odysee?.connected && !odyseeChannel && ['Odysee 還沒選頻道，選好後才會上傳，之前的會自動補傳。'],
-    targets.includes('gdrive') && free !== null && bytes > free && [`雲端硬碟的空間可能不夠：這些影片大約要 ${size(bytes)}，只剩 ${size(free)}。放滿後只會停止存到硬碟，其他平台照常。`, h('a', {href: 'https://one.google.com/storage', target: '_blank', rel: 'noopener'}, '看容量')],
-  ].filter(Boolean).map(text => h('p', {className: 'warn'}, ...text));
+  return free !== null && bytes > free ? [`空間可能不夠：還要大約 ${size(bytes)}，只剩 ${size(free)}。`, h('a', {href: 'https://one.google.com/storage', target: '_blank', rel: 'noopener'}, '看容量')] : null;
 }
 
 /** 要同步到哪些平台，至少留一個。 */
@@ -87,12 +90,38 @@ function choices(title, options, value, onpick) {
     h('input', {type: 'radio', name, value: key, checked: key === String(value), onchange: () => onpick(key)}), h('span', {}, label))));
 }
 
+/** 現在的狀況：[標題, 說明, 顏色]。work 會有動畫。 */
 function state(source) {
-  if (source.status === 'paused') return ['已暫停', ''];
-  if (source.reading) return ['讀取影片清單中', 'work'];
-  if (source.status === 'new') return ['等你按開始', 'wait'];
-  if (source.error || source.pauses.some(({platform}) => platform === 'youtube')) return ['暫時停下來', 'wait'];
-  return source.count.waiting ? ['同步中', 'work'] : ['全部同步完成', 'done'];
+  const {now, count, settings} = source, quota = source.pauses.find(({platform}) => platform === 'youtube');
+  if (source.status === 'paused') return ['已暫停', '按「繼續同步」，就從上次的地方接著做。', ''];
+  if (source.error) return ['先停下來了', source.error, 'bad'];
+  if (now) return [now.kind === 'backup' ? '正在存到雲端硬碟' : '正在上傳', now.title, 'work'];
+  if (source.reading) return source.checkedAt ? ['正在檢查有沒有新影片', '好了就會接著上傳。', 'work'] : ['正在讀取影片清單', '影片很多時，大約要一個小時。', 'work'];
+  if (source.status === 'new') return ['影片清單讀好了', '看一下設定，再按「開始同步」。', 'wait'];
+  if (source.running) return ['同步中', '正在準備下一支影片。', 'work'];
+  if (source.backup.left) return ['同步中', '還在存到雲端硬碟，幾分鐘內接著做。', 'work'];
+  if (!count.waiting) return ['全部同步完成', '有新影片會自動上傳。', 'done'];
+  if (quota) return ['YouTube 先休息', `${quota.reason}（${when(quota.until)} 繼續）`, 'wait'];
+  if (source.resumeAt > Date.now()) return [`今天的 ${settings.perDay} 支傳完了`, `${when(source.resumeAt)} 之後自動傳下一批。想快一點，就到「同步設定」調高每天的數量。`, 'rest'];
+  return ['同步中', '幾分鐘內接著傳下一支。', 'work'];
+}
+
+/** 一個平台的進度條，以及它現在怎麼了。 */
+function lane(name, source) {
+  const {done, failed} = source.platforms[name], {total} = source.count, {now, backup, settings} = source;
+  const pause = source.pauses.find(({platform}) => platform === name), blocked = missing(name, settings);
+  const live = source.status !== 'paused' && (name === 'gdrive' && now?.kind === 'backup' ? 'working' : now?.platforms?.[name]);
+  const hours = name === 'gdrive' && backup.hourly >= 20 && Math.ceil(backup.left / backup.hourly);
+  const lost = name === 'gdrive' ? backup.lost : 0;
+  const note = blocked || (pause && [`${pause.reason}（${when(pause.until)} 再試）`]) || (name === 'gdrive' && crowded(source.bytes))
+    || [live === 'working' ? (name === 'gdrive' ? '儲存中…' : '上傳中…') : done >= total && total ? '全部完成' : '', hours > 0 && `大約再 ${hours} 小時存完`, failed + lost > 0 && `${failed + lost} 支失敗`].filter(Boolean).join('・');
+  const percent = total ? done / total * 100 : 0;
+  const bar = h('div', {className: 'bar', role: 'progressbar', 'aria-label': PLATFORMS[name], 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done}, h('i'));
+  bar.firstChild.style.width = `${percent}%`;
+  return h('li', {dataset: {platform: name, ...(live === 'working' && {live: ''}), ...((blocked || pause) && {held: ''}), ...(done > 0 && {some: ''})}},
+    h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 26, height: 26}), h('strong', {}, PLATFORMS[name]),
+    h('span', {className: 'tally'}, h('b', {}, String(done)), `／${total}`), bar, note.length > 0 && h('p', {}, ...[note].flat()),
+    name === 'gdrive' && source.folder && h('a', {className: 'btn', href: source.folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${source.folder.name}」`));
 }
 
 const perPlatform = counts => Object.entries(counts).filter(([, total]) => total).map(([name, total]) => `${PLATFORMS[name]} ${total} 支`).join('、');
@@ -127,15 +156,16 @@ function sourceCard(source, onremove, redraw) {
   const act = (event, body) => busy(event.currentTarget, async () => update(await api(path, body)));
   const save = settings => api(path, {settings}).then(next => { toast('已儲存'); update(next); }, error => toast(error.message, 'bad'));
 
-  const badge = h('span', {className: 'badge'});
-  const numbers = h('p', {className: 'numbers'});
-  const meter = h('progress', {max: 1, value: 0, 'aria-label': '同步進度'});
+  const headline = h('strong'), detail = h('p');
+  const live = h('div', {className: 'live', role: 'status'}, h('i', {'aria-hidden': 'true'}), h('div', {}, headline, detail));
+  const away = h('p', {className: 'away'}, '關掉網頁也會繼續。');
+  const lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
   const plan = h('p');
-  const problems = h('div', {className: 'problems'});
   const news = h('div', {className: 'problems'});
   const start = button('開始同步', event => act(event, {action: 'start'}), 'btn sun');
   const pause = button('暫停', event => act(event, {action: 'pause'}));
-  const check = button('立即檢查', event => act(event, {action: 'check'}).then(() => toast('幾分鐘內就會開始')));
+  const resume = button('馬上再試', event => act(event, {action: 'resume'}).then(() => toast('幾分鐘內就會開始')));
+  const check = button(`檢查新影片（約 ${money(PRICE * 2)}）`, event => act(event, {action: 'check'}).then(() => toast('幾分鐘內就會開始')));
   const retry = button('', event => act(event, {action: 'retry'}));
 
   const changeAll = async body => { await api(`${path}/privacy`, body); await redraw(); };
@@ -168,6 +198,13 @@ function sourceCard(source, onremove, redraw) {
   }});
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => save({loose: loose.checked})});
   const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: () => save({lists: useLists.checked})});
+  const backup = h('input', {type: 'checkbox', checked: source.settings.backup, onchange: () => save({backup: backup.checked})});
+  const backupField = h('label', {className: 'check'}, backup, '先把全部影片存到 Google 雲端硬碟，之後補傳不用再付費');
+  // 沒有取名時跟著播放清單的開頭，所以每次更新都要重填。
+  const folder = h('input', {type: 'text', maxLength: 60, onchange: () => save({driveFolder: folder.value})});
+  const folderField = h('label', {className: 'field'}, h('span', {}, '雲端硬碟的資料夾名稱（全部影片都存在這裡）'), folder);
+  const sorted = h('input', {type: 'checkbox', checked: source.settings.driveLists, onchange: () => save({driveLists: sorted.checked})});
+  const sortedField = h('label', {className: 'check'}, sorted, '資料夾裡再依播放清單分成子資料夾');
   const prefixField = h('label', {className: 'field'}, h('span', {}, '播放清單名稱的開頭'), prefix);
   const looseField = h('label', {className: 'check'}, loose, '沒有放進合集的影片也要同步');
 
@@ -203,27 +240,28 @@ function sourceCard(source, onremove, redraw) {
 
   function update(next) {
     source = next;
-    const {total, done, waiting, failed, today, short} = source.count;
-    const [label, tone] = state(source);
-    badge.textContent = label;
-    badge.dataset.tone = tone;
-    numbers.replaceChildren(h('strong', {}, String(done)), `／${total} 支${today ? `・24 小時內 ${today} 支` : ''}${short ? `・略過短影片 ${short} 支` : ''}`);
-    meter.max = Math.max(1, total);
-    meter.value = done;
-    meter.hidden = !total;
-    const days = Math.ceil(waiting / (source.settings.perDay || MOST));
-    plan.textContent = source.reading ? '影片很多時需要一個小時左右，可以先離開這個頁面。'
-      : waiting && source.settings.perDay === 1 ? `還有 ${waiting} 支。現在一天只傳 1 支，測試沒問題後，再到「同步設定」調高。`
-      : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(source.count, days) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
+    const {total, waiting, failed, short} = source.count, {perDay} = source.settings;
+    const [title, text, tone] = state(source);
+    if (headline.textContent !== title) headline.textContent = title;
+    if (detail.textContent !== text) detail.textContent = text;
+    live.dataset.tone = tone;
+    away.hidden = source.status === 'paused' || !['work', 'rest'].includes(tone);
+    lanes.replaceChildren(...Object.keys(source.platforms).map(name => lane(name, source)));
+    lanes.hidden = !total;
+    plan.textContent = !total || source.reading ? '' : [`共 ${total} 支${short ? `，另外略過 ${short} 支短影片` : ''}。`,
+      source.status === 'active' && waiting && perDay !== 1 ? `照現在的設定，大約 ${Math.ceil(waiting / (perDay || MOST))} 天傳完。` : ''].join('');
+    plan.hidden = !plan.textContent;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
-    problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]
-      .filter(Boolean).map(text => h('p', {className: 'bad'}, text)), ...advice(source.settings, source.bytes));
     for (const picker of pickers) picker.update(source.settings);
     for (const node of [prefixField, looseField, listsBox]) node.hidden = !source.settings.lists;
+    for (const node of [backupField, folderField, sortedField]) node.hidden = !source.settings.targets.includes('gdrive');
+    if (document.activeElement !== folder) folder.value = source.settings.driveFolder || source.settings.prefix;
     start.hidden = source.status === 'active' || source.privacy.active;
     start.textContent = source.status === 'paused' ? '繼續同步' : '開始同步';
     pause.hidden = source.status !== 'active';
-    check.hidden = source.status !== 'active' && !source.error;
+    check.hidden = source.status !== 'active' || Boolean(source.error);
+    resume.hidden = !source.error && !(source.status === 'active' && source.pauses.length);
+    resume.parentNode.hidden = start.hidden && resume.hidden;
     showPrivacy(source.privacy);
     retry.hidden = !failed;
     retry.textContent = `重試失敗的 ${failed} 支`;
@@ -234,11 +272,12 @@ function sourceCard(source, onremove, redraw) {
       (video.error || video.notes.length > 0) && h('span', {className: 'bad'}, video.error || video.notes.join('；')))));
     draw();
   }
+  live.append(away, h('div', {className: 'row'}, start, resume));
   update(source);
 
   const node = h('article', {className: 'sync'},
-    h('header', {}, h('h3', {}, source.name), badge), numbers, meter, plan, news, hiding, problems,
-    h('div', {className: 'row'}, start, h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫'), pause, check, retry),
+    h('h3', {}, source.name), live, lanes, plan, news, hiding,
+    h('div', {className: 'row'}, h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫'), pause, check, retry),
     h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
       h('div', {className: 'sync-settings'},
         targetPicker(source.settings.targets, targets => save({targets})), pickers.map(({node}) => node),
@@ -246,7 +285,7 @@ function sourceCard(source, onremove, redraw) {
         choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
         h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
-        h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),
+        backupField, folderField, sortedField, h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),
     listsBox, recentBox, danger,
     button('移除這個帳號', async () => {
       if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;
@@ -267,7 +306,7 @@ export function syncSection(returned = new URLSearchParams()) {
     h('p', {}, '微信不讓外部程式列出帳號的影片，所以要透過付費服務 TikHub 讀取，每查一次約 US$0.01。'),
     h('ol', {className: 'steps'},
       h('li', {}, '到 ', h('a', {href: TIKHUB, target: '_blank', rel: 'noopener'}, 'TikHub 後台（user.tikhub.io）'), ' 註冊並登入。'),
-      h('li', {}, '儲值。贈送的試用額度不能查視頻號；同步 1,000 支影片大約需要 US$4。'),
+      h('li', {}, '儲值。贈送的試用額度不能查視頻號；第一次讀 1,000 支影片的清單，大約需要 US$1.3。'),
       h('li', {}, '在後台建立 API 金鑰，複製後貼到這裡。')),
     h('form', {className: 'row', onsubmit: event => {
       event.preventDefault();
@@ -301,7 +340,7 @@ export function syncSection(returned = new URLSearchParams()) {
   const prefixField = h('label', {className: 'field'}, example, prefix);
   const remind = () => {
     prefixField.hidden = !picked.lists;
-    hints.replaceChildren(...advice(picked));
+    hints.replaceChildren(...picked.targets.map(name => [name, missing(name, picked)]).filter(([, text]) => text).map(([name, text]) => h('p', {className: 'warn'}, `${PLATFORMS[name]}${/[a-z]$/i.test(PLATFORMS[name]) ? ' ' : ''}`, ...text)));
     for (const picker of pickers) picker.update(picked);
     example.textContent = `播放清單名稱的開頭，例如「${`${picked.prefix.trim()} 紐崔萊`.trim()}」`;
   };
@@ -336,7 +375,9 @@ export function syncSection(returned = new URLSearchParams()) {
   // 到 Odysee 開好新頻道再切回來，就看得到新的頻道。
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readChannels().catch(() => {}); });
 
+  let running = false;
   const show = data => {
+    running = data.sources.some(source => source.running);
     setup.hidden = data.connected;
     service.hidden = !data.connected;
     adder.hidden = !data.connected;
@@ -372,10 +413,14 @@ export function syncSection(returned = new URLSearchParams()) {
     }
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
-  setInterval(() => {
-    if (document.hidden || !shown.length) return;
-    api('/api/sync').then(show, () => {}); // 暫時連不上就等下一次
-  }, 15000);
+  // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
+  let skipped = 0;
+  const refresh = () => {
+    skipped = 0;
+    if (!document.hidden && shown.length) api('/api/sync').then(show, () => {}); // 暫時連不上就等下一次
+  };
+  setInterval(() => { if (running || ++skipped >= 3) refresh(); }, 5000);
+  document.addEventListener('visibilitychange', refresh);
 
   return h('section', {className: 'box', id: 'sync'}, h('h2', {}, '微信自動同步'),
     h('p', {}, '把一個視頻號帳號的影片全部搬到你的平台，合集變成播放清單，之後有新影片也會自動上傳。'), body);

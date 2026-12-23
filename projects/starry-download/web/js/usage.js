@@ -1,10 +1,10 @@
 /** 設定頁的「TikHub 花費」：錢花在哪裡，以及同步一個帳號大約要多少錢。 */
 import {api} from './api.js';
 import {h} from './dom.js';
-import {money, PRICE, queries} from './sync.js';
+import {money, PRICE} from './sync.js';
 
 const KINDS = {
-  lists: '讀播放清單', videos: '讀影片清單', links: '上傳前換新的下載網址', check: '檢查有沒有新影片', paste: '貼連結抓高畫質', add: '加入帳號', single: '查單支影片', other: '其他程式',
+  lists: '讀播放清單', videos: '讀影片清單', check: '檢查有沒有新影片', paste: '貼連結抓高畫質', add: '加入帳號', single: '查單支影片', other: '其他程式',
 };
 const PERIODS = {today: '今天', month: '這個月', all: '全部'};
 const TWD = 33; // 概略匯率
@@ -33,7 +33,6 @@ function estimate(videos, lists) {
   const first = Math.ceil(videos / 15) + 1 + (lists ? Math.ceil(videos / 20) + 10 : 0);
   return {
     first: first * PRICE, monthly: (lists ? 100 : 66) * PRICE,
-    upload: queries({waiting: videos, total: videos, short: 0}, Math.ceil(videos / 30)) * PRICE,
   };
 }
 
@@ -42,8 +41,8 @@ function calculator() {
   const lists = h('input', {type: 'checkbox', checked: true, onchange: () => show()});
   const result = h('dl', {className: 'fill', 'aria-live': 'polite'});
   const show = () => {
-    const {first, upload, monthly} = estimate(Math.min(100000, Math.max(1, Math.round(Number(videos.value)) || 1)), lists.checked);
-    const lines = [['第一次讀清單', first], ['全部上傳', upload], ['之後每個月', monthly]];
+    const {first, monthly} = estimate(Math.min(100000, Math.max(1, Math.round(Number(videos.value)) || 1)), lists.checked);
+    const lines = [['第一次讀清單', first], ['之後每個月', monthly]];
     result.replaceChildren(...lines.map(([name, usd]) => h('div', {}, h('dt', {}, name), h('dd', {}, `約 ${twd(usd)}（${money(usd)}）`))));
   };
   show();

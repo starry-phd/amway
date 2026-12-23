@@ -4,7 +4,8 @@
  * 分享連結本身只拿得到微信網頁版的畫質。微信 App 的版本以往要在電腦上用 res-downloader 攔截；
  * TikHub 會回傳同一份資料（objectDesc.media 的網址、token 與解密金鑰），所以不必開電腦。
  * 每支影片查一次 0.01 美元，因此只在擁有者要求（original: true）而且接上 TikHub 時才用；
- * 查到的網址會記住，同一支影片在網址失效前重貼都不再查詢，就算是另一個分享連結也認得出來。
+ * 查到的網址會記住，同一支影片重貼都不再查詢，就算是另一個分享連結也認得出來；
+ * 自動同步的帳號讀清單時已經付過費，那些影片直接用清單附的網址。
  */
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
@@ -39,29 +40,52 @@ const remember = (env, member, url, info, link, savedAt = Date.now()) => withDb(
   ON CONFLICT(userId, url) DO UPDATE SET publishedAt = excluded.publishedAt, channel = excluded.channel, title = excluded.title, link = excluded.link, savedAt = excluded.savedAt
 `).bind(member.id, url, info.published_at || '', info.channel || '', guessed(info), link, savedAt).run());
 
-/** 之前查過而且還能用的網址。web 是網頁版的資料，用來認出同一支影片的其他分享連結。 */
-async function recall(env, member, share, web, read) {
-  const [exact, others] = await withDb(env, db => db.batch([
+/** 同一支影片付費查過了，但網址已經失效：要不要再付一次由擁有者決定。 */
+class PaidBefore extends Error {
+  constructor(saved) { super(saved ? '這支影片的最高畫質已經存在你的 Google 雲端硬碟，微信的下載網址則過期了' : '這支影片之前付費查過，下載網址已經過期'); }
+}
+
+/** 之前查過而且還能用的網址。web 是網頁版的資料，用來認出同一支影片的其他分享連結。again 是擁有者同意再付一次。 */
+async function recall(env, member, share, web, read, again) {
+  const [exact, others, synced] = await withDb(env, db => db.batch([
     db.prepare('SELECT link, savedAt FROM downloadstarry_original_links WHERE userId = ? AND url = ?').bind(member.id, share),
     db.prepare('SELECT 1 FROM downloadstarry_original_links WHERE userId = ? AND url != ? LIMIT 1').bind(member.id, share),
+    db.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? LIMIT 1').bind(member.id),
   ]));
-  const attempt = async ({link, savedAt}) => {
+  const attempt = async ({link, savedAt, saved}) => {
     const {response, info} = await read(link);
     if (response.ok) return {info, source: link, savedAt};
-    await env.STARRY_ID_DB.prepare('DELETE FROM downloadstarry_original_links WHERE userId = ? AND link = ?').bind(member.id, link).run();
+    if (!/過期/.test(info.error)) throw new TikhubError(0, info.error || '暫時讀不到最高畫質，請稍後再試'); // 網址可能還有效，不能當成要重新付費
+    if (!again) throw new PaidBefore(saved);
   };
   const found = exact.results[0] && await attempt(exact.results[0]);
-  if (found || !others.results.length) return found;
+  if (found || !(others.results.length || synced.results.length)) return found;
   const {response, info} = await web;
   if (!response.ok || !info.published_at || !info.youtube?.title) return;
   const same = await env.STARRY_ID_DB.prepare(`
     SELECT link, savedAt FROM downloadstarry_original_links WHERE userId = ? AND publishedAt = ? AND channel = ? AND title = ? ORDER BY savedAt DESC LIMIT 1
   `).bind(member.id, info.published_at, info.channel || '', guessed(info)).first();
-  return same && attempt(same);
+  const known = same && await attempt(same);
+  return known || fromSync(env, member, info, attempt);
+}
+
+/** 自動同步讀過清單的影片。同一秒發布的不只一支時，再比對標題。 */
+async function fromSync(env, member, web, attempt) {
+  const {results} = await env.STARRY_ID_DB.prepare(`
+    SELECT l.link, l.linkAt AS savedAt, f.fileId AS saved FROM downloadstarry_sync_sources s
+    JOIN downloadstarry_sync_videos v ON v.sourceId = s.id AND v.publishedAt = ?
+    JOIN downloadstarry_sync_links l ON l.sourceId = s.id AND l.videoId = v.videoId AND l.link <> ''
+    LEFT JOIN downloadstarry_sync_files f ON f.sourceId = s.id AND f.videoId = v.videoId
+    WHERE s.userId = ? AND s.name = ?
+  `).bind(Date.parse(web.published_at) / 1000, member.id, web.channel || '').all();
+  for (const row of results) {
+    const found = await attempt(row);
+    if (found && (results.length === 1 || guessed(found.info) === guessed(web))) return found;
+  }
 }
 
 /** 回傳和 /api/info 相同的內容；source 是下載時要用的網址（有時效、帶授權）。不適用時回傳 null。 */
-export async function originalInfo(request, env, {url}, member) {
+export async function originalInfo(request, env, {url, original}, member) {
   const share = String(url || '').trim().match(SHARE)?.[0];
   const key = share && await env.PLATFORMS?.tikhubKey();
   if (!key) return null;
@@ -71,7 +95,7 @@ export async function originalInfo(request, env, {url}, member) {
   };
   const web = read(url);
   const app = async () => {
-    const known = await recall(env, member, share, web, read);
+    const known = await recall(env, member, share, web, read, original === 'again');
     if (known) {
       await remember(env, member, share, known.info, known.source, known.savedAt);
       return {...known, charged: false};
@@ -79,14 +103,15 @@ export async function originalInfo(request, env, {url}, member) {
     const video = await sharedVideo(payer(env, key, 'paste'), share);
     if (!video?.link || !video.isVideo) throw new TikhubError(404, '微信沒有提供這支影片的 App 版本');
     const {response, info} = await read(video.link);
+    await remember(env, member, share, response.ok ? info : (await web).info, video.link); // 已經付費：就算這次沒讀到，下次也先用這個網址
     if (!response.ok) throw new TikhubError(502, info.error || '無法讀取 App 版本');
-    await remember(env, member, share, info, video.link);
     return {info, source: video.link, charged: true};
   };
   const [page, better] = await Promise.all([web, app().catch(error => {
+    if (error instanceof PaidBefore) return {error: error.message, expired: true};
     if (!(error instanceof TikhubError)) console.error('original quality failed', error);
     return {error: error instanceof TikhubError ? error.message : '暫時無法取得'};
   })]);
-  if (better.error) return page.response.ok ? Response.json({...page.info, original_error: better.error}) : page.response;
+  if (better.error) return page.response.ok ? Response.json({...page.info, original_error: better.error, ...(better.expired && {original_expired: true})}) : page.response;
   return Response.json({...combine(page.response.ok ? page.info : null, better.info, better.source), original_charged: better.charged});
 }

@@ -63,18 +63,52 @@ test('a share link gets the app version, with every field of the web version', a
 
 test('the same video is not paid for twice while its link still works', async t => {
   const OTHER = {url: 'https://weixin.qq.com/sph/Another123', original: true};
-  let dead = false;
+  const AGAIN = {...OTHER, original: 'again'}, old = [];
+  let problem = '';
   const {info, calls, next, db, saved} = await ask(t, {url: SHARE, original: true}, {
-    app: () => dead ? {error: '這支影片的下載網址已經過期，請重新抓取一次'} : APP,
-    later: [{url: SHARE, original: true}, OTHER, () => { dead = true; return OTHER; }, () => { dead = false; return OTHER; }],
+    app: () => problem && !old.length ? {error: problem} : APP,
+    later: [{url: SHARE, original: true}, OTHER, () => { problem = '暫時讀不到最高畫質，請稍後再試'; return OTHER; }, () => { problem = '這支影片的下載網址已經過期，請重新抓取一次'; return OTHER; }, AGAIN,
+      () => { old.push(1); return OTHER; }],
   });
   assert.equal(info.original_charged, true);
-  assert.deepEqual(next.map(item => item.original_charged), [false, false, undefined, true]); // 同一個連結、另一個分享連結、失效、重新查詢
+  // 同一個連結、另一個分享連結、暫時連不上、失效、同意再付一次、之後又能用
+  assert.deepEqual(next.map(item => item.original_charged), [false, false, undefined, undefined, undefined, false]);
+  assert.deepEqual(next.map(item => item.original_expired), [undefined, undefined, undefined, true, undefined, undefined]);
   assert.deepEqual([next[0].source, next[1].source, next[1].resolution], [info.source, info.source, APP.resolution]);
-  assert.match(next[2].original_error, /過期/);
-  assert.deepEqual(calls.map(call => call.share_url), [SHARE, OTHER.url, OTHER.url]);
+  assert.match(next[2].original_error, /暫時讀不到/);
+  assert.match(next[3].original_error, /過期/);
+  assert.deepEqual(calls.map(call => call.share_url), [SHARE, OTHER.url]); // 只有第一次，和擁有者同意的那一次
   assert.doesNotMatch(JSON.stringify(saved), /encfilekey|token=/);
-  assert.deepEqual((await db.prepare('SELECT url FROM downloadstarry_original_links').all()).results.map(row => row.url), [OTHER.url]); // 失效的已清掉
+});
+
+test('videos of a synced account use the link their list came with', async t => {
+  let expired = false;
+  const link = 'https://finder.video.qq.com/s?encfilekey=S&token=T#key=7';
+  const {calls, next} = await ask(t, {url: 'https://x.com/a', original: true}, {
+    app: url => url === link && expired ? {error: '這支影片的下載網址已經過期，請重新抓取一次'} : APP,
+    later: [async db => {
+      await db.prepare("INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, settings, createdAt) VALUES ('s', 'owner', 'c', 'u', '安利', '{}', 0)").run();
+      await db.prepare("INSERT INTO downloadstarry_sync_videos (sourceId, videoId, publishedAt) VALUES ('s', 'v', ?)").bind(Date.parse(WEB.published_at) / 1000).run();
+      await db.prepare("INSERT INTO downloadstarry_sync_links VALUES ('s', 'v', ?, 1)").bind(link).run();
+      return {url: SHARE, original: true};
+    }, async db => {
+      expired = true;
+      await db.prepare("INSERT INTO downloadstarry_sync_files (sourceId, videoId, fileId) VALUES ('s', 'v', 'drive')").run();
+      return {url: 'https://weixin.qq.com/sph/Another123', original: true};
+    }],
+  });
+  assert.equal(calls.length, 0);
+  assert.deepEqual([next[0].source, next[0].original_charged], [link, false]);
+  assert.deepEqual([next[1].source, next[1].original_expired], [undefined, true]);
+});
+
+test('a paid answer that could not be read is used again', async t => {
+  let busy = true;
+  const {info, calls, next} = await ask(t, {url: SHARE, original: true}, {
+    app: () => busy ? {error: '暫時讀不到最高畫質，請稍後再試'} : APP, later: [() => { busy = false; return {url: SHARE, original: true}; }],
+  });
+  assert.match(info.original_error, /最高畫質/);
+  assert.deepEqual([calls.length, next[0].original_charged, next[0].resolution], [1, false, APP.resolution]);
 });
 
 test('a different video published at the same second is not mixed up', async t => {

@@ -2,7 +2,7 @@
 import {withDb} from './db.js';
 import {fileInDrive, saveToDrive} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
-import {eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
+import {eventStream, failureCode, openVideo, progress, readCover, SourceError} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata, publishedIn} from './youtube.js';
 
@@ -246,7 +246,8 @@ const NO_API = '還沒啟用 Google Drive API，請到設定頁的「上傳平�
 export function explain(platform, error) {
   const name = NAMES[platform];
   if (error instanceof Refused) return error.message;
-  if (!(error instanceof RemoteError)) return /過期/.test(error?.message) ? error.message : `傳到${name}時中斷了，請先到${name}確認影片是否已出現，再決定是否重傳`;
+  if (error instanceof SourceError) return error.message;
+  if (!(error instanceof RemoteError)) return `傳到${name}時中斷了，請先到${name}確認影片是否已出現，再決定是否重傳`;
   const {status, detail} = error;
   if (/storageQuotaExceeded/.test(detail)) return FULL;
   if (/accessNotConfigured|SERVICE_DISABLED/.test(detail)) return NO_API;
@@ -261,7 +262,8 @@ export function explain(platform, error) {
 /** 失敗的種類，見 failureCode。不是平台明確拒絕的，都當成可能已經傳上去。 */
 function codeOf(error) {
   if (error instanceof Refused) return error.code;
-  return error instanceof RemoteError ? failureCode(error.status, error.detail) : /過期/.test(error?.message) ? '' : 'check';
+  if (error instanceof SourceError) return '';
+  return error instanceof RemoteError ? failureCode(error.status, error.detail) : 'check';
 }
 
 /** 影片上傳之後才被放進合集時補加。Odysee 的清單只收公開影片，其餘略過。 */
@@ -349,10 +351,15 @@ export async function publish(request, env, ctx, platform) {
   if (!/^[a-z0-9]{0,64}$/.test(channelId)) throw new HttpError(400, 'Odysee 頻道不正確');
   const key = String(input.key || '');
   if (!/^[\w-]{0,64}$/.test(key)) throw new HttpError(400, 'key 只能是英文、數字、底線與減號，最多 64 字');
-  const metadata = cleanMetadata(input);
-  const cover = await readCover(request, env, coverJobId);
-  const video = await openVideo(request, env, input.jobId);
-  if (video.response) return video.response;
+  cleanMetadata(input); // 內容有問題就不必去讀影片
+  const cover = await readCover(env, coverJobId);
+  const video = await openVideo(env, input.jobId);
+  return video.response || publishFrom(env, ctx, platform, input, {video, cover});
+}
+
+/** 自動同步也用這裡；影片可能在容器裡，也可能在雲端硬碟。video 與 cover 的格式見 stream.js。 */
+export function publishFrom(env, ctx, platform, input, {video, cover}) {
+  const metadata = cleanMetadata(input), {channelId = '', key = ''} = input;
   return eventStream(ctx, async send => {
     const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, folder: cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
     return {type: 'done', platform, privacy: platform === 'gdrive' ? 'private' : metadata.privacy, ...result};

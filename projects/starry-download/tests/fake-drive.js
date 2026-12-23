@@ -24,21 +24,23 @@ export function fakeDrive({fail = {}} = {}) {
     const parent = drive.files.find(({id}) => id === file.parents[0]);
     return `${parent ? `${drive.path(parent)}/` : ''}${file.name}`;
   };
+  /** 存成功的影片，不含封面與資料夾。 */
+  drive.videos = () => drive.files.filter(({mimeType}) => mimeType?.startsWith('video/'));
   drive.tree = () => drive.files.map(file => `${drive.path(file)}${file.shortcutDetails ? ' →' : ''}`);
   drive.platform = {
     driveStatus: async () => ({connected: drive.connected, name: 'a@example.test', free: drive.free, total: null, problem: drive.problem, enable: 'https://console'}),
     driveToken: async () => 'DRIVE', driveLogin: async () => 'https://accounts.google.com/x', disconnectDrive: async () => { drive.connected = false; },
   };
-  let pending;
+  const uploads = [];
   drive.handle = async (url, init = {}) => {
     drive.tokens.add(new Headers(init.headers).get('Authorization'));
-    const id = url.pathname.split('/files/')[1];
+    const id = url.pathname.split('/files/')[1], pending = uploads[url.searchParams.get('upload_id')];
     if (url.pathname.startsWith('/upload/') && !init.method?.startsWith('PUT')) {
       drive.calls.push('upload');
       if (drive.full) return refuse(403, 'storageQuotaExceeded');
       if (drive.slow) return refuse(403, 'userRateLimitExceeded');
-      pending = {file: JSON.parse(init.body), size: Number(init.headers['X-Upload-Content-Length']), bytes: Buffer.alloc(0)};
-      return new Response(null, {headers: {Location: 'https://www.googleapis.com/upload/drive/v3/files?upload_id=1'}});
+      const number = uploads.push({file: JSON.parse(init.body), size: Number(init.headers['X-Upload-Content-Length']), bytes: Buffer.alloc(0)}) - 1;
+      return new Response(null, {headers: {Location: `https://www.googleapis.com/upload/drive/v3/files?upload_id=${number}`}});
     }
     if (init.method === 'PUT') {
       const [, range] = init.headers['Content-Range'].match(/^bytes (.+)\/\d+$/);
@@ -59,10 +61,18 @@ export function fakeDrive({fail = {}} = {}) {
     }
     if (init.method === 'PATCH') {
       drive.calls.push('move');
-      drive.files.find(file => file.id === id).parents = [url.searchParams.get('addParents')];
+      const file = drive.files.find(item => item.id === id), to = url.searchParams.get('addParents');
+      Object.assign(file, JSON.parse(init.body), to && {parents: [to]});
       return Response.json({id});
     }
-    if (id) return Response.json(drive.files.find(file => file.id === id) || {});
+    const file = drive.files.find(item => item.id === id);
+    if (id && (!file || file.trashed)) return refuse(404, 'notFound');
+    if (url.searchParams.get('alt') === 'media') {
+      const [, from, to] = new Headers(init.headers).get('Range')?.match(/^bytes=(\d+)-(\d+)$/) || [];
+      drive.calls.push('read');
+      return new Response(from ? file.bytes.subarray(Number(from), Number(to) + 1) : file.bytes, {status: from ? 206 : 200, headers: {'Content-Type': file.mimeType}});
+    }
+    if (id) return Response.json({...file, size: String(file.bytes?.length ?? 0)});
     return Response.json({files: drive.files.filter(file => matches(file, url.searchParams.get('q')))});
   };
   return drive;

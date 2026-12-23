@@ -85,6 +85,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- /api/sync 的每個帳號多了 platforms（各平台的進度）、running、now（現在在做什麼）、resumeAt、backup；settings 多了 backup；action 多了 resume（馬上再試，不收費）
+- 同步的影片會先備份到 Google 雲端硬碟，之後補傳到其他平台都從備份讀，不再向 TikHub 付費；/api/sync/usage 的 kind 沒有 links 了
 - GET /api/sync/{id}/videos 可以搜尋標題（q）、依狀況篩選（state），回應多了 state、platforms 與 counts
 - /api/sync 的每個帳號多了 privacy：「全部改成私人」的進度。這個功能只能由本人在網站上操作，金鑰只能看進度
 - 新平台 gdrive：把影片存進擁有者的 Google 雲端硬碟。POST /api/publish/gdrive，/api/platforms 多了 gdrive，自動同步的 targets 也能選
@@ -114,7 +116,7 @@ POST /api/info            {"url", "original"} → {title, caption, channel, plat
     fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
     original：true 時，視頻號分享連結會透過 TikHub 改抓微信 App 的原始畫質（每支 US$0.01，要先在設定頁連接）。
         回應多一個 source，下載時把它當成 /api/jobs 的 url；它會過期，請不要儲存。拿不到時照常回傳網頁版，並附上 original_error
-        original_charged：這次有沒有向 TikHub 付費查詢。同一支影片重複解析會用之前的結果，不再收費，直到微信讓網址失效（大約一天）
+        original_charged：這次有沒有向 TikHub 付費查詢。同一支影片重複解析會用之前的結果，不再收費。微信讓網址失效後也不會自動再付費：回傳網頁版，並附上 original_expired: true；要再付一次才帶 original: "again"
     resolution：微信實際提供的最高畫質，例如「1024×576・H.264・621 kbps・53.9 MB」；其他平台是 null 或沒有這一欄
     youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
@@ -170,16 +172,20 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 
 ## 微信自動同步
 每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading, bytes, privacy}]}
-POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "youtubeChannel", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, platforms, running, now, resumeAt, folder, backup, lists, recent, news, pauses, error, reading, bytes, privacy}]}
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "youtubeChannel", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds", "backup", "driveFolder", "driveLists"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, youtubeChannel, odyseeChannel, lists, perDay（1～80，0 是不限）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
+POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 或 {"settings": {prefix, privacy, targets, youtubeChannel, odyseeChannel, lists, perDay（1～80，0 是不限）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）, backup, driveFolder, driveLists}}
+    check 會馬上檢查有沒有新影片（約 US$0.02）；resume 是出錯停下來時馬上再試，retry 是重試失敗的影片，都不收費
+    backup：趁微信的下載網址還有效，先把全部影片存到 Google 雲端硬碟，不算在 perDay 裡，預設 true。沒有備份、網址也過期的影片會標成失敗，不會自動付費重查
+    driveFolder：影片在 Google 雲端硬碟固定存放的資料夾名稱，空字串是跟 prefix 一樣；之後再改會直接幫原本的資料夾改名。driveLists：資料夾裡再依播放清單分子資料夾，預設 false
     targets：youtube、gjw、odysee、gdrive，預設都選；youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；lists：合集變成播放清單，false 就不讀合集、只同步影片（查詢費較省），預設 true；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
     news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     bytes：還沒存到雲端硬碟的影片大約多大（依長度估計）
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時同步不能開始（409）
+    platforms：{youtube: {done, failed}, …}，每個平台傳好幾支，總數是 count.total；running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null；resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）；backup：{left: 還有幾支要備份, hourly: 一小時內備份了幾支, lost: 備份失敗幾支}；folder：雲端硬碟的資料夾 {name, url} 或 null
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
@@ -193,7 +199,7 @@ DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價
-    kind：lists 讀合集｜videos 讀影片清單｜links 上傳前換新的下載網址｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
+    kind：lists 讀合集｜videos 讀影片清單｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁

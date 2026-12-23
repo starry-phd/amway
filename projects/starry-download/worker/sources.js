@@ -1,9 +1,11 @@
 /** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
+import {TRIES} from './backup.js';
 import {withDb} from './db.js';
+import {renameHome} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
+import {ALL, DEFAULTS, homeOf, included, listTitle, short, tick, unsaved} from './sync.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer} from './usage.js';
@@ -25,6 +27,9 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   if (typeof input.lists === 'boolean') next.lists = input.lists;
+  if (typeof input.backup === 'boolean') next.backup = input.backup;
+  if (input.driveFolder !== undefined) next.driveFolder = text(input.driveFolder, 60);
+  if (typeof input.driveLists === 'boolean') next.driveLists = input.driveLists;
   const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
   next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
   next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
@@ -80,11 +85,14 @@ const owned = async (env, member, id) => {
 };
 
 async function describe(env, row, now = Date.now()) {
-  const db = env.STARRY_ID_DB, settings = {...DEFAULTS, ...JSON.parse(row.settings)}, state = JSON.parse(row.state);
-  const [counts, lists, recent, shorts] = await db.batch([
+  const settings = {...DEFAULTS, ...JSON.parse(row.settings)}, state = JSON.parse(row.state);
+  const has = (name, field) => `SUM(json_extract(v.done, '$.${name}.${field}') IS NOT NULL)`;
+  const [counts, lists, recent, shorts, full, saved, rest] = await withDb(env, db => db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed,
-        SUM(v.uploadedAt > ?) AS today, SUM(CASE WHEN v.status IN ('waiting', 'working') AND json_extract(v.done, '$.gdrive.id') IS NULL THEN v.duration ELSE 0 END) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)}
+        SUM(v.uploadedAt > ?) AS today, SUM(CASE WHEN v.status IN ('waiting', 'working') AND json_extract(v.done, '$.gdrive.id') IS NULL THEN v.duration ELSE 0 END) AS seconds,
+        ${settings.targets.map(name => `${has(name, 'id')} + ${has(name, 'before')} - SUM(json_extract(v.done, '$.${name}.id') IS NOT NULL AND json_extract(v.done, '$.${name}.before') IS NOT NULL) AS ${name}_done, ${has(name, 'final')} AS ${name}_failed`).join(', ')}
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)}
     `).bind(now - 86400000, row.id),
     db.prepare(`
       SELECT l.*, (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
@@ -98,12 +106,23 @@ async function describe(env, row, now = Date.now()) {
       WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
     `).bind(row.id),
     db.prepare(`SELECT COUNT(*) AS short FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND ${short(settings)}`).bind(row.id),
-  ]);
-  const {seconds, ...count} = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
+    // 一天的數量傳滿時，最早那一支滿 24 小時後才會繼續。
+    db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
+    db.prepare("SELECT SUM(fileId != '' AND savedAt > ?) AS hourly, SUM(fileId = '' AND tries >= ?) AS lost FROM downloadstarry_sync_files WHERE sourceId = ?").bind(now - 3600000, TRIES, row.id),
+    db.prepare(`SELECT COUNT(*) AS rest ${unsaved(settings)}`).bind(row.id),
+  ]));
+  const number = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0], ...saved.results[0], ...rest.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
+  const count = Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today', 'short'].map(name => [name, number[name]]));
+  const saving = row.status === 'active' && settings.backup && settings.targets.includes('gdrive') && state.connected?.includes('gdrive') && !(state.pauses?.gdrive?.until > now);
+  const running = row.leaseUntil > now, stuck = kind => state.stuck?.[kind]?.until > now && state.stuck[kind];
   return {
-    id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
-    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count, bytes: seconds * BYTES_PER_SECOND,
-    pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
+    id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error || stuck('upload').reason || '', checkedAt: row.checkedAt, nextAt: row.nextAt,
+    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count, bytes: number.seconds * BYTES_PER_SECOND,
+    running, now: running && state.now || null, resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
+    platforms: Object.fromEntries(settings.targets.map(name => [name, {done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
+    folder: state.folder && settings.targets.includes('gdrive') ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
+    backup: {left: saving && !stuck('backup') ? number.rest : 0, hourly: number.hourly, lost: number.lost},
+    pauses: [...Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})), ...(stuck('backup') ? [{platform: 'gdrive', ...stuck('backup')}] : [])],
     privacy: await describePrivacy(env, row.id, now),
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {
@@ -153,10 +172,23 @@ export async function addSource(request, env, ctx, member) {
 }
 
 const ACTIONS = {
-  start: "status = 'active', holdUntil = 0, error = ''",
+  start: "status = 'active', holdUntil = 0, error = '', state = json_remove(state, '$.stuck')",
   pause: "status = 'paused'",
-  check: "nextAt = 0, holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.connectedAt', '$.listedAt')",
+  resume: "holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.stuck', '$.connectedAt')", // 馬上再試，不查詢 TikHub
+  check: "nextAt = 0, holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.stuck', '$.connectedAt', '$.listedAt')",
 };
+
+/** 換了雲端硬碟的資料夾名稱，就把現有的資料夾改名。別的帳號也在用的資料夾不改。 */
+async function moveFolder(env, member, row, before, settings) {
+  const from = homeOf(before), to = homeOf(settings);
+  if (from === to || !JSON.parse(row.state).connected?.includes('gdrive')) return;
+  const {results} = await env.STARRY_ID_DB.prepare('SELECT settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, row.id).all();
+  if (results.some(other => homeOf({...DEFAULTS, ...JSON.parse(other.settings)}) === from)) return;
+  try { await renameHome(env, from, to); } catch (error) {
+    console.error('folder not renamed', error);
+    throw new HttpError(502, '暫時改不了 Google 雲端硬碟的資料夾名稱，請稍後再試');
+  }
+}
 
 export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
@@ -166,6 +198,7 @@ export async function changeSource(request, env, ctx, member, id) {
     const before = JSON.parse(row.settings);
     const settings = await checked(env, cleanSettings(input.settings, before), before);
     // 換了平台或頻道，下一輪就重新確認有哪些影片要補傳。
+    await moveFolder(env, member, row, {...DEFAULTS, ...before}, settings);
     const moved = settings.youtubeChannel !== (before.youtubeChannel || ''); // 額度與授權是各頻道分開的
     await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, state = json_remove(state, '$.connectedAt'${moved ? ", '$.pauses.youtube'" : ''}) WHERE id = ?`).bind(JSON.stringify(settings), id).run();
   }
@@ -222,7 +255,7 @@ export async function changeLists(request, env, member, id) {
 export async function removeSource(env, member, id) {
   await owned(env, member, id);
   await withDb(env, db => db.batch([
-    ...['videos', 'members', 'lists', 'links', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    ...['videos', 'members', 'lists', 'links', 'files', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
     db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
   ]));

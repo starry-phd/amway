@@ -355,7 +355,7 @@ const COVER = 'c'.repeat(32);
 async function runUpload(t, {body = {}, upload, addToPlaylist = async () => ({ok: true}), setThumbnail = async () => ({ok: true})} = {}) {
   const calls = {sessions: [], puts: [], playlists: [], covers: []};
   const {call, background} = await setup({
-    container: request => request.url.includes(COVER) ? new Response('jpg', {headers: {'Content-Length': '3', 'Content-Type': 'image/jpeg'}}) : new Response('video-bytes', {headers: {'Content-Length': '11', 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="a.mp4"'}}),
+    container: request => request.url.includes(COVER) ? new Response('jpg', {headers: {'Content-Length': '3', 'Content-Type': 'image/jpeg'}}) : new Response('video-bytes', {status: 206, headers: {'Content-Range': 'bytes 0-10/11', 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="a.mp4"'}}),
     youtube: {
       createSession: async video => { calls.sessions.push(video); return {ok: true, uploadUrl: 'https://upload.example/1', accessToken: 'tok'}; },
       setThumbnail: async item => { calls.covers.push(item); return setThumbnail(item); },

@@ -60,11 +60,7 @@ function world() {
     }
     // 官方規格：raw=false 時 data 就是一支影片，帳號代碼在 username。
     if (body.share_url) return ok(body.share_url.endsWith('/ADmz0tSGbz') ? '{"id":"1","username":"v2_abc@finder","nickname":"安利","title":"x"}' : '{"error":"not found"}');
-    const video = w.videos.find(item => item.id === body.object_id);
-    // 官方規格：nonce 只能是數字，否則整個請求會被拒絕。
-    if (!/^\d*$/.test(body.object_nonce_id ?? '')) return new Response('{"detail":"pattern"}', {status: 422});
-    assert.equal(body.object_nonce_id, video.number % 2 ? undefined : `77${video.number}`);
-    return ok(video.gone ? '{"baseResponse":{"ret":-1},"objects":[]}' : `{"baseResponse":{"ret":0},"objects":[${object(video)}]}`);
+    assert.fail(`paid again for ${name}`);
   };
   w.container = async request => {
     const url = new URL(request.url);
@@ -76,7 +72,7 @@ function world() {
       assert.match(address, /^https:\/\/finder\.video\.qq\.com\/.+encfilekey=K&token=T$/);
       assert.deepEqual([about.get('key'), about.get('formats'), about.get('author')], ['18446744073709551615', 'xWT111', '安利']);
       const title = about.get('title').match(/《(.+?)》/)[1];
-      if (w.broken?.(title)) return Response.json({error: '這份視頻號資料已經過期'}, {status: 502});
+      if (w.broken?.(title)) return Response.json({error: '這份視頻號資料已經過期'}, {status: 422});
       return Response.json({title: about.get('title'), duration: w.videos.find(video => video.title === title).measured ?? null, thumbnail: 'https://c', youtube: {title: about.get('name') || `《${title}》`, ...(about.get('name') && {guessed_title: `《${title}》`}), caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: ['健康'], recording_date: '2026-08-01'}});
     }
     if (url.pathname === '/api/jobs') {
@@ -185,7 +181,7 @@ let w;
 beforeEach(async () => {
   mock.restoreAll();
   w = world();
-  mock.method(console, 'error', () => {});
+  mock.method(console, 'error', process.env.SHOW ? console.log : () => {});
   mock.method(globalThis, 'fetch', (url, init) => w.fetch(url, init));
   const db = w.env.STARRY_ID_DB;
   db.exec(`CREATE TABLE users (id TEXT, primaryEmail TEXT, status TEXT); CREATE TABLE profiles (userId TEXT, name TEXT, avatar TEXT, googleAvatar TEXT);
@@ -194,8 +190,9 @@ beforeEach(async () => {
   await db.prepare('INSERT INTO downloadstarry_sessions VALUES (?, ?, ?, ?)').bind(await sha256(SESSION), 'owner', Date.now() + 60000, 0).run();
 });
 
-/** 網址都過期了；page 是 SQL 的值。 */
-const forgetLinks = page => w.rows(`UPDATE downloadstarry_sync_links SET linkAt = 1, page = ${page} RETURNING 1`);
+/** 微信的下載網址全部過期。 */
+const expire = () => { w.broken = () => true; return w.rows('UPDATE downloadstarry_sync_links SET linkAt = linkAt - 200000000 RETURNING 1'); };
+const tomorrow = () => w.rows('UPDATE downloadstarry_sync_videos SET uploadedAt = 1, nextAt = 0 WHERE uploadedAt > 0 RETURNING 1');
 const add = async (settings = {}) => {
   const added = await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', targets: ['youtube'], ...settings});
   assert.equal(added.code, 200, added.error);
@@ -416,7 +413,8 @@ test('by default an account goes to every platform, unlisted and in prefixed pla
   await w.tick();
   const {settings, count, recent} = await read();
   assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw', 'odysee', 'gdrive'], 'unlisted', '微信安利君', 1]);
-  assert.equal(w.drive.tree().at(-1), `微信安利君/微信安利君 健康說/${stamp(at(1)).slice(0, 10)} 《影片1》.mp4`);
+  assert.ok(w.drive.tree().includes(`微信安利君/${stamp(at(1)).slice(0, 10)} 《影片1》.mp4`));
+  assert.equal(w.drive.tree().at(-1), '微信安利君/微信安利君 封面/《影片1》.jpg');
   assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy, w.uploads.odysee[0].tags.at(-1)], ['unlisted', 'unlisted', 'c:unlisted']);
   assert.deepEqual(w.filed, [['gj1', '微信安利君 健康說', 'unlisted']]);
   // 指定的頻道同時用在發布與分享連結；不公開的影片不碰清單，也不囉嗦。
@@ -548,14 +546,13 @@ test('every paid query is booked by purpose and checked against the official num
   const all = (await w.api('GET', '/api/sync/usage')).rows;
   assert.equal(all.filter(({kind}) => kind === 'lists').reduce((sum, row) => sum + row.count, 0), 2 + 89);
 
-  // 讀完以後都算檢查；換下載網址另外算。
+  // 讀完以後都算檢查。
   await start(id);
-  forgetLinks("''");
   await w.tick();
   await w.api('POST', `/api/sync/${id}`, {action: 'check'});
   await w.tick();
   const [later] = await spent();
-  assert.ok(later.check[0] >= 1 && later.links[0] >= 1, JSON.stringify(later));
+  assert.ok(later.check[0] >= 1, JSON.stringify(later));
 
   // 官方暫時查不到，仍然看得到自己記的。
   w.officialDown = true;
@@ -575,7 +572,7 @@ test('Google Drive is looked through before a video is sent again', async () => 
   await w.env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET status = 'working', done = ?").bind(JSON.stringify({gdrive: {sending: 1}})).run();
   await w.tick();
   const source = await read();
-  assert.deepEqual([source.count.done, source.count.failed, w.drive.puts, source.bytes], [2, 0, 1, 0]);
+  assert.deepEqual([source.count.done, source.count.failed, w.drive.videos().length, source.bytes], [2, 0, 1, 0]);
   assert.deepEqual(source.recent.map(({links}) => links[0].platform), ['gdrive', 'gdrive']);
 });
 
@@ -602,7 +599,7 @@ test('a full Google Drive waits without downloading anything, and never holds ba
   await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, w.drive.puts, source.count.done], [2, 2, 2]);
+  assert.deepEqual([w.uploads.youtube.length, w.drive.videos().length, source.count.done], [2, 2, 2]);
 });
 
 test('an account can go to another YouTube channel, which is checked on its own', async () => {
@@ -705,81 +702,180 @@ test('a playlist Gan Jing World could not update is tried again without a new up
 });
 
 test('broken videos are retried a few times without blocking the rest', async () => {
-  w.add(1); w.add(2); w.add(3, [], {gone: true});
-  const id = await add();
-  await start(id);
-  await forgetLinks('NULL'); // 只有單獨查詢才會知道影片已經刪除
+  w.add(1); w.add(2); w.add(3);
+  await start(await add());
   w.broken = title => title === '影片2';
+  const before = w.calls.length;
   for (let round = 0; round < 4; round++) {
     await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
     await w.tick();
   }
   const source = await read();
-  assert.deepEqual([source.count.done, source.count.failed, source.count.total], [1, 2, 3]);
-  assert.deepEqual(source.recent.filter(video => video.status === 'failed').map(video => video.error).sort(), ['查不到這支影片，可能已經被原帳號刪除', '這份視頻號資料已經過期']);
+  assert.deepEqual([source.count.done, source.count.failed, source.platforms, w.calls.length], [2, 1, {youtube: {done: 2, failed: 0}}, before]);
+  assert.match(source.recent.find(({status}) => status === 'failed').error, /已經過期.*不會再付費/);
 });
 
-test('one list query supplies the download links of a whole page', async () => {
-  w.page = 4;
-  for (let number = 1; number <= 8; number++) w.add(number);
-  const id = await add({perDay: 4});
-  await start(id);
-  const spent = async () => {
-    const from = w.calls.length;
-    await w.rows('UPDATE downloadstarry_sync_videos SET uploadedAt = 1 WHERE uploadedAt > 0 RETURNING 1'); // 隔天
-    await w.tick();
-    return w.calls.slice(from);
-  };
-  assert.deepEqual(await spent(), []); // 剛讀完清單，網址還有效
-  assert.equal(w.uploads.youtube.length, 4);
-  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = 1 RETURNING 1');
-  assert.deepEqual(await spent(), ['fetch_user_videos']);
-  assert.deepEqual(w.uploads.youtube.map(({title}) => title), [8, 7, 6, 5, 4, 3, 2, 1].map(number => `《影片${number}》`));
-
-  // 過期的網址會清空，不會留在資料庫；設定頁的回應裡也沒有。
-  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = 1 RETURNING 1');
-  await w.tick();
-  assert.deepEqual(await w.rows("SELECT 1 FROM downloadstarry_sync_links WHERE link != ''"), []);
-  assert.doesNotMatch(JSON.stringify(await w.api('GET', '/api/sync')), /encfilekey|token=/);
-});
-
-test('a link that stopped working is replaced by reading that page again', async () => {
-  for (let number = 1; number <= 3; number++) w.add(number);
-  await start(await add());
-  const {container} = w;
-  let refused = 0;
-  w.container = async request => new URL(request.url).pathname === '/api/info' && !refused++ ? Response.json({error: '過期'}, {status: 502}) : container(request);
-  const before = w.calls.length;
-  await w.tick();
-  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos']);
-  assert.equal(w.uploads.youtube.length, 3);
-});
-
-test('pages that can no longer be read are given up after three tries', async () => {
-  for (let number = 1; number <= 7; number++) w.add(number);
-  await start(await add());
-  await forgetLinks("'moved'");
-  w.outage = name => name === 'fetch_user_videos' ? 400 : 0;
-  const before = w.calls.length;
-  await w.tick();
-  const count = name => w.calls.slice(before).filter(item => item === name).length;
-  assert.deepEqual([count('fetch_user_videos'), count('fetch_video_detail'), w.uploads.youtube.length], [3, 7, 7]);
-});
-
-test('several failures in a row stop the run instead of spending on every video', async () => {
+test('an expired link is reported and never paid for again', async () => {
   for (let number = 1; number <= 9; number++) w.add(number);
   const id = await add();
   await start(id);
-  w.broken = () => true;
+  await expire();
   const before = w.calls.length;
   await w.tick();
   await w.tick();
-  assert.equal(w.calls.length - before, 3);
-  assert.match((await read()).error, /連續 3 支影片失敗.*過期/);
+  let source = await read();
+  assert.match(source.error, /連續 3 支影片失敗.*過期/); // 先停下來，不一口氣把每支都試壞
+  assert.deepEqual([w.uploads.youtube.length, source.count.waiting], [0, 9]);
   w.broken = null;
   await w.api('POST', `/api/sync/${id}`, {action: 'check'});
   await w.tick();
-  assert.equal((await read()).count.done, 6); // 失敗的三支稍後再試
+  source = await read();
+  assert.deepEqual([source.count.done, source.error], [6, '']); // 失敗的三支稍後再試
+  await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+  await w.tick();
+  assert.deepEqual([(await read()).count.done, new Set(w.calls.slice(before))], [9, new Set(['fetch_user_videos', 'fetch_user_collections'])]); // 只有檢查新影片，沒有 fetch_video_detail
+  assert.doesNotMatch(JSON.stringify(await w.api('GET', '/api/sync')), /encfilekey|token=/);
+
+  // 太舊的網址會清空，不會留在資料庫。
+  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = 1 RETURNING 1');
+  await w.tick();
+  assert.deepEqual(await w.rows("SELECT 1 FROM downloadstarry_sync_links WHERE link != ''"), []);
+});
+
+test('everything is saved to Google Drive first, and other platforms are filled from there', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.collection('健康说');
+  for (let number = 1; number <= 5; number++) w.add(number, number < 5 ? ['健康说'] : []);
+  const id = await add({targets: ['youtube', 'gjw', 'gdrive'], perDay: 1});
+  await start(id);
+  await w.tick();
+  let source = await read();
+  // 一天只傳一支，但全部的影片與封面都已經存好。
+  assert.deepEqual(source.platforms, {youtube: {done: 1, failed: 0}, gjw: {done: 0, failed: 0}, gdrive: {done: 5, failed: 0}});
+  assert.deepEqual([source.count.done, source.count.today, source.count.waiting, source.backup, source.bytes], [1, 1, 4, {left: 0, hourly: 5, lost: 0}, 0]);
+  assert.equal(source.folder.name, '微信安利君');
+  assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
+  assert.ok(source.resumeAt > Date.now() + 86000000 && source.resumeAt <= Date.now() + 86400000);
+  assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
+  assert.equal(w.drive.tree().filter(path => /^微信安利君\/[^/]+mp4$/.test(path)).length, 5); // 全部都在同一個資料夾
+
+  // 網址過期後乾淨世界才連接：已經上傳過的馬上補，不受每天的數量限制，也不再下載或付費。
+  await expire();
+  w.connected.push('gjw');
+  await w.api('POST', `/api/sync/${id}`, {settings: {}});
+  const jobs = w.jobs.length, calls = w.calls.length;
+  await w.tick();
+  source = await read();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.map(({title}) => title), source.count.done], [1, ['《影片5》'], 1]);
+  assert.deepEqual([w.uploads.gjw[0].cover.mimeType, w.uploads.gjw[0].cover.image.byteLength], ['image/jpeg', 3]);
+  // 隔天接著傳下一支，兩個平台都從雲端硬碟讀。
+  await tomorrow();
+  await w.tick();
+  source = await read();
+  assert.deepEqual([w.uploads.youtube.map(({title, fileSize}) => [title, fileSize]), w.uploads.gjw.length, source.count.done], [[['《影片5》', 40], ['《影片4》', 40]], 2, 2]);
+  assert.match(w.uploads.youtube[1].description, /原發布時間：/);
+  assert.deepEqual([w.filed.at(-1).slice(1), w.jobs.length, w.calls.length, w.drive.videos().length], [['微信安利君 健康說', 'unlisted'], jobs, calls, 5]);
+  // YouTube 額度用完時，補傳照樣進行。
+  await w.api('POST', `/api/sync/${id}`, {settings: {perDay: 0}});
+  w.refuse = {youtube: {status: 403, error: 'quotaExceeded'}, gjw: {error: '乾淨世界暫時無法使用'}};
+  await w.tick();
+  w.refuse = {};
+  await w.rows("UPDATE downloadstarry_sync_videos SET status = 'waiting', done = json_remove(done, '$.gjw'), uploadedAt = 1 WHERE json_extract(done, '$.gjw.id') IS NOT NULL RETURNING 1");
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length, w.jobs.length], [2, 4, jobs]);
+});
+
+test('the Google Drive folder can be named, renamed, and split into playlists', async () => {
+  w.connected = ['gdrive'];
+  w.collection('健康说');
+  w.add(1, ['健康说']); w.add(2);
+  const id = await add({targets: ['gdrive'], driveFolder: '  安利君 <影片> '});
+  await start(id);
+  await w.tick();
+  const files = () => w.drive.tree().filter(path => /\.(mp4|jpg)$/.test(path)).map(path => path.replace(/\d{4}-\d\d-\d\d /, '')).sort();
+  assert.deepEqual(files(), ['安利君 影片/《影片1》.mp4', '安利君 影片/《影片2》.mp4', '安利君 影片/安利君 影片 封面/《影片1》.jpg', '安利君 影片/安利君 影片 封面/《影片2》.jpg']);
+
+  // 改名：同一個資料夾，已經存好的影片都還在，之後的影片也存進去。
+  const folders = w.drive.files.filter(({mimeType}) => mimeType.endsWith('folder')).length;
+  const {url} = (await read()).folder;
+  await w.api('POST', `/api/sync/${id}`, {settings: {driveFolder: '我的影片'}});
+  assert.deepEqual((await read()).folder, {name: '我的影片', url});
+  w.add(3);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  await w.tick();
+  assert.deepEqual(files().map(path => path.replace(/《.*/, '')), Array(3).fill('我的影片/').concat(Array(3).fill('我的影片/我的影片 封面/')).sort());
+  assert.equal(w.drive.files.filter(({mimeType}) => mimeType.endsWith('folder')).length, folders);
+
+  // 想依播放清單分類的人可以打開。
+  await w.api('POST', `/api/sync/${id}`, {settings: {driveLists: true}});
+  w.add(4, ['健康说']);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  await w.tick();
+  assert.ok(files().includes('我的影片/微信安利君 健康說/《影片4》.mp4'));
+});
+
+test('a video that was in Google Drive before backups existed only needs its cover', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.add(1); w.add(2);
+  const id = await add({targets: ['youtube', 'gdrive'], perDay: 1, backup: false});
+  await start(id);
+  await w.tick();
+  assert.deepEqual([w.drive.videos().length, (await w.rows('SELECT 1 FROM downloadstarry_sync_files')).length], [1, 0]); // 關掉備份時，只跟著上傳存
+  const jobs = w.jobs.length;
+  w.drive.videos()[0].parents = [w.drive.add({name: '子資料夾', mimeType: 'application/vnd.google-apps.folder'}).id];
+  await w.api('POST', `/api/sync/${id}`, {settings: {backup: true}});
+  await w.tick();
+  assert.deepEqual([w.jobs.slice(jobs).sort(), w.drive.videos().length], [['video', 'youtube-cover', 'youtube-cover'], 2]);
+  assert.ok(w.drive.videos().every(file => /^微信安利君\/[^/]+$/.test(w.drive.path(file)))); // 之前放在子資料夾的也搬回來
+  assert.deepEqual((await w.rows('SELECT fileId, coverId FROM downloadstarry_sync_files ORDER BY videoId')).map(row => Boolean(row.fileId && row.coverId)), [true, true]);
+
+  // 擁有者從硬碟刪掉備份：網址還能用就用網址，但不會再存一次。
+  for (const file of w.drive.videos()) file.trashed = true;
+  await tomorrow();
+  await w.tick();
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.drive.videos().length], [2, 2]);
+});
+
+test('failed backups never hold back the uploads, and are given up after three tries', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  for (let number = 1; number <= 8; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'gdrive'], perDay: 1});
+  await start(id);
+  const {container} = w;
+  w.container = async request => {
+    if (new URL(request.url).pathname === '/api/info' && !(await request.clone().text()).includes('/251/8/')) return Response.json({error: '這支影片解不開'}, {status: 422});
+    return container(request);
+  };
+  await w.tick();
+  let source = await read();
+  assert.deepEqual([source.platforms.youtube.done, source.platforms.gdrive.done, source.error, source.count.failed], [1, 1, '', 0]);
+  assert.match(source.pauses.find(({platform}) => platform === 'gdrive').reason, /連續 3 支.*解不開/);
+  for (let round = 0; round < 12; round++) {
+    await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.stuck') RETURNING 1");
+    await w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 RETURNING 1');
+    await w.tick();
+  }
+  source = await read();
+  assert.deepEqual([source.backup.lost, source.count.failed, source.count.done], [7, 0, 1]);
+  assert.ok((await w.rows('SELECT MAX(tries) AS most FROM downloadstarry_sync_files'))[0].most <= 5);
+});
+
+test('the page can show what is happening right now', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.add(1); w.add(2);
+  const id = await add({targets: ['youtube', 'gdrive'], perDay: 1});
+  await start(id);
+  const seen = [], {container} = w;
+  w.container = async request => {
+    if (request.url.endsWith('/file')) seen.push((await read()).now);
+    return container(request);
+  };
+  await w.tick();
+  assert.ok(seen.some(now => now?.kind === 'upload' && now.title === '《影片2》' && now.platforms.youtube));
+  assert.ok(seen.some(now => now?.kind === 'backup' && now.title === '《影片1》'));
+  const source = await read();
+  assert.deepEqual([source.running, source.now], [false, null]);
 });
 
 test('an account without videos is reported, not taken as finished', async () => {

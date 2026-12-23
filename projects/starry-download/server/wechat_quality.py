@@ -77,6 +77,16 @@ def _probe_locked(url: str, size: int, unlock: Callable[[Path], object]) -> dict
     return {**found, 'bitrate': int(size * 8 / found['duration']) if found['duration'] else 0}
 
 
+def _twice(read: Callable[[], object]):
+    """連線不穩時再試一次；微信明確拒絕（HTTP 錯誤）就不必試。"""
+    try:
+        return read()
+    except HTTPError:
+        raise
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return read()
+
+
 def _why(error: Exception) -> str:
     """給使用者看的簡短原因；不含網址，裡面有授權。"""
     return f'HTTP {error.code}' if isinstance(error, HTTPError) else type(error).__name__
@@ -88,7 +98,7 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
 
     def peek(item):
         try:
-            return (*item, *_peek(item[1]))
+            return (*item, *_twice(lambda: _peek(item[1])))
         except (OSError, ValueError) as error:
             missed[item[0]] = _why(error)
             return (*item, 0, False)
@@ -96,7 +106,7 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
     def probe(item):
         name, url, size, _playable = item
         try:
-            return {'name': name, 'url': url, 'size': size, **(_probe_locked(url, size, unlock) if unlock else _probe(url))}
+            return {'name': name, 'url': url, 'size': size, **_twice(lambda: _probe_locked(url, size, unlock) if unlock else _probe(url))}
         except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
             missed[name] = _why(error)
             return None

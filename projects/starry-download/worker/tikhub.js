@@ -5,7 +5,7 @@
  */
 const BASE = 'https://api.tikhub.io/api/v1';
 /**
- * 微信沒有公布下載網址能用多久（其他供應商說約一天），所以不自己設期限：先試舊的，不能用了才重新付費查詢。
+ * 微信沒有公布下載網址能用多久（其他供應商說約一天），所以不自己設期限，直接試。
  * 超過這個天數的一定清掉，不讓帶授權的網址一直留在資料庫。
  */
 export const KEEP_LINKS = 30 * 24 * 3600 * 1000;
@@ -167,12 +167,4 @@ export async function accountPage(payer, {username, name}, buffer) {
 export async function sharedVideo(payer, url) {
   const item = search(await channels(payer, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);
   return item ? toVideo(item) : null;
-}
-
-/** 重新取得一支影片的下載資訊。解密金鑰每次都不同，必須用同一次回應裡的。 */
-export async function videoDetail(payer, {id, nonce, ...known}) {
-  // 規格只接受純數字的 nonce，微信有時會給帶底線的。
-  const data = await channels(payer, 'fetch_video_detail', {object_id: id, ...(/^\d{1,32}$/.test(nonce) && {object_nonce_id: nonce}), raw: true});
-  const item = search(data, isVideoItem);
-  return item ? toVideo(item, known) : null;
 }
