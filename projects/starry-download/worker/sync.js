@@ -14,7 +14,7 @@ import {forgetBackup, missBackup, openBackup, saveBackup, TRIES} from './backup.
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
-import {fileInDrive, HOME, homeFolder} from './drive.js';
+import {fileInDrive, HOME, openHome, tidyHome} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -76,11 +76,16 @@ export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Num
 export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
 export const unwanted = ({without}) => `(${titled(without).join(' OR ') || '0'})`;
 const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)}`;
-/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。不分播放清單時就是全部。 */
+/**
+ * 一支影片屬於哪些合集。一定要指定索引與順序：資料庫自己選時，會為每一支影片把整個帳號的合集資料讀一遍，
+ * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
+ */
+export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video';
+/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集（on 是試算時改勾的合集）；沒有合集的影片依設定。不分播放清單時就是全部。 */
 export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
-    SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
-    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
-    ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
+    SELECT 1 FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND ${settings.on ? `l.listId IN (${settings.on.map(quoted).join()})` : 'l.enabled = 1'})${settings.loose
+    ? ` OR NOT EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)` : ''})`;
 
 /** 台灣時間那一天開始的秒數。 */
 const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
@@ -90,7 +95,7 @@ const matches = ({list, seconds, most, from, to, words}) => [
   most && `(v.duration > 0 AND v.duration < ${Number(most)})`,
   from && `v.publishedAt >= ${dayStart(from)}`,
   to && `v.publishedAt < ${dayStart(to) + 86400}`,
-  list && `EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
+  list && `EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
   ...titled(words),
 ].filter(Boolean).join(' AND ') || '1';
 /** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
@@ -488,14 +493,41 @@ class Run {
   }
 
   /** 雲端硬碟照視頻號的合集分資料夾；沒有合集的留在最外層，和微信一樣。搬動不必重新上傳。 */
+  get home() { return {title: homeOf(this.settings), key: `source/${this.id}`}; }
+  /** 用到雲端硬碟之前先準備好這個帳號的資料夾；換了名稱就跟著改。好幾支同時存時一個一個來。 */
+  openHome() {
+    const open = async () => {
+      const {home} = this, saved = this.state.folder;
+      if (saved?.key === home.key && saved.home === home.title) return;
+      const {folder, old} = await openHome(this.env, home, saved);
+      this.state.folder = folder;
+      if (old) this.state.untidy = true; // 以前用名稱認資料夾，可能散在好幾個地方
+    };
+    this.opening = (this.opening || Promise.resolve()).catch(() => {}).then(open);
+    return this.opening;
+  }
+  /** 散在別的資料夾裡的影片與封面搬回來。 */
+  async tidy() {
+    const [{results: files}, {results: lists}] = await this.env.STARRY_ID_DB.batch([
+      this.sql("SELECT videoId, fileId, coverId FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != ''", this.id),
+      this.sql(`SELECT m.videoId, l.listId, l.name AS title FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+        WHERE m.sourceId = ? ORDER BY l.position`, this.id),
+    ]);
+    const belongs = Map.groupBy(lists, ({videoId}) => videoId);
+    const moved = ({videoId}, list) => this.sql("UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.gdrive.lists', json(?)) WHERE sourceId = ? AND videoId = ? AND json_extract(done, '$.gdrive.id') IS NOT NULL",
+      JSON.stringify(list ? [list.listId] : []), this.id, videoId).run();
+    if (await tidyHome(this.env, this.home, files.map(file => ({...file, lists: belongs.get(file.videoId) || []})), moved, () => this.late)) delete this.state.untidy;
+  }
+
   async shelve(video, done) {
     const {results} = await this.sql(`
       SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
       WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
     `, this.id, video.videoId).all();
     const left = results.filter(({listId}) => !done.gdrive.lists?.includes(listId));
+    if (left.length) await this.openHome();
     for (const list of left) {
-      await fileInDrive(this.env, done.gdrive.id, list, homeOf(this.settings));
+      await fileInDrive(this.env, done.gdrive.id, list, this.home);
       done.gdrive.lists = [...done.gdrive.lists || [], list.listId];
     }
     if (left.length) await this.update(video, {done: JSON.stringify(done)});
@@ -506,7 +538,7 @@ class Run {
     const {results: videos} = await this.sql(`
       SELECT v.* FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
       WHERE v.sourceId = ? AND json_extract(v.done, '$.gdrive.id') IS NOT NULL AND EXISTS (
-        SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
+        SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
           AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.gdrive.lists') WHERE value = m.listId))
       ORDER BY v.publishedAt DESC LIMIT ${SHELF}
     `, this.id).all();
@@ -516,7 +548,7 @@ class Run {
         try { await this.shelve(video, JSON.parse(video.done)); } catch (error) {
           if (error.status === 404) await forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
           else {
-            console.error('not filed in its folder', video.videoId, error);
+            console.error('not filed in its folder', video.videoId, error.message);
             videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
           }
         }
@@ -527,10 +559,15 @@ class Run {
 
   /** 趁下載網址還能用，把全部影片存進雲端硬碟。不算在每天的上傳數量裡，也不影響影片的狀態。 */
   async backUp() {
+    const taken = new Set();
+    if (this.state.folder && await this.driveReady()) {
+      await this.openHome();
+      if (this.state.untidy) await this.tidy().catch(error => console.error('folders not tidied', error.message)); // 下一輪再繼續
+    }
     if (!this.state.arranged && await this.driveReady()) await this.arrange();
-    const home = homeOf(this.settings), taken = new Set();
     let videos = await this.unsaved(200), fails = 0;
-    if ((!videos.length && this.state.folder?.home === home) || !await this.driveReady()) return;
+    if (!videos.length || !await this.driveReady()) return;
+    await this.openHome();
     const pick = async () => {
       if (!videos.length) videos = (await this.unsaved(200)).filter(({videoId}) => !taken.has(videoId)); // 另一邊可能正在處理
       const video = videos.shift();
@@ -555,9 +592,6 @@ class Run {
       }
     };
     await Promise.all(Array.from({length: LANES}, lane));
-    if (!this.state.pauses.gdrive) { // 讓設定頁可以直接打開資料夾
-      try { this.state.folder = {home, id: await homeFolder(this.env, home)}; } catch (error) { console.error('folder not found', error); }
-    }
   }
 
   async backUpOne(video) {
@@ -568,16 +602,17 @@ class Run {
 
   /** 把下載好的影片與封面存進雲端硬碟，並記下上傳到其他平台時要用的資料。空間、授權或額度的問題會暫停第一階段，不算這支影片失敗。 */
   async store(video, draft, source, done) {
+    await this.openHome();
     if (!done.gdrive?.id) {
-      const body = {...this.request(video, draft, []), folder: homeOf(this.settings), key: video.videoId}, result = await this.send('gdrive', body, source);
+      const body = {...this.request(video, draft, []), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
       this.settle('gdrive', result, done, body, []);
       if (!done.gdrive) return;
       if (!done.gdrive.id) throw failure(result.error);
       await this.update(video, {title: draft.title || video.title, done: JSON.stringify(done)});
     }
-    await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, home: homeOf(this.settings)});
+    await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, home: this.home});
     await this.shelve(video, done).catch(error => {
-      console.error('not filed in its folder', video.videoId, error);
+      console.error('not filed in its folder', video.videoId, error.message);
       this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾
     });
   }

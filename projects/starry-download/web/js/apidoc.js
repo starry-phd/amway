@@ -85,8 +85,11 @@ export function guide(origin, key) {
 
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
-更新日期：2026-12-23
+更新日期：2026-12-24
 最近更新：
+- 新增 GET /api/guard：這期的 Cloudflare 用量與估計費用。用量異常時會自動暫停，除了單支下載以外的 API 都回 503、code: PAUSED，要等擁有者在設定頁按「恢復」，請不要一直重試
+- 帳號可以改名：POST /api/sync/{id} {"name"}。改 prefix 不會再動到雲端硬碟的資料夾，資料夾只看 driveFolder；name、prefix、driveFolder 和別的帳號相同會回 400
+- GET /api/sync 請不要少於 15 秒查一次，平常 60 秒就好：每查一次都要讀資料庫，會用掉擁有者的 Cloudflare 額度
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
 - 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
@@ -202,11 +205,11 @@ GET    /api/sync             → {connected, sources: [{id, name, status, settin
 POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，讀好就開始存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 或 {"settings": {…}}
+POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
     start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。都不收費
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
-        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名。裡面照視頻號的合集分資料夾
+        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾
         checkHours：幾小時自動檢查一次新影片（1～720），0 是不自動檢查，預設 0。打開要付費，帶 "pay": true
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
         batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部
@@ -223,7 +226,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）
-POST   /api/sync/{id}/preview {"settings": {…}} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
+POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
     state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文或沒有勾選的合集）
@@ -238,6 +241,10 @@ GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（�
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價
     kind：lists 讀合集｜videos 讀影片清單｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
+
+## Cloudflare 用量
+GET    /api/guard            → {ready, accountName, checkedAt, stale, since, cycleDay, extra, items: [{id, name, used, included, share, extra}], paused, problem}，每 5 分鐘更新，不收費
+    extra 是這期月費以外的費用（美元，估計值），share 是額度用掉的比例；paused 是 {at, reason} 或 null。金鑰、帳單日與恢復使用只能由本人在設定頁操作
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁

@@ -3,6 +3,8 @@
   // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
   "name": "amway-download",
   "main": "worker/index.js",
+  // 部署前一定先跑測試，沒過就不會上線。其中 tests/d1.js 會擋下讀取量過大的資料庫查詢（2026-12-23 一條查詢一天讀了 85 億列）。
+  "build": {"command": "node --test tests/*.test.js"},
   // 網頁檔案由 Cloudflare 節點直接送出，不必等容器啟動；其餘路徑才進 Worker。
   "assets": {"directory": "./web"},
   "compatibility_date": "2026-10-10",
@@ -29,6 +31,11 @@
     "binding": "PLATFORMS",
     "service": "amway-starsvideosync",
     "entrypoint": "PlatformUpload"
+  }, {
+    // 用量保全（projects/starry-guard）：設定頁看用量、存金鑰、恢復使用。
+    "binding": "GUARD",
+    "service": "amway-starry-guard",
+    "entrypoint": "Settings"
   }],
   // 下載不需要登入，以來源 IP 限制每分鐘的解析與下載次數，避免被濫用。
   "ratelimits": [{
@@ -49,5 +56,6 @@
     "bindings": [{"name": "DOWNLOADER", "class_name": "VideoDownloader"}]
   },
   "migrations": [{"tag": "v1", "new_sqlite_classes": ["VideoDownloader"]}],
-  "observability": {"enabled": false}
+  // 只留程式自己寫的錯誤訊息；不記錄每次請求的網址（登入回來的網址帶有一次性代碼）。
+  "observability": {"enabled": true, "logs": {"enabled": true, "invocation_logs": false}}
 }

@@ -11,8 +11,8 @@ export function fakeDrive({fail = {}} = {}) {
     if (text === 'trashed = false') return !file.trashed && !file.deleted;
     const [, value, operator] = text.match(/'(.+)' (in parents)$/) || [];
     if (operator) return file.parents?.includes(value);
-    const [, field, wanted] = text.match(/^(mimeType|shortcutDetails\.targetId) = '(.+)'$/);
-    return (field === 'mimeType' ? file.mimeType : file.shortcutDetails?.targetId) === wanted;
+    const [, wanted] = text.match(/^mimeType = '(.+)'$/); // 正式環境不接受 shortcutDetails.targetId
+    return file.mimeType === wanted;
   });
   const add = file => {
     const made = {id: `f${drive.files.length + 1}`, webViewLink: `https://drive.google.com/file/d/f${drive.files.length + 1}/view`, parents: ['root'], ...file};

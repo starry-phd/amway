@@ -1,7 +1,7 @@
 /** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
-import {h, toast} from './dom.js';
+import {h, keepFresh, toast} from './dom.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
 import {busy, button, known, sourceCard, summaryOf} from './sync-card.js';
 
@@ -93,6 +93,7 @@ export function syncSection() {
   const label = () => {
     for (const source of sources) {
       const {text, tone, share} = summaryOf(source), row = rows.get(source.id), summary = row.firstChild;
+      summary.querySelector('strong').textContent = source.name;
       row.dataset.tone = tone;
       summary.querySelector('span').textContent = text;
       summary.querySelector('b').style.width = `${share * 100}%`;
@@ -122,7 +123,8 @@ export function syncSection() {
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
       const open = new Set([...rows].filter(([, row]) => row.open).map(([id]) => id));
       if (!shown.length && data.sources.length === 1) open.add(data.sources[0].id); // 只有一個帳號時直接展開
-      shown = data.sources.map(source => sourceCard(source, load, async () => { shown = []; await load(); }));
+      for (const card of shown) card.close();
+      shown = data.sources.map(source => sourceCard(source, load, async () => { shown.forEach(card => card.close()); shown = []; await load(); }));
       rows.clear();
       cards.replaceChildren(...shown.map(({id, node}, index) => {
         const row = h('details', {className: 'member', open: open.has(id)}, h('summary', {}, h('strong', {}, data.sources[index].name), h('span', {}), h('i', {'aria-hidden': 'true'}, h('b'))), node);
@@ -143,13 +145,7 @@ export function syncSection() {
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
   // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
-  let skipped = 0;
-  const refresh = () => {
-    skipped = 0;
-    if (!document.hidden && shown.length) api('/api/sync').then(show, () => {}); // 暫時連不上就等下一次
-  };
-  setInterval(() => { if (running || ++skipped >= 3) refresh(); }, 5000);
-  document.addEventListener('visibilitychange', refresh);
+  keepFresh(() => running ? 15 : 60, () => { if (shown.length) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
 
   return h('section', {className: 'box', id: 'sync'}, body);
 }

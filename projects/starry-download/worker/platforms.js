@@ -351,6 +351,7 @@ export async function publish(request, env, ctx, platform) {
   if (!/^[a-z0-9]{0,64}$/.test(channelId)) throw new HttpError(400, 'Odysee 頻道不正確');
   const key = String(input.key || '');
   if (!/^[\w-]{0,64}$/.test(key)) throw new HttpError(400, 'key 只能是英文、數字、底線與減號，最多 64 字');
+  delete input.home; // 只有自動同步能指定
   cleanMetadata(input); // 內容有問題就不必去讀影片
   const cover = await readCover(env, coverJobId);
   const video = await openVideo(env, input.jobId);
@@ -361,7 +362,7 @@ export async function publish(request, env, ctx, platform) {
 export function publishFrom(env, ctx, platform, input, {video, cover}) {
   const metadata = cleanMetadata(input), {channelId = '', key = ''} = input;
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, folder: cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
+    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, folder: input.home || cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
     return {type: 'done', platform, privacy: platform === 'gdrive' ? 'private' : metadata.privacy, ...result};
   }, error => ({error: explain(platform, error), code: codeOf(error)}));
 }
