@@ -73,7 +73,7 @@ export function fakeDrive({fail = {}} = {}) {
       return new Response(from ? file.bytes.subarray(Number(from), Number(to) + 1) : file.bytes, {status: from ? 206 : 200, headers: {'Content-Type': file.mimeType}});
     }
     if (id) return Response.json({...file, size: String(file.bytes?.length ?? 0)});
-    return Response.json({files: drive.files.filter(file => matches(file, url.searchParams.get('q')))});
+    return Response.json({files: drive.files.filter(file => matches(file, url.searchParams.get('q'))).map(file => ({...file, size: String(file.bytes?.length ?? 0)}))});
   };
   return drive;
 }

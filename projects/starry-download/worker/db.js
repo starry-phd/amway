@@ -35,10 +35,11 @@ const TABLES = [
   // 清單查詢附上的下載網址，太舊就清空。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
-  // 雲端硬碟裡的備份（worker/backup.js）：影片與封面的檔案編號，以及上傳要用的標題與說明。fileId 空白是還沒存成。
+  // 雲端硬碟裡的備份（worker/backup.js）：影片與封面的檔案編號，以及上傳要用的標題與說明。fileId 空白是還沒存成；size 是檔案大小（-1 是硬碟裡找不到），用來核對是不是最高畫質。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_files (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, fileId TEXT NOT NULL DEFAULT '', coverId TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '{}',
-    tries INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+    tries INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0,
+    size INTEGER NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,

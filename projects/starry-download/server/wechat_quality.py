@@ -10,6 +10,8 @@ from typing import Callable
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from .wechat_fields import NOTES
+
 HEADERS = {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'}
 # 微信轉檔過的版本把影片資訊（moov）放在檔案開頭，讀這麼多就夠量出解析度。
 HEAD_BYTES = 4 * 1024 * 1024
@@ -98,7 +100,10 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
 
     def peek(item):
         try:
-            return (*item, *_twice(lambda: _peek(item[1])))
+            size, playable = _twice(lambda: _peek(item[1]))
+            if not size and not playable:
+                missed[item[0]] = 'NoSize'
+            return (*item, size, playable)
         except (OSError, ValueError) as error:
             missed[item[0]] = _why(error)
             return (*item, 0, False)
@@ -119,6 +124,16 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
         found = [item for item in pool.map(probe, reversed(list(unique.values()))) if item]
     # 先比解析度，再比流量；H.265 同流量下比 H.264 清楚，所以加權。
     return sorted(found, key=lambda item: (item['width'] * item['height'], item['bitrate'] * (1.5 if item['codec'] == 'hevc' else 1)), reverse=True)
+
+
+def notes(item: dict) -> list[dict]:
+    """寫進影片說明【原始資料】的畫質與位元率，量的是實際下載的檔案。"""
+    size = f"{item['width']}×{item['height']}"
+    codec = CODECS.get(item['codec'], item['codec'])
+    rows = [('quality', '畫質', f'{size}（{codec}）' if codec else size)]
+    if item.get('bitrate'):
+        rows.append(('bitrate', '位元率', f"{item['bitrate'] / 1000:,.0f} kbps"))
+    return [{'key': key, 'label': name, 'value': value, 'youtube': NOTES, 'basic': True} for key, name, value in rows]
 
 
 def label(item: dict) -> str:

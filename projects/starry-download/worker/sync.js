@@ -11,7 +11,7 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {forgetBackup, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
+import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
@@ -150,6 +150,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, lease = 15 * MINUTE, 
     // 還在讀清單的帳號先做：它們的下載網址會過期，整理舊檔案可以等。
     db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
+  if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
   // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
   let round = results.filter(({id}) => !only || id === only);
@@ -192,7 +193,7 @@ async function savePastes(env, ctx, deadline) {
     try {
       const source = await run.download(await run.look(link)), result = await run.send('gdrive', {...run.request({}, draft, []), key: videoId}, source);
       if (result.type !== 'done') throw failure(result.error, {restarting: Boolean(result.code)}); // 空間、授權或額度的問題，不算這支影片失敗
-      await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft});
+      await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft, size: source.video.size});
     } catch (error) {
       if (!error.expected) console.error('pasted video not saved', videoId, error);
       if (!error.restarting) await missBackup(env, sourceId, videoId);
@@ -664,7 +665,7 @@ class Run {
       if (!done.gdrive.id) throw failure(result.error);
       await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
-    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft});
+    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: source.video?.size});
     await this.shelve(video, done, coverId).catch(error => {
       console.error('not filed in its folder', video.videoId, error.message);
       this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾

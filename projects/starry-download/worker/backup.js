@@ -5,7 +5,7 @@
  * 所以趁網址還能用時全部存好，之後補傳到任何平台都讀這裡。
  */
 import {withDb} from './db.js';
-import {openDriveVideo, readDriveCover, saveCover} from './drive.js';
+import {listVideos, openDriveVideo, readDriveCover, saveCover} from './drive.js';
 
 export const TRIES = 3;
 
@@ -31,11 +31,25 @@ export async function openBackup(env, sourceId, videoId) {
 }
 
 /** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。回傳封面的檔案編號。 */
-export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft}) {
+export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, size = 0}) {
   const coverId = cover ? await saveCover(env, {cover, beside: fileId, key: videoId}) : '';
-  await withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now()).run());
+  await withDb(env, db => db.prepare(`INSERT INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt, size) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(sourceId, videoId) DO UPDATE SET fileId = excluded.fileId, coverId = excluded.coverId, draft = excluded.draft, tries = 0, savedAt = excluded.savedAt, size = CASE WHEN excluded.size THEN excluded.size ELSE size END`)
+    .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now(), size).run());
   return coverId;
+}
+
+/** 記下每個檔案的大小與畫質，用來核對。以前存的沒有記，一次向 Google 問完；都有了就不再問。 */
+export async function measureSaved(env) {
+  const {results} = await withDb(env, db => db.prepare("SELECT sourceId, videoId, fileId FROM downloadstarry_sync_files WHERE size = 0 AND fileId != ''").all());
+  if (!results.length) return;
+  const files = await listVideos(env), rows = results.map(({sourceId, videoId, fileId}) => {
+    const {size, videoMediaMetadata: {width = 0, height = 0} = {}} = files.get(fileId) || {};
+    return [sourceId, videoId, Number(size) || -1, width, height];
+  });
+  const change = env.STARRY_ID_DB.prepare(`UPDATE downloadstarry_sync_files SET size = json_extract(j.value, '$[2]'), width = json_extract(j.value, '$[3]'), height = json_extract(j.value, '$[4]')
+    FROM json_each(?) j WHERE sourceId = json_extract(j.value, '$[0]') AND videoId = json_extract(j.value, '$[1]')`);
+  for (let start = 0; start < rows.length; start += 500) await change.bind(JSON.stringify(rows.slice(start, start + 500))).run();
 }
 
 /** 試了 TRIES 次還是存不了就放棄這一支。 */

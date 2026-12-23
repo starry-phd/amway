@@ -82,6 +82,18 @@ export async function openHome(env, home, saved) {
   return {home: home.title, id: id || await topOf(env, home), key: home.key};
 }
 
+/** 符合條件的全部檔案，Map 的鍵是檔案編號。 */
+async function listAll(env, q, fields) {
+  const files = new Map();
+  for (let pageToken = ''; pageToken !== undefined;) {
+    const page = await call(env, '', {q, pageSize: 1000, fields: `nextPageToken,files(${fields})`, ...(pageToken && {pageToken})});
+    for (const file of page.files) files.set(file.id, file);
+    pageToken = page.nextPageToken;
+  }
+  return files;
+}
+export const listVideos = env => listAll(env, `trashed = false and mimeType = ${quoted('video/mp4')}`, 'id,size,videoMediaMetadata(width,height)');
+
 /** 封面和影片的檔名相同，多一個 -cover。 */
 const coverName = (name, mimeType) => `${name.replace(/\.(mp4|mov|webm|mkv)$/i, '')}-cover.${EXTENSIONS[mimeType] || 'jpg'}`;
 
@@ -92,12 +104,7 @@ const coverName = (name, mimeType) => `${name.replace(/\.(mp4|mov|webm|mkv)$/i, 
  */
 export async function pairCovers(env, videos, late, lanes = 3) {
   if (!videos.length) return true;
-  const files = new Map(), queue = [...videos];
-  for (let pageToken = ''; pageToken !== undefined;) {
-    const page = await call(env, '', {q: 'trashed = false', pageSize: 1000, fields: 'nextPageToken,files(id,name,parents,mimeType)', ...(pageToken && {pageToken})});
-    for (const file of page.files) files.set(file.id, file);
-    pageToken = page.nextPageToken;
-  }
+  const files = await listAll(env, 'trashed = false', 'id,name,parents,mimeType'), queue = [...videos];
   const change = (id, name, query) => call(env, `/${id}`, {method: 'PATCH', fields: 'id', body: {name}, ...query}).catch(error => {
     if (![403, 404].includes(error.status) || /[rR]ateLimit/.test(error.detail)) throw error; // Google 忙不過來，下次再繼續
     console.error('file not renamed', id, error.message); // 只有這個檔案不能改，不要擋住其他的

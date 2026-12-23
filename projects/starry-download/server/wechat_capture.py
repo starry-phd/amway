@@ -16,6 +16,8 @@ from .wechat_fields import SAVED, describe
 
 # 單一檔案上限；原始版本超過時改用放得下的最高畫質。
 MAX_BYTES = 512 * 1024 * 1024
+# 微信明確不給的版本，再試也沒有用。其他的錯誤（忙線、逾時）都要再試。
+REFUSED = ('HTTP 400', 'HTTP 403', 'HTTP 404', 'HTTP 410')
 
 
 def parse(url: str) -> dict | None:
@@ -83,8 +85,8 @@ def resolve(url: str) -> dict:
         if not wechat_quality.reachable(item['url']):
             raise wechat.WeChatError('這份視頻號資料已經過期，請在電腦版微信重新打開影片，再到 res-downloader 按一次「复制数据」')
         raise wechat.WeChatError('這份資料解不開。請確認按的是「复制数据」，不是「复制链接」')
-    # 微信開放的畫質只要有一個是因為連線問題讀不到，就可能漏掉最高的：寧可晚點再試，也不要悄悄拿較低的。
-    if item['time'] and any(not why.startswith('HTTP ') for name, why in missed.items() if name != '預設'):
+    # 微信開放的畫質只要有一個是因為連線問題或微信忙線讀不到，就可能漏掉最高的：寧可晚點再試，也不要悄悄拿較低的。
+    if item['time'] and any(why not in REFUSED for name, why in missed.items() if name != '預設'):
         raise wechat.WeChatError('暫時讀不到最高畫質，請稍後再試')
     best = fitting[0]
     title = item['title'] or '微信視頻號影片'
@@ -98,7 +100,7 @@ def resolve(url: str) -> dict:
             {'key': f'versions.{index}', 'label': '採用的畫質' if version is best else f'其他畫質 {index}',
              'value': f"{wechat_quality.label(version)}（{version['name']}）", 'youtube': SAVED, 'basic': False}
             for index, version in enumerate([best, *(other for other in versions if other is not best)])
-        ] + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
+        ] + wechat_quality.notes(best) + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
         '_resolution': wechat_quality.label(best), 'duration': round(best['duration']) or None,
         'ext': 'mp4', 'url': best['url'], 'http_headers': dict(wechat_quality.HEADERS), 'extractor': 'wechat', 'webpage_url': item['url'],
         '_wechat_decode_key': item['key'], '_wechat_encrypted_bytes': None,
