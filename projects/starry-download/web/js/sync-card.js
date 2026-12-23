@@ -422,10 +422,10 @@ function coverLane({backup: {done, covers}, now, settings}) {
   return lane('cover', {done: covers, total: done}, {live: settings.backup && now?.kind === 'backup', note: covers < done ? `${done - covers} 支微信沒有提供封面` : '和影片一起存，檔名多一個 -cover'});
 }
 
-/** 每支存好的影片旁邊都有一個同名的資料檔。內容都在資料庫裡，和存影片同時補。 */
-function recordLane({backup: {done, records}, running, settings}) {
-  const live = settings.backup && running && records < done;
-  return lane('json', {done: records, total: done}, {live, note: records >= done ? '每支影片旁邊都有一個同名的 .json' : live ? '正在建立，放在影片旁邊，檔名相同' : '幾分鐘內接著建立，不會過期，也不用付費'});
+/** 每支存好的影片旁邊都有一個同名的資料檔。影片先存，資料檔最後補。 */
+function recordLane({backup: {done, records}, now, settings}) {
+  const live = settings.backup && now?.kind === 'record';
+  return lane('json', {done: records, total: done}, {live, note: records >= done ? '每支影片旁邊都有一個同名的 .json' : live ? '正在建立，放在影片旁邊，檔名相同' : '影片優先，全部存完再補。內容已經保存好，不會過期，也不用付費'});
 }
 
 function platformLane(name, source) {

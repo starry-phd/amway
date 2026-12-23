@@ -1542,27 +1542,22 @@ test('the description of a platform has what was chosen, and always the time it 
   assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
 });
 
-test('data files are written while videos are being saved, and one account does not wait for the other', async () => {
+test('data files never take time from saving videos, also not those of another account', async () => {
   w.connected.push('gdrive');
-  for (const number of [1, 2, 3]) w.add(number);
+  w.add(1);
   const first = await add({perDay: 0, lists: false});
   await w.tick();
   const {tikhub: before} = w;
   w.tikhub = (path, body) => body?.share_url?.endsWith('/OTHER1') ? new Response('{"code":200,"params":{},"data":{"id":"1","username":"v2_other@finder","nickname":"纽崔莱","title":"x"}}') : before(path, body);
   await w.rows('UPDATE downloadstarry_sync_files SET recordedAt = 0');
   const second = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
-  w.add(4);
-  // 第二個帳號的影片下載很久：第一個帳號的資料檔在這段時間就寫完了
-  const written = async () => (await w.rows(`SELECT SUM(recordedAt > 0) AS n FROM downloadstarry_sync_files WHERE sourceId = '${first}'`))[0].n, seen = [];
-  w.onJob = async () => { if (!seen.length) { seen.push(0); for (let turn = 0; turn < 100 && await written() < 3; turn++) await new Promise(resolve => setTimeout(resolve, 10)); seen.push(await written()); } };
+  w.add(2); w.add(3);
+  const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n, early = [];
+  w.onJob = async () => { early.push(await written()); };
   await w.tick();
-  assert.ok(first !== second);
-  assert.deepEqual(seen, [0, 3]);
-  const [{n: missing}] = await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE fileId != '' AND recordedAt = 0");
-  assert.equal(missing, 0, '剛存的也在同一輪補齊');
-  const names = w.drive.files.filter(({appProperties}) => appProperties?.data).map(file => w.drive.path(file));
-  assert.equal(new Set(names).size, names.length, '同一支不會有兩個資料檔');
-  assert.deepEqual(names.sort(), w.drive.videos().map(file => w.drive.path(file).replace(/mp4$/, 'json')).sort(), '都在影片旁邊');
+  assert.ok(first !== second && early.length >= 2 && early.every(count => count === 0), '還在下載影片時一個資料檔都沒有寫');
+  const [{n: saved}] = await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE fileId != ''");
+  assert.equal(await written(), saved, '影片存完，同一輪就把資料檔補齊');
 });
 
 test('the download service restarting in the middle of an upload only costs a moment', async () => {

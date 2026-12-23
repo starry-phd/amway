@@ -173,19 +173,6 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
   ]));
   if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
-  // 資料檔只寫文字，不下載影片：已經存完的帳號同時補，不必等其他帳號。還要讀清單、存影片或上傳的帳號不可以被佔住。
-  const papers = upload && results.length > 1 && (async () => {
-    const busy = async id => (await env.STARRY_ID_DB.prepare(`
-      SELECT json_extract(settings, '$.publish') IS 1 OR json_extract(state, '$.indexed') IS NOT 1 OR COALESCE(json_extract(state, '$.phase'), '') != '' OR nextAt = 0
-        OR EXISTS (SELECT 1 ${unsaved} AND COALESCE(f.fileId, '') = '') AS busy FROM downloadstarry_sync_sources WHERE id = ?`).bind(id, id).all()).results[0]?.busy;
-    for (const {id, changing} of results) {
-      // 下面的迴圈可能剛好也在看這個帳號，等一下再試，最多十次
-      for (let turn = 0; turn < 10 && !changing && !await busy(id); turn++) {
-        if (await hold(env, id, row => new Run(env, ctx, row, deadline).describe())) break;
-        await pause(env.POLL_MS || 15000);
-      }
-    }
-  })().catch(error => console.error('data files not written', error.message));
   // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
   let round = results.filter(({id}) => !only || id === only);
   do {
@@ -207,8 +194,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
     round = again;
     if (idle && round.length) await pause(env.POLL_MS || 15000);
   } while (round.length && deadline - Date.now() > MINUTE / 2);
-  await papers;
-  // 這一輪剛存的影片，趁還有時間把資料檔補齊。
+  // 影片的下載網址會過期，資料檔不會：每個帳號該存的影片都存完，才用剩下的時間補資料檔。
   if (upload && !round.length) for (const {id} of results) await hold(env, id, row => new Run(env, ctx, row, deadline).describe());
 }
 
@@ -241,7 +227,7 @@ async function savePastes(env, ctx, deadline) {
 class Run {
   constructor(env, ctx, row, deadline) {
     // room：讀清單時還可以再讀幾支，見 AHEAD
-    Object.assign(this, {env, ctx, row, deadline, began: Date.now(), room: Infinity, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
+    Object.assign(this, {env, ctx, row, deadline, room: Infinity, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
   }
 
   sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
@@ -641,11 +627,9 @@ class Run {
   /**
    * 幫存好的影片寫說明與資料檔。以前存的、換了更高畫質的、後來才取得連結或加進合集的，都從這裡補，不必重新下載。
    * 只用資料庫裡的資料，不查微信也不付費。only 是只寫這一支：要傳到平台了，不等前面的寫完。
-   * beside 是正在存影片時順便寫，不再存了就停：這一輪才存的先不寫，它們可能還沒搬到該放的資料夾。
    */
-  async record({only = '', beside} = {}) {
-    const over = () => this.late || (beside && !beside());
-    const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ? AND savedAt = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId, video.savedAt).run(); // 同時換成更高畫質的，下次再寫
+  async record(only = '') {
+    const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
     const write = async video => {
       const raw = JSON.parse(video.raw || 'null'), about = {...video, id: video.videoId, raw, lists: JSON.parse(video.lists), published: video.publishedAt, account: this.row.name};
       // 擁有者可能改過資料檔裡的標題或說明，更新時要保留。
@@ -659,20 +643,20 @@ class Run {
         await keep(video, video.dataId, draft); // 只有這個檔案不能改，不要擋住其他的
       }
     };
-    for (let more = true; more && !over();) {
+    for (let more = true; more && !this.late;) {
       const {results: videos} = await this.sql(`
-        SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.savedAt, f.size, f.width, f.height, s.url AS share, r.data AS raw,
+        SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
           (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
         FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
           LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId
         WHERE f.sourceId = ?1 AND f.videoId IN (
-          SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND (?2 = '' OR videoId = ?2) AND savedAt <= ?3 AND recordedAt = 0 AND fileId != '' ORDER BY videoId DESC LIMIT ${RECORDS})
-      `, this.id, only, beside ? this.began : Date.now()).all();
+          SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND (?2 = '' OR videoId = ?2) AND recordedAt = 0 AND fileId != '' ORDER BY videoId DESC LIMIT ${RECORDS})
+      `, this.id, only).all();
       if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
       more = videos.length === RECORDS;
-      if (!only && !beside) await this.show({kind: 'record', title: ''});
+      if (!only) await this.show({kind: 'record', title: ''});
       const lane = async () => {
-        for (let video; !over() && (video = videos.shift());) {
+        for (let video; !this.late && (video = videos.shift());) {
           try { await write(video); } catch (error) {
             console.error('data file not written', video.videoId, error.message);
             videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
@@ -680,7 +664,7 @@ class Run {
           }
         }
       };
-      await Promise.all(Array.from({length: beside ? 2 : LANES}, lane));
+      await Promise.all(Array.from({length: LANES}, lane));
     }
   }
 
@@ -747,10 +731,7 @@ class Run {
         }
       }
     };
-    let saving = true;
-    const papers = this.record({beside: () => saving}).catch(error => console.error('data files not written', error.message));
-    await Promise.all(Array.from({length: LANES}, lane)).finally(() => { saving = false; });
-    await papers;
+    await Promise.all(Array.from({length: LANES}, lane));
   }
 
   async backUpOne(video) {
@@ -933,7 +914,7 @@ class Run {
   }
 
   async upload(video, done, wanted, lists) {
-    await this.record({only: video.videoId}).catch(error => console.error('data file not written', video.videoId, error.message)); // 說明要帶的資料先補齊
+    await this.record(video.videoId).catch(error => console.error('data file not written', video.videoId, error.message)); // 說明要帶的資料先補齊
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
     if (this.unfit(video)) return;
     const {draft} = found;
