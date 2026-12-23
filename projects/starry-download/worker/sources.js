@@ -2,6 +2,7 @@
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {renameFolder} from './drive.js';
+import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
@@ -119,7 +120,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
   const state = JSON.parse(row.state), {targets} = settings;
   const has = (name, field) => `json_extract(v.done, '$.${name}.${field}') IS NOT NULL`;
   const uploaded = name => `SUM(${has(name, 'id')} OR ${has(name, 'before')}) AS ${name}_done`;
-  const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, batches] = await withDb(env, db => db.batch([
+  const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, repeats, batches] = await withDb(env, db => db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed, SUM(v.uploadedAt > ?) AS today,
         ${targets.map(name => `${uploaded(name)}, SUM(${has(name, 'final')}) AS ${name}_failed`).join(', ') || '0'}
@@ -151,6 +152,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
         SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(TRIES, row.id),
+    db.prepare('SELECT SUM(exact) AS same, SUM(1 - exact) AS alike FROM downloadstarry_sync_repeats WHERE sourceId = ?').bind(row.id),
     ...settings.batches.length ? [db.prepare(`
       SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(v.status = 'done') AS done${targets.map(name => `, ${uploaded(name)}`).join('')}
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)} GROUP BY 1
@@ -168,6 +170,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     // 第一階段
     backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
     count: {...Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
@@ -351,11 +354,13 @@ export async function changeLists(request, env, member, id) {
   return answer(env, member, id);
 }
 
+export const readSourceRepeats = async (env, member, id) => { await owned(env, member, id); return readRepeats(env, id); };
+
 /** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
 export async function removeSource(env, member, id) {
   await owned(env, member, id);
   await withDb(env, db => db.batch([
-    ...['videos', 'members', 'lists', 'links', 'files', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    ...['videos', 'members', 'lists', 'links', 'files', 'raw', 'marks', 'repeats'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
     db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
   ]));

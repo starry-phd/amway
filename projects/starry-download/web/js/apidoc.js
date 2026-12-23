@@ -87,6 +87,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 讀清單時會自動核對重複：同一個檔案只存一次、只上傳一次。GET /api/sync 多了 repeats（數量），新增 GET /api/sync/{id}/repeats：每一支重複的影片，以及舊檔放在雲端硬碟的哪裡
 - 新增 GET /api/guard：這期的 Cloudflare 用量與估計費用。用量異常時會自動暫停，除了單支下載以外的 API 都回 503、code: PAUSED，要等擁有者在設定頁按「恢復」，請不要一直重試
 - 帳號可以改名：POST /api/sync/{id} {"name"}。改 prefix 不會再動到雲端硬碟的資料夾，資料夾只看 driveFolder；name、prefix、driveFolder 和別的帳號相同會回 400
 - GET /api/sync 請不要少於 15 秒查一次，平常 60 秒就好：每查一次都要讀資料庫，會用掉擁有者的 Cloudflare 額度
@@ -202,7 +203,7 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 每 5 分鐘在背景處理一批。讀取影片清單需要 TikHub 金鑰（付費，在設定頁貼上）。分成兩個獨立的階段：
     第一階段 settings.backup：把帳號的全部影片存到 Google 雲端硬碟，不篩選，預設打開
     第二階段 settings.publish：把符合條件的影片從雲端硬碟傳到 YouTube、乾淨世界、Odysee，預設關閉。關掉再打開會從上次的進度接著傳，不會重複
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, repeats, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
 POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
@@ -230,13 +231,16 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
 POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
-    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文或沒有勾選的合集）
+    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
     platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, excluded}，是符合 q 和 list 的數量
     ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
     ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest。seconds 是符合的影片總長度
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
-    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+GET    /api/sync/{id}/repeats → {repeats: [{id, title, publishedAt, duration, same, saved, url, first: {account, title, publishedAt, folder, url}}]}，最多 500 支，讀取不收費
+    same：true 是檔案完全相同，沒有再存也不會再上傳（saved 是 true 時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
+    first：先存的那一份，folder 是在雲端硬碟的位置（還沒存好時是空字串），url 是檔案網址；那個帳號已經移除時 first 是 null
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費

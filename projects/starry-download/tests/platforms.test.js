@@ -86,7 +86,7 @@ test('Odysee publishes to the chosen channel and shares a signed unlisted link',
   const tus = tusServer('https://uploads-v4.na-backend.odysee.com/v1/uploads', {1: {kept: 0, status: 500}});
   let publishBody;
   let polls = 0;
-  const events = await run(t, 'odysee', {platforms: {odyseeTarget: async () => ({token: 'OD', channelId: 'chan'})}, fetcher: async (url, init) => {
+  const events = await run(t, 'odysee', {input: {description: PUBLISHED}, platforms: {odyseeTarget: async () => ({token: 'OD', channelId: 'chan'})}, fetcher: async (url, init) => {
     if (url.hostname.startsWith('uploads-v4')) return tus.handle(url, init);
     if (url.hostname === 'thumbs.odycdn.com') return Response.json({type: 'success', message: 'https://thumbs.odycdn.com/x.jpg'});
     assert.equal(init.headers['X-Lbry-Auth-Token'], 'OD');
@@ -103,6 +103,7 @@ test('Odysee publishes to the chosen channel and shares a signed unlisted link',
   assert.deepEqual(params.tags, ['營養', 'farm', 'c:unlisted']);
   assert.equal(params.file_path, 'https://uploads-v4.na-backend.odysee.com/v1/uploads/file1');
   assert.equal(params.channel_id, 'chan');
+  assert.equal(params.release_time, Date.parse('2026-08-13T07:00:01+08:00') / 1000); // 原發布時間，不是上傳的時間
   assert.equal(params.thumbnail_url, 'https://thumbs.odycdn.com/x.jpg');
   assert.equal(events.at(-1).url, `https://odysee.com/${encodeURIComponent('安利-農場')}:ab12?signature=sig&signature_ts=123`);
 });

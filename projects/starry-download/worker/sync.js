@@ -19,6 +19,7 @@ import {fileInDrive, HOME, openHome, pairCovers} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
+import {compare, compareAll, shareLists} from './repeats.js';
 import {simplify} from './simplified.js';
 import {openVideo, readCover} from './stream.js';
 import * as tikhub from './tikhub.js';
@@ -36,7 +37,9 @@ const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平
 const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const LANES = 4; // 同時備份幾支
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
-const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
+export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
+export const UNSORTED = '未分類'; // 它們的資料夾，裡面再照發布月份分
+export const monthOf = publishedAt => publishedAt ? new Date((publishedAt + 8 * 3600) * 1000).toISOString().slice(0, 7) : '日期不明';
 const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再付費重新查詢）';
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
@@ -216,6 +219,12 @@ class Run {
   async start(upload) {
     const {backup, publish} = this.settings;
     this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
+    if (!this.state.compared) {
+      try {
+        await compareAll(this.env, this.row.userId, this.id);
+        this.state.compared = true;
+      } catch (error) { console.error('repeats not compared', error); } // 下一輪再比對
+    }
     let reading = Boolean(backup || publish);
     const lists = reading && this.attempt('read', () => this.readLists()).finally(() => { reading = false; });
     // 清單可能要讀一個多小時，下載網址卻會過期：一邊讀，一邊把已經讀到的存進雲端硬碟，不等整份讀完。
@@ -365,10 +374,11 @@ class Run {
   async addVideos(videos, listId = '') {
     if (!videos.length) return [];
     const db = this.env.STARRY_ID_DB, now = Date.now();
-    const added = await db.batch(videos.map(video => this.sql(`
+    const added = (await withDb(this.env, () => db.batch([...videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
-    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
+      {id, duration, md5: raw.objectDesc?.media?.[0]?.md5Sum, text: raw.objectDesc?.description})))]))).slice(0, videos.length);
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
     const named = videos.filter(video => video.name);
     if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
@@ -377,6 +387,7 @@ class Run {
       INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
     `, this.id, listId, video.id)));
     const fresh = joined.flatMap(({results}) => results.map(row => row.videoId));
+    await shareLists(db, this.id, videos.map(({id}) => id)).run();
     // 已經上傳的影片後來才放進合集：重新排入，只補播放清單。
     if (fresh.length && this.state.indexed) {
       await db.batch(fresh.map(id => this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND videoId = ? AND status = 'done'", this.id, id)));
@@ -525,8 +536,7 @@ class Run {
       SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
       WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
     `, this.id, video.videoId).all();
-    const month = video.publishedAt ? new Date((video.publishedAt + 8 * 3600) * 1000).toISOString().slice(0, 7) : '日期不明';
-    const places = results.length ? results : [{listId: LOOSE, title: month, inside: '未分類'}];
+    const places = results.length ? results : [{listId: LOOSE, title: monthOf(video.publishedAt), inside: UNSORTED}];
     const left = places.filter(({listId}) => !done.gdrive.lists?.includes(listId));
     if (left.length) await this.openHome();
     for (const place of left) {

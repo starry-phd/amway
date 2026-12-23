@@ -30,7 +30,7 @@ function world() {
   };
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
   const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》#健康","mediaType":${video.type || 4},
-    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
+    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},${video.md5 ? `"md5Sum":"${video.md5}",` : ''}"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
     return `{"object":[${videos.slice(from, from + w.page).map(object).join(',')}],"${flag}":${rest ? 1 : 0},"lastBuffer":"b${rest ? from + w.page : from}"}`;
@@ -1045,6 +1045,49 @@ test('files saved before are moved into the folders of their collections, withou
   await w.tick(); await w.tick();
   assert.deepEqual(['video', 'cover'].map(kind => w.drive.path(w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(1))).split('/')[1]), ['健康', '健康']);
   assert.ok(!w.drive.files.some(({shortcutDetails}) => shortcutDetails));
+});
+
+test('the same file is saved and uploaded once, and the first copy is shown', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.collection('健康说'); w.collection('纽崔莱');
+  const long = '每天早上起床以後先喝一杯溫開水';
+  w.add(1, ['健康说'], {md5: 'aa'}); w.add(2, ['纽崔莱'], {md5: 'aa'}); w.add(3, [], {md5: 'bb'}); // 1 和 2 是同一個檔案
+  w.add(4, [], {md5: 'cc', seconds: 60, title: long}); w.add(5, [], {md5: 'dd', seconds: 60, title: long}); // 說明和長度一樣，檔案不同
+  w.add(6, [], {md5: 'ee', seconds: 61, title: long}); w.add(7); w.add(8); // 長度不同；沒有指紋
+  const id = await add({publish: true}), repeats = async source => (await w.api('GET', `/api/sync/${source}/repeats`)).repeats;
+  await w.tick(); await w.tick();
+  const source = await read(), statuses = async () => (await w.rows("SELECT videoId FROM downloadstarry_sync_videos WHERE status = 'skipped' ORDER BY videoId")).map(row => row.videoId);
+  assert.deepEqual([source.repeats, source.backup.done, source.backup.total, source.count.total, w.drive.videos().length, w.uploads.youtube.length], [{same: 1, alike: 1}, 7, 7, 7, 7, 7]);
+  const found = await repeats(id), [skipped] = await statuses(), first = [idOf(1), idOf(2)].find(video => video !== skipped);
+  assert.deepEqual(found.map(({id: video, same, saved}) => [video, same, saved]), [[skipped, true, false], [found[1].id, false, true]]);
+  const file = w.drive.videos().find(({appProperties}) => appProperties.video === first);
+  assert.deepEqual([found[0].first.account, found[0].first.folder, found[0].first.url.includes(file.id)], ['安利', `微信安利君／${w.drive.path(file).split('/')[1]}`, true]);
+  // 兩份在不同的合集：檔案放一個，另一個放捷徑；兩份播放清單都有。
+  assert.equal(w.drive.files.filter(({shortcutDetails}) => shortcutDetails?.targetId === file.id).length, 1);
+  assert.equal(w.items.length, 2);
+  assert.equal(new Set(w.items.map(({playlistId}) => playlistId)).size, 2);
+  assert.equal(new Set(w.items.map(({videoId}) => videoId)).size, 1);
+  assert.equal((await w.api('GET', `/api/sync/${id}/videos?state=excluded`)).videos[0].id, skipped);
+  assert.equal((await w.api('GET', '/api/sync/nope/repeats')).code, 404);
+
+  // 這個功能之前就存好的：兩份都留著，只列出來。
+  const {puts} = w.drive;
+  await w.rows('DELETE FROM downloadstarry_sync_marks RETURNING 1'); await w.rows('DELETE FROM downloadstarry_sync_repeats RETURNING 1');
+  await w.rows(`UPDATE downloadstarry_sync_videos SET status = 'done', done = '{"gdrive":{"id":"old","url":"https://old","lists":["x"]}}' WHERE videoId = '${skipped}' RETURNING 1`);
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.compared') RETURNING 1");
+  await w.tick();
+  assert.deepEqual([(await repeats(id)).map(({same, saved}) => [same, saved]), await statuses(), w.drive.puts], [[[true, true], [false, true]], [], puts]);
+
+  // 另一個帳號也有同樣的檔案，知道是哪個帳號、放在哪裡。
+  const {tikhub} = w;
+  w.tikhub = (path, body) => body?.share_url?.endsWith('/OTHER1') ? new Response('{"code":200,"params":{},"data":{"id":"1","username":"v2_other@finder","nickname":"纽崔莱","title":"x"}}') : tikhub(path, body);
+  const other = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
+  await w.tick(); await w.tick();
+  const copies = (await repeats(other)).filter(({same}) => same);
+  assert.deepEqual([copies.length, copies.every(item => !item.saved && item.first.account === '安利' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
+  await w.api('DELETE', `/api/sync/${id}`);
+  assert.deepEqual((await repeats(other)).map(({first: gone}) => gone), Array((await repeats(other)).length).fill(null));
+  assert.deepEqual(await w.rows(`SELECT * FROM downloadstarry_sync_marks WHERE sourceId = '${id}'`), []);
 });
 
 test('failed backups never hold back the uploads, and are given up after three tries', async () => {

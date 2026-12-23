@@ -42,6 +42,11 @@ const TABLES = [
   // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,
+  // 重複的影片（worker/repeats.js）。marks：每一種檔案指紋或說明，第一份是哪一支；repeats：和第一份重複的影片，exact 是檔案完全相同。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_marks (
+    userId TEXT NOT NULL, mark TEXT NOT NULL, sourceId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (userId, mark)) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_repeats (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, exact INTEGER NOT NULL, ofSource TEXT NOT NULL, ofVideo TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
   // 把帳號的影片全部改成私人（hide）或恢復（restore）的進度，見 worker/privacy.js；doneAt 是 0 表示還在進行。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_changes (
     sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,

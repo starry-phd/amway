@@ -301,11 +301,30 @@ function lane(name, {done, total}, {live, held, note = []}, ...more) {
     h('span', {className: 'tally'}, h('b', {}, String(done)), `／${total}`), bar, note.length > 0 && h('p', {}, note), more);
 }
 
+const day = seconds => seconds ? new Date(seconds * 1000).toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric'}) : '日期不明';
+const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+const place = ({first}) => !first ? ['原本的帳號已經移除，檔案還在你的雲端硬碟。'] : !first.folder ? [`已經有了：「${first.account}」的同一支，還沒存好。`]
+  : [`已經有了：${first.folder}（${day(first.publishedAt)}）`, first.url && h('a', {className: 'btn small', href: first.url, target: '_blank', rel: 'noopener'}, '打開舊檔')];
+
+/** 列出重複的影片，以及先存的那一份放在哪裡。 */
+async function showRepeats(source) {
+  const {repeats} = await api(`/api/sync/${source.id}/repeats`);
+  const part = (title, note, found) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 支）`), h('p', {}, note), h('ul', {className: 'repeats'}, found.map(item =>
+    h('li', {}, h('strong', {}, item.title), h('span', {}, `${day(item.publishedAt)}・${clock(item.duration)}`), h('p', {}, place(item)))))];
+  dialog('重複的影片', part('檔案完全相同', '沒有再存，也不會再上傳。', repeats.filter(({same, saved}) => same && !saved)), part('檔案完全相同，之前已經存了兩份', '兩份都留著，不需要的可以自己刪。', repeats.filter(({same, saved}) => same && saved)),
+    part('疑似重複', '說明和長度相同，但檔案不同，可能是重新剪過的，所以兩支都會存。', repeats.filter(({same}) => !same)));
+}
+
+function repeatsButton(source) {
+  const {same, alike} = source.repeats, again = button([same > 0 && `重複 ${same} 支`, alike > 0 && `疑似重複 ${alike} 支`].filter(Boolean).join('、'), () => busy(again, () => showRepeats(source)));
+  return same + alike > 0 && again;
+}
+
 function driveLane(source) {
   const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', hours = backup.hourly >= 20 && Math.ceil(backup.left / backup.hourly);
   const {listing} = source;
   const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
-  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`));
+  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
 }
 
 function platformLane(name, source) {

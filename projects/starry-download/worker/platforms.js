@@ -165,7 +165,7 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, send
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
       name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...(hidden ? [hidden] : [])],
-      languages: ['zh-Hant'], locations: [], bid: ODYSEE_BID, release_time: Math.floor(Date.now() / 1000), channel_id: account.channelId,
+      languages: ['zh-Hant'], locations: [], bid: ODYSEE_BID, release_time: publishedIn(metadata.description) || Math.floor(Date.now() / 1000), channel_id: account.channelId,
       ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true, preview: false, file_path: uploaded.replace(/\/$/, ''),
     },
   })});
