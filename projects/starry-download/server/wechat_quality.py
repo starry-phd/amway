@@ -7,11 +7,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Callable
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 HEADERS = {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'}
-# 影片資訊（moov）放在檔案開頭，讀這麼多就夠量出解析度。
+# 微信轉檔過的版本把影片資訊（moov）放在檔案開頭，讀這麼多就夠量出解析度。
 HEAD_BYTES = 4 * 1024 * 1024
+# 作者上傳的原始檔常把影片資訊放在最後面，要另外讀。
+TAIL_BYTES = 32 * 1024 * 1024
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1'}
 
 
@@ -40,31 +43,62 @@ def _probe(source: str, *, remote: bool = True) -> dict | None:
             'bitrate': int(float(info.get('bit_rate') or 0)), 'duration': float(info.get('duration') or 0)}
 
 
+def _tail_start(head: bytes, size: int) -> int | None:
+    """影片資訊不在開頭時，回傳它可能開始的位置（影像資料 mdat 的後面）。"""
+    at = 0
+    while at + 16 <= len(head):
+        length, kind = int.from_bytes(head[at:at + 4], 'big'), head[at + 4:at + 8]
+        if length == 1:  # 超過 4 GB 的寫法
+            length = int.from_bytes(head[at + 8:at + 16], 'big')
+        if kind == b'moov' or length < 8:
+            return None
+        at += length
+    return at if at < size and size - at <= TAIL_BYTES else None
+
+
+def _read(url: str, first: int, last: int) -> bytes:
+    with urlopen(Request(url, headers={**HEADERS, 'Range': f'bytes={first}-{last}'}), timeout=15) as response:
+        return response.read(last - first + 1)
+
+
 def _probe_locked(url: str, size: int, unlock: Callable[[Path], object]) -> dict:
-    """加密的版本不能直接量：先讀開頭一段，解開後再量。"""
+    """加密的版本不能直接量：先讀開頭一段，解開後再量。只有開頭加密，後面可以直接讀。"""
     with TemporaryDirectory() as folder:
         head = Path(folder) / 'head.mp4'
-        with urlopen(Request(url, headers={**HEADERS, 'Range': f'bytes=0-{HEAD_BYTES - 1}'}), timeout=15) as response:
-            head.write_bytes(response.read(HEAD_BYTES))
+        head.write_bytes(_read(url, 0, min(size, HEAD_BYTES) - 1))
         unlock(head)
+        tail = _tail_start(head.read_bytes(), size)
+        if tail is not None:
+            with head.open('r+b') as file:  # 中間沒讀的部分留空，不佔磁碟空間
+                file.seek(tail)
+                file.write(_read(url, tail, size - 1))
         found = _probe(str(head), remote=False)
     # 只有開頭一段，流量要用完整大小換算。
     return {**found, 'bitrate': int(size * 8 / found['duration']) if found['duration'] else 0}
 
 
-def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] | None = None) -> list[dict]:
-    """candidates 是 (來源名稱, 網址)。回傳量得到的版本，畫質最高的排最前面。unlock 會就地解開加密的檔案。"""
+def _why(error: Exception) -> str:
+    """給使用者看的簡短原因；不含網址，裡面有授權。"""
+    return f'HTTP {error.code}' if isinstance(error, HTTPError) else type(error).__name__
+
+
+def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] | None = None, missed: dict[str, str] | None = None) -> list[dict]:
+    """candidates 是 (來源名稱, 網址)。回傳量得到的版本，畫質最高的排最前面。unlock 會就地解開加密的檔案；missed 會記下量不到的版本與原因。"""
+    missed = {} if missed is None else missed
+
     def peek(item):
         try:
             return (*item, *_peek(item[1]))
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            missed[item[0]] = _why(error)
             return (*item, 0, False)
 
     def probe(item):
         name, url, size, _playable = item
         try:
             return {'name': name, 'url': url, 'size': size, **(_probe_locked(url, size, unlock) if unlock else _probe(url))}
-        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
+            missed[name] = _why(error)
             return None
 
     if not candidates:

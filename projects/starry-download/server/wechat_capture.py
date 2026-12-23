@@ -54,7 +54,8 @@ def resolve(url: str) -> dict:
         except wechat.WeChatError:
             raise ValueError('wrong key') from None
 
-    versions = wechat_quality.measure(_candidates(item), unlock)
+    missed: dict[str, str] = {}
+    versions = wechat_quality.measure(_candidates(item), unlock, missed)
     fitting = [version for version in versions if version['size'] <= MAX_BYTES] or versions
     if not fitting:
         if item['time'] and not wechat_quality.reachable(item['url']):
@@ -76,7 +77,7 @@ def resolve(url: str) -> dict:
             {'key': f'versions.{index}', 'label': '採用的畫質' if version is best else f'其他畫質 {index}',
              'value': f"{wechat_quality.label(version)}（{version['name']}）", 'youtube': SAVED, 'basic': False}
             for index, version in enumerate([best, *(other for other in versions if other is not best)])
-        ],
+        ] + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
         '_resolution': wechat_quality.label(best), 'duration': round(best['duration']) or None,
         'ext': 'mp4', 'url': best['url'], 'http_headers': dict(wechat_quality.HEADERS), 'extractor': 'wechat', 'webpage_url': item['url'],
         '_wechat_decode_key': item['key'], '_wechat_encrypted_bytes': None,

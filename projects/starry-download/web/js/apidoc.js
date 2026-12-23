@@ -28,27 +28,53 @@ async function runJob(request) {
   return job;
 }
 
-// 一鍵：貼上連結 → 下載 → 連同封面上傳到 YouTube
-async function linkToYouTube(url, options = {}) {
-  const info = await call('/api/info', {url});
-  const video = await runJob({url, kind: 'video'});
-  const cover = await runJob({url, kind: 'youtube-cover'}).catch(() => null);
-  const response = await fetch(API + '/api/youtube', {
+// 上傳到一個平台。回應是逐行 JSON，最後一行是結果
+async function upload(platform, body) {
+  const response = await fetch(API + (platform === 'youtube' ? '/api/youtube' : '/api/publish/' + platform), {
     method: 'POST',
     headers: {Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      jobId: video.id, coverJobId: cover ? cover.id : '',
-      title: info.youtube.title,
-      description: [info.youtube.caption, info.youtube.notes].filter(Boolean).join('\\n\\n'),
-      tags: info.youtube.tags, recordingDate: info.youtube.recording_date,
-      privacy: 'private', ...options,
-    }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error((await response.json()).error);
-  // 回應是逐行 JSON，最後一行是結果
   const last = JSON.parse((await response.text()).trim().split('\\n').at(-1));
   if (last.type !== 'done') throw new Error(last.error);
-  return last; // {videoId, privacy, publishAt, playlist, cover}
+  return last;
+}
+
+// 一鍵：貼上連結 → 用最高畫質下載 → 連同封面同時上傳到選好的平台
+// playlist 是播放清單名稱，沒有就自動建立；不需要就留空
+async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee', 'facebook'], privacy = 'unlisted', playlist = '', title} = {}) {
+  const info = await call('/api/info', {url, original: true});
+  const media = info.source || url;
+  const video = await runJob({url: media, kind: 'video'});
+  const cover = await runJob({url: media, kind: 'youtube-cover'}).catch(() => null);
+  const draft = info.youtube;
+  let playlistId = '';
+  if (playlist && platforms.includes('youtube')) {
+    const {playlists} = await call('/api/youtube');
+    const found = playlists.find(item => item.title === playlist) || await call('/api/youtube/playlists', {title: playlist, privacy});
+    playlistId = found.id;
+  }
+  const body = {
+    jobId: video.id, coverJobId: cover ? cover.id : '', title: title || draft.title,
+    description: [draft.caption, draft.notes].filter(Boolean).join('\\n\\n'), tags: draft.tags, recordingDate: draft.recording_date, privacy,
+  };
+  const results = await Promise.allSettled(platforms.map(platform =>
+    upload(platform, platform === 'youtube' ? {...body, playlistId} : {...body, ...(playlist && {playlist: {title: playlist, privacy}})})));
+  // {youtube: {ok: true, videoId, …}, gjw: {ok: false, error: '原因'}, …}
+  return Object.fromEntries(platforms.map((platform, index) => [platform,
+    results[index].status === 'fulfilled' ? {ok: true, ...results[index].value} : {ok: false, error: results[index].reason.message}]));
+}
+
+// 取得某個同步帳號已經上傳的全部影片（含各平台網址），用來顯示在自己的 App
+async function syncedVideos(sourceId, list = '') {
+  const videos = [];
+  for (let page = 1, more = true; more; page++) {
+    const data = await call('/api/sync/' + sourceId + '/videos?status=done&page=' + page + '&list=' + encodeURIComponent(list));
+    videos.push(...data.videos);
+    more = data.more;
+  }
+  return videos;
 }`;
 }
 
@@ -56,9 +82,13 @@ export function guide(origin, key) {
   return `# 繁星捕手 API 串接說明
 
 網址：${origin}
+最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
+更新日期：2026-12-23
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
 格式：請求與回應都是 JSON（Content-Type: application/json）。失敗時回傳 {"error": "原因"}，狀態碼 4xx／5xx。
 權限：這把金鑰等於頻道擁有者本人，可以使用全部功能，沒有每分鐘次數限制。瀏覽器跨網域呼叫（CORS）已開放。
+    只有「更換帳號憑證」要在網站的設定頁操作：連接或中斷上傳平台、更換 TikHub 金鑰、建立或撤銷 API 金鑰。連接好之後，API 就能直接使用。
+測試金鑰：GET /api/session → {member: {name, avatar, isOwner}}，isOwner 是 true 就代表可以使用全部功能
 排隊：同時處理 2 個下載工作，最多 8 個排隊；額滿回 429，請稍後重試。單一檔案上限 512 MB。
 
 ## 金鑰放哪裡
@@ -118,25 +148,36 @@ POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
 ## 微信自動同步
-每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，只能在設定頁貼上）。
+每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
 GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, pauses, error, reading}]}
-POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "perDay", "order"} 加入帳號，先讀清單，等 start 才上傳
-POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, perDay（1～80）, order: new｜old, loose, hours}}
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
+POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
     targets：youtube、gjw、odysee、facebook；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+    skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
+    count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
+GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, status, error, lists: [合集 id], links: [{platform, url}]}], page, more}
+    帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
+    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是短影片、圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁
+POST   /api/library          {"list": "history", "url", "title", "thumbnail", "kind", "quality"} 新增一筆紀錄；list 是 favorites 時加入收藏
+    用 API 下載或上傳不會自動寫進紀錄，要讓它出現在網站的紀錄裡，請自己加這一筆（kind：video、audio、upload…；upload 的 quality 填平台名稱，用「、」分開）
+DELETE /api/library          {"list": "history", "id"} 或 {"list": "favorites", "url"}
 POST   /api/reports          {"url", "note"} 回報無法下載的連結
 GET    /api/reports          → 所有回報
+POST   /api/reports/{id}     {"status": new｜in_progress｜resolved} 更新處理狀態
 
 ## 範例（JavaScript，Node.js 18 以上）
 ${example(origin, key)}
 
 // 使用方式
-// await linkToYouTube('https://weixin.qq.com/sph/你的影片', {privacy: 'unlisted', playlistId: ''});
+// await linkToPlatforms('https://weixin.qq.com/sph/你的影片', {platforms: ['youtube', 'gjw'], privacy: 'unlisted', playlist: '微信安利君 紐崔萊'});
+// const {sources} = await call('/api/sync'); await syncedVideos(sources[0].id);
 `;
 }
 

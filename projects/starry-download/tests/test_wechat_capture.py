@@ -142,3 +142,46 @@ def test_expired_cloud_addresses_do_not_mention_the_pc_tool(monkeypatch):
         with pytest.raises(wechat.WeChatError, match=words) as raised:
             wechat_capture.resolve(f'{LINK}&time=1786575601')
         assert 'res-downloader' not in str(raised.value)
+
+
+@pytest.mark.parametrize('where', ['start', 'end'])
+def test_original_file_is_measured_wherever_its_index_is(tmp_path, monkeypatch, where):
+    """作者上傳的原始檔常把影片資訊放在最後面；以前量不到，就會改用微信壓縮過的版本。"""
+    source = tmp_path / 'a.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=25:duration=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '4M',
+                    *(['-movflags', '+faststart'] if where == 'start' else []), str(source)], check=True)
+    data = bytearray(source.read_bytes())
+    prefix = wechat._WECHAT_ENCRYPTED_PREFIX_BYTES
+    assert len(data) > prefix * 3 and (data.find(b'moov') < 200) is (where == 'start')
+    data[:prefix] = bytes(a ^ b for a, b in zip(data[:prefix], wechat._isaac64_keystream(123, prefix)))
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if 'denied' in self.path:
+                return self.send_error(403)
+            first, last = (int(value) for value in self.headers['Range'][6:].split('-'))
+            body = bytes(data[first:last + 1])
+            asked.append(len(body))
+            self.send_response(206)
+            self.send_header('Content-Range', f'bytes {first}-{first + len(body) - 1}/{len(data)}')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_):
+            pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(wechat_quality, 'HEAD_BYTES', prefix * 2)
+    monkeypatch.setenv('no_proxy', '127.0.0.1')
+    missed = {}
+    try:
+        base = f'http://127.0.0.1:{server.server_port}'
+        found = wechat_quality.measure([('原始', f'{base}/a'), ('xWT111', f'{base}/denied')], lambda path: wechat.decrypt_file(path, '123'), missed)
+    finally:
+        server.shutdown()
+    assert [(item['name'], item['width'], item['height'], item['size'], round(item['duration'])) for item in found] == [('原始', 1920, 1080, len(data), 2)]
+    assert missed == {'xWT111': 'HTTP 403'}
+    assert sum(asked) < len(data)  # 只讀頭尾，不下載整支影片

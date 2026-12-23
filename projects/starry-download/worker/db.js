@@ -23,7 +23,7 @@ const TABLES = [
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_members_video ON downloadstarry_sync_members(sourceId, videoId)',
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_videos (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, nonce TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', publishedAt INTEGER NOT NULL DEFAULT 0,
-    fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
+    duration INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
     nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
   // 清單查詢附上的下載網址，過期就清空；page 是這支影片在帳號清單的哪一頁（NULL 是還不知道）。

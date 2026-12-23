@@ -28,7 +28,7 @@ function world() {
   };
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
   const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{"description":"《${video.title}》#健康","mediaType":${video.type || 4},
-    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,"mediaType":${video.type || 4},"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
+    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
     return `{"object":[${videos.slice(from, from + w.page).map(object).join(',')}],"${flag}":${rest ? 1 : 0},"lastBuffer":"b${rest ? from + w.page : from}"}`;
@@ -60,7 +60,7 @@ function world() {
       assert.deepEqual([about.get('key'), about.get('formats'), about.get('author')], ['18446744073709551615', 'xWT111', '安利']);
       const title = about.get('title').match(/《(.+?)》/)[1];
       if (w.broken?.(title)) return Response.json({error: '這份視頻號資料已經過期'}, {status: 502});
-      return Response.json({title: about.get('title'), thumbnail: 'https://c', youtube: {title: `《${title}》`, caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: ['健康'], recording_date: '2026-08-01'}});
+      return Response.json({title: about.get('title'), duration: w.videos.find(video => video.title === title).measured ?? null, thumbnail: 'https://c', youtube: {title: `《${title}》`, caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: ['健康'], recording_date: '2026-08-01'}});
     }
     if (url.pathname === '/api/jobs') {
       w.jobs.push(body.kind);
@@ -479,6 +479,55 @@ test('a video added to a collection after it was uploaded is filed', async () =>
   await w.api('POST', `/api/sync/${id}`, {action: 'check'});
   await w.tick();
   assert.deepEqual([w.uploads.youtube.length, w.items.map(({videoId}) => videoId)], [1, ['yt1']]);
+});
+
+test('short videos are left out, and the length can be changed at any time', async () => {
+  for (const name of ['纽崔莱', '短片']) w.collection(name);
+  w.add(1, ['纽崔莱'], {seconds: 41}); w.add(2, ['纽崔莱', '短片'], {seconds: 40}); w.add(3, ['短片'], {seconds: 12}); w.add(4, [], {measured: 30.4}); w.add(5, [], {measured: 300});
+  const id = await add();
+  let source = await read();
+  assert.equal(source.settings.skipSeconds, 40);
+  assert.deepEqual([source.count.total, source.count.short, source.lists.map(({total}) => total)], [3, 2, [1, 0]]); // 清單沒有寫長度的，下載前才知道
+  await start(id);
+  await w.tick();
+  await w.tick();
+  source = await read();
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片5》', '《影片1》']);
+  assert.deepEqual([source.count.total, source.count.done, source.count.waiting, source.count.short, w.jobs.filter(kind => kind === 'video').length], [2, 2, 0, 3, 2]);
+  assert.ok(!w.playlists.some(({title}) => title.includes('短片'))); // 只有短影片的合集不建立播放清單
+
+  await w.api('POST', `/api/sync/${id}`, {settings: {skipSeconds: 20}});
+  await w.tick();
+  assert.deepEqual(w.uploads.youtube.slice(2).map(({title}) => title), ['《影片4》', '《影片2》']);
+  source = await w.api('POST', `/api/sync/${id}`, {settings: {skipSeconds: 0}});
+  assert.deepEqual([source.count.total, source.count.short, source.count.waiting], [5, 0, 1]);
+  for (const [given, kept] of [[-5, 0], [99999, 3600], ['', 3600], ['abc', 3600], [25.4, 25]]) {
+    assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {skipSeconds: given}})).settings.skipSeconds, kept);
+  }
+});
+
+test('another app can read every video and where it was uploaded, with an API key', async () => {
+  w.collection('纽崔莱');
+  w.add(1, ['纽崔莱'], {seconds: 90}); w.add(2, [], {seconds: 5}); w.add(3, ['纽崔莱'], {seconds: 200});
+  const id = await add();
+  await start(id);
+  await w.tick();
+  const {key} = await w.api('POST', '/api/keys', {name: '行動大學'});
+  const call = async (path, headers = {Authorization: `Bearer ${key}`, Origin: 'https://other.example'}) => {
+    const response = await handle(new Request(`https://download.starry.phd${path}`, {headers}), w.env, {waitUntil: () => {}});
+    return {code: response.status, origin: response.headers.get('Access-Control-Allow-Origin'), ...await response.json()};
+  };
+  const all = await call(`/api/sync/${id}/videos`);
+  assert.deepEqual([all.code, all.origin, all.page, all.more], [200, '*', 1, false]);
+  assert.deepEqual(all.videos.map(({id: video, status, duration}) => [video, status, duration]), [[idOf(3), 'done', 200], [idOf(2), 'skipped', 5], [idOf(1), 'done', 90]]);
+  assert.deepEqual(all.videos[0], {id: idOf(3), title: '《影片3》', publishedAt: '2026-08-04T07:00:01+08:00', duration: 200, status: 'done', error: '', lists: [w.collections[0].id], links: [{platform: 'youtube', url: 'https://youtu.be/yt1'}]});
+  assert.deepEqual((await call(`/api/sync/${id}/videos?status=skipped`)).videos.map(({id: video}) => video), [idOf(2)]);
+  assert.equal((await call(`/api/sync/${id}/videos?list=${w.collections[0].id}`)).videos.length, 2);
+  assert.equal((await call(`/api/sync/${id}/videos?page=2`)).videos.length, 0);
+  assert.equal((await call(`/api/sync/${id}/videos?status=x`)).code, 400);
+  assert.equal((await call(`/api/sync/${id}`)).name, '安利');
+  assert.equal((await call(`/api/sync/${id}/videos`, {})).code, 401);
+  assert.equal((await call('/api/sync/00000000-0000-0000-0000-000000000000/videos')).code, 404);
 });
 
 test('pausing stops everything, and removing keeps the uploads', async () => {

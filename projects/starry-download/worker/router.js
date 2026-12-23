@@ -1,6 +1,7 @@
 /**
  * 只有 /api、/auth 與不存在的頁面會進到這裡；網頁檔案由 Cloudflare 直接從最近的節點送出。
  */
+import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
 import {callContainer, containerRoute} from './container.js';
 import {listDetails, saveDetails} from './details.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
@@ -12,7 +13,7 @@ import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
-import {addSource, changeLists, changeSource, readKey, readSources, removeKey, removeSource, saveKey} from './sources.js';
+import {addSource, changeLists, changeSource, readKey, readSource, readSources, readVideos, removeKey, removeSource, saveKey} from './sources.js';
 import {createPlaylist, uploadToYouTube, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
@@ -61,12 +62,12 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const source = path.match(/^\/api\/sync\/([0-9a-f-]{36})(\/lists)?$/);
-  if (source && ['POST', 'DELETE'].includes(request.method)) {
-    const member = await requireOwner(request, env);
-    if (source[2] && request.method === 'POST') return changeLists(request, env, member, source[1]);
-    if (!source[2]) return request.method === 'POST' ? changeSource(request, env, ctx, member, source[1]) : removeSource(env, member, source[1]);
-  }
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos))?$/) || [];
+  const action = sourceId && {
+    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env),
+    'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'DELETE ': removeSource.bind(null, env),
+  }[`${request.method} ${part}`];
+  if (action) return action(await requireOwner(request, env), sourceId);
 
   const target = path.match(/^\/api\/publish\/([a-z]+)$/)?.[1];
   if (target && request.method === 'POST' && isPlatform(target)) {
@@ -104,6 +105,10 @@ export async function handle(request, env, ctx) {
   if (url.pathname === '/auth/callback') return loginCallback(request, env);
   if (url.pathname.startsWith('/api/')) {
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
+    // 串接說明的固定網址，內容和設定頁相同，沒有金鑰，任何人都能讀。
+    if (request.method === 'GET' && url.pathname === '/api/docs') {
+      return new Response(guide(url.origin, KEY_PLACEHOLDER), {headers: {...CORS, 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-cache'}});
+    }
     const response = await api(request, env, ctx, url.pathname).catch(error => {
       if (error instanceof HttpError) return json({error: error.message, ...(error.code && {code: error.code})}, error.status);
       console.error(request.method, url.pathname, error);

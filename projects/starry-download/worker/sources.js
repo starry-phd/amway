@@ -1,7 +1,7 @@
 /** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
-import {DEFAULTS, included, listTitle, tick} from './sync.js';
+import {DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
 
 const TARGETS = new Set(DEFAULTS.targets);
@@ -17,6 +17,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
   next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
+  next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
   return next;
 }
 
@@ -57,32 +58,35 @@ const owned = async (env, member, id) => {
 
 async function describe(env, row, now = Date.now()) {
   const db = env.STARRY_ID_DB, settings = {...DEFAULTS, ...JSON.parse(row.settings)}, state = JSON.parse(row.state);
-  const [counts, lists, recent] = await db.batch([
+  const [counts, lists, recent, shorts] = await db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed,
-        SUM(v.uploadedAt > ?) AS today FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings.loose)}
+        SUM(v.uploadedAt > ?) AS today FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)}
     `).bind(now - 86400000, row.id),
     db.prepare(`
       SELECT l.*, (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
-        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND v.status = 'done') AS done
+        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND v.status = 'done' AND NOT ${short(settings)}) AS done,
+        (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
+        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND ${short(settings)}) AS short
       FROM downloadstarry_sync_lists l WHERE l.sourceId = ? ORDER BY l.position, l.name
     `).bind(row.id),
     db.prepare(`
       SELECT videoId, title, status, error, done, publishedAt, updatedAt FROM downloadstarry_sync_videos v
       WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
     `).bind(row.id),
+    db.prepare(`SELECT COUNT(*) AS short FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND ${short(settings)}`).bind(row.id),
   ]);
-  const count = Object.fromEntries(Object.entries(counts.results[0]).map(([name, value]) => [name, Number(value) || 0]));
+  const count = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
     indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed, count,
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
-    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: list.total, done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
+    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {
       const states = Object.entries(JSON.parse(video.done));
       return {
         id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
-        links: states.filter(([, item]) => item.url).map(([platform, item]) => ({platform, url: item.url})),
+        links: linksOf(video.done),
         notes: states.filter(([, item]) => item.note).map(([, item]) => item.note),
       };
     }),
@@ -98,6 +102,32 @@ export async function readSources(env, member) {
 }
 
 const answer = async (env, member, id) => json(await describe(env, await owned(env, member, id)));
+export const readSource = answer;
+
+const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : null;
+const linksOf = done => Object.entries(JSON.parse(done)).filter(([, item]) => item.url).map(([platform, item]) => ({platform, url: item.url}));
+
+/** 帳號裡的每一支影片，以及在各平台的網址。給其他 App 顯示影片用。 */
+export async function readVideos(request, env, member, id) {
+  const row = await owned(env, member, id), settings = {...DEFAULTS, ...JSON.parse(row.settings)};
+  const query = new URL(request.url).searchParams, page = within(query.get('page'), 1, 10000, 1), size = 100;
+  const status = query.get('status'), list = query.get('list');
+  if (status && !['waiting', 'working', 'done', 'failed', 'skipped'].includes(status)) throw new HttpError(400, 'status 只能是 waiting、working、done、failed、skipped');
+  const {results} = await env.STARRY_ID_DB.prepare(`
+    SELECT * FROM (
+      SELECT v.videoId, v.title, v.publishedAt, v.duration, v.error, v.done, CASE WHEN v.status = 'done' OR (${included(settings)}) THEN v.status ELSE 'skipped' END AS status,
+        (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1 AND (?2 = '' OR EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
+    ) WHERE ?3 = '' OR status = ?3 ORDER BY publishedAt DESC, videoId DESC LIMIT ?4 OFFSET ?5
+  `).bind(id, list || '', status || '', size + 1, (page - 1) * size).all();
+  return json({
+    videos: results.slice(0, size).map(video => ({
+      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, status: video.status, error: video.error,
+      lists: JSON.parse(video.lists), links: linksOf(video.done),
+    })),
+    page, more: results.length > size,
+  });
+}
 
 /** 按下按鈕後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
 const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));

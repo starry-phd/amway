@@ -75,9 +75,10 @@ function toVideo(item, known = {}) {
   const cover = withToken(media.fullCoverUrl || media.coverUrl || media.thumbUrl, media.fullCoverUrl ? media.fullCoverUrlToken : media.coverUrl ? media.coverUrlToken : media.thumbUrlToken);
   const url = secure(withToken(media.url, media.urlToken));
   const type = Number(media.mediaType ?? about.mediaType);
+  const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
     id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), title: description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
-    isVideo: !type || type === 4,
+    isVideo: !type || type === 4, duration,
     link: url && `${url}#${new URLSearchParams({
       key: media.decodeKey ?? '', title: description.slice(0, 1500), cover: secure(cover), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
       formats: (media.spec || []).map(spec => spec.fileFormat).filter(Boolean).join(','),

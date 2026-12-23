@@ -61,6 +61,13 @@ function sourceCard(source, onremove) {
   const perDay = h('select', {onchange: () => save({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => a - b).map(value => h('option', {value}, `${value} 支`)));
   perDay.value = source.settings.perDay;
+  const skip = h('input', {type: 'number', min: 0, max: 3600, step: 1, inputMode: 'numeric', value: source.settings.skipSeconds, onchange: () => {
+    if (skip.value === '' || !skip.checkValidity()) {
+      skip.value = source.settings.skipSeconds;
+      return toast('請填 0 到 3600 的整數', 'bad');
+    }
+    return save({skipSeconds: Number(skip.value)});
+  }});
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => save({loose: loose.checked})});
 
   const lists = h('ul', {className: 'sync-lists'});
@@ -94,11 +101,11 @@ function sourceCard(source, onremove) {
 
   function update(next) {
     source = next;
-    const {total, done, waiting, failed, today} = source.count;
+    const {total, done, waiting, failed, today, short} = source.count;
     const [label, tone] = state(source);
     badge.textContent = label;
     badge.dataset.tone = tone;
-    numbers.replaceChildren(h('strong', {}, String(done)), `／${total} 支${today ? `・24 小時內 ${today} 支` : ''}`);
+    numbers.replaceChildren(h('strong', {}, String(done)), `／${total} 支${today ? `・24 小時內 ${today} 支` : ''}${short ? `・略過短影片 ${short} 支` : ''}`);
     meter.max = Math.max(1, total);
     meter.value = done;
     meter.hidden = !total;
@@ -132,6 +139,7 @@ function sourceCard(source, onremove) {
         choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
         choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
+        h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
         h('label', {className: 'field'}, h('span', {}, '播放清單名稱的開頭'), prefix),
         h('label', {className: 'check'}, loose, '沒有放進合集的影片也要同步'))),
     h('details', {}, listsTitle, lists), recentBox,

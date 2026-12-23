@@ -19,7 +19,7 @@ const ALL = ['youtube', 'gjw', 'odysee', 'facebook'];
 const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
 const TRIES = 3;
 const LINK_LIFE = 12 * HOUR; // 微信的下載網址大約一天有效
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 12, loose: true};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
@@ -39,10 +39,12 @@ export function nextQuotaReset(now = Date.now()) {
   return now + DAY - (hour * 3600 + minute * 60 + second) * 1000 + 5 * MINUTE;
 }
 
-/** 要同步的影片：至少屬於一個有勾選的合集；沒有合集的影片依設定。 */
-export const included = loose => `(EXISTS (
+/** 太短的影片，長度剛好等於設定值也算；不知道長度的先留著，下載前量到了再決定。 */
+export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Number(skipSeconds) || 0})`;
+/** 要同步的影片：夠長，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。 */
+export const included = settings => `NOT ${short(settings)} AND (EXISTS (
     SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
-    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${loose
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
     ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
 
 async function claim(env, id, lease, now = Date.now()) {
@@ -204,9 +206,9 @@ class Run {
     if (!videos.length) return [];
     const db = this.env.STARRY_ID_DB, now = Date.now();
     const added = await db.batch(videos.map(video => this.sql(`
-      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
-    `, this.id, video.id, video.nonce, video.title, video.publishedAt, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
     if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
     const joined = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
@@ -292,7 +294,7 @@ class Run {
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     return this.sql(`
       SELECT v.* FROM downloadstarry_sync_videos v
-      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? ${used >= this.settings.perDay ? 'AND v.fresh = 1' : ''} AND ${included(this.settings.loose)}
+      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? ${used >= this.settings.perDay ? 'AND v.fresh = 1' : ''} AND ${included(this.settings)}
       ORDER BY v.fresh DESC, v.publishedAt ${this.settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId LIMIT 1
     `, this.id, now).first();
   }
@@ -326,7 +328,7 @@ class Run {
         await this.upload(video, done, wanted, lists);
         if (wanted.some(name => done[name] && !done[name].error && !done[name].sending)) this.stumbles = 0;
       }
-      if (video.status === 'skipped') return;
+      if (video.status === 'skipped' || video.short) return;
       await this.file(video, done, lists);
     } catch (error) {
       if (tikhub.isAccountError(error)) {
@@ -407,6 +409,9 @@ class Run {
       if (!info.ok) throw fail(info.error || '無法解析影片');
       await this.keepLinks([detail]);
     }
+    if (!video.duration && info.duration) await this.update(video, {duration: Math.round(info.duration)});
+    video.short = video.duration > 0 && video.duration <= this.settings.skipSeconds;
+    if (video.short) return;
     const draft = info.youtube;
     await this.update(video, {title: draft.title || video.title, status: 'working'});
     const same = wanted.includes('youtube') && this.state.titles?.[plain(draft.title)];
