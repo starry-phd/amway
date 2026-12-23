@@ -2,7 +2,7 @@
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
 import {h, toast} from './dom.js';
-import {agree, firstRead, money, PRICE} from './pay.js';
+import {agree, firstRead, money, paid, PRICE} from './pay.js';
 import {busy, button, known, sourceCard} from './sync-card.js';
 
 export const TIKHUB = 'https://user.tikhub.io/';
@@ -39,7 +39,7 @@ export function syncSection(returned = new URLSearchParams()) {
     }, 'btn small'));
 
   const channel = h('input', {type: 'text', required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
-  const submit = h('button', {className: 'btn sun', type: 'submit'}, '加入帳號');
+  const submit = h('button', {className: 'btn sun', type: 'submit'}, paid('加入帳號'));
   const joined = /^UC/.test(returned.get('youtube')) ? returned.get('youtube') : '';
   let pending = Boolean(joined);
   const prefix = h('input', {type: 'text', maxLength: 60, value: '微信安利君'});
@@ -47,7 +47,7 @@ export function syncSection(returned = new URLSearchParams()) {
   const add = h('form', {className: 'sync-settings', onsubmit: event => {
     event.preventDefault();
     void busy(submit, async () => {
-      const answer = await agree({title: '加入帳號', every: '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '同意，讀取清單', notes: [
+      const answer = await agree({title: '加入帳號', every: '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '讀取清單', notes: [
         '向 TikHub 讀取這個帳號的影片清單，只收這一次。', '讀好後，影片會自動存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
       ]});
       if (answer !== 'pay') return;

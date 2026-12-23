@@ -11,8 +11,11 @@ export const range = (low, high = low) => [
   high > low && low * TWD >= 1 ? `約 ${twd(low)}～${Math.round(high * TWD).toLocaleString('zh-TW')}` : high * TWD < 1 ? twd(high) : `約 ${twd(high)}`,
 ];
 
+/** 會付費的按鈕，文字後面都要直接寫「需付費」。 */
+export const paid = label => [label, h('span', {className: 'fee'}, '需付費')];
+
 /**
- * 確認視窗。low、high 是美元，every 是多久花一次；free 是另一個不花錢的選擇。
+ * 確認視窗。low、high 是美元，every 是多久花一次；yes 是同意後要做的事，按鈕會寫成「同意付費，…」；free 是另一個不花錢的選擇。
  * 回傳 'pay' 同意付費、'free' 選了不花錢的，或空字串（取消、關掉視窗）。
  */
 export const agree = ({title, low, high, every = '', notes = [], yes, free = '', no = '取消'}) => new Promise(resolve => {
@@ -22,7 +25,7 @@ export const agree = ({title, low, high, every = '', notes = [], yes, free = '',
   const node = dialog(title,
     h('p', {className: 'price'}, every && `${every} `, h('strong', {}, usd), h('span', {}, `（${local}）`)),
     notes.length > 0 && h('ul', {className: 'effects'}, notes.map(note => h('li', {}, note))),
-    h('div', {className: free ? 'stack' : 'row ends'}, back, free && pick('free', free), pick('pay', yes, 'btn sun')));
+    h('div', {className: free ? 'stack' : 'row ends'}, back, free && pick('free', free), pick('pay', `同意付費，${yes}`, 'btn sun')));
   node.addEventListener('close', () => resolve(answer));
   back.focus();
 });

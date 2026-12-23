@@ -1,7 +1,7 @@
 /** 一個同步帳號的卡片，分兩個階段：先全部存到雲端硬碟，再由擁有者決定要把哪些傳到影音平台。 */
 import {api} from './api.js';
 import {dialog, h, icon, size, toast} from './dom.js';
-import {agree, CHECK_LIMIT, money, monthly, PRICE, readingLists} from './pay.js';
+import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, readingLists} from './pay.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
@@ -287,7 +287,7 @@ function confirmHide(source, run) {
 
 /** 自動檢查要付費，所以每次開啟或檢查得更頻繁都先問。 */
 const agreeToChecks = hours => agree({
-  title: '自動檢查新影片', every: '每個月', low: monthly(hours)[0], high: monthly(hours)[1], yes: '同意，打開',
+  title: '自動檢查新影片', every: '每個月', low: monthly(hours)[0], high: monthly(hours)[1], yes: '打開',
   notes: [`${CHECKS[hours] || `每 ${hours} 小時`}向 TikHub 查一次有沒有新影片，一次 ${money(PRICE)}。有新影片時要多查幾次，每次檢查最多 ${money(PRICE * CHECK_LIMIT)}。`, '找到新影片就自動存到雲端硬碟，下載不花錢。', '隨時可以關掉。'],
 });
 
@@ -322,9 +322,9 @@ export function sourceCard(source, onremove, redraw) {
     try { await post({settings: {checkHours: hours}, pay: true}); toast(hours ? '自動檢查已打開' : '自動檢查已關閉'); } catch (error) { update(source); toast(error.message, 'bad'); }
   };
   const often = h('select', {'aria-label': '多久檢查一次新影片', onchange: () => setChecks(Number(often.value))});
-  const checkNote = h('p'), checkOn = button('打開自動檢查', event => busy(event.currentTarget, () => setChecks(24)), 'btn sun');
-  const checkNow = button('現在檢查', event => busy(event.currentTarget, async () => {
-    const answer = await agree({title: '檢查新影片', low: PRICE, high: PRICE * CHECK_LIMIT, yes: '同意，現在檢查', notes: ['向 TikHub 查有沒有新影片，每查一次 US$0.01。沒有新影片時只查一兩次。', '找到的新影片會存到雲端硬碟，下載不花錢。']});
+  const checkNote = h('p'), checkOn = button(paid('打開自動檢查'), event => busy(event.currentTarget, () => setChecks(24)), 'btn sun');
+  const checkNow = button(paid('現在檢查'), event => busy(event.currentTarget, async () => {
+    const answer = await agree({title: '檢查新影片', low: PRICE, high: PRICE * CHECK_LIMIT, yes: '現在檢查', notes: ['向 TikHub 查有沒有新影片，每查一次 US$0.01。沒有新影片時只查一兩次。', '找到的新影片會存到雲端硬碟，下載不花錢。']});
     if (answer !== 'pay') return;
     await post({action: 'check', pay: true});
     toast('幾分鐘內就會開始');
@@ -352,9 +352,10 @@ export function sourceCard(source, onremove, redraw) {
   const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: async () => {
     // 加入時沒有讀過播放清單，現在才要讀，就要付費。
     const unread = useLists.checked && !source.lists.length;
-    if (unread && await agree({title: '讀取播放清單', low: readingLists(source.backup.total), yes: '同意，讀取', notes: ['向 TikHub 讀取這個帳號的播放清單，只收這一次。金額是估計的。']}) !== 'pay') return update(source);
+    if (unread && await agree({title: '讀取播放清單', low: readingLists(source.backup.total), yes: '讀取', notes: ['向 TikHub 讀取這個帳號的播放清單，只收這一次。金額是估計的。']}) !== 'pay') return update(source);
     return save({lists: useLists.checked}, false, unread);
   }});
+  const [listsLabel, listsFee] = paid('微信的合集變成播放清單');
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => save({loose: loose.checked})});
   const prefixField = h('label', {className: 'field'}, h('span', {}, '播放清單名稱的開頭'), prefix), looseField = h('label', {className: 'check'}, loose, '沒有放進合集的影片也要傳');
   const options = h('details', {}, h('summary', {}, '平台與上傳設定'), h('div', {className: 'sync-settings'},
@@ -362,7 +363,7 @@ export function sourceCard(source, onremove, redraw) {
     choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
     h('label', {className: 'field'}, h('span', {}, '每天最多傳幾支（新影片不算）'), perDay),
     choices('先傳哪些', ORDER, source.settings.order, order => save({order})),
-    h('label', {className: 'check'}, useLists, '微信的合集變成播放清單'), prefixField, looseField));
+    h('label', {className: 'check'}, useLists, listsLabel, listsFee), prefixField, looseField));
   const lists = h('ul', {className: 'sync-lists'}), listsTitle = h('summary', {}), listsBox = h('details', {}, listsTitle, lists);
   const recent = h('ul', {className: 'sync-recent'}), recentBox = h('details', {}, h('summary', {}, '最近上傳'), recent);
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台'), publish.node),
@@ -426,10 +427,11 @@ export function sourceCard(source, onremove, redraw) {
     checkNote.textContent = problems.read ? again(problems.read) : source.reading ? '正在檢查有沒有新影片。' : checkHours ? `下次檢查：${when(source.nextAt)}` : '沒有打開，對方發布新影片時不會自動存。';
     checkOn.hidden = Boolean(checkHours);
     if (document.activeElement !== often) {
-      often.replaceChildren(...Object.entries({...CHECKS, ...(!CHECKS[checkHours] && {[checkHours]: `每 ${checkHours} 小時`})}).map(([value, label]) => h('option', {value}, label)));
+      often.replaceChildren(...Object.entries({...CHECKS, ...(!CHECKS[checkHours] && {[checkHours]: `每 ${checkHours} 小時`})}).map(([value, label]) => h('option', {value}, Number(value) ? `${label}（需付費）` : label)));
       often.value = checkHours;
     }
     often.hidden = !checkHours;
+    listsFee.hidden = source.lists.length > 0; // 已經讀過的，打開不用再付費
     checkNow.disabled = source.reading;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
     if (document.activeElement !== folder) folder.value = settings.driveFolder || settings.prefix;

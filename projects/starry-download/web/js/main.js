@@ -28,7 +28,7 @@ function refresh() {
 async function look(url, signal) {
   const ask = original => api('/api/info', {url, original}, 'POST', signal);
   const confirmPrice = (reason, web) => agree({
-    title: '抓最高畫質', low: PRICE, notes: [`${reason}，要向 TikHub 查一次。`, '會自動存到你的 Google 雲端硬碟，同一支影片以後不會再扣錢。'], yes: '同意，抓最高畫質',
+    title: '抓最高畫質', low: PRICE, notes: [`${reason}，要向 TikHub 查一次。`, '會自動存到你的 Google 雲端硬碟，同一支影片以後不會再扣錢。'], yes: '抓最高畫質',
     free: web && `免費的網頁版${web.resolution ? `（${web.resolution.split('・')[0]}）` : ''}`,
   });
   let web;
