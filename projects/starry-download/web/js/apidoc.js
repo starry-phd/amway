@@ -178,16 +178,16 @@ POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targe
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
 POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 或 {"settings": {prefix, privacy, targets, youtubeChannel, odyseeChannel, lists, perDay（1～80，0 是不限）, batches, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）, backup, driveFolder, driveLists}}
     check 會馬上檢查有沒有新影片（約 US$0.02）；resume 是出錯停下來時馬上再試，retry 是重試失敗的影片，都不收費
-    backup：趁微信的下載網址還有效，先把全部影片存到 Google 雲端硬碟，不算在 perDay 裡，預設 true。沒有備份、網址也過期的影片會標成失敗，不會自動付費重查
+    backup：趁微信的下載網址還有效，先把全部影片（不管 skipSeconds）存到 Google 雲端硬碟，不算在 perDay 裡，預設 true。沒有備份、網址也過期的影片會標成失敗，不會自動付費重查
     batches：先處理哪些影片，依順序一批一批做：[{list: 合集 id（見 lists，空字串是全部）, seconds: 至少幾秒（0 是不限）}, …]，都不符合的最後做；例如 [{"seconds": 180}, {"seconds": 60}]。只影響順序，隨時可以改，不會重新讀清單、重複下載或收費。GET 回應的 batches 是每批的 {total, done, saved}，最後一個是剩下的
     driveFolder：影片在 Google 雲端硬碟固定存放的資料夾名稱，空字串是跟 prefix 一樣；之後再改會直接幫原本的資料夾改名。driveLists：資料夾裡再依播放清單分子資料夾，預設 false
     targets：youtube、gjw、odysee、gdrive，預設都選；youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；lists：合集變成播放清單，false 就不讀合集、只同步影片（查詢費較省），預設 true；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
-    skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
+    skipSeconds：這個秒數以下的短影片不上傳（backup 打開時仍然會存到雲端硬碟），預設 40，0 是全部上傳。隨時可以改，已經上傳的不受影響
     news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     bytes：還沒存到雲端硬碟的影片大約多大（依長度估計）
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時同步不能開始（409）
-    platforms：{youtube: {done, failed}, …}，每個平台傳好幾支，總數是 count.total；running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null；resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）；backup：{left: 還有幾支要備份, hourly: 照最近的速度，一小時約備份幾支, lost: 備份失敗幾支}；folder：雲端硬碟的資料夾 {name, url} 或 null
-    count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
+    platforms：{youtube: {total, done, failed}, …}，每個平台要傳幾支、傳好幾支；雲端硬碟的 total 包含短影片。running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null；resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）；backup：{left: 還有幾支要備份, hourly: 照最近的速度，一小時約備份幾支, lost: 備份失敗幾支}；folder：雲端硬碟的資料夾 {name, url} 或 null
+    count：{total, done, waiting, failed, today, short}，short 是不上傳的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
     state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（短影片、圖文或沒有勾選的合集）

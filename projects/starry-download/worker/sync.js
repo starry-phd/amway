@@ -62,11 +62,14 @@ export const batchOf = ({batches}) => `CASE ${batches.map(({list, seconds}, inde
 ].filter(Boolean).join(' AND ') || '1'} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
 const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
 
+/** 要存進雲端硬碟的影片：擁有者要全部都存，所以不管長短；太短的只是不上傳到其他平台。 */
+export const kept = settings => settings.backup ? included({...settings, skipSeconds: 0}) : included(settings);
+
 /** 還沒有備份、下載網址也還在的影片；試太多次的不算。 */
 export const unsaved = settings => `FROM downloadstarry_sync_videos v
     JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId AND l.link != ''
     LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
-  WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND json_extract(v.done, '$.gdrive.final') IS NULL AND ${included(settings)}
+  WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND json_extract(v.done, '$.gdrive.final') IS NULL AND ${kept(settings)}
     AND COALESCE(f.fileId, '') = '' AND COALESCE(f.tries, 0) < ${TRIES}`;
 
 /** 同一時間只有一個執行在處理這個帳號。waiting 為 false 時，不管同步是不是正在等待（例如 TikHub 餘額不足）。 */
@@ -409,7 +412,7 @@ class Run {
     if (!this.settings.backup || !this.settings.targets.includes('gdrive') || this.state.pauses.gdrive || this.stuck('backup')) return [];
     return (await withDb(this.env, db => db.prepare(`
       SELECT v.* ${unsaved(this.settings)} AND COALESCE(f.savedAt, 0) < ?
-      ORDER BY v.fresh DESC, ${queue(this.settings)} LIMIT ?
+      ORDER BY ${short(this.settings)}, v.fresh DESC, ${queue(this.settings)} LIMIT ?
     `).bind(this.id, now - HOUR, limit).all())).results;
   }
 
@@ -455,7 +458,6 @@ class Run {
 
   async backUpOne(video) {
     const found = await this.readLink(video), done = JSON.parse(video.done);
-    if (this.tooShort(video)) return;
     await this.show({kind: 'backup', title: found.draft.title || video.title});
     const {video: file, cover} = await this.download(found, Boolean(done.gdrive?.id));
     if (!done.gdrive?.id) {

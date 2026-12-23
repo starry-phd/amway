@@ -147,7 +147,7 @@ function state(source) {
 
 /** 一個平台的進度條，以及它現在怎麼了。 */
 function lane(name, source) {
-  const {done, failed} = source.platforms[name], {total} = source.count, {now, backup, settings} = source;
+  const {done, failed, total} = source.platforms[name], {now, backup, settings} = source;
   const pause = source.pauses.find(({platform}) => platform === name), blocked = missing(name, settings);
   const live = source.status !== 'paused' && (name === 'gdrive' && now?.kind === 'backup' ? 'working' : now?.platforms?.[name]);
   const hours = name === 'gdrive' && backup.hourly >= 20 && Math.ceil(backup.left / backup.hourly);
@@ -239,7 +239,7 @@ function sourceCard(source, onremove, redraw) {
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => save({loose: loose.checked})});
   const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: () => save({lists: useLists.checked})});
   const backup = h('input', {type: 'checkbox', checked: source.settings.backup, onchange: () => save({backup: backup.checked})});
-  const backupField = h('label', {className: 'check'}, backup, '先把全部影片存到 Google 雲端硬碟，之後補傳不用再付費');
+  const backupField = h('label', {className: 'check'}, backup, '全部影片（不管幾秒）都存到 Google 雲端硬碟，之後不用再付費');
   // 沒有取名時跟著播放清單的開頭，所以每次更新都要重填。
   const folder = h('input', {type: 'text', maxLength: 60, onchange: () => save({driveFolder: folder.value})});
   const folderField = h('label', {className: 'field'}, h('span', {}, '雲端硬碟的資料夾名稱（全部影片都存在這裡）'), folder);
@@ -278,6 +278,13 @@ function sourceCard(source, onremove, redraw) {
     }));
   };
 
+  const options = h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'));
+  const openSkip = () => {
+    options.open = true;
+    skip.scrollIntoView({block: 'center'});
+    skip.focus({preventScroll: true});
+  };
+
   function update(next) {
     source = next;
     const {total, waiting, failed, short} = source.count, {perDay} = source.settings;
@@ -289,10 +296,12 @@ function sourceCard(source, onremove, redraw) {
     away.hidden = source.status === 'paused' || !['work', 'rest'].includes(tone);
     lanes.replaceChildren(...Object.keys(source.platforms).map(name => lane(name, source)));
     lanes.hidden = !total;
-    plan.textContent = !total || source.reading ? '' : [`共 ${total} 支${short ? `，另外略過 ${short} 支短影片` : ''}。`,
+    const {backup: keep, skipSeconds, targets} = source.settings;
+    plan.replaceChildren(...!total || source.reading ? [] : [`要上傳的共 ${total} 支。`,
       tone === 'work' && waiting && source.resumeAt > Date.now() ? `今天的 ${perDay} 支已經傳完，${when(source.resumeAt)} 之後傳下一批。` : '',
-      source.status === 'active' && waiting && perDay !== 1 ? `照現在的設定，大約 ${Math.ceil(waiting / (perDay || MOST))} 天傳完。` : ''].join('');
-    plan.hidden = !plan.textContent;
+      source.status === 'active' && waiting && perDay !== 1 ? `照現在的設定，大約 ${Math.ceil(waiting / (perDay || MOST))} 天傳完。` : '',
+      ...short ? [h('br'), `另外 ${short} 支 ${skipSeconds} 秒以下的短影片${keep && targets.includes('gdrive') ? '只存到雲端硬碟，不上傳' : '不上傳'}。`, h('button', {className: 'link', type: 'button', onclick: openSkip}, '改秒數')] : []]);
+    plan.hidden = !plan.childNodes.length;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
     for (const picker of pickers) picker.update(source.settings);
     batches.update(source);
@@ -318,17 +327,18 @@ function sourceCard(source, onremove, redraw) {
   live.append(away, h('div', {className: 'row'}, start, resume));
   update(source);
 
+  options.append(
+    h('div', {className: 'sync-settings'},
+      targetPicker(source.settings.targets, targets => save({targets})), pickers.map(({node}) => node),
+      choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
+      batches.node, choices(source.settings.batches.length ? '同一批裡的順序' : '舊影片的順序', ORDER, source.settings.order, order => save({order})),
+      h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
+      h('label', {className: 'field'}, h('span', {}, '幾秒以下的短影片不上傳（填 0 就全部上傳）'), skip),
+      backupField, folderField, sortedField, h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField));
   const node = h('article', {className: 'sync'},
     h('h3', {}, source.name), live, lanes, plan, news, hiding,
     h('div', {className: 'row'}, h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫'), pause, check, retry),
-    h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
-      h('div', {className: 'sync-settings'},
-        targetPicker(source.settings.targets, targets => save({targets})), pickers.map(({node}) => node),
-        choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
-        batches.node, choices(source.settings.batches.length ? '同一批裡的順序' : '舊影片的順序', ORDER, source.settings.order, order => save({order})),
-        h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
-        h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
-        backupField, folderField, sortedField, h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),
+    options,
     listsBox, recentBox, danger,
     button('移除這個帳號', async () => {
       if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;

@@ -712,7 +712,7 @@ test('broken videos are retried a few times without blocking the rest', async ()
     await w.tick();
   }
   const source = await read();
-  assert.deepEqual([source.count.done, source.count.failed, source.platforms, w.calls.length], [2, 1, {youtube: {done: 2, failed: 0}}, before]);
+  assert.deepEqual([source.count.done, source.count.failed, source.platforms, w.calls.length], [2, 1, {youtube: {total: 3, done: 2, failed: 0}}, before]);
   assert.match(source.recent.find(({status}) => status === 'failed').error, /已經過期.*不會再付費/);
 });
 
@@ -752,7 +752,7 @@ test('everything is saved to Google Drive first, and other platforms are filled 
   await w.tick();
   let source = await read();
   // 一天只傳一支，但全部的影片與封面都已經存好。
-  assert.deepEqual(source.platforms, {youtube: {done: 1, failed: 0}, gjw: {done: 0, failed: 0}, gdrive: {done: 5, failed: 0}});
+  assert.deepEqual(source.platforms, {youtube: {total: 5, done: 1, failed: 0}, gjw: {total: 5, done: 0, failed: 0}, gdrive: {total: 5, done: 5, failed: 0}});
   assert.deepEqual([source.count.done, source.count.today, source.count.waiting, source.backup, source.bytes], [1, 1, 4, {left: 0, hourly: 30, lost: 0}, 0]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
@@ -803,7 +803,9 @@ test('batches decide what comes first, without reading a list again or repeating
   source = await read();
   assert.deepEqual(source.batches, [{total: 2, done: 1, saved: 2}, {total: 1, done: 0, saved: 1}, {total: 1, done: 0, saved: 1}, {total: 1, done: 0, saved: 1}]);
   const saved = (await w.rows('SELECT videoId FROM downloadstarry_sync_files ORDER BY rowid')).map(({videoId}) => videoId);
-  assert.deepEqual([w.uploads.youtube[0].title, saved.length, new Set(saved).size], ['《影片5》', 5, 5]);
+  assert.deepEqual([w.uploads.youtube[0].title, saved.length, new Set(saved).size], ['《影片5》', 6, 6]);
+  // 40 秒以下的也存，排在最後，但不會上傳到其他平台。
+  assert.deepEqual([w.drive.videos().at(-1).name.match(/《.+》/)[0], source.platforms.gdrive.total, source.platforms.youtube.total, source.count.short], ['《影片6》', 6, 5, 1]);
   for (const title of ['《影片1》', '《影片2》', '《影片3》']) {
     await tomorrow();
     await w.tick();
@@ -815,7 +817,7 @@ test('batches decide what comes first, without reading a list again or repeating
   await tomorrow();
   await w.tick();
   assert.deepEqual([w.uploads.youtube.map(({title}) => title), w.jobs.length, w.calls.length], [['《影片5》', '《影片1》', '《影片2》', '《影片3》', '《影片4》'], jobs, calls]);
-  assert.equal(w.drive.videos().length, 5);
+  assert.equal(w.drive.videos().length, 6);
 });
 
 test('changing the order while videos are being saved applies to the next one', async () => {
