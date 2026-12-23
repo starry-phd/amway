@@ -1,6 +1,6 @@
 /** 把同一支影片上傳到乾淨世界、Facebook 粉絲專頁與 Odysee。授權由繁星共振保管，不會送到瀏覽器。 */
 import {HttpError, json, readJson} from './http.js';
-import {countedBody, eventStream, openVideo, progress, readCover} from './stream.js';
+import {countedBody, eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata} from './youtube.js';
 import {hashtag} from './hashtag.js';
@@ -11,19 +11,26 @@ const ODYSEE = 'https://api.na-backend.odysee.com/api/v1';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 可以直接顯示給使用者的原因。 */
-class Refused extends Error {}
+class Refused extends Error {
+  constructor(message, code = '') {
+    super(message);
+    this.code = code;
+  }
+}
 
-/** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。 */
-function cleanPlaylist(input) {
-  const title = Array.from(String(input?.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
-  return title ? {title, privacy: ['public', 'unlisted'].includes(input.privacy) ? input.privacy : 'private'} : null;
+/** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。自動同步的影片可能屬於好幾份。 */
+function cleanPlaylists({playlist, playlists}) {
+  return (Array.isArray(playlists) ? playlists.slice(0, 20) : [playlist]).map(item => ({
+    title: Array.from(String(item?.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join(''),
+    privacy: ['public', 'unlisted'].includes(item?.privacy) ? item.privacy : 'private',
+  })).filter(item => item.title);
 }
 
 /** 影片已經上傳成功；播放清單失敗只提醒，不當成整體失敗。 */
-async function fileInto(playlist, name, add) {
-  if (!playlist) return {};
+async function fileInto(playlists, name, add) {
+  if (!playlists.length) return {};
   try {
-    await add();
+    for (const playlist of playlists) await add(playlist);
     return {playlist: true};
   } catch (error) {
     if (!(error instanceof Refused)) console.error(`${name} playlist failed`, error);
@@ -36,10 +43,16 @@ async function fileInto(playlist, name, add) {
 
 const GJW_NOTES = {public: '乾淨世界轉檔後就會公開', unlisted: '乾淨世界已設為不公開，只有拿到連結的人看得到，轉檔後就能播放', private: '已存成私人草稿，可到乾淨世界後台公開'};
 
-async function toGjw({env, video, metadata, cover, playlist, send}) {
+async function addToGjwPlaylist(env, contentId, playlist) {
+  const result = await env.PLATFORMS.addGjwPlaylist({contentId, playlist});
+  if (result.missingScope) throw new Refused('沒有加入播放清單：乾淨世界的應用程式要勾選 playlist.read 和 playlist.write，再重新連接');
+  if (!result.ok) throw new Error('playlist rejected');
+}
+
+async function toGjw({env, video, metadata, cover, playlists, send}) {
   if (!cover) throw new Refused('乾淨世界規定一定要有封面。請勾選「同時設為各平台的封面」後再補傳一次');
   const made = await env.PLATFORMS.createGjw({title: metadata.title, description: metadata.description, privacy: metadata.privacy, cover});
-  if (!made.ok) throw new Refused(made.error);
+  if (!made.ok) throw new Refused(made.error, /授權|審核|停用/.test(made.error) ? 'auth' : '');
   const url = await tusUpload({
     endpoint: 'https://vodapi.cloudokyo.cloud/api/v1/tus/upload', video, chunk: 10 * MB, onProgress: progress(send, video.size),
     authorization: async () => `Bearer ${await env.PLATFORMS.gjwToken()}`,
@@ -51,15 +64,11 @@ async function toGjw({env, video, metadata, cover, playlist, send}) {
   for (let attempt = 1; ; attempt++) {
     const done = await env.PLATFORMS.finishGjw({tusUrl: url});
     if (done.ok) break;
-    if (attempt === 4) throw new Refused(`影片已傳完，但乾淨世界還沒確認收到（${done.error}），請到乾淨世界後台看看`);
+    if (attempt === 4) throw new Refused(`影片已傳完，但乾淨世界還沒確認收到（${done.error}），請到乾淨世界後台看看`, 'check');
     await pause(1500 * attempt);
   }
-  const filed = await fileInto(playlist, '乾淨世界', async () => {
-    const result = await env.PLATFORMS.addGjwPlaylist({contentId: made.contentId, playlist});
-    if (result.missingScope) throw new Refused('沒有加入播放清單：乾淨世界的應用程式要勾選 playlist.read 和 playlist.write，再重新連接');
-    if (!result.ok) throw new Error('playlist rejected');
-  });
-  return {url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy], ...filed};
+  const filed = await fileInto(playlists, '乾淨世界', playlist => addToGjwPlaylist(env, made.contentId, playlist));
+  return {id: made.contentId, url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy], ...filed};
 }
 
 // ---------- Facebook 粉絲專頁 ----------
@@ -81,9 +90,9 @@ function wrap(source, head, tail) {
   }));
 }
 
-async function toFacebook({env, video, metadata, cover, playlist, send}) {
+async function toFacebook({env, video, metadata, cover, playlists, send}) {
   const target = await env.PLATFORMS.facebookTarget();
-  if (!target) throw new Refused('還沒連接 Facebook 粉絲專頁');
+  if (!target) throw new Refused('還沒連接 Facebook 粉絲專頁', 'auth');
   const endpoint = `https://graph-video.facebook.com/${target.version}/${target.pageId}/videos`;
   const headers = {Authorization: `Bearer ${target.token}`};
   const reply = async response => {
@@ -121,9 +130,9 @@ async function toFacebook({env, video, metadata, cover, playlist, send}) {
   }
 
   // Graph API 的 video_lists 只能讀取，不能加入影片；改在貼文最後加上標籤分類。
-  const tag = hashtag(playlist?.title);
-  const tagged = metadata.description.split(/\s+/).includes(tag);
-  const description = tag && !tagged ? `${metadata.description}\n\n${tag}`.trim() : metadata.description;
+  const tags = [...new Set(playlists.map(({title}) => hashtag(title)).filter(Boolean))];
+  const words = metadata.description.split(/\s+/);
+  const description = [metadata.description, tags.filter(tag => !words.includes(tag)).join(' ')].filter(Boolean).join('\n\n');
   const live = metadata.privacy === 'public';
   const finish = new FormData();
   for (const [name, value] of Object.entries({
@@ -136,9 +145,9 @@ async function toFacebook({env, video, metadata, cover, playlist, send}) {
 
   const info = await fetch(`https://graph.facebook.com/${target.version}/${session.video_id}?fields=permalink_url`, {headers}).then(response => response.json()).catch(() => ({}));
   return {
-    url: info.permalink_url ? new URL(info.permalink_url, 'https://www.facebook.com').href : `https://www.facebook.com/${target.pageId}`,
+    id: String(session.video_id), url: info.permalink_url ? new URL(info.permalink_url, 'https://www.facebook.com').href : `https://www.facebook.com/${target.pageId}`,
     note: live ? 'Facebook 處理完就會公開' : '已存成草稿，可到粉專的 Meta Business Suite 發布',
-    ...(playlist && {playlist: false, playlistNote: tag ? `已在貼文加上標籤 ${tag}` : 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
+    ...(playlists.length && {playlist: false, playlistNote: tags.length ? `已在貼文加上標籤 ${tags.join(' ')}` : 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
   };
 }
 
@@ -199,9 +208,9 @@ async function odyseeThumbnail(cover) {
   return '';
 }
 
-async function toOdysee({env, video, metadata, cover, playlist, send, poll = 5000}) {
+async function toOdysee({env, video, metadata, cover, playlists, send, poll = 5000, patience = 20 * 60000}) {
   const account = await env.PLATFORMS.odyseeTarget();
-  if (!account) throw new Refused('還沒連接 Odysee');
+  if (!account) throw new Refused('還沒連接 Odysee', 'auth');
   const headers = {'X-Lbry-Auth-Token': account.token};
   const granted = await fetch(`${ODYSEE}/asynqueries/uploads/`, {method: 'POST', headers});
   const text = await granted.text();
@@ -226,7 +235,7 @@ async function toOdysee({env, video, metadata, cover, playlist, send, poll = 500
   const id = query.ok && JSON.parse(queued).payload?.query_id;
   if (!id) throw new RemoteError(query.status, queued);
 
-  for (let waited = 0; waited < 20 * 60000; waited += poll) {
+  for (let waited = 0; waited < patience; waited += poll) {
     await pause(poll);
     const state = await fetch(`${ODYSEE}/asynqueries/${encodeURIComponent(id)}`, {headers}).catch(() => null);
     if (!state || state.status === 202 || state.status === 204 || state.status === 429 || state.status >= 500) {
@@ -237,11 +246,11 @@ async function toOdysee({env, video, metadata, cover, playlist, send, poll = 500
     const body = await state.json().catch(() => ({}));
     const claim = body.result?.outputs?.[0];
     if (!state.ok || body.error || !claim) throw new RemoteError(state.status, JSON.stringify(body.error || body));
-    if (playlist) void send({type: 'stage', message: 'Odysee 正在整理播放清單'});
-    const filed = await fileInto(playlist, ' Odysee ', () => addToOdyseePlaylist({account, claimId: claim.claim_id, playlist, privacy: metadata.privacy, thumbnail}));
-    return {...await odyseeLink(account, claim, metadata.privacy), ...filed};
+    if (playlists.length) void send({type: 'stage', message: 'Odysee 正在整理播放清單'});
+    const filed = await fileInto(playlists, ' Odysee ', playlist => addToOdyseePlaylist({account, claimId: claim.claim_id, playlist, privacy: metadata.privacy, thumbnail}));
+    return {id: claim.claim_id, ...await odyseeLink(account, claim, metadata.privacy), ...filed};
   }
-  throw new Refused('影片已傳完，但 Odysee 還在處理，請晚點到 Odysee 確認，先不要重傳');
+  throw new Refused('影片已傳完，但 Odysee 還在處理，請晚點到 Odysee 確認，先不要重傳', 'check');
 }
 
 /** 不公開的影片要附上頻道簽名，別人才打得開。 */
@@ -272,6 +281,18 @@ export function explain(platform, error) {
   if (status === 413) return `影片超過${name}的大小上限`;
   if (status === 429 || /"code":\s*(4|17|32|368)\b/.test(detail)) return `${name}暫時限制上傳次數，請晚點再試`;
   return `${name}上傳失敗（${status}），請稍後再試`;
+}
+
+/** 失敗的種類，見 failureCode。不是平台明確拒絕的，都當成可能已經傳上去。 */
+function codeOf(error) {
+  if (error instanceof Refused) return error.code;
+  return error instanceof RemoteError ? failureCode(error.status, error.detail) : /過期/.test(error?.message) ? '' : 'check';
+}
+
+/** 影片上傳之後才被放進合集時補加。Facebook 不開放，直接略過。 */
+export async function addToPlaylist(env, platform, id, playlist, privacy) {
+  if (platform === 'gjw') return addToGjwPlaylist(env, id, playlist);
+  if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await env.PLATFORMS.odyseeTarget(), claimId: id, playlist, privacy});
 }
 
 const UPLOADERS = {gjw: toGjw, facebook: toFacebook, odysee: toOdysee};
@@ -315,7 +336,7 @@ export async function publish(request, env, ctx, platform) {
   const video = await openVideo(request, env, input.jobId);
   if (video.response) return video.response;
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlist: cleanPlaylist(input.playlist), send, poll: env.POLL_MS});
+    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
     return {type: 'done', platform, privacy: metadata.privacy, ...result};
-  }, error => explain(platform, error));
+  }, error => ({error: explain(platform, error), code: codeOf(error)}));
 }

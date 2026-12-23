@@ -2,7 +2,7 @@
 import {callContainer} from './container.js';
 import {HttpError, json, readJson} from './http.js';
 import {readPins} from './pins.js';
-import {countedBody, eventStream, progress, readCover, videoType} from './stream.js';
+import {countedBody, eventStream, failureCode, progress, readCover, videoType} from './stream.js';
 
 const PRIVACY = new Set(['private', 'unlisted', 'public']);
 const encoder = new TextEncoder();
@@ -138,7 +138,7 @@ export async function uploadToYouTube(request, env, ctx) {
   if (!session.ok) {
     console.error('YouTube session rejected', session.status, session.error);
     await file.body.cancel();
-    throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : '繁星共振暫時無法連線，請稍後再試');
+    throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : '繁星共振暫時無法連線，請稍後再試', session.error && failureCode(session.status, session.error));
   }
 
   return eventStream(ctx, async send => {
@@ -153,7 +153,7 @@ export async function uploadToYouTube(request, env, ctx) {
     const text = await response.text();
     if (!response.ok) {
       console.error('YouTube upload rejected', response.status, text.slice(0, 500));
-      return {type: 'error', error: youtubeErrorMessage(response.status, text)};
+      return {type: 'error', error: youtubeErrorMessage(response.status, text), code: failureCode(response.status, text)};
     }
     const video = JSON.parse(text);
     if (!video?.id) throw new Error('YouTube response has no video id');
@@ -167,5 +167,5 @@ export async function uploadToYouTube(request, env, ctx) {
       publishAt: video.status?.publishAt || metadata.publishAt || '', playlist, cover: coverSet,
     };
   // 連線中斷時無法確定 YouTube 是否已收下，不自動重試以免重複上傳。
-  }, () => '上傳中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳');
+  }, () => ({error: '上傳中斷，請先到 YouTube Studio 確認影片是否已出現，再決定是否重傳', code: 'check'}));
 }

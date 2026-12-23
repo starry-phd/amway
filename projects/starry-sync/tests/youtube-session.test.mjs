@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUploadRequest, insertPlaylist, insertPlaylistItem, listPlaylists, setThumbnail, startUploadSession} from '../worker/youtubeSession.ts';
+import {buildUploadRequest, inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession} from '../worker/youtubeSession.ts';
 
 test('uploads are private unless another privacy is chosen',()=>{
   assert.equal(buildUploadRequest({title:'a'}).body.status.privacyStatus,'private');
@@ -37,9 +37,9 @@ test('all playlist pages are read',async()=>{
 });
 test('playlist insertion reports YouTube rejections',async()=>{
   let sent;
-  assert.deepEqual(await insertPlaylistItem('tok','PL1','vid',async(_url,init)=>{sent=JSON.parse(init.body);return new Response('{}');}),{ok:true});
+  assert.deepEqual(await insertPlaylistItem('tok','PL1','vid',false,async(_url,init)=>{sent=JSON.parse(init.body);return new Response('{}');}),{ok:true});
   assert.deepEqual(sent.snippet,{playlistId:'PL1',resourceId:{kind:'youtube#video',videoId:'vid'}});
-  assert.equal((await insertPlaylistItem('tok','PL1','vid',async()=>new Response('playlistNotFound',{status:404}))).status,404);
+  assert.equal((await insertPlaylistItem('tok','PL1','vid',false,async()=>new Response('playlistNotFound',{status:404}))).status,404);
 });
 test('a playlist can be created',async()=>{
   let sent;
@@ -56,4 +56,22 @@ test('a custom thumbnail is sent as raw image bytes',async()=>{
   assert.equal(call.init.headers['content-type'],'image/jpeg');
   assert.equal(call.init.body,image);
   assert.equal((await setThumbnail('tok','vid',image,'image/jpeg',async()=>new Response('forbidden',{status:403}))).status,403);
+});
+test('a video can go to the top of a playlist, or to the end when YouTube sorts it',async()=>{
+  const sent=[];
+  const sorted=async(_url,init)=>{sent.push(JSON.parse(init.body).snippet.position);return sent.length===1?new Response('{"error":{"errors":[{"reason":"manualSortRequired"}]}}',{status:400}):new Response('{}');};
+  assert.deepEqual(await insertPlaylistItem('tok','PL1','vid',true,sorted),{ok:true});
+  assert.deepEqual(sent,[0,undefined]);
+});
+test('earlier uploads are listed page by page',async()=>{
+  let asked;
+  const page={items:[{snippet:{title:'農場',description:'原發布時間：2026-08-13 07:00:01',resourceId:{videoId:'v1'}}}],nextPageToken:'n2'};
+  assert.deepEqual(await listUploads('tok','UCabc','n1',async url=>{asked=new URL(url).searchParams;return Response.json(page);}),{items:[{id:'v1',title:'農場',description:'原發布時間：2026-08-13 07:00:01'}],next:'n2'});
+  assert.equal(asked.get('playlistId'),'UUabc');assert.equal(asked.get('pageToken'),'n1');
+  assert.deepEqual(await listUploads('tok','UCabc','',async()=>new Response('playlistNotFound',{status:404})),{items:[],next:''});
+});
+test('a video already in the playlist is recognised',async()=>{
+  assert.equal(await inPlaylist('tok','PL1','v1',async url=>{assert.match(url,/playlistId=PL1&videoId=v1/);return Response.json({items:[{id:'x'}]});}),true);
+  assert.equal(await inPlaylist('tok','PL1','v1',async()=>Response.json({items:[]})),false);
+  assert.equal(await inPlaylist('tok','PL1','v1',async()=>new Response('no',{status:500})),false);
 });

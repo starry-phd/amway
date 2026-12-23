@@ -11,6 +11,7 @@ import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
+import {addSource, changeLists, changeSource, readKey, readSources, removeKey, removeSource, saveKey} from './sources.js';
 import {createPlaylist, uploadToYouTube, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
@@ -36,6 +37,11 @@ const API = {
   'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
   'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },
   'DELETE /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return disconnectOdysee(env); },
+  'GET /api/sync': async (request, env) => readSources(env, await requireOwner(request, env)),
+  'POST /api/sync': async (request, env, ctx) => addSource(request, env, ctx, await requireOwner(request, env)),
+  'GET /api/sync/key': async (request, env) => { await requireOwner(request, env); return readKey(env); },
+  'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
+  'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
   'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),
   'POST /api/keys': async (request, env) => createKey(request, env, await requireOwnerLogin(request, env)),
@@ -53,6 +59,13 @@ async function api(request, env, ctx, path) {
 
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
+
+  const source = path.match(/^\/api\/sync\/([0-9a-f-]{36})(\/lists)?$/);
+  if (source && ['POST', 'DELETE'].includes(request.method)) {
+    const member = await requireOwner(request, env);
+    if (source[2] && request.method === 'POST') return changeLists(request, env, member, source[1]);
+    if (!source[2]) return request.method === 'POST' ? changeSource(request, env, ctx, member, source[1]) : removeSource(env, member, source[1]);
+  }
 
   const target = path.match(/^\/api\/publish\/([a-z]+)$/)?.[1];
   if (target && request.method === 'POST' && isPlatform(target)) {
@@ -89,7 +102,7 @@ export async function handle(request, env, ctx) {
   if (url.pathname.startsWith('/api/')) {
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
     const response = await api(request, env, ctx, url.pathname).catch(error => {
-      if (error instanceof HttpError) return json({error: error.message}, error.status);
+      if (error instanceof HttpError) return json({error: error.message, ...(error.code && {code: error.code})}, error.status);
       console.error(request.method, url.pathname, error);
       return json({error: '服務暫時無法使用，請稍後再試'}, 503);
     });

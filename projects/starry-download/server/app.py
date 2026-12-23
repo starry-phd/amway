@@ -13,6 +13,7 @@ from flask import Flask, abort, jsonify, request, send_file
 from .jobs import JobError, JobStore, QueueFull
 from .media import Fetcher, playlist, probe
 from .platforms import ORIGINAL_ONLY, platform_for
+from .titles import clean_title
 
 KINDS = {'video', 'audio', 'image', 'subtitle', 'preview', 'trim', 'cover', 'youtube-cover'}
 MB = 1024 * 1024
@@ -71,6 +72,14 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
     @app.post('/api/playlist')
     def playlist_entries():
         return jsonify(playlist(payload()['url']))
+
+    @app.post('/api/convert')
+    def convert():
+        """把合集名稱轉成台灣繁體。只給 Worker 內部使用，沒有對外開放。"""
+        texts = (request.get_json(silent=True) or {}).get('texts')
+        if not isinstance(texts, list) or len(texts) > 500:
+            abort(400, '資料格式不正確')
+        return jsonify(texts=[clean_title(str(text)[:200]) for text in texts])
 
     @app.post('/api/jobs')
     def start_job():

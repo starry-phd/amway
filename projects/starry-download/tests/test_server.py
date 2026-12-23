@@ -137,3 +137,8 @@ def test_expired_and_abandoned_jobs_are_cleaned(client, monkeypatch, store):
     job.seen_at -= 3600
     with pytest.raises(JobCancelled):
         store.check(job)
+
+
+def test_collection_names_become_traditional(client):
+    assert client.post('/api/convert', json={'texts': ['纽崔莱', '健康说', '事业机会', '2025美好生活盛典']}).get_json() == {'texts': ['紐崔萊', '健康說', '事業機會', '2025美好生活盛典']}
+    assert client.post('/api/convert', json={'texts': 'x'}).status_code == 400

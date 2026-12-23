@@ -122,3 +122,14 @@ def test_expired_or_incomplete_data_is_explained(cdn):
     for wrong in ('', '#key=12345'):
         with pytest.raises(JobError, match='不是「复制链接」'):
             media.probe(base + wrong)
+
+
+def test_synced_videos_keep_their_date_and_author(monkeypatch):
+    best = {'width': 1920, 'height': 1080, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0, 'name': '原始', 'url': 'hd', 'size': 9}
+    monkeypatch.setattr(wechat_quality, 'measure', lambda *_: [best])
+    info = media.probe(f"{LINK}&time=1786575601&author={quote('安利')}")
+    assert (info['published_at'], info['channel']) == ('2026-08-13T07:00:01+08:00', '安利')
+    made = info['youtube']
+    # worker/sync.js 用這一行認出已經上傳過的影片，格式不能變。
+    assert '原發布時間：2026-08-13 07:00:01' in made['notes'] and '安利' in made['notes'] and made['recording_date'] == '2026-08-13'
+    assert wechat_capture.parse(f'{LINK}&time=abc')['time'] is None

@@ -1,0 +1,186 @@
+/** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
+import {withDb} from './db.js';
+import {HttpError, json, readJson} from './http.js';
+import {DEFAULTS, included, listTitle, tick} from './sync.js';
+import * as tikhub from './tikhub.js';
+
+const TARGETS = new Set(DEFAULTS.targets);
+const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
+const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
+
+export function cleanSettings(input, current = DEFAULTS) {
+  const next = {...DEFAULTS, ...current};
+  if (input.prefix !== undefined) next.prefix = text(input.prefix, 60);
+  if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
+  if (Array.isArray(input.targets)) next.targets = DEFAULTS.targets.filter(name => input.targets.includes(name) && TARGETS.has(name));
+  if (['new', 'old'].includes(input.order)) next.order = input.order;
+  if (typeof input.loose === 'boolean') next.loose = input.loose;
+  next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
+  next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
+  return next;
+}
+
+const explain = error => { throw error instanceof tikhub.TikhubError ? new HttpError(error.status === 401 ? 400 : 502, error.message) : error; };
+
+async function tikhubKey(env) {
+  const key = await env.PLATFORMS?.tikhubKey();
+  if (!key) throw new HttpError(400, '請先貼上 TikHub 金鑰');
+  return key;
+}
+
+export async function readKey(env) {
+  const key = await env.PLATFORMS?.tikhubKey();
+  if (!key) return json({connected: false, balance: null});
+  return json({connected: true, balance: await tikhub.balance(key).catch(explain)});
+}
+
+export async function saveKey(request, env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  const key = String((await readJson(request)).key ?? '').trim().replace(/^Bearer\s+/i, '');
+  if (!/^[\x21-\x7e]{16,300}$/.test(key)) throw new HttpError(400, '這不像 TikHub 金鑰，請到 TikHub 後台重新複製');
+  const balance = await tikhub.balance(key).catch(explain);
+  await env.PLATFORMS.saveTikhub({key});
+  await withDb(env, db => db.prepare('UPDATE downloadstarry_sync_sources SET holdUntil = 0, error = \'\'').run());
+  return json({connected: true, balance});
+}
+
+export async function removeKey(env) {
+  await env.PLATFORMS?.removeTikhub();
+  return json({connected: false, balance: null});
+}
+
+const owned = async (env, member, id) => {
+  const row = await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE id = ? AND userId = ?').bind(id, member.id).first());
+  if (!row) throw new HttpError(404, '找不到這個同步帳號');
+  return row;
+};
+
+async function describe(env, row, now = Date.now()) {
+  const db = env.STARRY_ID_DB, settings = {...DEFAULTS, ...JSON.parse(row.settings)}, state = JSON.parse(row.state);
+  const [counts, lists, recent] = await db.batch([
+    db.prepare(`
+      SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed,
+        SUM(v.uploadedAt > ?) AS today FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings.loose)}
+    `).bind(now - 86400000, row.id),
+    db.prepare(`
+      SELECT l.*, (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
+        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND v.status = 'done') AS done
+      FROM downloadstarry_sync_lists l WHERE l.sourceId = ? ORDER BY l.position, l.name
+    `).bind(row.id),
+    db.prepare(`
+      SELECT videoId, title, status, error, done, publishedAt, updatedAt FROM downloadstarry_sync_videos v
+      WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
+    `).bind(row.id),
+  ]);
+  const count = Object.fromEntries(Object.entries(counts.results[0]).map(([name, value]) => [name, Number(value) || 0]));
+  return {
+    id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
+    indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed, count,
+    pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
+    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: list.total, done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
+    recent: recent.results.map(video => {
+      const states = Object.entries(JSON.parse(video.done));
+      return {
+        id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
+        links: states.filter(([, item]) => item.url).map(([platform, item]) => ({platform, url: item.url})),
+        notes: states.filter(([, item]) => item.note).map(([, item]) => item.note),
+      };
+    }),
+  };
+}
+
+export async function readSources(env, member) {
+  const [{results}, key] = await Promise.all([
+    withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE userId = ? ORDER BY createdAt').bind(member.id).all()),
+    env.PLATFORMS?.tikhubKey(),
+  ]);
+  return json({connected: Boolean(key), sources: await Promise.all(results.map(row => describe(env, row)))});
+}
+
+const answer = async (env, member, id) => json(await describe(env, await owned(env, member, id)));
+
+/** 按下按鈕後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
+const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
+
+export async function addSource(request, env, ctx, member) {
+  const input = await readJson(request);
+  const channelId = String(input.channelId ?? '').trim();
+  if (!/^sph[A-Za-z0-9_-]{6,40}$/.test(channelId)) throw new HttpError(400, '影音號 ID 是 sph 開頭的一串英文和數字，在微信的帳號詳情裡可以複製');
+  const key = await tikhubKey(env);
+  const {results} = await withDb(env, db => db.prepare('SELECT id FROM downloadstarry_sync_sources WHERE userId = ? AND channelId = ?').bind(member.id, channelId).all());
+  if (results.length) throw new HttpError(409, '這個帳號已經加入了');
+  const found = await tikhub.account(key, channelId).catch(explain);
+  if (!found) throw new HttpError(404, '找不到這個影音號，請確認 ID 是否正確');
+  const id = crypto.randomUUID();
+  await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, member.id, channelId, found.username, text(found.name, 100), 'new', JSON.stringify(cleanSettings(input)), Date.now()).run();
+  kick(env, ctx, id);
+  return answer(env, member, id);
+}
+
+const ACTIONS = {
+  start: "status = 'active', holdUntil = 0, error = ''",
+  pause: "status = 'paused'",
+  check: "nextAt = 0, holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.connectedAt')",
+};
+
+export async function changeSource(request, env, ctx, member, id) {
+  const row = await owned(env, member, id);
+  const input = await readJson(request);
+  const db = env.STARRY_ID_DB;
+  if (input.settings) {
+    const settings = cleanSettings(input.settings, JSON.parse(row.settings));
+    if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
+    await db.prepare('UPDATE downloadstarry_sync_sources SET settings = ? WHERE id = ?').bind(JSON.stringify(settings), id).run();
+  }
+  if (input.action === 'retry') {
+    // 只清掉失敗的平台，已經傳好的保留。
+    const {results} = await db.prepare("SELECT videoId, done FROM downloadstarry_sync_videos WHERE sourceId = ? AND status = 'failed'").bind(id).all();
+    for (let start = 0; start < results.length; start += 50) {
+      await db.batch(results.slice(start, start + 50).map(video => db.prepare("UPDATE downloadstarry_sync_videos SET status = 'waiting', tries = 0, nextAt = 0, error = '', done = ? WHERE sourceId = ? AND videoId = ?")
+        .bind(JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(video.done)).filter(([, state]) => !state.error))), id, video.videoId)));
+    }
+  } else if (input.action) {
+    if (!Object.hasOwn(ACTIONS, input.action)) throw new HttpError(400, '不支援的操作');
+    await db.prepare(`UPDATE downloadstarry_sync_sources SET ${ACTIONS[input.action]} WHERE id = ?`).bind(id).run();
+    if (input.action === 'check' && row.status === 'active') kick(env, ctx, id);
+  }
+  return answer(env, member, id);
+}
+
+export async function changeLists(request, env, member, id) {
+  const row = await owned(env, member, id);
+  const {changes} = await readJson(request);
+  if (!Array.isArray(changes) || !changes.length || changes.length > 200) throw new HttpError(400, '資料格式不正確');
+  const db = env.STARRY_ID_DB, settings = {...DEFAULTS, ...JSON.parse(row.settings)};
+  for (const change of changes) {
+    const list = await db.prepare('SELECT * FROM downloadstarry_sync_lists WHERE sourceId = ? AND listId = ?').bind(id, String(change.id)).first();
+    if (!list) throw new HttpError(404, '找不到這個合集');
+    if (typeof change.enabled === 'boolean') {
+      await db.batch([
+        db.prepare('UPDATE downloadstarry_sync_lists SET enabled = ? WHERE sourceId = ? AND listId = ?').bind(Number(change.enabled), id, list.listId),
+        // 重新勾選時，已經上傳過的影片也要補進這份清單。
+        ...(change.enabled && !list.enabled ? [db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done'
+          AND videoId IN (SELECT videoId FROM downloadstarry_sync_members WHERE sourceId = ? AND listId = ?)`).bind(id, id, list.listId)] : []),
+      ]);
+    }
+    if (typeof change.title === 'string') {
+      if (list.youtubeId) throw new HttpError(409, '這份播放清單已經建立，要改名請直接到 YouTube 改');
+      const title = text(change.title, 150);
+      await db.prepare('UPDATE downloadstarry_sync_lists SET title = ? WHERE sourceId = ? AND listId = ?')
+        .bind(title === listTitle(settings, {...list, title: ''}) ? '' : title, id, list.listId).run();
+    }
+  }
+  return answer(env, member, id);
+}
+
+/** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
+export async function removeSource(env, member, id) {
+  await owned(env, member, id);
+  const db = env.STARRY_ID_DB;
+  await db.batch([
+    ...['videos', 'members', 'lists'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
+  ]);
+  return json({ok: true});
+}

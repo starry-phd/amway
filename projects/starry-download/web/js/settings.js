@@ -3,6 +3,7 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, h, icon, toast} from './dom.js';
+import {syncSection} from './sync.js';
 
 const root = $('#settings');
 const day = value => new Date(value).toLocaleString('zh-TW', {year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'});
@@ -199,7 +200,7 @@ function detailsSection() {
 
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [platformSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [platformSection(), syncSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
-if (location.hash === '#platforms') $('#platforms')?.scrollIntoView();
+if (['#platforms', '#sync'].includes(location.hash)) $(location.hash)?.scrollIntoView();

@@ -83,11 +83,35 @@ export async function setThumbnail(accessToken: string, videoId: string, image: 
   return r.ok ? { ok: true as const } : { ok: false as const, status: r.status, error: (await r.text()).slice(0, 300) };
 }
 
-export async function insertPlaylistItem(accessToken: string, playlistId: string, videoId: string, fetcher: typeof fetch = fetch) {
+/** first 為 true 時放到清單最前面；清單設定成自動排序時不能指定位置，改放到最後。 */
+export async function insertPlaylistItem(accessToken: string, playlistId: string, videoId: string, first = false, fetcher: typeof fetch = fetch): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const r = await fetcher('https://www.googleapis.com/youtube/v3/playlistItems?part=snippet', {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId } } }),
+    body: JSON.stringify({ snippet: { playlistId, resourceId: { kind: 'youtube#video', videoId }, ...(first && { position: 0 }) } }),
   });
-  return r.ok ? { ok: true as const } : { ok: false as const, status: r.status, error: (await r.text()).slice(0, 300) };
+  if (r.ok) return { ok: true };
+  const error = (await r.text()).slice(0, 500);
+  if (first && r.status === 400 && /manualSortRequired|position/i.test(error)) return insertPlaylistItem(accessToken, playlistId, videoId, false, fetcher);
+  return { ok: false, status: r.status, error };
+}
+
+export async function inPlaylist(accessToken: string, playlistId: string, videoId: string, fetcher: typeof fetch = fetch) {
+  const query = new URLSearchParams({ part: 'id', playlistId, videoId, maxResults: '1' });
+  const r = await fetcher(`https://www.googleapis.com/youtube/v3/playlistItems?${query}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!r.ok) return false;
+  return ((await r.json() as any).items || []).length > 0;
+}
+
+/** 頻道自己上傳過的影片（包含不公開與私人），新的在前，一次 50 支。 */
+export async function listUploads(accessToken: string, channelId: string, pageToken = '', fetcher: typeof fetch = fetch) {
+  const query = new URLSearchParams({ part: 'snippet', playlistId: channelId.replace(/^UC/, 'UU'), maxResults: '50', ...(pageToken && { pageToken }) });
+  const r = await fetcher(`https://www.googleapis.com/youtube/v3/playlistItems?${query}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (r.status === 404) return { items: [], next: '' }; // 還沒上傳過任何影片
+  if (!r.ok) throw new Error(`YouTube 影片清單讀取失敗：${r.status} ${(await r.text()).slice(0, 300)}`);
+  const data: any = await r.json();
+  return {
+    items: (data.items || []).map((item: any) => ({ id: String(item.snippet?.resourceId?.videoId || ''), title: String(item.snippet?.title || ''), description: String(item.snippet?.description || '') })),
+    next: String(data.nextPageToken || ''),
+  };
 }

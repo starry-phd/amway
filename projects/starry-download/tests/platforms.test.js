@@ -239,7 +239,7 @@ test('a refused upload stops at once and is explained', async t => {
     return Response.json({error: {message: 'expired', code: 190}}, {status: 400});
   }});
   assert.equal(posts, 1);
-  assert.deepEqual(events, [{type: 'error', error: 'Facebook 粉專授權已失效，請到設定頁重新連接'}]);
+  assert.deepEqual(events, [{type: 'error', error: 'Facebook 粉專授權已失效，請到設定頁重新連接', code: 'auth'}]);
 });
 
 test('a chunk that is never accepted gives up instead of looping', async t => {

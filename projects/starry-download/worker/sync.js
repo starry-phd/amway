@@ -1,0 +1,493 @@
+/**
+ * 把一個視頻號帳號的影片全部同步到擁有者的平台，之後有新影片也自動上傳。
+ *
+ * 由排程（wrangler.jsonc 的 crons）每 5 分鐘呼叫 tick 一次，分兩段：
+ *   1. 讀清單：合集 → 每個合集裡的影片 → 帳號的所有影片 → 比對 YouTube 已經上傳過的。每讀一頁就存進度。
+ *   2. 上傳：一次一支，下載一次後同時傳到各平台，再放進對應的播放清單。
+ * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
+ */
+import {callContainer} from './container.js';
+import {withDb} from './db.js';
+import {addToPlaylist, publish} from './platforms.js';
+import * as tikhub from './tikhub.js';
+import {uploadToYouTube} from './youtube.js';
+
+const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，不會真的連出去
+const ALL = ['youtube', 'gjw', 'odysee', 'facebook'];
+const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
+const TRIES = 3;
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 6, loose: true};
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
+export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
+export const listTitle = (settings, list) => (list.title || `${settings.prefix} ${list.name}`).trim().slice(0, 150);
+
+/** 上傳時寫進說明的「原發布時間」精確到秒，可以用來認出同一支影片。 */
+export function publishedIn(description) {
+  const [, day, time] = String(description || '').match(/原發布時間：(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/) || [];
+  return day ? Date.parse(`${day}T${time}+08:00`) / 1000 : 0;
+}
+
+/** YouTube 的額度在美國太平洋時間午夜重新計算。 */
+export function nextQuotaReset(now = Date.now()) {
+  const [hour, minute, second] = new Intl.DateTimeFormat('en-US', {timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'})
+    .format(now).split(':').map(Number);
+  return now + DAY - (hour * 3600 + minute * 60 + second) * 1000 + 5 * MINUTE;
+}
+
+/** 要同步的影片：至少屬於一個有勾選的合集；沒有合集的影片依設定。 */
+export const included = loose => `(EXISTS (
+    SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${loose
+    ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
+
+async function claim(env, id, lease, now = Date.now()) {
+  const {results} = await withDb(env, db => db.prepare(`
+    UPDATE downloadstarry_sync_sources SET leaseUntil = ? WHERE id = ? AND leaseUntil < ? AND holdUntil < ? RETURNING *
+  `).bind(now + lease, id, now, now).all());
+  return results[0];
+}
+
+/** budget 是開始處理下一步的期限；正在上傳的那一支會做完。 */
+export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, only = '', upload = true} = {}) {
+  const deadline = Date.now() + budget;
+  const {results} = await withDb(env, db => db.prepare("SELECT id FROM downloadstarry_sync_sources WHERE status != 'paused' ORDER BY createdAt").all());
+  for (const {id} of results) {
+    if (only && id !== only) continue;
+    const row = await claim(env, id, lease);
+    if (row) await new Run(env, ctx, row, deadline).start(upload);
+  }
+}
+
+class Run {
+  constructor(env, ctx, row, deadline) {
+    Object.assign(this, {env, ctx, row, deadline, id: row.id, settings: {...DEFAULTS, ...JSON.parse(row.settings)}, state: JSON.parse(row.state)});
+  }
+
+  sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
+  get late() { return Date.now() >= this.deadline; }
+
+  /** 使用者可能在同步途中暫停、刪除或改了設定。 */
+  async refresh() {
+    const row = await this.sql('SELECT status, settings FROM downloadstarry_sync_sources WHERE id = ?', this.id).first();
+    if (row) this.settings = {...DEFAULTS, ...JSON.parse(row.settings)};
+    return row?.status === 'active';
+  }
+
+  async start(upload) {
+    let error = '', hold = 0;
+    try {
+      this.key = await this.env.PLATFORMS.tikhubKey();
+      if (!this.key) throw new tikhub.TikhubError(401, '還沒有設定 TikHub 金鑰');
+      await this.readLists();
+      if (upload) await this.uploadAll();
+    } catch (problem) {
+      const known = problem instanceof tikhub.TikhubError;
+      if (!known) console.error('sync failed', problem);
+      error = known ? problem.message : '同步時發生問題，稍後會自動再試';
+      hold = Date.now() + (problem.wait || (known && [401, 402, 403].includes(problem.status) ? 6 * HOUR : 20 * MINUTE));
+    }
+    await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, error = ?, holdUntil = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), error, hold, this.id).run();
+  }
+
+  saveState() { return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
+
+  // ---------- 1. 讀清單 ----------
+
+  async readLists() {
+    if (!this.state.phase) {
+      // 剛加入（new）的帳號只先讀一次清單，等使用者按開始。
+      if (this.row.nextAt > Date.now() || (this.row.status === 'new' && this.state.indexed)) return;
+      // 之後的檢查先看帳號最新的影片：先讀合集的話，會分不出帳號裡還有哪些是新的。
+      Object.assign(this.state, {phase: this.state.indexed ? 'all' : 'collections', buffer: '', pages: 0});
+    }
+    const steps = {collections: this.readCollections, walk: this.readCollectionPage, all: this.readAccountPage, match: this.matchYouTube};
+    while (this.state.phase && !this.late) {
+      await steps[this.state.phase].call(this);
+      await this.saveState();
+    }
+    if (this.state.phase) return;
+    this.state.indexed = true;
+    const now = Date.now();
+    await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, checkedAt = ?, nextAt = ? WHERE id = ?', JSON.stringify(this.state), now, now + this.settings.hours * HOUR, this.id).run();
+  }
+
+  async readCollections() {
+    const found = await tikhub.collections(this.key, this.row.username);
+    const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
+    const known = new Map(results.map(list => [list.listId, list]));
+    if (found.length) {
+      const names = await this.convert(found.map(({topic}) => topic));
+      await this.env.STARRY_ID_DB.batch(found.map(({id, topic, type, total}, position) => this.sql(`
+        INSERT INTO downloadstarry_sync_lists (sourceId, listId, topic, topicType, name, total, position) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(sourceId, listId) DO UPDATE SET topic = excluded.topic, name = excluded.name, total = excluded.total, position = excluded.position
+      `, this.id, id, topic, type, names[position], total, position)));
+    }
+    // 只重讀數量有變的合集；seen 是上次讀完時的數量。
+    this.state.queue = found.filter(({id, total}) => total !== (known.get(id)?.seen || 0))
+      .map(list => ({...list, buffer: '', tail: known.get(list.id)?.cursor || '', mode: known.get(list.id)?.seen ? 'check' : 'full', pages: 0}));
+    this.state.phase = 'walk';
+  }
+
+  /** 合集名稱轉成繁體；影音服務暫時連不上時先用原名，下次檢查會更新。 */
+  async convert(texts) {
+    try {
+      const response = await this.container('/api/convert', {texts});
+      const {texts: converted} = await response.json();
+      if (response.ok && converted.length === texts.length) return converted;
+    } catch (error) { console.error('names not converted', error); }
+    return texts;
+  }
+
+  async readCollectionPage() {
+    const item = this.state.queue[0];
+    if (!item) {
+      Object.assign(this.state, {phase: this.state.indexed ? '' : 'all', buffer: '', pages: 0, queue: undefined});
+      return;
+    }
+    let page;
+    try { page = await tikhub.collectionPage(this.key, this.row.username, item, item.buffer); } catch (error) {
+      item.fails = (item.fails || 0) + 1;
+      if (tikhub.isAccountError(error) || item.fails < TRIES) throw error;
+      this.state.queue.shift(); // 這個合集一直讀不到，先讀其他的，下次檢查再試
+      return;
+    }
+    const {videos, next} = page;
+    const added = await this.addVideos(videos, item.id);
+    const last = item.buffer;
+    let more = next && next !== last && ++item.pages < 200 ? next : '';
+    if (item.mode === 'check') {
+      // 新影片排在最前面：讀到沒有新的為止。排在最後面：從上次讀到的地方接著讀。
+      if (added) item.mode = 'head';
+      else {
+        item.mode = 'full';
+        more = item.tail || more;
+      }
+    }
+    if (item.mode === 'head' && added < videos.length) more = '';
+    if (more) {
+      item.buffer = more;
+      return;
+    }
+    await this.sql('UPDATE downloadstarry_sync_lists SET seen = ?, cursor = CASE WHEN ? THEN ? ELSE cursor END WHERE sourceId = ? AND listId = ?',
+      item.total, Number(item.mode === 'full'), last, this.id, item.id).run();
+    this.state.queue.shift();
+  }
+
+  async readAccountPage() {
+    const {videos, next} = await tikhub.accountPage(this.key, this.row.username, this.state.buffer);
+    if (!videos.length && !this.state.buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
+    const added = await this.addVideos(videos);
+    // 置頂的舊影片會排在新影片前面，所以整頁都認得才停。
+    if (next && next !== this.state.buffer && ++this.state.pages < 1000 && (added || !this.state.indexed)) {
+      this.state.buffer = next;
+      return;
+    }
+    Object.assign(this.state, {phase: this.state.indexed ? 'collections' : 'match', buffer: '', pages: 0});
+  }
+
+  /** 回傳這一頁有幾支是第一次看到的（listId 有值時，指第一次出現在這個合集）。 */
+  async addVideos(videos, listId = '') {
+    if (!videos.length) return 0;
+    const db = this.env.STARRY_ID_DB, now = Date.now();
+    const added = await db.batch(videos.map(video => this.sql(`
+      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
+    `, this.id, video.id, video.nonce, video.title, video.publishedAt, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    if (!listId) return added.filter(({results}) => results.length).length;
+    const joined = await db.batch(videos.map(video => this.sql(`
+      INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
+    `, this.id, listId, video.id)));
+    const fresh = joined.flatMap(({results}) => results.map(row => row.videoId));
+    // 已經上傳的影片後來才放進合集：重新排入，只補播放清單。
+    if (fresh.length && this.state.indexed) {
+      await db.batch(fresh.map(id => this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND videoId = ? AND status = 'done'", this.id, id)));
+    }
+    return fresh.length;
+  }
+
+  /** 認出之前手動上傳過的影片，避免重複上傳。 */
+  async matchYouTube() {
+    if (!this.state.buffer && !(await this.env.YOUTUBE.status()).connected) {
+      this.state.phase = '';
+      return;
+    }
+    const {items, next} = await this.env.YOUTUBE.listUploads({pageToken: this.state.buffer || ''});
+    const matched = items.map(item => ({...item, time: publishedIn(item.description)}));
+    const timed = matched.filter(({time}) => time);
+    if (timed.length) {
+      await this.env.STARRY_ID_DB.batch(timed.map(({id, time}) => this.sql(`
+        UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.youtube', json(?)) WHERE sourceId = ? AND publishedAt = ? AND json_extract(done, '$.youtube') IS NULL
+      `, JSON.stringify({id, lists: [], before: true}), this.id, time)));
+    }
+    // 更早以前上傳的說明裡沒有發布時間，處理到同名影片時再比對。
+    this.state.titles = {...this.state.titles, ...Object.fromEntries(matched.filter(({time, title}) => !time && plain(title).length > 3).map(({id, title}) => [plain(title), id]))};
+    this.state.buffer = next;
+    this.state.pages += 1;
+    if (!next || this.state.pages >= 100 || Object.keys(this.state.titles).length > 1000) Object.assign(this.state, {phase: '', buffer: '', pages: 0, matched: true});
+  }
+
+  // ---------- 2. 上傳 ----------
+
+  async uploadAll() {
+    if (this.row.status !== 'active' || this.state.phase || !this.state.indexed) return;
+    await this.recover();
+    for (const [name, {until}] of Object.entries(this.state.pauses ||= {})) if (until <= Date.now()) delete this.state.pauses[name];
+    if (this.state.connectedAt > Date.now() - HOUR && !await this.next()) return;
+    await this.connect();
+    if (this.targets.includes('youtube') && !this.state.matched) {
+      this.state.phase = 'match'; // YouTube 是後來才連接的：下一輪先比對頻道，再開始上傳
+      return;
+    }
+    // 一支影片下載一次就同時傳到所有平台，所以 YouTube 額度用完時整個停下來等，不分開補傳。
+    while (!this.late && !(this.targets.includes('youtube') && this.state.pauses.youtube) && await this.refresh()) {
+      const video = await this.next();
+      if (!video) break;
+      await this.process(video);
+      await this.saveState();
+    }
+  }
+
+  /** 上一次執行到一半被中斷的影片。 */
+  async recover() {
+    const {results} = await this.sql("SELECT videoId, done FROM downloadstarry_sync_videos WHERE sourceId = ? AND status = 'working'", this.id).all();
+    for (const {videoId, done} of results) {
+      const states = JSON.parse(done);
+      for (const [name, state] of Object.entries(states)) {
+        if (state.sending && name !== 'youtube') states[name] = {error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現，沒有再按重試`, final: true};
+      }
+      await this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0, done = ? WHERE sourceId = ? AND videoId = ?", JSON.stringify(states), this.id, videoId).run();
+    }
+  }
+
+  async connect() {
+    const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(), this.env.PLATFORMS.status()]);
+    if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
+    this.playlists = youtube.playlists;
+    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected);
+    // 之後才連接的平台，補傳已經處理過的影片。
+    const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
+    for (const name of added) {
+      await this.sql(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`, this.id).run();
+    }
+    Object.assign(this.state, {connected: this.targets, connectedAt: Date.now()});
+    if (!this.targets.length) throw new tikhub.TikhubError(0, '還沒有連接任何平台，請先在「上傳平台」連接');
+  }
+
+  /** 新發布的影片優先，而且不受每天上限限制。 */
+  async next(now = Date.now()) {
+    const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
+    return this.sql(`
+      SELECT v.* FROM downloadstarry_sync_videos v
+      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? ${used >= this.settings.perDay ? 'AND v.fresh = 1' : ''} AND ${included(this.settings.loose)}
+      ORDER BY v.fresh DESC, v.publishedAt ${this.settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId LIMIT 1
+    `, this.id, now).first();
+  }
+
+  container(path, body, method = 'POST') {
+    return callContainer(new Request(ORIGIN + path, method === 'GET' ? {} : {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}), this.env);
+  }
+
+  update(video, fields) {
+    Object.assign(video, fields);
+    const names = Object.keys(fields);
+    return this.sql(`UPDATE downloadstarry_sync_videos SET ${names.map(name => `${name} = ?`).join(', ')}, updatedAt = ? WHERE sourceId = ? AND videoId = ?`,
+      ...names.map(name => fields[name]), Date.now(), this.id, video.videoId).run();
+  }
+
+  async process(video) {
+    const done = JSON.parse(video.done);
+    const {results: lists} = await this.sql(`
+      SELECT l.* FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
+      WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position
+    `, this.id, video.videoId).all();
+
+    if (done.youtube?.sending) {
+      const id = await this.findUpload(video.publishedAt), tries = (done.youtube.tries || 0) + 1;
+      done.youtube = id ? {id, url: `https://youtu.be/${id}`, lists: []} : {error: '上傳一直中斷', tries, final: tries >= TRIES};
+    }
+    const open = name => !done[name] || done[name].sending || (done[name].error && !done[name].final);
+    const wanted = this.targets.filter(name => open(name) && !this.state.pauses[name]);
+    try {
+      if (wanted.length) {
+        await this.upload(video, done, wanted, lists);
+        if (wanted.some(name => done[name] && !done[name].error && !done[name].sending)) this.stumbles = 0;
+      }
+      if (video.status === 'skipped') return;
+      await this.file(video, done, lists);
+    } catch (error) {
+      if (tikhub.isAccountError(error)) {
+        await this.update(video, {status: 'waiting'});
+        throw error;
+      }
+      const tries = video.tries + 1, outage = error instanceof tikhub.TikhubError;
+      if (!error.expected && !outage) console.error('sync video failed', video.videoId, error);
+      await this.update(video, {
+        status: tries >= TRIES ? 'failed' : 'waiting', tries, error: error.expected || outage ? error.message : '處理時發生問題', done: JSON.stringify(done), nextAt: Date.now() + 30 * MINUTE * 2 ** tries,
+      });
+      if (outage && !(error.status >= 400 && error.status < 500)) throw error; // TikHub 可能整個壞了，別讓每支影片都算失敗
+      return this.stumble(video.error);
+    }
+
+    const left = this.targets.filter(open);
+    const problems = Object.entries(done).filter(([, state]) => state.error).map(([name, state]) => `${LABELS[name]}：${state.error}`);
+    // 影片傳好了，但 YouTube 額度剛好用完或暫時出錯，還沒放進清單。
+    const unfiled = this.targets.includes('youtube') && done.youtube?.id && (this.state.pauses.youtube || (done.youtube.filing || 0) < TRIES)
+      && lists.some(({listId}) => !done.youtube.lists?.includes(listId));
+    const until = Math.max(...[...left, ...(unfiled ? ['youtube'] : [])].map(name => this.state.pauses[name]?.until || 0), 0);
+    const again = left.length || unfiled;
+    await this.update(video, {
+      status: again ? 'waiting' : problems.length ? 'failed' : 'done', error: problems.join('；'), done: JSON.stringify(done),
+      nextAt: again ? until || Date.now() + (done.youtube?.sending ? 10 : 30) * MINUTE : 0,
+    });
+    // 每個平台都失敗，而且不是額度或授權的問題（那些會另外暫停）。
+    if (wanted.length && wanted.every(name => done[name]?.error || done[name]?.sending)) this.stumble(video.error || '上傳中斷');
+  }
+
+  /** 連續失敗通常是哪裡壞了，不是影片的問題：停下來等，免得每支都花一次查詢費。 */
+  stumble(message) {
+    this.stumbles = (this.stumbles || 0) + 1;
+    if (this.stumbles >= TRIES) throw new tikhub.TikhubError(0, `連續 ${TRIES} 支影片失敗，先停下來等一下：${message}`, 3 * HOUR);
+  }
+
+  async upload(video, done, wanted, lists) {
+    const fail = message => Object.assign(new Error(message), {expected: true});
+    const detail = await tikhub.videoDetail(this.key, {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
+    if (!detail) throw fail('查不到這支影片，可能已經被原帳號刪除');
+    if (!detail.isVideo) return this.update(video, {status: 'skipped', error: '這是圖文，不是影片'});
+    if (!detail.link) throw fail('TikHub 沒有提供下載網址');
+
+    const response = await this.container('/api/info', {url: detail.link});
+    const info = await response.json();
+    if (!response.ok) throw fail(info.error || '無法解析影片');
+    const draft = info.youtube;
+    await this.update(video, {title: draft.title || video.title, status: 'working'});
+    const same = wanted.includes('youtube') && this.state.titles?.[plain(draft.title)];
+    if (same) {
+      done.youtube = {id: same, url: `https://youtu.be/${same}`, lists: [], before: true};
+      delete this.state.titles[plain(draft.title)]; // 同名的影片可能有好幾支，一個只對應一次
+    }
+    for (const name of await this.uploadedByHand(video.publishedAt)) done[name] ||= {before: true};
+    wanted = wanted.filter(name => !done[name] || done[name].error);
+    if (!wanted.length) return;
+
+    const job = await this.job({url: detail.link, kind: 'video', wait_minutes: 3});
+    if (job.status !== 'finished') throw fail(job.error || '下載失敗');
+    const cover = info.thumbnail && await this.job({url: detail.link, kind: 'youtube-cover'}).catch(() => null);
+    const body = {
+      jobId: job.id, coverJobId: cover?.status === 'finished' ? cover.id : '', title: draft.title, description: [draft.caption, draft.notes].filter(Boolean).join('\n\n'),
+      tags: draft.tags, recordingDate: draft.recording_date, privacy: this.settings.privacy, patience: 5 * MINUTE,
+      playlists: lists.map(list => ({title: listTitle(this.settings, list), privacy: this.settings.privacy})),
+    };
+    const tries = Object.fromEntries(wanted.map(name => [name, done[name]?.tries || 0]));
+    for (const name of wanted) done[name] = {sending: Date.now(), tries: tries[name]};
+    await this.update(video, {done: JSON.stringify(done)});
+    await Promise.all(wanted.map(async name => {
+      const result = await this.send(name, body);
+      if (result.type === 'done') {
+        done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
+          lists: result.playlist || name === 'facebook' ? lists.map(({listId}) => listId) : [], ...(result.playlistNote && {note: result.playlistNote})};
+      } else if (result.code === 'check') {
+        // YouTube 可以自己查有沒有傳上去；其他平台不能，交給使用者確認。
+        if (name !== 'youtube') done[name] = {error: result.error, final: true};
+      } else if (result.code) {
+        const until = result.code === 'limit' ? name === 'youtube' ? nextQuotaReset() : Date.now() + 3 * HOUR : Date.now() + 6 * HOUR;
+        this.state.pauses[name] = {until, reason: result.error};
+        delete done[name];
+      } else {
+        done[name] = {error: result.error, tries: tries[name] + 1, ...(tries[name] + 1 >= TRIES && {final: true})};
+      }
+    }));
+    if (wanted.some(name => done[name]?.id)) await this.update(video, {uploadedAt: Date.now(), done: JSON.stringify(done)});
+  }
+
+  async job(request) {
+    let response = await this.container('/api/jobs', request);
+    let job = await response.json();
+    for (const until = Date.now() + 6 * MINUTE; response.ok && !['finished', 'error', 'cancelled'].includes(job.status); job = await response.json()) {
+      if (Date.now() > until) return {status: 'error', error: '下載太久，稍後會自動再試'};
+      await pause(this.env.POLL_MS || 2000);
+      response = await this.container(`/api/jobs/${job.id}`, null, 'GET');
+    }
+    return response.ok ? job : {status: 'error', error: job.error};
+  }
+
+  /** 使用和網頁「一鍵上傳」相同的上傳程式，讀到最後一行就是結果。 */
+  async send(name, body) {
+    try {
+      const request = new Request(`${ORIGIN}/api/${name === 'youtube' ? 'youtube' : `publish/${name}`}`, {method: 'POST', body: JSON.stringify(body)});
+      const response = name === 'youtube' ? await uploadToYouTube(request, this.env, this.ctx) : await publish(request, this.env, this.ctx, name);
+      const text = await response.text();
+      const last = JSON.parse(text.trim().split('\n').at(-1));
+      return last.type ? last : {type: 'error', error: last.error || `${LABELS[name]}上傳失敗`};
+    } catch (error) {
+      if (error.status) return {type: 'error', error: error.message, code: error.code};
+      console.error('sync upload failed', name, error);
+      return {type: 'error', error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現`, code: 'check'};
+    }
+  }
+
+  async findUpload(publishedAt) {
+    for (let page = 0, pageToken = ''; page < 2; page++) {
+      const {items, next} = await this.env.YOUTUBE.listUploads({pageToken});
+      const found = items.find(item => publishedIn(item.description) === publishedAt);
+      if (found || !next) return found?.id;
+      pageToken = next;
+    }
+  }
+
+  /** 使用者用「一鍵上傳」傳過同一支影片的平台。同名的影片不少，所以用發布時間比對。 */
+  async uploadedByHand(publishedAt) {
+    if (!publishedAt) return [];
+    this.byHand ||= (await this.sql(`
+      SELECT h.quality, d.publishedAt FROM downloadstarry_history h JOIN downloadstarry_video_details d ON d.userId = h.userId AND d.url = h.url
+      WHERE h.userId = ? AND h.type = 'upload'
+    `, this.row.userId).all()).results;
+    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt).flatMap(({quality}) => quality.split('、'));
+    return ALL.filter(name => names.includes(LABELS[name]));
+  }
+
+  // ---------- 播放清單 ----------
+
+  async file(video, done, lists) {
+    for (const list of lists) {
+      const playlist = {title: listTitle(this.settings, list), privacy: this.settings.privacy};
+      for (const name of this.targets) {
+        const state = done[name];
+        if (!state?.id || state.lists?.includes(list.listId) || (name === 'youtube' && this.state.pauses.youtube)) continue;
+        try {
+          if (name === 'youtube') await this.fileYouTube(list, playlist, state, video);
+          else if (state.note) continue; // 上傳時已經試過，平台不接受
+          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy);
+          state.lists = [...state.lists || [], list.listId];
+          if (name === 'youtube') delete state.note;
+        } catch (error) {
+          console.error('sync playlist failed', name, error);
+          if (name === 'youtube' && !this.state.pauses.youtube) state.filing = (state.filing || 0) + 1;
+          state.note = `沒有加入播放清單「${playlist.title}」`;
+        }
+      }
+    }
+  }
+
+  async fileYouTube(list, playlist, state, video) {
+    let id = this.playlists.some(item => item.id === list.youtubeId) ? list.youtubeId : this.playlists.find(item => plain(item.title) === plain(playlist.title))?.id;
+    const refuse = result => {
+      if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
+      throw new Error(result.error);
+    };
+    if (!id) {
+      const made = await this.env.YOUTUBE.createPlaylist(playlist);
+      if (!made.ok) refuse(made);
+      id = made.playlist.id;
+      this.playlists.push(made.playlist);
+    }
+    // 名稱在建立後固定下來：之後改前綴，不會再多建一份。
+    if (id !== list.youtubeId) await this.sql('UPDATE downloadstarry_sync_lists SET youtubeId = ?, title = ? WHERE sourceId = ? AND listId = ?', id, playlist.title, this.id, list.listId).run();
+    // 從新到舊補傳時放到最前面，清單裡就會是由舊到新，和微信的合集一樣。
+    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: this.settings.order === 'new' && !video.fresh, once: Boolean(state.before || state.filing)});
+    if (!result.ok) refuse(result);
+  }
+}

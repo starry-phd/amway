@@ -12,9 +12,10 @@ export function json(data, status = 200, headers = {}) {
 
 /** 丟出後由路由器轉成 JSON 回應，訊息會直接顯示給使用者。 */
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = '') {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

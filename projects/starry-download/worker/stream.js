@@ -59,7 +59,18 @@ export async function openVideo(request, env, jobId) {
   }};
 }
 
-/** 以逐行 JSON 回報進度，讓長時間上傳不會被當成沒有回應。run 丟出的錯誤由 explain 轉成給人看的訊息。 */
+/**
+ * 上傳失敗的種類，讓背景同步決定下一步：limit 今天額度用完、auth 授權失效、funds 餘額不足、
+ * check 可能已經傳上去（不能自動重傳）、空字串是可以再試的一般錯誤。
+ */
+export function failureCode(status, detail = '') {
+  if (/(uploadLimit|quota|rateLimit|dailyLimit)Exceeded/.test(detail) || status === 429 || /"code":\s*(4|17|32|368)\b/.test(detail)) return 'limit';
+  if (/not enough funds/i.test(detail)) return 'funds';
+  if (status === 401 || status === 403 || /"code":\s*(10|190|200)\b|insufficientPermissions|SCOPE_INSUFFICIENT|auth_error/i.test(detail)) return 'auth';
+  return '';
+}
+
+/** 以逐行 JSON 回報進度，讓長時間上傳不會被當成沒有回應。run 丟出的錯誤由 explain 轉成 {error, code}。 */
 export function eventStream(ctx, run, explain) {
   const output = new TransformStream();
   const writer = output.writable.getWriter();
@@ -69,7 +80,7 @@ export function eventStream(ctx, run, explain) {
       await send(await run(send));
     } catch (error) {
       console.error('upload failed', error);
-      await send({type: 'error', error: explain(error)});
+      await send({type: 'error', ...explain(error)});
     } finally {
       await writer.close().catch(() => {});
     }

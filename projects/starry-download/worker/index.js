@@ -1,6 +1,7 @@
 import {Container} from '@cloudflare/containers';
 import {backendToken} from './container.js';
 import {handle} from './router.js';
+import {tick} from './sync.js';
 
 export class VideoDownloader extends Container {
   defaultPort = 8080;
@@ -16,4 +17,8 @@ export class VideoDownloader extends Container {
   }
 }
 
-export default {fetch: handle};
+export default {
+  fetch: handle,
+  // 視頻號帳號自動同步，見 sync.js。
+  scheduled: (_event, env, ctx) => tick(env, ctx),
+};

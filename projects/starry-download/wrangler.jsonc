@@ -36,6 +36,8 @@
     "namespace_id": "5290",
     "simple": {"limit": 40, "period": 60}
   }],
+  // 視頻號帳號自動同步：每 5 分鐘接著處理下一批。
+  "triggers": {"crons": ["*/5 * * * *"]},
   "containers": [{
     "name": "amway-download-videodownloader",
     "class_name": "VideoDownloader",

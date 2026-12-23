@@ -8,6 +8,24 @@ const TABLES = [
     createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_pinned_playlists (
     userId TEXT NOT NULL, playlistId TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY (userId, playlistId))`,
+  // 視頻號帳號自動同步（worker/sync.js）：帳號、合集、合集裡有哪些影片、每支影片在各平台的結果。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_sources (
+    id TEXT PRIMARY KEY, userId TEXT NOT NULL, channelId TEXT NOT NULL, username TEXT NOT NULL, name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'paused', settings TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '',
+    checkedAt INTEGER NOT NULL DEFAULT 0, nextAt INTEGER NOT NULL DEFAULT 0, holdUntil INTEGER NOT NULL DEFAULT 0, leaseUntil INTEGER NOT NULL DEFAULT 0,
+    createdAt INTEGER NOT NULL, UNIQUE (userId, channelId))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_lists (
+    sourceId TEXT NOT NULL, listId TEXT NOT NULL, topic TEXT NOT NULL, topicType INTEGER NOT NULL DEFAULT 16, name TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, cursor TEXT NOT NULL DEFAULT '', youtubeId TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, listId))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_members (
+    sourceId TEXT NOT NULL, listId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, listId, videoId))`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_members_video ON downloadstarry_sync_members(sourceId, videoId)',
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_videos (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, nonce TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', publishedAt INTEGER NOT NULL DEFAULT 0,
+    fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
+    nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
   `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
     id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
     createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,

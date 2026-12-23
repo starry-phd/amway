@@ -115,6 +115,16 @@ POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note","playlist","playlistNote"} 或 {"type":"error","error"}
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
+## 微信自動同步
+每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，只能在設定頁貼上）。
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, pauses, error, reading}]}
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "perDay", "order"} 加入帳號，先讀清單，等 start 才上傳
+POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, perDay（1～80）, order: new｜old, loose, hours}}
+    targets：youtube、gjw、odysee、facebook；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
+DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
+GET    /api/sync/key         → {connected, balance}，TikHub 餘額（美元）
+
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁
 POST   /api/reports          {"url", "note"} 回報無法下載的連結

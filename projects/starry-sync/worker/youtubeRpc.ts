@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { youtubeAccess, youtubeChannelName, type Env } from './index';
-import { insertPlaylist, insertPlaylistItem, listPlaylists, setThumbnail, startUploadSession, type Playlist } from './youtubeSession';
+import { tokenRow, youtubeAccess, youtubeChannelName, type Env } from './index';
+import { inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession, type Playlist } from './youtubeSession';
 
 /**
  * 只給同一個 Cloudflare 帳號內、綁定了這個 entrypoint 的 Worker 呼叫（繁星捕手 amway-download）。
@@ -9,7 +9,7 @@ import { insertPlaylist, insertPlaylistItem, listPlaylists, setThumbnail, startU
 export class YouTubeUpload extends WorkerEntrypoint<Env> {
   /**
    * 實際換一次權杖，不只看資料庫有沒有舊紀錄，避免授權已失效還顯示「已連接」。
-   * 播放清單讀取失敗時回傳空清單，仍然可以上傳。
+   * 播放清單讀取失敗時回傳空清單，仍然可以上傳；complete 說明清單是不是真的讀到了。
    */
   async status() {
     let accessToken: string;
@@ -17,16 +17,16 @@ export class YouTubeUpload extends WorkerEntrypoint<Env> {
       accessToken = await youtubeAccess(this.env);
     } catch (error) {
       console.error('YouTube authorization unavailable', error);
-      return { connected: false, channelName: '', playlists: [] as Playlist[] };
+      return { connected: false, channelName: '', playlists: [] as Playlist[], complete: false };
     }
     const [channelName, playlists] = await Promise.all([
       youtubeChannelName(this.env),
       listPlaylists(accessToken).catch((error) => {
         console.error('YouTube playlists unavailable', error);
-        return [] as Playlist[];
+        return null;
       }),
     ]);
-    return { connected: true, channelName, playlists };
+    return { connected: true, channelName, playlists: playlists || [], complete: Boolean(playlists) };
   }
 
   async createPlaylist({ title, privacy }: { title: string; privacy: string }) {
@@ -37,8 +37,16 @@ export class YouTubeUpload extends WorkerEntrypoint<Env> {
     return setThumbnail(await youtubeAccess(this.env), videoId, image, mimeType);
   }
 
-  async addToPlaylist({ playlistId, videoId }: { playlistId: string; videoId: string }) {
-    return insertPlaylistItem(await youtubeAccess(this.env), playlistId, videoId);
+  /** once 為 true 時先查影片是不是已經在清單裡，避免重複加入。 */
+  async addToPlaylist({ playlistId, videoId, first, once }: { playlistId: string; videoId: string; first?: boolean; once?: boolean }) {
+    const accessToken = await youtubeAccess(this.env);
+    if (once && await inPlaylist(accessToken, playlistId, videoId)) return { ok: true as const };
+    return insertPlaylistItem(accessToken, playlistId, videoId, first);
+  }
+
+  async listUploads({ pageToken }: { pageToken?: string } = {}) {
+    const [accessToken, row] = await Promise.all([youtubeAccess(this.env), tokenRow(this.env, 'youtube')]);
+    return listUploads(accessToken, String((row as any)?.channel_id || ''), pageToken);
   }
 
   async createSession(video: { title: string; description: string; tags?: string[]; privacy: string; publishAt?: string; recordingDate?: string; fileSize: number; mimeType: string }) {

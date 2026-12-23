@@ -114,4 +114,19 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
     const row: any = await tokenRow(this.env, 'odysee');
     return row ? { token: await decrypt(this.env, row.access_token_enc), channelId: String(row.channel_id || '') } : null;
   }
+
+  // ---------- TikHub（讀取視頻號帳號的影片與合集） ----------
+
+  async saveTikhub({ key }: { key: string }) {
+    await upsertToken(this.env, 'tikhub', { access_token: key, expires_in: YEAR }, { name: `…${key.slice(-4)}` });
+  }
+
+  async tikhubKey() {
+    const row: any = await tokenRow(this.env, 'tikhub');
+    return row ? decrypt(this.env, row.access_token_enc) : '';
+  }
+
+  async removeTikhub() {
+    await this.env.DB.prepare("DELETE FROM platform_tokens WHERE provider='tikhub'").run();
+  }
 }
