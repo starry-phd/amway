@@ -25,6 +25,7 @@ _KNOWN = {
     'feedInfo.commentCountFmt': ('留言', SAVED, True),
     'feedInfo.mediaType': ('內容類型', SAVED, True),
     'feedInfo.isHardAd': ('廣告', SAVED, True),
+    'feedInfo.shortTitle': ('原始標題', '標題', False),
     'feedInfo.description': ('原始說明', '標題、說明、標籤', False),
     'feedInfo.coverUrl': ('封面', '封面', False),
     'feedInfo.videoUrl': ('影片', '影片檔', False),

@@ -29,6 +29,16 @@ def test_link_is_parsed_and_only_wechat_hosts_are_accepted():
     assert wechat_capture.parse(f'{MEDIA}#key=abc&cover=https://evil.example/c')['cover'] is None
 
 
+def test_title_typed_by_the_creator_comes_first(monkeypatch):
+    monkeypatch.setattr(wechat_quality, 'measure', lambda candidates, unlock, missed: [{'name': 'xWT111', 'url': MEDIA, 'size': 1, 'duration': 9, 'width': 1280, 'height': 720, 'codec': 'h264'}])
+    monkeypatch.setattr(wechat_quality, 'label', lambda version: '1280×720')
+    named = media.probe(f"{LINK}&name={quote('早餐这样吃才对')}")
+    assert (named['youtube']['title'], named['youtube']['guessed_title'], named['youtube']['caption']) == ('早餐這樣吃才對', '高畫質', '《高畫質》#健康')
+    assert {'feedInfo.shortTitle': '早餐这样吃才对'}.items() <= {field['key']: field['value'] for field in named['fields']}.items()
+    plain = media.probe(LINK)
+    assert plain['youtube']['title'] == '高畫質' and 'guessed_title' not in plain['youtube']
+
+
 def test_original_version_is_tried_first():
     names = wechat_capture._candidates(wechat_capture.parse(LINK))
     assert names[0] == ('原始', 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=K&token=T')

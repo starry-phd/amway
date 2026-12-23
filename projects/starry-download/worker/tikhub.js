@@ -71,21 +71,37 @@ const withToken = (url, token) => {
 };
 const secure = url => String(url || '').replace(/^http:/i, 'https:');
 
+/**
+ * 可以長期保存的原始資料：每個欄位都留，只去掉下載授權、金鑰、其他使用者的留言名單和空白欄位。
+ * 說明是創作者寫的文字，裡面的網址保持原樣；其他網址去掉會過期的簽章。
+ */
+const PRIVATE = /token|decode_?key|nonce|encrypt|cookie|session|signature|buffer|^(comment|like|fav|forward)\w*list$/i;
+export function archive(value, name = '') {
+  if (typeof value === 'string') return name === 'description' ? value : value.replace(/(https?:\/\/[^\s"'<>?#]+)[?#][^\s"'<>]*/g, '$1');
+  if (Array.isArray(value)) return value.map(item => archive(item));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !PRIVATE.test(key)).map(([key, item]) => [key, archive(item, key)])
+    .filter(([, item]) => item !== null && item !== '' && !(typeof item === 'object' && !Object.keys(item).length)));
+}
+
 /** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
 function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};
   const description = String(about.description ?? item.title ?? '');
+  // 創作者自己填的「短標題」。官方規格沒有寫，微信的原始資料裡是 [{shortTitle: '…'}]，沒有填就沒有。
+  const named = Array.isArray(about.shortTitle) ? about.shortTitle.map(part => part?.shortTitle).find(Boolean) : about.shortTitle;
+  const name = typeof named === 'string' ? named.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
   const publishedAt = known.publishedAt || Number(item.createtime ?? item.createTime ?? item.create_time) || 0;
   const cover = withToken(media.fullCoverUrl || media.coverUrl || media.thumbUrl, media.fullCoverUrl ? media.fullCoverUrlToken : media.coverUrl ? media.coverUrlToken : media.thumbUrlToken);
   const url = secure(withToken(media.url, media.urlToken));
   const type = Number(media.mediaType ?? about.mediaType);
   const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
-    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), title: description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
-    isVideo: !type || type === 4, duration,
+    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
+    isVideo: !type || type === 4, duration, raw: archive(item),
     link: url && `${url}#${new URLSearchParams({
-      key: media.decodeKey ?? '', title: description.slice(0, 1500), cover: secure(cover), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
+      key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), cover: secure(cover), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
       formats: (media.spec || []).map(spec => spec.fileFormat).filter(Boolean).join(','),
     })}`,
   };

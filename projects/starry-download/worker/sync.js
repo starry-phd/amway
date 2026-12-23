@@ -219,6 +219,9 @@ class Run {
       INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
     `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
+    const named = videos.filter(video => video.name);
+    if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
     if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
     const joined = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
@@ -388,6 +391,13 @@ class Run {
 
   /** page 是帳號清單的翻頁位置（第一頁是空字串），過期後可以只重讀那一頁；合集與單支查詢沒有。 */
   async keepLinks(videos, page = null) {
+    const kept = videos.map(({id, raw}) => ({id, data: JSON.stringify(raw)})).filter(({data}) => data.length < 500000);
+    if (kept.length) {
+      await withDb(this.env, db => db.batch(kept.map(({id, data}) => db.prepare(`
+        INSERT INTO downloadstarry_sync_raw (sourceId, videoId, data, savedAt) VALUES (?, ?, ?, ?)
+        ON CONFLICT(sourceId, videoId) DO UPDATE SET data = excluded.data, savedAt = excluded.savedAt
+      `).bind(this.id, id, data, Date.now()))));
+    }
     const found = videos.filter(({link}) => link);
     if (!found.length) return;
     await this.env.STARRY_ID_DB.batch(found.map(({id, link}) => this.sql(`
@@ -439,12 +449,15 @@ class Run {
     if (video.short) return;
     const draft = info.youtube;
     await this.update(video, {title: draft.title || video.title, status: 'working'});
-    const same = wanted.includes('youtube') && this.state.titles?.[plain(draft.title)];
+    // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。
+    const names = [draft.title, draft.guessed_title].filter(Boolean);
+    const same = wanted.includes('youtube') && names.map(plain).find(name => this.state.titles?.[name]);
     if (same) {
-      done.youtube = {id: same, url: `https://youtu.be/${same}`, lists: [], before: true};
-      delete this.state.titles[plain(draft.title)]; // 同名的影片可能有好幾支，一個只對應一次
+      const id = this.state.titles[same];
+      done.youtube = {id, url: `https://youtu.be/${id}`, lists: [], before: true};
+      delete this.state.titles[same]; // 同名的影片可能有好幾支，一個只對應一次
     }
-    for (const name of await this.uploadedByHand(video.publishedAt, draft.title)) done[name] ||= {before: true};
+    for (const name of await this.uploadedByHand(video.publishedAt, names)) done[name] ||= {before: true};
     wanted = wanted.filter(name => !done[name] || done[name].error);
     if (!wanted.length) return;
 
@@ -519,14 +532,14 @@ class Run {
   }
 
   /** 使用者用「一鍵上傳」傳過同一支影片的平台。同名的影片不少，所以用發布時間比對。 */
-  async uploadedByHand(publishedAt, title) {
+  async uploadedByHand(publishedAt, titles) {
     if (!publishedAt) return [];
     this.byHand ||= (await this.sql(`
       SELECT h.quality, d.publishedAt, d.title FROM downloadstarry_history h JOIN downloadstarry_video_details d ON d.userId = h.userId AND d.url = h.url
       WHERE h.userId = ? AND h.type = 'upload'
     `, this.row.userId).all()).results;
     const shared = (await this.sharedTimes()).has(publishedAt);
-    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || plain(item.title).includes(plain(title)))).flatMap(({quality}) => quality.split('、'));
+    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || titles.some(title => plain(item.title).includes(plain(title))))).flatMap(({quality}) => quality.split('、'));
     // 一鍵上傳用的是另一個 Odysee 頻道時，同步專用的頻道還是要有這支影片。
     return ALL.filter(name => names.includes(LABELS[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
   }

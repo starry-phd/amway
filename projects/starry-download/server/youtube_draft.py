@@ -31,13 +31,17 @@ def draft(info: dict, url: str) -> dict:
     """info 是 probe() 的結果。說明分成三段，方便使用者決定要不要附上技術資料。"""
     wechat = info['platform'] == 'WeChat'
     caption = _strip(info['caption'])
-    title = _post_title(caption) if wechat else _first_line(_strip(info['title']))
+    guessed = _post_title(caption) if wechat else _first_line(_strip(info['title']))
+    # 創作者自己填的標題最準，讀不到才從說明判斷。
+    title = _strip(info.get('named') or '') or guessed
     fields = info.get('fields') or []
     basic = notes(fields, basic=True)
     technical = notes(fields, basic=False)
     link = f'原始連結：{url}\n' if url else ''
     return {
         'title': title[:100],
+        # 以前上傳的影片用的是判斷出來的標題，比對是否傳過時需要。
+        **({'guessed_title': guessed[:100]} if guessed != title else {}),
         'caption': caption,
         'notes': _strip(f'【原始資料】\n來源：微信視頻號\n{link}{basic}') if wechat else '',
         'technical': _strip(f'【技術資料】\n{technical}') if technical else '',

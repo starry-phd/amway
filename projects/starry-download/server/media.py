@@ -274,6 +274,7 @@ def _probe(url: str) -> dict:
     return {
         'title': clean_title(info.get('title'), platform) or ('Instagram 照片' if photos else '未命名影片'),
         'caption': clean_caption(info.get('title') if platform == 'WeChat' else info.get('description') or info.get('title')),
+        'named': clean_title(info.get('_name')),
         'channel': info.get('channel') or info.get('uploader') or platform,
         'platform': platform,
         'thumbnail': _thumbnail(info) or _thumbnail(entries[0]),

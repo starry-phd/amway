@@ -122,19 +122,19 @@ const linksOf = done => Object.entries(JSON.parse(done)).filter(([, item]) => it
 export async function readVideos(request, env, member, id) {
   const row = await owned(env, member, id), settings = {...DEFAULTS, ...JSON.parse(row.settings)};
   const query = new URL(request.url).searchParams, page = within(query.get('page'), 1, 10000, 1), size = 100;
-  const status = query.get('status'), list = query.get('list');
+  const status = query.get('status'), list = query.get('list'), raw = query.get('raw') === '1';
   if (status && !['waiting', 'working', 'done', 'failed', 'skipped'].includes(status)) throw new HttpError(400, 'status 只能是 waiting、working、done、failed、skipped');
-  const {results} = await env.STARRY_ID_DB.prepare(`
+  const {results} = await withDb(env, db => db.prepare(`
     SELECT * FROM (
       SELECT v.videoId, v.title, v.publishedAt, v.duration, v.error, v.done, CASE WHEN v.status = 'done' OR (${included(settings)}) THEN v.status ELSE 'skipped' END AS status,
-        (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
+        (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists${raw ? ',\n        (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId) AS raw' : ''}
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1 AND (?2 = '' OR EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
     ) WHERE ?3 = '' OR status = ?3 ORDER BY publishedAt DESC, videoId DESC LIMIT ?4 OFFSET ?5
-  `).bind(id, list || '', status || '', size + 1, (page - 1) * size).all();
+  `).bind(id, list || '', status || '', size + 1, (page - 1) * size).all());
   return json({
     videos: results.slice(0, size).map(video => ({
       id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, status: video.status, error: video.error,
-      lists: JSON.parse(video.lists), links: linksOf(video.done),
+      lists: JSON.parse(video.lists), links: linksOf(video.done), ...(raw && {raw: JSON.parse(video.raw || 'null')}),
     })),
     page, more: results.length > size,
   });
@@ -225,7 +225,7 @@ export async function changeLists(request, env, member, id) {
 export async function removeSource(env, member, id) {
   await owned(env, member, id);
   await withDb(env, db => db.batch([
-    ...['videos', 'members', 'lists', 'links'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    ...['videos', 'members', 'lists', 'links', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
   ]));
   return json({ok: true});

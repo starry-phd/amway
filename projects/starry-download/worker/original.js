@@ -16,6 +16,12 @@ const pixels = info => { const [, width, height] = String(info.resolution || '')
 /** 網頁版資料的欄位最完整（讚、留言、標籤…），App 版的畫質最好，兩份合在一起。 */
 export function combine(web, app, source) {
   if (!web) return {...app, source};
+  // 網頁版沒有創作者填的標題，只有 App 版有。
+  const named = field => field.key === 'feedInfo.shortTitle';
+  if (app.named) {
+    const {title, guessed_title} = app.youtube;
+    web = {...web, named: app.named, youtube: {...web.youtube, title, guessed_title}, fields: [...app.fields.filter(named), ...web.fields]};
+  }
   if (pixels(app) < pixels(web)) return web;
   const measured = field => field.key.startsWith('versions');
   return {
@@ -24,10 +30,13 @@ export function combine(web, app, source) {
   };
 }
 
+/** 網頁版讀不到創作者填的標題，認影片時兩邊都用從說明判斷的標題。 */
+const guessed = info => info.youtube?.guessed_title || info.youtube?.title || '';
+
 const remember = (env, member, url, info, link, savedAt = Date.now()) => withDb(env, db => db.prepare(`
   INSERT INTO downloadstarry_original_links (userId, url, publishedAt, channel, title, link, savedAt) VALUES (?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(userId, url) DO UPDATE SET publishedAt = excluded.publishedAt, channel = excluded.channel, title = excluded.title, link = excluded.link, savedAt = excluded.savedAt
-`).bind(member.id, url, info.published_at || '', info.channel || '', info.youtube?.title || '', link, savedAt).run());
+`).bind(member.id, url, info.published_at || '', info.channel || '', guessed(info), link, savedAt).run());
 
 /** 之前查過而且還能用的網址。web 是網頁版的資料，用來認出同一支影片的其他分享連結。 */
 async function recall(env, member, share, web, read) {
@@ -46,7 +55,7 @@ async function recall(env, member, share, web, read) {
   if (!response.ok || !info.published_at || !info.youtube?.title) return;
   const same = await env.STARRY_ID_DB.prepare(`
     SELECT link, savedAt FROM downloadstarry_original_links WHERE userId = ? AND publishedAt = ? AND channel = ? AND title = ? ORDER BY savedAt DESC LIMIT 1
-  `).bind(member.id, info.published_at, info.channel || '', info.youtube.title).first();
+  `).bind(member.id, info.published_at, info.channel || '', guessed(info)).first();
   return same && attempt(same);
 }
 

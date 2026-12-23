@@ -27,7 +27,7 @@ function world() {
     return video;
   };
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
-  const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{"description":"《${video.title}》#健康","mediaType":${video.type || 4},
+  const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》#健康","mediaType":${video.type || 4},
     "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
@@ -62,7 +62,7 @@ function world() {
       assert.deepEqual([about.get('key'), about.get('formats'), about.get('author')], ['18446744073709551615', 'xWT111', '安利']);
       const title = about.get('title').match(/《(.+?)》/)[1];
       if (w.broken?.(title)) return Response.json({error: '這份視頻號資料已經過期'}, {status: 502});
-      return Response.json({title: about.get('title'), duration: w.videos.find(video => video.title === title).measured ?? null, thumbnail: 'https://c', youtube: {title: `《${title}》`, caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: ['健康'], recording_date: '2026-08-01'}});
+      return Response.json({title: about.get('title'), duration: w.videos.find(video => video.title === title).measured ?? null, thumbnail: 'https://c', youtube: {title: about.get('name') || `《${title}》`, ...(about.get('name') && {guessed_title: `《${title}》`}), caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: ['健康'], recording_date: '2026-08-01'}});
     }
     if (url.pathname === '/api/jobs') {
       w.jobs.push(body.kind);
@@ -436,6 +436,23 @@ test('a collection opened later is announced once and synced by itself', async (
   assert.equal(w.items.at(-1).playlistId, 'PLold'); // 放進同名的清單
 });
 
+test('the title the creator typed is used, and older uploads are still recognised by the guessed one', async () => {
+  w.collection('健康说');
+  Object.assign(w.add(1, ['健康说']), {name: '早餐这样吃才对'});
+  Object.assign(w.add(2, ['健康说']), {name: '喝水的学问', title: '你每天喝够水了吗'});
+  w.add(3, ['健康说']);
+  w.channel.push({id: 'old2', title: `《${w.videos[1].title}》`, description: '以前手動上傳，沒有發布時間'});
+  const id = await add();
+  const titles = async () => Object.fromEntries((await w.env.STARRY_ID_DB.prepare('SELECT videoId, title FROM downloadstarry_sync_videos').all()).results.map(row => [String(row.videoId), row.title]));
+  const listed = await titles();
+  assert.equal(listed[String(w.videos[0].id)], '早餐这样吃才对');
+  assert.deepEqual((await w.env.STARRY_ID_DB.prepare('SELECT data FROM downloadstarry_sync_raw').all()).results.map(row => JSON.parse(row.data).objectDesc.shortTitle?.[0].shortTitle).filter(Boolean).sort(), ['喝水的学问', '早餐这样吃才对'].sort());
+  assert.match(listed[String(w.videos[2].id)], /^《/);
+  await start(id);
+  await w.tick();
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title).sort(), ['早餐这样吃才对', `《${w.videos[2].title}》`].sort());
+});
+
 test('nothing goes to Odysee before a channel is chosen, then it catches up there', async () => {
   w.connected = ['youtube', 'odysee'];
   const video = w.add(1); w.add(2);
@@ -680,6 +697,11 @@ test('another app can read every video and where it was uploaded, with an API ke
   assert.deepEqual((await call(`/api/sync/${id}/videos?status=skipped`)).videos.map(({id: video}) => video), [idOf(2)]);
   assert.equal((await call(`/api/sync/${id}/videos?list=${w.collections[0].id}`)).videos.length, 2);
   assert.equal((await call(`/api/sync/${id}/videos?page=2`)).videos.length, 0);
+  // 完整資料可以免費重讀，但絕不包含下載授權。
+  const calls = w.calls.length, raw = await call(`/api/sync/${id}/videos?raw=1`);
+  assert.deepEqual([raw.videos[0].raw.contact.nickname, raw.videos[0].raw.objectDesc.description, w.calls.length], ['安利', '《影片3》#健康', calls]);
+  assert.doesNotMatch(JSON.stringify(raw), /token|decodeKey|nonce/i);
+  assert.equal(all.videos[0].raw, undefined);
   assert.equal((await call(`/api/sync/${id}/videos?status=x`)).code, 400);
   assert.equal((await call(`/api/sync/${id}`)).name, '安利');
   assert.equal((await call(`/api/sync/${id}/videos`, {})).code, 401);

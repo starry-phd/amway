@@ -1,6 +1,6 @@
 """使用者自己電腦上的 res-downloader 攔到的視頻號資料：微信 App 才拿得到的原始版本網址與解密金鑰。
 
-連結格式：影片網址#key=解密金鑰&title=說明&cover=封面網址&formats=xWT111,xWT112&time=發布時間（Unix 秒）&author=作者
+連結格式：影片網址#key=解密金鑰&name=創作者填的標題&title=說明&cover=封面網址&formats=xWT111,xWT112&time=發布時間（Unix 秒）&author=作者
 time 與 author 由 TikHub（worker/tikhub.js）提供，手動貼上的資料沒有。
 # 後面的內容只在本站使用，不會送給微信。
 """
@@ -29,7 +29,7 @@ def parse(url: str) -> dict | None:
     key = values.get('key', '')
     return {
         'url': media, 'key': key if re.fullmatch(r'\d{1,20}', key) and int(key) else '',
-        'title': values.get('title', '')[:2000], 'cover': wechat._original_image(values.get('cover')),
+        'name': values.get('name', '')[:100], 'title': values.get('title', '')[:2000], 'cover': wechat._original_image(values.get('cover')),
         'formats': [name for name in values.get('formats', '').split(',') if re.fullmatch(r'[A-Za-z0-9]{1,16}', name)][:8],
         'time': int(values['time']) if re.fullmatch(r'\d{9,11}', values.get('time', '')) else None, 'author': values.get('author', '')[:100],
     }
@@ -85,10 +85,10 @@ def resolve(url: str) -> dict:
     title = item['title'] or '微信視頻號影片'
     return {
         'id': f'capture{time.time_ns()}', 'title': title, 'channel': item['author'] or '微信視頻號', 'timestamp': item['time'], 'thumbnail': item['cover'],
-        '_covers': [item['cover']] if item['cover'] else [],
+        '_name': item['name'], '_covers': [item['cover']] if item['cover'] else [],
         '_fields': describe({
             **({'authorInfo': {'nickname': item['author']}} if item['author'] else {}),
-            'feedInfo': {**({'createtime': item['time']} if item['time'] else {}), 'description': title, 'coverUrl': item['cover']},
+            'feedInfo': {**({'createtime': item['time']} if item['time'] else {}), **({'shortTitle': item['name']} if item['name'] else {}), 'description': title, 'coverUrl': item['cover']},
         }) + [
             {'key': f'versions.{index}', 'label': '採用的畫質' if version is best else f'其他畫質 {index}',
              'value': f"{wechat_quality.label(version)}（{version['name']}）", 'youtube': SAVED, 'basic': False}

@@ -33,6 +33,9 @@ const TABLES = [
   // 清單查詢附上的下載網址，太舊就清空；page 是這支影片在帳號清單的哪一頁（NULL 是還不知道）。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, page TEXT, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+  // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
     id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
     createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,

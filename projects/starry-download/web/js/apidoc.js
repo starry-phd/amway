@@ -89,6 +89,7 @@ export function guide(origin, key) {
 - POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee（不公開）。要傳到 Odysee 必須指定 odyseeChannel
 - 新增 GET /api/platforms/odysee（頻道清單）；/api/publish/odysee 可以用 channelId 指定頻道
 - /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
+- 影片標題改用創作者在微信填的標題（youtube.title），沒有填才從說明判斷；GET /api/sync/{id}/videos 可加 raw=1 讀取微信的完整資料
 - 新增 GET /api/sync/{id}/videos（每支影片在各平台的網址）與 skipSeconds（略過短影片）
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
 格式：請求與回應都是 JSON（Content-Type: application/json）。失敗時回傳 {"error": "原因"}，狀態碼 4xx／5xx。
@@ -168,6 +169,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"set
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, status, error, lists: [合集 id], links: [{platform, url}]}], page, more}
+    title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是短影片、圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
