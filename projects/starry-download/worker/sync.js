@@ -11,7 +11,8 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {NEARLY, compose, enrich, readable, readRecord, recordOf} from './record.js';
+import {cleanExtras, cleanFields, FACTORY, fill, NOTHING} from '../web/js/fields.js';
+import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
@@ -54,14 +55,14 @@ export const DEFAULTS = {
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
-  parts: ['link', 'quality'], // 說明另外要帶哪些資料到平台，見 record.js 的 PARTS
+  fields: FACTORY, extras: NOTHING, // 每個平台要放哪些欄位、固定加上什麼，見 web/js/fields.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
 export function settingsOf(saved) {
   const known = JSON.parse(saved);
   const settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, known[name] ?? value]));
-  return {...settings, targets: settings.targets.filter(name => ALL.includes(name))};
+  return {...settings, fields: cleanFields(settings.fields, FACTORY), extras: cleanExtras(settings.extras, NOTHING), targets: settings.targets.filter(name => ALL.includes(name))};
 }
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -106,6 +107,13 @@ const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND N
  * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
  */
 export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video';
+/** 存好的影片寫資料檔、上傳時要用的全部資料。aboutOf 把一列整理成 record.js 要的樣子。 */
+export const ABOUT = `
+  SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
+    (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
+  FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
+    LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId`;
+export const aboutOf = row => ({...row, id: row.videoId, raw: JSON.parse(row.raw || 'null'), lists: JSON.parse(row.lists), published: row.publishedAt});
 /** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集（on 是試算時改勾的合集）；沒有合集的影片依設定。不分播放清單時就是全部。 */
 export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
     SELECT 1 FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
@@ -197,8 +205,9 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
   if (upload && !round.length) for (const {id} of results) await hold(env, id, row => new Run(env, ctx, row, deadline).describe());
 }
 
-/** 名稱轉成繁體；影音服務暫時連不上時先用原名。 */
+/** 名稱轉成繁體；影音服務暫時連不上時先用原名。一次最多 500 個。 */
 export async function toTraditional(env, texts) {
+  if (texts.length > 500) return [...await toTraditional(env, texts.slice(0, 500)), ...await toTraditional(env, texts.slice(500))];
   try {
     const response = await callContainer(new Request(`${ORIGIN}/api/convert`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({texts})}), env);
     const {texts: converted} = await response.json();
@@ -213,7 +222,7 @@ async function savePastes(env, ctx, deadline) {
     const {sourceId, videoId, link, draft} = paste, run = new Run(env, ctx, {id: sourceId, settings: '{}', state: '{"pauses": {}}'}, deadline);
     if (!await run.driveReady()) return;
     try {
-      const source = await run.download(await run.look(link)), result = await run.send('gdrive', {...run.request({}, draft, []), key: videoId}, source);
+      const source = await run.download(await run.look(link)), result = await run.send('gdrive', {...run.request('gdrive', enrich(draft)), key: videoId}, source);
       if (result.type !== 'done') throw failure(result.error, {restarting: Boolean(result.code)}); // 空間、授權或額度的問題，不算這支影片失敗
       await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft, size: source.video.size});
     } catch (error) {
@@ -629,12 +638,12 @@ class Run {
    */
   async record(only = '') {
     const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
-    const write = async video => {
-      const raw = JSON.parse(video.raw || 'null'), about = {...video, id: video.videoId, raw, lists: JSON.parse(video.lists), published: video.publishedAt, account: this.row.name};
+    const write = async (video, say) => {
+      const about = {...aboutOf(video), account: this.row.name, say};
       // 擁有者可能改過資料檔裡的標題或說明，更新時要保留。
-      const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), draft = enrich(edited || JSON.parse(video.draft), about);
+      const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), before = JSON.parse(video.draft), draft = enrich(edited || before, about, before);
       try {
-        await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft, raw), text: recordOf(draft, about), published: video.publishedAt}), draft);
+        await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft), text: recordOf(draft, about), published: video.publishedAt}), draft);
       } catch (error) {
         if (error.status === 404) return forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
         if (![400, 403].includes(error.status) || /[lL]imit|[qQ]uota/.test(error.detail)) throw error;
@@ -644,19 +653,18 @@ class Run {
     };
     for (let more = true; more && !this.late;) {
       const {results: videos} = await this.sql(`
-        SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
-          (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
-        FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
-          LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId
+        ${ABOUT}
         WHERE f.sourceId = ?1 AND f.videoId IN (
           SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND (?2 = '' OR videoId = ?2) AND recordedAt = 0 AND fileId != '' ORDER BY videoId DESC LIMIT ${RECORDS})
       `, this.id, only).all();
       if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
       more = videos.length === RECORDS;
       if (!only) await this.show({kind: 'record', title: ''});
+      // 活動、音樂這些名稱很多支都一樣，整批只轉一次。
+      const names = [...new Set(videos.flatMap(({raw}) => foreign(JSON.parse(raw || 'null'))))], local = names.length ? await toTraditional(this.env, names) : [], say = new Map(names.map((name, index) => [name, local[index]]));
       const lane = async () => {
         for (let video; !this.late && (video = videos.shift());) {
-          try { await write(video); } catch (error) {
+          try { await write(video, say); } catch (error) {
             console.error('data file not written', video.videoId, error.message);
             videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
             more = false;
@@ -743,7 +751,7 @@ class Run {
   async store(video, draft, source, done) {
     await this.openHome();
     if (!done.gdrive?.id) {
-      const body = {...this.request(video, draft, []), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
+      const body = {...this.request('gdrive', enrich(draft, {published: video.publishedAt})), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
       this.settle('gdrive', result, done, body, []);
       if (!done.gdrive) return;
       if (!done.gdrive.id) throw result.lost ? new SourceError(result.error) : failure(result.error);
@@ -886,12 +894,14 @@ class Run {
     return {video, cover: image?.status === 'finished' ? await readCover(this.env, image.id) : null};
   }
 
-  /** 上傳時要填的資料，欄位和 POST /api/publish 相同。 */
-  request(video, draft, lists) {
-    const {privacy} = this.settings;
+  /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
+  request(name, draft, lists = []) {
+    const {privacy, fields, extras, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras[name]);
     return {
-      title: draft.title, description: compose(draft, this.settings.parts), tags: draft.tags, recordingDate: draft.recording_date,
-      privacy, patience: 5 * MINUTE, playlists: lists.map(list => ({title: listTitle(this.settings, list), privacy})),
+      ...filled, publishedAt: published ? Date.parse(`${published.replace(' ', 'T')}+08:00`) / 1000 : 0, privacy, patience: 5 * MINUTE,
+      // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
+      playlists: name === 'odysee' && privacy !== 'public' ? [] : lists.map(list => ({title: listTitle(this.settings, list), privacy})),
+      ...(name === 'youtube' && {channelId: youtubeChannel}), ...(name === 'odysee' && {channelId: odyseeChannel}),
     };
   }
 
@@ -916,7 +926,7 @@ class Run {
     await this.record(video.videoId).catch(error => console.error('data file not written', video.videoId, error.message)); // 說明要帶的資料先補齊
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
     if (this.unfit(video)) return;
-    const {draft} = found;
+    const draft = found.draft.fields?.原發布時間 ? found.draft : enrich(found.draft, {id: video.videoId, published: video.publishedAt});
     await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), status: 'working'});
     // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。
     const names = [draft.title, draft.guessed_title].filter(Boolean);
@@ -930,7 +940,7 @@ class Run {
     wanted = wanted.filter(name => !done[name] || done[name].error);
     if (!wanted.length) return;
 
-    const source = copy || await this.downloadBest(video, found, video.tries), body = this.request(video, draft, lists);
+    const source = copy || await this.downloadBest(video, found, video.tries);
     if (copy === false) delete done.gdrive; // 擁有者從硬碟刪掉了，不再存一次
     // 還沒存到雲端硬碟的，趁這次下載先存。存不成不影響上傳，第一階段之後會再試。
     else if (!copy && await this.driveReady()) await this.store(video, draft, source, done).catch(error => console.error('backup failed', video.videoId, error));
@@ -940,8 +950,7 @@ class Run {
     const now = {kind: 'upload', title: video.title, platforms: Object.fromEntries(wanted.map(name => [name, 'working']))};
     await this.show(now);
     await Promise.all(wanted.map(async name => {
-      // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
-      const result = await this.send(name, {...body, ...(name === 'youtube' && {channelId: this.settings.youtubeChannel}), ...(name === 'odysee' && {channelId: this.settings.odyseeChannel, ...(body.privacy !== 'public' && {playlists: []})})}, source);
+      const {cover, ...body} = this.request(name, draft, lists), result = await this.send(name, body, cover ? source : {...source, cover: null});
       this.settle(name, result, done, body, lists, tries[name]);
       now.platforms[name] = result.type === 'done' ? 'done' : 'failed';
       await this.show(now);

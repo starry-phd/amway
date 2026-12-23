@@ -3,7 +3,8 @@ import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
-import {compose, enrich} from '../worker/record.js';
+import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING} from '../web/js/fields.js';
+import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
@@ -1495,13 +1496,13 @@ test('every saved video has a data file next to it, which is what the platforms 
   await w.tick(); await w.tick();
   const of = (kind, number) => w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(number)), data = number => JSON.parse(of('data', number).bytes);
   for (const number of [1, 2, 3]) assert.equal(w.drive.path(of('data', number)), w.drive.path(of('video', number)).replace(/mp4$/, 'json'), '同一個資料夾、同樣的檔名');
-  const {upload, video, stats, wechat} = data(1);
-  assert.deepEqual([upload.title, video.id, video.account, video.lists, video.file.isBest, wechat.contact.nickname, wechat.objectDesc.media[0].spec.length], ['《影片1》', idOf(1), '安利', ['健康說'], true, '安利', 1]);
-  assert.ok(stats);
-  assert.match(upload.notes, /^【原始資料】\n.*原發布時間：[^\n]+\n畫質：1280×720（H\.264）/s);
+  const {中文欄位: fields, video, wechat} = data(1);
+  assert.deepEqual([fields.標題, fields.微信合集, video.id, video.account, video.lists, video.file.isBest, wechat.contact.nickname, wechat.objectDesc.media[0].spec.length], ['《影片1》', '健康說', idOf(1), '安利', ['健康說'], true, '安利', 1]);
+  assert.deepEqual([fields.原發布時間, fields.原作者, fields.來源, fields.影片編號], [stamp(at(1)), '安利', '微信視頻號', idOf(1)]);
+  assert.match(fields.畫質, /^1280×720（H\.264）$/);
   assert.doesNotMatch(of('data', 1).bytes.toString(), /token=|decodeKey|encfilekey/i, '下載授權不可以寫進檔案');
   // 說明只給人看：看得懂的都有。
-  assert.match(of('video', 1).description, /【原始資料】[^]+畫質：[^]+【技術資料】\n影片編號：1469[^]+微信版本：xWT111/);
+  assert.match(of('video', 1).description, /【原始資料】[^]+畫質：[^]+【技術資料】\n微信合集：健康說[^]+微信版本：xWT111[^]+影片編號：1469/);
   // 寫過的不再重寫；取得公開連結以後，兩邊都補上。
   const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n;
   assert.equal(await written(), 3);
@@ -1509,39 +1510,103 @@ test('every saved video has a data file next to it, which is what the platforms 
   await w.rows(`INSERT INTO downloadstarry_sync_shares (sourceId, videoId, url) VALUES ('${id}', '${idOf(2)}', 'https://weixin.qq.com/sph/ABC')`);
   await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(2)}'`);
   await w.tick();
-  assert.match(data(2).upload.notes, /^【原始資料】\n原始連結：https:\/\/weixin\.qq\.com\/sph\/ABC\n/);
+  assert.equal(data(2).中文欄位.原始連結, 'https://weixin.qq.com/sph/ABC');
   assert.ok(of('video', 2).description.includes('原始連結：https://weixin.qq.com/sph/ABC') && data(2).video.wechatUrl.endsWith('/ABC'));
-  // 擁有者改了資料檔的標題：平台用改過的，之後更新資料也不會蓋掉。改壞的用資料庫裡的。
-  const edited = data(1);
-  edited.upload.title = '我改的標題';
-  of('data', 1).bytes = Buffer.from(JSON.stringify(edited));
+  // 擁有者改了資料檔：平台用改過的，之後更新資料也不會蓋掉，清掉的不會再長出來。改壞的用資料庫裡的。
+  const edit = async change => {
+    const edited = data(1);
+    change(edited.中文欄位);
+    of('data', 1).bytes = Buffer.from(JSON.stringify(edited));
+    await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(1)}'`);
+    await w.tick();
+  };
+  await edit(fields => { fields.標題 = '我改的標題'; fields.原作者 = '我改的作者'; });
+  await edit(fields => { fields.畫質 = ''; delete fields.位元率; });
+  await edit(() => {});
+  const kept = data(1).中文欄位;
+  assert.deepEqual([kept.標題, kept.原作者, kept.畫質, kept.位元率, kept.來源], ['我改的標題', '我改的作者', undefined, undefined, '微信視頻號']);
   of('data', 3).bytes = Buffer.from('{oops');
-  await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(1)}'`);
-  await w.tick();
-  assert.equal(data(1).upload.title, '我改的標題');
   w.connected.push('youtube');
   await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt')");
-  await w.api('POST', `/api/sync/${id}`, {settings: {parts: ['technical', 'x']}, action: 'start'});
+  await w.api('POST', `/api/sync/${id}`, {settings: {fields: {youtube: ['caption', 'author', 'number', 'x']}}, action: 'start'});
   await w.tick();
-  const sent = Object.fromEntries(w.uploads.youtube.map(video => [video.title, video.description]));
+  const sent = Object.fromEntries(w.uploads.youtube.map(video => [video.title, video]));
   assert.deepEqual(Object.keys(sent).sort(), ['《影片2》', '《影片3》', '我改的標題']);
-  assert.match(sent['《影片2》'], /原作者|原發布時間：/);
-  assert.match(sent['《影片2》'], /【技術資料】/);
-  assert.doesNotMatch(sent['《影片2》'], /原始連結：|\n畫質：|位元率：/, '沒有勾的不帶');
+  assert.ok(sent['我改的標題'].description.endsWith(`【原始資料】\n原作者：我改的作者\n原發布時間：${stamp(at(1))}\n影片編號：${idOf(1)}`));
+  assert.ok(sent['《影片2》'].description.endsWith(`【原始資料】\n原作者：安利\n原發布時間：${stamp(at(2))}\n影片編號：${idOf(2)}`), '沒有勾的不帶');
+  assert.deepEqual([sent['《影片2》'].tags, sent['《影片2》'].recordingDate], [undefined, stamp(at(2)).slice(0, 10)]);
 });
 
-test('the description of a platform has what was chosen, and always the time it was published', () => {
-  const draft = {caption: '說明', notes: '【原始資料】\n來源：微信視頻號\n原始連結：https://x\n原作者：安利\n原發布時間：2026-08-01 07:00:01\n畫質：1×1\n位元率：9 kbps', technical: '【技術資料】\n影片編號：1'};
-  assert.equal(compose(draft), `說明\n\n${draft.notes}`);
-  assert.equal(compose(draft, []), '說明\n\n【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-01 07:00:01');
-  assert.ok(compose(draft, ['technical']).endsWith('【技術資料】\n影片編號：1'));
-  // 換成更高畫質以後，數字跟著換。
-  const raw = {objectDesc: {media: [{fileSize: 5e6, width: 9, height: 9, spec: [{fileFormat: 'xWR113', width: 720, height: 1280, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":1000000}'}, {fileFormat: 'xWR111', width: 1080, height: 1920, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":2000000}'}]}]}};
-  const {notes, technical} = enrich(draft, {id: '1', raw, size: 2000000});
-  assert.ok(notes.endsWith('畫質：1080×1920（H.264）\n位元率：1,600 kbps') && notes.match(/畫質：/g).length === 1 && notes.includes('原始連結：https://x'));
-  assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
-  // 部分舊影片微信給的就是作者的原檔。
-  assert.match(enrich(draft, {id: '1', raw, size: 5e6}).technical, /作者上傳的原檔（就是存到的這個檔案）：9×9・4\.8 MB/);
+test('each platform gets the fields that were chosen, in its own fields when it has them', async () => {
+  w.connected = ['gdrive', 'youtube', 'gjw', 'odysee'];
+  w.add(1);
+  const id = await add({perDay: 0, lists: false, targets: ['youtube', 'gjw', 'odysee'], odyseeChannel: 'main'});
+  await w.tick();
+  const {factory, fields} = await w.api('GET', '/api/sync/fields'), extras = {youtube: {ending: '歡迎訂閱 <b>', tags: '#安利 健康'}, gjw: {tags: ['安利']}}, chosen = {youtube: ['caption', 'tags', 'cover', 'number'], gjw: ['published'], odysee: ['tags', 'published']};
+  assert.deepEqual([factory.fields, fields.length, fields.find(field => field.id === 'published').places], [FACTORY, FIELDS.length, {youtube: '拍攝日期＋說明', gjw: '說明', odysee: '發布日期'}]);
+  const {sample, mine, have} = await w.api('GET', `/api/sync/${id}/fields`);
+  assert.deepEqual([sample.id, sample.title, sample.fields.原作者, mine, have.來源, have.背景音樂], [idOf(1), '《影片1》', '安利', null, 1, undefined]);
+  const {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fields: chosen, extras}, action: 'start'});
+  assert.deepEqual(settings.extras, {youtube: {ending: '歡迎訂閱 b', tags: ['安利', '健康']}, gjw: {ending: '', tags: ['安利']}, odysee: {ending: '', tags: []}});
+  assert.deepEqual(settings.fields, {youtube: ['title', 'caption', 'tags', 'cover', 'published', 'number'], gjw: ['title', 'cover', 'published'], odysee: ['title', 'tags', 'published']}, '一定要放的會補上');
+  await w.tick();
+  const [youtube, gjw, odysee] = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name][0]);
+  assert.match(youtube.description, /\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n影片編號：1469/);
+  assert.deepEqual([youtube.recordingDate, youtube.tags], ['2026-08-02', ['安利', '健康']], '固定的標籤放前面，不重複');
+  assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['【原始資料】\n原發布時間：2026-08-02 07:00:01\n標籤：#安利', true]);
+  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['', at(1), ['健康', 'c:unlisted'], undefined]);
+});
+
+test('the choice of fields can be kept as the default, which new accounts start with', async () => {
+  const mine = {youtube: ['caption'], gjw: ['caption', 'music'], odysee: []};
+  const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {odysee: {ending: '再見'}}});
+  assert.deepEqual(saved.mine.extras.odysee, {ending: '再見', tags: []});
+  assert.deepEqual(saved.mine.fields, {youtube: ['title', 'caption', 'published'], gjw: ['title', 'caption', 'cover', 'music'], odysee: ['title']});
+  assert.deepEqual((await w.api('GET', '/api/sync/fields')).mine, saved.mine);
+  const id = await add();
+  const {settings} = await read();
+  assert.deepEqual({fields: settings.fields, extras: settings.extras}, saved.mine);
+  assert.equal((await w.api('GET', `/api/sync/${id}/fields`)).sample, null, '還沒有存好的影片');
+});
+
+test('the text for a platform fits, and never loses the time it was published', () => {
+  const draft = {title: '標題', caption: '說明 #健康', tags: ['健康', '安利'], fields: {來源: '微信視頻號', 原作者: '安利', 原發布時間: '2026-08-01 07:00:01', 讚: '1,234'}};
+  assert.equal(fill('youtube', FACTORY.youtube, draft).description, '說明 #健康\n\n【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-01 07:00:01');
+  // 乾淨世界沒有標籤欄位：說明文字裡已經有的不重複寫。
+  assert.deepEqual([fill('gjw', FACTORY.gjw, draft).tags, fill('gjw', FACTORY.gjw, draft).description.includes('標籤：#安利\n') || fill('gjw', FACTORY.gjw, draft).description.endsWith('標籤：#安利')], [[], true]);
+  const long = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)});
+  assert.ok(long.cut && Buffer.byteLength(long.description) <= 5000 && long.description.endsWith('原發布時間：2026-08-01 07:00:01'));
+  assert.equal(fill('youtube', FACTORY.youtube, {...draft, fields: {原發布時間: '昨天'}}).recordingDate, '', '改壞的日期不送');
+  const now = {fields: FACTORY, extras: NOTHING}, extras = cleanExtras({youtube: {ending: '歡迎訂閱', tags: 'a #b'}}, NOTHING);
+  assert.deepEqual(difference(now, {fields: {...FACTORY, gjw: [...FACTORY.gjw.filter(name => name !== 'bitrate'), 'music']}, extras}), [
+    ['YouTube 的固定結尾', '沒有', '歡迎訂閱'], ['YouTube 的固定標籤', '沒有', '#a #b'], ['乾淨世界 要放的欄位', '10 項', '10 項：加上「背景音樂」；拿掉「位元率」']]);
+  assert.deepEqual(difference(now, now), []);
+  const tail = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)}, extras.youtube).description;
+  assert.ok(Buffer.byteLength(tail) <= 5000 && tail.includes('\n\n歡迎訂閱\n\n【原始資料】\n'), '結尾不會被切掉');
+  assert.equal(new Set(FIELDS.map(({name}) => name)).size, FIELDS.length);
+});
+
+test('the fields of a video come from WeChat and from the file that was saved', () => {
+  const raw = {favCount: 1234, likeCount: 5, contact: {nickname: '安利', bindInfo: [{}, {bizInfo: {info: [{bizNickname: '安利好口碑'}]}}]}, ipRegionInfo: {regionText: 'Jiangsu'}, objectExtend: {dynamicReason: {dynamicReason: "Creator's prompt: Contains AI-generated content"}},
+    objectDesc: {event: {eventName: '一起晒个秋'}, followPostInfo: {musicInfo: {name: '骄傲的少年', artist: '南征北战'}}, media: [{fileSize: 5e6, width: 9, height: 9, md5Sum: 'ab', spec: [
+      {fileFormat: 'xWR113', width: 720, height: 1280, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":1000000}'}, {fileFormat: 'xWR111', width: 1080, height: 1920, codingFormat: 'h264', durationMs: 10000, bypass: '{"size_ps":2000000}'}]}]}};
+  // 以前存的只有文字，換成更高畫質以後，數字跟著換。
+  const old = {title: '標題', caption: '說明', tags: [], notes: '【原始資料】\n來源：微信視頻號\n原始連結：https://x\n原作者：安利\n原發布時間：2026-08-01 07:00:01\n畫質：1×1\n位元率：9 kbps', technical: '【技術資料】\n檔案指紋（MD5）：舊'};
+  const {fields, notes, technical, recording_date: day} = enrich(old, {id: '1', raw, size: 2000000});
+  assert.deepEqual([fields.畫質, fields.位元率, fields.微信版本, fields.原始連結, fields.檔案指紋, day], ['1080×1920（H.264）', '1,600 kbps', 'xWR111', 'https://x', 'ab', '2026-08-01']);
+  assert.equal(enrich(old, {id: '1', raw, say: new Map([['骄傲的少年', '驕傲的少年']])}).fields.背景音樂, '驕傲的少年・南征北战', '轉成繁體');
+  assert.deepEqual(foreign(raw), ['一起晒个秋', '骄傲的少年', '南征北战']);
+  assert.deepEqual([fields.讚, fields.愛心, fields.公眾號, fields.發布地區, fields.參加的活動, fields.背景音樂, fields['AI 標示'], fields.留言], ['1,234', '5', '安利好口碑', '江蘇', '一起晒个秋', '骄傲的少年・南征北战', '作者標示含有 AI 生成的內容', undefined]);
+  assert.equal(notes, '【原始資料】\n來源：微信視頻號\n原始連結：https://x\n原作者：安利\n原發布時間：2026-08-01 07:00:01\n畫質：1080×1920（H.264）\n位元率：1,600 kbps');
+  assert.match(technical, /^【技術資料】\n公眾號：[^]+作者原檔：9×9・4\.8 MB（微信不開放下載）/);
+  assert.match(enrich(old, {id: '1', raw, size: 5e6}).fields.作者原檔, /存到的就是這個檔案/);
+  assert.deepEqual(enrich({title: 'a', notes: old.notes}).fields.原發布時間, '2026-08-01 07:00:01', '沒有原始資料時用以前的文字');
+  const about = {id: '1', raw, size: 2000000, lists: []}, again = enrich(enrich(old, about), {id: '1', raw: null});
+  assert.equal(again.fields.微信版本, 'xWR111', '沒有原始資料也不會忘記');
+  // 以前的格式也讀得懂；缺了標題或格式不對的不用。
+  const text = recordOf(enrich(old, about), about);
+  assert.deepEqual([readRecord(text).title, readRecord(text).fields.原作者, readRecord(text.replace('"標題"', '"題"')), readRecord('{}')], ['標題', '安利', null, null]);
+  assert.equal(readRecord(JSON.stringify({format: 'starry-download/video/1', upload: old})).notes, old.notes);
 });
 
 test('data files never take time from saving videos, also not those of another account', async () => {

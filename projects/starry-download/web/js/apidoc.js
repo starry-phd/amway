@@ -87,8 +87,9 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
-- 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的 upload 為準；檔案的「說明」只給人看
-- settings 多了 parts：說明另外要帶哪些資料，link 原始連結｜quality 畫質與位元率｜technical 技術資料，預設 ["link", "quality"]
+- 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的「中文欄位」為準；檔案的「說明」只給人看
+- settings 多了 fields：每個平台要放哪些欄位，{youtube: [欄位 id], gjw: […], odysee: […]}，只送要改的平台就好。有哪些欄位、放到各平台的哪裡，用 GET /api/sync/fields 查。parts 已取消
+- settings 多了 extras：每個平台固定加上的內容，{youtube: {ending: 說明最後的一段文字, tags: [標籤]}, …}
 - 帳號不能再移除，改成隱藏：POST /api/sync/{id} {"action": "hide"}，用 show 恢復。settings.hidden 是 true 的帳號請不要顯示
 - 影片庫多了 share（微信視頻號的公開連結）、better（存到的不是最高畫質，值是微信最高的大小）與 refetch（true 是會自動重抓）；?low=1 只列出不是最高畫質的
 - 影片庫 GET /api/sync/{id}/videos 多了 size（雲端硬碟裡的實際檔案大小），可以用 minMB、maxMB 篩選，用 sort=largest｜smallest 排序
@@ -250,6 +251,9 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], factory: {fields, extras} 原廠設定, mine: 擁有者存的預設或 null}
+POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {平台: {ending, tags}}} → {mine}，存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
+GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
 GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
 GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, folder, url, share, first: {…}}]}，最多 500 組，讀取不收費
     same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存

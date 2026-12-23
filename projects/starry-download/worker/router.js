@@ -5,6 +5,7 @@ import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
 import {callContainer, containerRoute} from './container.js';
 import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
+import {readFields, saveMine} from './fields.js';
 import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
@@ -15,7 +16,7 @@ import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
-import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, previewSource, readKey, readSource, readSourceRepeats, readSources, readSourceTags, removeKey, saveKey} from './sources.js';
+import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, previewSource, readKey, readSource, readSourceFields, readSourceRepeats, readSources, readSourceTags, removeKey, saveKey} from './sources.js';
 import {readUsage} from './usage.js';
 import {checkQuality} from './quality.js';
 import {readVideos} from './videos.js';
@@ -58,6 +59,8 @@ const API = {
   'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
   'GET /api/sync/usage': async (request, env) => { await requireOwner(request, env); return readUsage(env); },
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
+  'GET /api/sync/fields': async (request, env) => readFields(env, await requireOwner(request, env)),
+  'POST /api/sync/fields': async (request, env) => saveMine(request, env, await requireOwner(request, env)),
   'GET /api/guard': async (request, env) => { await requireOwner(request, env); return readGuard(env); },
   'POST /api/guard': async (request, env) => { await requireOwnerLogin(request, env); return changeGuard(request, env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
@@ -83,9 +86,9 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|shares|quality|privacy|preview))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview))?$/) || [];
   const action = sourceId && {
-    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET tags': readSourceTags.bind(null, request, env),
+    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
     'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'POST shares': buyShares.bind(null, request, env), 'POST quality': checkQuality.bind(null, request, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);

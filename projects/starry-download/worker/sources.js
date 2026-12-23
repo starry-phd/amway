@@ -1,8 +1,9 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
+import {cleanExtras, cleanFields} from '../web/js/fields.js';
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {renameFolder} from './drive.js';
-import {PARTS} from './record.js';
+import {readMine, readSample} from './fields.js';
 import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
@@ -54,7 +55,8 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
   if (input.youtubeChannel !== undefined) next.youtubeChannel = cleanChannel(input.youtubeChannel);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
-  if (Array.isArray(input.parts)) next.parts = PARTS.filter(name => input.parts.includes(name));
+  if (input.fields) next.fields = cleanFields(input.fields, next.fields);
+  if (input.extras) next.extras = cleanExtras(input.extras, next.extras);
   if (Array.isArray(input.batches)) next.batches = input.batches.slice(0, 20).map(cleanBatch);
   const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
   next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
@@ -229,7 +231,7 @@ export async function addSource(request, env, ctx, member) {
   const share = given.match(/weixin\.qq\.com\/sph\/[A-Za-z0-9]+/)?.[0];
   const channelId = share ? `https://${share}` : given;
   if (!share && !/^sph[A-Za-z0-9_-]{6,40}$/.test(given)) throw new HttpError(400, '請貼上這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…）');
-  const settings = await checked(env, cleanSettings(input));
+  const settings = await checked(env, cleanSettings(input, {...DEFAULTS, ...await readMine(env, member)}));
   requireConsent(input, '加入帳號要付費讀取影片清單，每 1,000 支影片約 US$1.3。');
   const key = await tikhubKey(env);
   const {results} = await withDb(env, db => db.prepare('SELECT channelId, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
@@ -404,3 +406,4 @@ export async function readSourceTags(request, env, member, id) {
 }
 
 export const readSourceRepeats = async (env, member, id) => { await owned(env, member, id); return readRepeats(env, id); };
+export const readSourceFields = async (request, env, member, id) => { await owned(env, member, id); return readSample(request, env, member, id); };

@@ -25,7 +25,7 @@ export async function openBackup(env, sourceId, videoId) {
       openDriveVideo(env, row.fileId), readDriveCover(env, row.coverId).catch(error => { console.error('backup cover unavailable', error); return null; }),
       readRecordFile(env, row.dataId).catch(error => { console.error('data file unavailable', error); return ''; }),
     ]);
-    return {draft: readRecord(record) || JSON.parse(row.draft), video, cover};
+    return {draft: {...JSON.parse(row.draft), ...readRecord(record)}, video, cover};
   } catch (error) {
     console.error('backup unavailable', videoId, error);
     if (error.status !== 404) return null;
