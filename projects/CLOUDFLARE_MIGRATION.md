@@ -142,6 +142,5 @@ D1 無法跨帳號搬移，也無法改名，所以是在新帳號建立新資�
 - **`amway-download` 的回報通知信**：新帳號的 Email Routing 尚未驗證原本的收件信箱，因此通知信暫時寄不出去
   （其餘功能不受影響）。到 Email Routing → Destination addresses 驗證該信箱即可恢復。
 - **登入狀態**：各 App 的登入狀態存在瀏覽器 cookie，搬遷後使用者需要重新登入一次。
-- **GitHub Actions**：repo 根目錄 `.github/workflows/` 裡的 `starry-id-*.yml`、`starbeauty-deploy.yml` 仍讀取
-  `CLOUDFLARE_API_TOKEN`／`CLOUDFLARE_ACCOUNT_ID` 這兩個 repo secret。部署本身已改由 Cloudflare Workers Builds 負責，
-  不依賴它們；若要讓這些 workflow 也能跑，需把兩個 secret 換成 starry.phd 帳號的值。
+- **GitHub Actions**：部署一律由 Cloudflare Workers Builds 負責。只有 `starbeauty-deploy.yml` 仍讀取 `CLOUDFLARE_API_TOKEN`／
+  `CLOUDFLARE_ACCOUNT_ID` 這兩個 repo secret，要用時需換成 starry.phd 帳號的值；`starry-id-*.yml` 已在 4.0 移除。

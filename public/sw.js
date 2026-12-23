@@ -98,7 +98,8 @@ self.addEventListener('activate', event => {
     await self.clients.claim();
     // 從改版前升級上來：還開著的舊畫面要的 API 已經不在了，重新整理一次就是新版
     if (!old.some(name => name.startsWith('echostars-'))) return;
-    for (const client of await self.clients.matchAll({ type: 'window' })) await client.navigate(client.url).catch(() => undefined);
+    // 不能等它重新整理完：重新整理要等這裡啟用完成，互相等會讓畫面一直轉圈
+    for (const client of await self.clients.matchAll({ type: 'window' })) client.navigate(client.url).catch(() => undefined);
   })());
 });
 

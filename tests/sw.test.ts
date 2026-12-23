@@ -32,7 +32,8 @@ function browser(site: Record<string, () => Response>, existing: string[] = []) 
     response.clone = () => Object.defineProperty(clone(), 'type', { value: 'basic' });
     return response;
   };
-  const windows = [{ url: `${ORIGIN}/`, navigate: async (url: string) => { state.reloaded.push(url); } }];
+  // 重新整理要等新版啟用完才會有結果，所以啟用時不能等它
+  const windows = [{ url: `${ORIGIN}/`, navigate: (url: string) => { state.reloaded.push(url); return new Promise(() => undefined); } }];
   runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), {
     self: { location: new URL(ORIGIN), addEventListener: (name: string, run: any) => handlers.set(name, run), skipWaiting: async () => undefined, clients: { claim: async () => undefined, matchAll: async () => windows } },
     caches: { open, keys: async () => [...stores.keys()], delete: async (name: string) => stores.delete(name) }, fetch, URL, Response, Set, Promise
