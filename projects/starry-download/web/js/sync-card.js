@@ -1,7 +1,7 @@
 /** 一個同步帳號的卡片，分兩個階段：先全部存到雲端硬碟，再由擁有者決定要把哪些傳到影音平台。 */
 import {api} from './api.js';
 import {dialog, h, icon, lasting, size, toast} from './dom.js';
-import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, readingLists} from './pay.js';
+import {agree, CHECK_LIMIT, firstRead, money, monthly, paid, PRICE, range, readingLists} from './pay.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
@@ -96,19 +96,20 @@ function toggle(label, onflip) {
 
 const minutes = seconds => Math.round(seconds / 6) / 10;
 /** 把一批的條件寫成一句話。 */
-function sentence({list, seconds, most, from, to, words}, lists) {
+function sentence({list, seconds, most, from, to, words, tags}, lists) {
   const date = value => value.replaceAll('-', '/');
   return [
     list && (lists.find(({id}) => id === list)?.name || '已經不在的清單'),
     seconds && most ? `${minutes(seconds)}～${minutes(most)} 分鐘` : seconds ? `${minutes(seconds)} 分鐘以上` : most ? `不到 ${minutes(most)} 分鐘` : '',
     from && to ? `${date(from)}～${date(to)}` : from ? `${date(from)} 以後` : to ? `${date(to)} 以前` : '',
     words && `標題有「${words}」`,
+    tags && `標籤有「${tags.replaceAll(' ', '」或「')}」`,
   ].filter(Boolean).join('・') || '全部影片';
 }
 
 /** 對全部影片都有效的限制，寫成一句話。 */
-const limits = ({skipSeconds, maxSeconds, without}) => [
-  skipSeconds && `${skipSeconds} 秒以下不傳`, maxSeconds && `${minutes(maxSeconds)} 分鐘以上不傳`, without && `標題有「${without.replaceAll(' ', '」或「')}」不傳`,
+const limits = ({skipSeconds, maxSeconds, without, withoutTags}) => [
+  skipSeconds && `${skipSeconds} 秒以下不傳`, maxSeconds && `${minutes(maxSeconds)} 分鐘以上不傳`, without && `標題有「${without.replaceAll(' ', '」或「')}」不傳`, withoutTags && `標籤有「${withoutTags.replaceAll(' ', '」或「')}」不傳`,
 ].filter(Boolean).join('、');
 
 /** 停下來一會兒才執行，而且只留最後一次的結果。cancel 之後，還在路上的結果也不算。 */
@@ -125,16 +126,42 @@ function settle(run, apply) {
   }};
 }
 
+/** 填 # 標籤的欄位：下面列出這個帳號用過的標籤，點一下就加進去，再點一次拿掉。「中國」是標籤裡有這些字，「#中國」是剛好就是這個標籤。 */
+function tagField(id, label, value, {oninput = () => {}, onchange = () => {}} = {}) {
+  const input = h('input', {type: 'text', maxLength: 200, value, placeholder: '例如：中國 #抽獎', oninput: () => { oninput(input.value); look(); }, onchange: () => onchange(input.value), onfocus: () => look()});
+  const note = h('p', {}), row = h('div', {className: 'row'}), found = h('div', {className: 'tags', hidden: true}, note, row);
+  const words = () => input.value.split(/\s+/).filter(Boolean);
+  const typing = () => /\s$/.test(input.value) || (words().at(-1) || '#').startsWith('#') ? '' : words().at(-1); // 打到一半、還沒選標籤的字
+  const paint = () => [...row.children].forEach(item => item.setAttribute('aria-pressed', String(words().includes(item.value))));
+  const asking = settle(word => api(`/api/sync/${id}/tags?q=${encodeURIComponent(word)}`), ({tags = [], videos}) => {
+    const word = typing();
+    found.hidden = !tags.length;
+    note.textContent = word ? `標籤裡有「${word}」的共 ${videos.toLocaleString()} 支。只要其中幾個標籤的話，點下面：` : '常用的標籤：';
+    row.replaceChildren(...tags.map(({name, total}) => h('button', {className: 'btn small', type: 'button', value: `#${name}`,
+      onmousedown: event => event.preventDefault(), // 焦點留在欄位裡，不會先把打到一半的字送出去
+      onclick: event => {
+        const tag = event.currentTarget.value, half = typing(), now = words();
+        input.value = (now.includes(tag) ? now.filter(item => item !== tag) : [...half ? now.slice(0, -1) : now, tag]).join(' ');
+        paint();
+        oninput(input.value);
+        onchange(input.value);
+      }}, `#${name}`, h('small', {}, String(total)))));
+    paint();
+  });
+  const look = () => asking.ask(typing());
+  return {input, node: h('div', {className: 'field'}, h('label', {className: 'field'}, h('span', {}, label), input), found)};
+}
+
 /** 設定一批的條件，每一項都可以空著。preview 會算出符合幾支。 */
-function batchDialog(title, batch, lists, preview, onsave) {
+function batchDialog(id, title, batch, lists, preview, onsave) {
   const list = h('select', {}, h('option', {value: ''}, '全部清單'), lists.map(({id, name}) => h('option', {value: id}, name)));
   list.value = batch.list;
   const number = (label, value) => h('input', {type: 'number', min: 0, max: 600, step: 'any', inputMode: 'decimal', 'aria-label': label, placeholder: '不限', value: value ? minutes(value) : ''});
   const [least, most] = [number('至少幾分鐘', batch.seconds), number('不到幾分鐘', batch.most)];
   const [from, to] = [['從哪一天', batch.from], ['到哪一天', batch.to]].map(([label, value]) => h('input', {type: 'date', 'aria-label': label, value}));
-  const words = h('input', {type: 'text', maxLength: 60, value: batch.words, placeholder: '例如：早餐'});
+  const words = h('input', {type: 'text', maxLength: 60, value: batch.words, placeholder: '例如：早餐'}), tags = tagField(id, '# 標籤有其中一個', batch.tags || '', {onchange: () => asking.ask()});
   const save = h('button', {className: 'btn sun', type: 'submit'}, '確定'), found = h('p', {className: 'found', role: 'status'}, '計算中…');
-  const values = () => ({list: list.value, seconds: Math.round(least.value * 60), most: Math.round(most.value * 60), from: from.value, to: to.value, words: words.value});
+  const values = () => ({list: list.value, seconds: Math.round(least.value * 60), most: Math.round(most.value * 60), from: from.value, to: to.value, words: words.value, tags: tags.input.value});
   const asking = settle(() => preview({batches: [values()], rest: false}), ({error, count: matched}) => { found.textContent = error || `符合 ${matched.total.toLocaleString()} 支${matched.total ? `，共 ${lasting(matched.seconds)}` : '，請放寬條件'}`; });
   asking.ask();
   const node = dialog(title, h('form', {oninput: () => asking.ask(), onsubmit: event => {
@@ -147,13 +174,13 @@ function batchDialog(title, batch, lists, preview, onsave) {
   h('label', {className: 'field'}, h('span', {}, '播放清單'), list),
   h('div', {className: 'field'}, h('span', {}, '影片長度（分鐘）'), h('div', {className: 'span'}, least, '～', most)),
   h('div', {className: 'field'}, h('span', {}, '發布日期'), h('div', {className: 'span dates'}, from, '～', to)),
-  h('label', {className: 'field'}, h('span', {}, '標題有這些字'), words), found,
+  h('label', {className: 'field'}, h('span', {}, '標題有這些字'), words), tags.node, found,
   h('div', {className: 'row ends'}, button('取消', () => node.close()), save)));
 }
 
 /** 常用的長度：[名稱, 幾秒以下不傳, 幾秒以上不傳]，順序和伺服器的 lengths 相同，最前面多一個全部。 */
 const LENGTHS = [['全部長度', 0, 0], ['不到 1 分鐘', 0, 60], ['1～3 分鐘', 59, 180], ['3～10 分鐘', 179, 600], ['10 分鐘以上', 599, 0]];
-const REASONS = {short: '太短', long: '太長', words: '標題有不要的字', lists: '清單沒勾選', batches: '不符合條件'};
+const REASONS = {short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾選', batches: '不符合條件'};
 
 /** 要傳哪些影片：先用長度與標題篩掉不要的，再一批一批由上往下傳；沒有任何一批時就是全部。
     ontry 收到還沒儲存的設定，用來先算給使用者看；null 是不改了。 */
@@ -161,11 +188,11 @@ function filterBox(id, save, preview, ontry) {
   const rows = h('ol', {className: 'batches'}), rest = h('input', {type: 'checkbox', onchange: () => save({rest: rest.checked})}), restText = h('span');
   const restField = h('label', {className: 'check'}, rest, restText);
   let batches = [], lists = [];
-  const add = button('加條件', () => batchDialog('要傳哪些影片', {list: '', seconds: 0, most: 0, from: '', to: '', words: ''}, lists, preview, batch => save({batches: [...batches, batch]})));
+  const add = button('加條件', () => batchDialog(id, '要傳哪些影片', {list: '', seconds: 0, most: 0, from: '', to: '', words: '', tags: ''}, lists, preview, batch => save({batches: [...batches, batch]})));
 
   const total = h('strong'), detail = h('p'), left = h('p');
   const see = (label, state) => h('a', {className: 'btn small', href: `/videos?source=${id}&state=${state}`}, label), leftLink = see('看不傳的影片', 'excluded');
-  const clear = button('清除全部篩選', () => save({skipSeconds: 0, maxSeconds: 0, without: '', batches: [], rest: false}), 'btn small');
+  const clear = button('清除全部篩選', () => save({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false}), 'btn small');
   const summary = h('div', {className: 'sum', role: 'status'}, h('p', {}, '會傳 ', total), detail, left, h('div', {className: 'row'}, leftLink, clear));
 
   const field = (label, max, step, input) => {
@@ -182,17 +209,18 @@ function filterBox(id, save, preview, ontry) {
   const skip = field('幾秒以下的短影片不傳', 3600, 1, value => ({skipSeconds: Number(value)}));
   const longest = field('幾分鐘以上的長影片不傳', 600, 'any', value => ({maxSeconds: Math.round(value * 60)}));
   const without = h('input', {type: 'text', maxLength: 100, placeholder: '例如：抽獎 直播', oninput: () => ontry({without: without.value}), onchange: () => save({without: without.value})});
+  const unwanted = tagField(id, '# 標籤有這些的不傳（用空格分開）', '', {oninput: withoutTags => ontry({withoutTags}), onchange: withoutTags => save({withoutTags})});
   const presets = h('div', {className: 'presets', role: 'group', 'aria-label': '影片長度'}, LENGTHS.map(([label, skipSeconds, maxSeconds]) =>
     h('button', {type: 'button', onclick: () => save({skipSeconds, maxSeconds})}, label, h('span'))));
 
   const node = h('fieldset', {className: 'batch-box'}, h('legend', {}, '要傳哪些影片'), summary,
     h('strong', {}, '影片長度'), presets, h('div', {className: 'limits'}, h('label', {className: 'inline'}, skip, '秒以下不傳'), h('label', {className: 'inline'}, longest, '分鐘以上不傳')),
-    h('label', {className: 'field'}, h('span', {}, '標題有這些字的不傳（用空格分開）'), without), rows, restField, h('div', {className: 'row'}, add));
+    h('label', {className: 'field'}, h('span', {}, '標題有這些字的不傳（用空格分開）'), without), unwanted.node, rows, restField, h('div', {className: 'row'}, add));
   const row = (batch, index) => {
     const others = batches.filter((_, place) => place !== index);
     return h('li', {}, h('strong', {}, `第 ${index + 1} 批`), h('span', {}, sentence(batch, lists)), h('p', {className: 'batch-count'}),
       h('div', {className: 'row'},
-        button('改條件', () => batchDialog(`第 ${index + 1} 批`, batch, lists, preview, next => save({batches: batches.map((item, place) => place === index ? next : item)})), 'link'),
+        button('改條件', () => batchDialog(id, `第 ${index + 1} 批`, batch, lists, preview, next => save({batches: batches.map((item, place) => place === index ? next : item)})), 'link'),
         index > 0 && button('往前移', () => save({batches: [...others.slice(0, index - 1), batch, ...others.slice(index - 1)]}), 'link'),
         button('刪掉', () => save({batches: others}), 'link')));
   };
@@ -212,7 +240,7 @@ function filterBox(id, save, preview, ontry) {
     restField.hidden = !batches.length;
     rest.checked = saved.rest;
     restText.textContent = counts.length > batches.length ? `不符合的 ${counts.at(-1).total} 支，最後也要傳` : '';
-    add.textContent = batches.length ? '再加一批' : '加條件（日期、清單、標題）';
+    add.textContent = batches.length ? '再加一批' : '加條件（日期、清單、標題、標籤）';
     add.disabled = batches.length >= 20;
 
     const none = Object.entries(excluded).filter(([, number]) => number), missed = none.reduce((sum, [, number]) => sum + number, 0);
@@ -229,12 +257,16 @@ function filterBox(id, save, preview, ontry) {
     if (document.activeElement !== skip) skip.value = skip.defaultValue = saved.skipSeconds || '';
     if (document.activeElement !== longest) longest.value = longest.defaultValue = saved.maxSeconds ? minutes(saved.maxSeconds) : '';
     if (document.activeElement !== without) without.value = saved.without;
+    if (document.activeElement !== unwanted.input) unwanted.input.value = saved.withoutTags;
   }};
 }
 
 // ---------- 現在的狀況 ----------
 
 const again = ({reason, until}) => `${reason}（${when(until)} 再試）`;
+
+/** 第一次讀清單讀到一半，先等影片存到 70% 才接著讀。 */
+const resting = ({listing, backup}) => listing?.until > backup.done;
 
 /** 第一階段：[標題, 說明, 顏色]。work 會有動畫。 */
 function driveState(source) {
@@ -245,8 +277,8 @@ function driveState(source) {
   if (now?.kind === 'tidy') return ['正在整理雲端硬碟', '封面搬到影片旁邊，檔名改成一樣。', 'work'];
   if (!source.indexed && problems.read) return ['讀清單時停下來了', again(problems.read), 'bad'];
   if (!source.indexed && !backup.done && now?.kind !== 'backup') return ['正在讀取影片清單', '讀到的影片會馬上開始存，不必等全部讀完。', 'work'];
-  if (now?.kind === 'backup') return [source.indexed ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
-  if (!source.indexed) return ['一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
+  if (now?.kind === 'backup') return [source.indexed || resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
+  if (!source.indexed) return [resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '微信的下載網址過期了，或影片有問題。其他都存好了。', 'bad'];
   return ['全部都存好了', settings.checkHours ? '有新影片會自動存。' : '', 'done'];
@@ -273,7 +305,7 @@ export function summaryOf(source) {
   const bad = states.find(([, , tone]) => tone === 'bad');
   const sent = Object.entries(source.platforms).map(([name, {done}]) => `${PLATFORMS[name]} ${done}`).join('、');
   return {
-    text: bad || !source.indexed && !backup.done ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${!source.indexed ? '還在讀清單' : settings.publish ? sent : '還沒打開上傳'}`,
+    text: bad || !source.indexed && !backup.done ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${resting(source) ? '清單先暫停' : !source.indexed ? '還在讀清單' : settings.publish ? sent : '還沒打開上傳'}`,
     tone: bad ? 'bad' : states.some(([, , tone]) => tone === 'work') ? 'work' : states[0][2] === 'done' ? 'done' : '',
     share: backup.total ? backup.done / backup.total : 0,
   };
@@ -311,13 +343,18 @@ async function showRepeats(source) {
   const side = (label, video, kept) => h('div', {}, h('b', {}, label), !video ? h('p', {}, '原本的帳號已經移除，檔案還在你的雲端硬碟。') : [
     h('strong', {}, video.title), h('span', {}, `${at(video.publishedAt)} 發布・長 ${clock(video.duration)}${video.source === source.id ? '' : `・${video.account}`}`),
     kept && h('span', {}, video.folder ? `位置：${video.folder}` : '還沒存好，存好後這裡會有雲端硬碟連結。'),
-    h('p', {}, open('打開雲端硬碟', video.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結')]);
+    h('p', {}, open('打開雲端硬碟', video.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && one(video))]);
   const part = (title, note, labels, found, kept = true) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 組）`), h('p', {}, note), h('ul', {className: 'repeats'}, found.map(item =>
     h('li', {}, side(labels[0], item.first, true), side(labels[1], item, kept))))];
-  const missing = () => [...new Map(repeats.flatMap(item => [item, item.first]).filter(video => video?.share === null).map(video => [`${video.source}/${video.id}`, video])).values()].slice(0, MOST_SHARES);
+  const missing = found => [...new Map(found.filter(video => video?.share === null).map(video => [`${video.source}/${video.id}`, video])).values()].slice(0, MOST_SHARES);
+  /** 沒有存的看不到檔案，只能靠連結，所以先問這些；都有了再問其餘的。 */
+  const next = () => {
+    const unsaved = missing(repeats.filter(({same, url}) => same && !url));
+    return unsaved.length ? [unsaved, `取得沒有存的 ${unsaved.length} 支的視頻號連結`] : (rest => [rest, `取得其餘 ${rest.length} 支的視頻號連結`])(missing(repeats.flatMap(item => [item, item.first])));
+  };
+  const one = video => { const node = button(paid('視頻號連結'), () => get(node, [video]), 'btn small'); return node; };
 
-  const buy = button('', () => busy(buy, async () => {
-    const wanted = missing();
+  const get = (target, wanted) => busy(target, async () => {
     if (await agree({title: '取得視頻號連結', low: wanted.length * PRICE, yes: '取得連結', notes: [`向 TikHub 取得 ${wanted.length} 支影片的分享連結，每支 US$${PRICE}。`, '每支只收這一次，以後都能打開。', '雲端硬碟的連結不用錢。']}) !== 'pay') return;
     for (const from of new Set(wanted.map(video => video.source))) {
       const ids = wanted.filter(video => video.source === from).map(({id}) => id);
@@ -327,11 +364,12 @@ async function showRepeats(source) {
         draw();
       }
     }
-  }), 'btn sun');
+  });
+  const buy = button('', () => get(buy, next()[0]), 'btn sun');
   const draw = () => {
-    const left = missing().length;
-    if (left) buy.replaceChildren(...paid(`取得 ${left} 支的視頻號連結`));
-    body.replaceChildren(...[left > 0 && buy,
+    const [left, label] = next();
+    if (left.length) buy.replaceChildren(...paid(label));
+    body.replaceChildren(...[left.length > 0 && buy,
       part('檔案完全相同', '同一個檔案重新發布，只存先找到的那一支。', ['存這一支', '重複，沒有存'], repeats.filter(({same, url}) => same && !url), false),
       part('檔案完全相同，之前已經存了兩份', '兩份都留著，不需要的可以自己刪。', ['第一份', '第二份'], repeats.filter(({same, url}) => same && url)),
       part('疑似重複', '說明和長度一樣，但檔案不同，兩支都會存。', ['第一支', '第二支'], repeats.filter(({same}) => !same))].flat(9).filter(Boolean));
@@ -349,7 +387,7 @@ function driveLane(source) {
   const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', {listing} = source;
   // 還沒讀到的也要算進去
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
-  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支，存掉一些會自動接著讀`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
 }
 
@@ -383,25 +421,39 @@ const HIDE = '全部改成私人';
 /** YouTube 改一支要 50 點，每天的 10,000 點大約夠改 200 支。 */
 const HIDES_PER_DAY = 200;
 
-/** 影響所有影片的功能：先說明會發生什麼事，再用第二個視窗確認一次。第二個視窗的「取消」放在第一個視窗的「繼續」的位置，連點兩下不會誤按。 */
-function confirmHide(source, run) {
-  const {uploaded, videos} = source.privacy, days = Math.ceil(uploaded.youtube / HIDES_PER_DAY);
+/** 危險的功能：先說明會發生什麼事，再用第二個視窗確認一次。第二個視窗的「取消」放在第一個視窗的「繼續」的位置，連點兩下不會誤按。 */
+function confirmTwice(title, effects, question, yes, run) {
   const cancel = () => h('button', {className: 'btn', type: 'button', onclick: event => event.target.closest('dialog').close()}, '取消');
-  const first = dialog(HIDE,
-    h('ul', {className: 'effects'},
-      h('li', {}, `「${source.name}」同步的影片（${perPlatform(uploaded)}）都會變成只有你看得到。`),
-      h('li', {}, '已經分享出去的連結，別人都會打不開。'),
-      h('li', {}, '第二階段會關掉，之後上傳的影片也會是私人。'),
-      days > 1 && h('li', {}, `YouTube 每天大約只能改 ${HIDES_PER_DAY} 支，要 ${days} 天才會全部改完。很急的話，請到 `, h('a', {href: 'https://studio.youtube.com/', target: '_blank', rel: 'noopener'}, 'YouTube 工作室'), ' 全選影片，一次改完。'),
-      uploaded.odysee > 0 && h('li', {}, 'Odysee 每支會用掉一點點 LBC。'),
-      h('li', {}, '改完以後可以恢復成原本的狀態。')),
+  const first = dialog(title, h('ul', {className: 'effects'}, effects.filter(Boolean).map(effect => h('li', {}, effect))),
     h('div', {className: 'row ends'}, cancel(), h('button', {className: 'btn coral', type: 'button', onclick: () => {
       first.close();
-      const sure = h('button', {className: 'btn coral', type: 'button', onclick: () => busy(sure, async () => { await run(); second.close(); })}, `確定，${HIDE}`);
-      const back = cancel();
-      const second = dialog('最後確認', h('p', {}, '真的要把 ', h('strong', {}, `${videos} 支影片`), ' 全部改成私人嗎？'), h('div', {className: 'row ends'}, sure, back));
+      const sure = h('button', {className: 'btn coral', type: 'button', onclick: () => busy(sure, async () => { await run(); second.close(); })}, yes);
+      const back = cancel(), second = dialog('最後確認', h('p', {}, question), h('div', {className: 'row ends'}, sure, back));
       back.focus();
     }}, '繼續')));
+}
+
+/** 移除帳號會把紀錄全部清掉，再加入要重新付費。 */
+function confirmRemove(source, run) {
+  const {name, backup, lists} = source, [usd, local] = range(firstRead(backup.total, lists.length > 0));
+  confirmTwice(`移除「${name}」`, [
+    h('strong', {}, '「哪些影片傳過了」的紀錄會全部消失，救不回來。'),
+    backup.total > 0 && h('strong', {}, `重新加入要再付費讀一次清單，大約 ${usd}（${local}）。`),
+    '重新加入以後，傳過的影片可能會重複上傳。',
+    backup.left > 0 && `還有 ${backup.left.toLocaleString()} 支沒存到雲端硬碟，不會再存。`,
+    '雲端硬碟裡的檔案和已經上傳的影片會保留。',
+    '只是想暫停的話，把開關關掉就好，紀錄都會留著。'], `真的要移除「${name}」嗎？`, '確定，移除帳號', run);
+}
+
+function confirmHide(source, run) {
+  const {uploaded, videos} = source.privacy, days = Math.ceil(uploaded.youtube / HIDES_PER_DAY);
+  confirmTwice(HIDE, [
+    `「${source.name}」同步的影片（${perPlatform(uploaded)}）都會變成只有你看得到。`,
+    '已經分享出去的連結，別人都會打不開。',
+    '第二階段會關掉，之後上傳的影片也會是私人。',
+    days > 1 && [`YouTube 每天大約只能改 ${HIDES_PER_DAY} 支，要 ${days} 天才會全部改完。很急的話，請到 `, h('a', {href: 'https://studio.youtube.com/', target: '_blank', rel: 'noopener'}, 'YouTube 工作室'), ' 全選影片，一次改完。'],
+    uploaded.odysee > 0 && 'Odysee 每支會用掉一點點 LBC。',
+    '改完以後可以恢復成原本的狀態。'], ['真的要把 ', h('strong', {}, `${videos} 支影片`), ' 全部改成私人嗎？'], `確定，${HIDE}`, run);
 }
 
 /** 自動檢查要付費，所以每次開啟或檢查得更頻繁都先問。 */
@@ -413,7 +465,7 @@ const agreeToChecks = hours => agree({
 // ---------- 還沒確認的修改 ----------
 
 const SETTINGS = {
-  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭', skipSeconds: '太短的不傳', maxSeconds: '太長的不傳', without: '標題有這些字的不傳', batches: '條件', rest: '不符合條件的也傳',
+  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭', skipSeconds: '太短的不傳', maxSeconds: '太長的不傳', without: '標題有這些字的不傳', withoutTags: '標籤有這些的不傳', batches: '條件', rest: '不符合條件的也傳',
   targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單', loose: '沒有放進合集的影片也要傳',
 };
 /** 一項設定的內容寫成看得懂的字。 */
@@ -669,9 +721,6 @@ export function sourceCard(source, reload, redraw) {
 
   const node = h('article', {className: 'sync'}, h('header', {}, h('h3', {}, source.name), h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫')),
     h('details', {}, h('summary', {}, '帳號名稱與資料夾'), h('div', {className: 'sync-settings'}, naming.name.node, naming.driveFolder.node)), first, second, hiding, danger,
-    button('移除這個帳號', async () => {
-      if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;
-      try { await api(path, {}, 'DELETE'); toast('已移除'); reload(); } catch (error) { toast(error.message, 'bad'); }
-    }, 'link'));
+    button('移除這個帳號', () => confirmRemove(source, async () => { await api(path, {}, 'DELETE'); toast('已移除'); reload(); }), 'link'));
   return {node, update, refresh: () => update(source), close: bar.close, id: source.id};
 }

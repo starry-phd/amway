@@ -6,7 +6,8 @@ import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, nextCheck, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer, PRICE} from './usage.js';
@@ -33,10 +34,13 @@ const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') && !Number.isNaN(Da
 const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
 const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
 
+/** # 標籤，用空格分開。全形的 ＃、黏在一起的 #甲#乙 也接受。 */
+const cleanTags = value => text(String(value ?? '').replace(/[,，、]/g, ' ').replace(/\s*[#＃]\s*/g, ' #'), 200);
+
 const SWITCHES = ['backup', 'publish', 'rest', 'lists', 'loose'];
 const cleanBatch = batch => ({
   list: /^[\w-]{1,64}$/.test(batch?.list ?? '') ? String(batch.list) : '', seconds: within(batch?.seconds ?? 0, 0, 36000, 0), most: within(batch?.most ?? 0, 0, 36000, 0),
-  from: day(batch?.from), to: day(batch?.to), words: text(batch?.words, 60),
+  from: day(batch?.from), to: day(batch?.to), words: text(batch?.words, 60), tags: cleanTags(batch?.tags),
 });
 
 export function cleanSettings(input, current = DEFAULTS) {
@@ -56,6 +60,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
   next.maxSeconds = within(input.maxSeconds ?? next.maxSeconds, 0, 36000, next.maxSeconds);
   if (input.without !== undefined) next.without = text(String(input.without ?? '').replace(/[,，、]/g, ' '), 100);
+  if (input.withoutTags !== undefined) next.withoutTags = cleanTags(input.withoutTags);
   return next;
 }
 
@@ -112,7 +117,7 @@ const owned = async (env, member, id) => {
 };
 
 /** 不傳的原因，照這個順序只算第一個。 */
-const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
 /** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
 const LENGTHS = [0, 60, 180, 600, 1e9];
 
@@ -164,7 +169,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
   const running = row.leaseUntil > now, problem = stage => state.stuck?.[stage]?.until > now ? state.stuck[stage] : null;
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
-    listing: !state.indexed && state.pass?.total ? {read: state.pass.read, total: state.pass.total} : null, // 第一次讀清單讀到哪裡
+    listing: !state.indexed && state.pass?.total ? {read: state.pass.read, total: state.pass.total, until: settings.backup && saved.total >= (env.AHEAD || AHEAD) ? Math.ceil(saved.total * SAVED / 100) - saved.lost : 0} : null, // 第一次讀清單讀到哪裡；先停下來，存到 until 支才接著讀
     checkedAt: row.checkedAt, nextAt: settings.backup && settings.checkHours ? row.nextAt : 0, news: (state.news || []).filter(({at}) => at > now - 30 * 86400000),
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
@@ -174,7 +179,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
     count: {...Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
-    excluded: Object.fromEntries(['short', 'long', 'words', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
+    excluded: Object.fromEntries(['short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
     platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
     batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
       const found = numbers(batches.results.find(({batch}) => batch === index));
@@ -372,6 +377,24 @@ export async function buyShares(request, env, member, id) {
   if (failed) explain(failed.reason); // 成功的已經存下來，再按一次不會重複付費
   const known = await withDb(env, db => db.prepare('SELECT videoId, url FROM downloadstarry_sync_shares WHERE sourceId = ? AND videoId IN (SELECT value FROM json_each(?))').bind(id, list).all());
   return json({links: Object.fromEntries(known.results.map(({videoId, url}) => [videoId, url]))});
+}
+
+/** 這個帳號用過的標籤，由多到少，給篩選的欄位選。繁體、簡體與大小寫算同一個；q 是要找的字，videos 是標籤裡有這些字的影片數。 */
+export async function readSourceTags(request, env, member, id) {
+  await owned(env, member, id);
+  const wanted = simplify((new URL(request.url).searchParams.get('q') || '').slice(0, 60).replace(/[#＃\s]/g, '').toLowerCase()), found = new Map();
+  const {results} = await env.STARRY_ID_DB.prepare("SELECT tags FROM downloadstarry_sync_videos WHERE sourceId = ? AND status != 'skipped'").bind(id).all();
+  let videos = 0;
+  for (const {tags} of results) {
+    const mine = new Map(JSON.parse(tags).map(tag => [simplify(tag.toLowerCase()), tag])), hits = [...mine].filter(([key]) => key.includes(wanted));
+    videos += hits.length > 0;
+    for (const [key, tag] of hits) {
+      const known = found.get(key) || {name: tag, total: 0};
+      found.set(key, {name: simplify(known.name) === known.name ? tag : known.name, total: known.total + 1}); // 有繁體的就用繁體
+    }
+  }
+  const tags = [...found.values()].sort((a, b) => b.total - a.total || a.name.length - b.name.length).slice(0, 12);
+  return json({tags: tags.map(({name, total}) => ({name: simplify(name) === name ? traditional(name) : name, total})), videos});
 }
 
 export const readSourceRepeats = async (env, member, id) => { await owned(env, member, id); return readRepeats(env, id); };

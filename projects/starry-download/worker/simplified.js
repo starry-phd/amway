@@ -7,3 +7,15 @@ const SIMPLIFIED = '㑔㑇㐹刾㘎㚯㛣㟆㤘㨫㧐擜䀥鿎䌶䌺䌻䌿䌾䍠
 
 const TABLE = new Map(Array.from(TRADITIONAL, (character, index) => [character, SIMPLIFIED[index]]));
 export const simplify = text => Array.from(String(text ?? ''), character => TABLE.get(character) || character).join('');
+
+/** 每個簡體字對應的繁體字，常用的在前面。 */
+const BACK = new Map();
+for (const [traditional, simplified] of TABLE) BACK.set(simplified, [...(BACK.get(simplified) || []), traditional]);
+export const traditional = text => Array.from(String(text ?? ''), character => BACK.get(character)?.[0] || character).join('');
+
+/** 一個詞的繁體與簡體寫法，最多 4 種：資料裡兩種都有，使用者也兩種都會打。 */
+export function forms(word) {
+  const simple = simplify(word), choices = Array.from(simple, character => [character, ...(BACK.get(character) || [])]);
+  const all = choices.reduce((total, {length}) => total * length, 1) <= 4 ? choices.reduce((starts, options) => starts.flatMap(start => options.map(option => start + option)), ['']) : [simple, traditional(simple)];
+  return [...new Set([word, ...all])];
+}

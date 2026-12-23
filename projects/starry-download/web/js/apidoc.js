@@ -87,6 +87,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 第二階段可以用 # 標籤篩選：settings.withoutTags（標籤有這些的不傳）、batches[].tags（標籤有其中一個），GET /api/sync/{id}/tags 列出這個帳號用過的標籤。excluded 多了 tags
+- DELETE /api/sync/{id} 會清掉「哪些影片傳過了」的全部紀錄，重新加入要再付費讀清單。請不要做成一般按鈕，至少要確認兩次
 - 讀清單時會自動核對重複：同一個檔案只存一次、只上傳一次。GET /api/sync 多了 repeats（數量），新增 GET /api/sync/{id}/repeats：每一支重複的影片，以及舊檔放在雲端硬碟的哪裡
 - 新增 GET /api/guard：這期的 Cloudflare 用量與估計費用。用量異常時會自動暫停，除了單支下載以外的 API 都回 503、code: PAUSED，要等擁有者在設定頁按「恢復」，請不要一直重試
 - 帳號可以改名：POST /api/sync/{id} {"name"}。改 prefix 不會再動到雲端硬碟的資料夾，資料夾只看 driveFolder；name、prefix、driveFolder 和別的帳號相同會回 400
@@ -94,7 +96,7 @@ export function guide(origin, key) {
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
 - 自動同步存到雲端硬碟的檔案改了放法：封面放在影片旁邊，檔名相同，多一個 -cover；檔名是「發布日期 時間 標題」；沒有合集的放在「未分類」裡的發布月份。以前存的會自動整理，檔案編號不變
-- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完；讀到還沒存的滿 600 支就先不讀，存掉一些再接著讀，下載網址才不會過期。GET /api/sync 多了 listing：讀到哪裡
+- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完；先讀 600 支，之後雲端硬碟存到讀到的 70% 才接著讀，下載網址才不會過期。GET /api/sync 多了 listing：讀到哪裡
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
 - 【要改程式】/api/info 的 original: true 不再付費。要付費時回傳網頁版，並附上 original_price；擁有者同意後改帶 original: "pay"。original: "again" 與 original_expired 已取消
@@ -215,17 +217,17 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
         backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾，沒有合集的放在「未分類」裡的發布月份。封面放在影片旁邊，檔名相同，多一個 -cover
         checkHours：幾小時自動檢查一次新影片（1～720），0 是不自動檢查，預設 0。打開要付費，帶 "pay": true
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
-        batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部
+        batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以, tags: 標籤有其中一個就算，寫法同 withoutTags}]，每一項都可以省略，最多 20 批。空陣列是全部
         rest：不符合任何一批的，最後要不要傳，預設 false。例如 batches: [{"seconds": 180}, {"seconds": 60}], rest: true 是先傳 3 分鐘以上，再傳 1 分鐘以上，最後傳剩下的
-        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。maxSeconds：這個秒數以上的長影片不傳（0～36000），預設 0 是不限。without：標題有這些字的不傳，空格分開，有一個就算，繁體簡體都可以
+        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。maxSeconds：這個秒數以上的長影片不傳（0～36000），預設 0 是不限。without：標題有這些字的不傳，空格分開，有一個就算，繁體簡體都可以。withoutTags：# 標籤有這些的不傳，「中國」是標籤裡有這兩個字就算，「#中國」是剛好就是這個標籤，空格分開
         order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
-    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
+    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
-    listing：第一次讀清單時讀到哪裡 {read, total}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
+    listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）
@@ -239,12 +241,13 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
 GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, folder, url, share, first: {…}}]}，最多 500 組，讀取不收費
     same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
     first：和它重複的那一支，欄位相同；那個帳號已經移除時是 null。folder 是在雲端硬碟的位置，url 是檔案網址，還沒存好時都是空字串
     share：視頻號連結（https://weixin.qq.com/sph/…），null 是還沒取得，空字串是微信不給
 POST   /api/sync/{id}/shares {"ids": [影片 id，最多 5 個], "pay": true} → {links: {id: 視頻號連結}}。要付費，每支 US$0.01，取得過的不再收
-DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
+DELETE /api/sync/{id}        移除帳號：同步設定與「哪些影片傳過了」的紀錄全部清掉，救不回來；雲端硬碟的檔案和已上傳的影片保留。重新加入要再付費讀清單
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價

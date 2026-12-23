@@ -88,6 +88,9 @@ export function syncSection() {
   }}, h('p', {}, `每個帳號貼一支影片的分享連結，一行一個，一次最多 ${MOST} 個。`), channel, naming,
   h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
   const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入微信視頻號'), add);
+  const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要做這兩件事'), h('ul', {},
+    h('li', {}, h('b', {}, '不要刪掉雲端硬碟裡的影片。'), '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。改名、搬資料夾沒關係。'),
+    h('li', {}, h('b', {}, '不要移除微信帳號。'), '「哪些影片傳過了」的紀錄會消失，重新加入還要再付費讀一次清單。')));
   const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
   /** 每個帳號那一列的狀況。 */
   const label = () => {
@@ -119,6 +122,7 @@ export function syncSection() {
     setup.hidden = data.connected;
     service.hidden = !data.connected;
     adder.hidden = !data.connected;
+    warning.hidden = !data.sources.length;
     if (!data.sources.length) adder.open = true;
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
       const open = new Set([...rows].filter(([, row]) => row.open).map(([id]) => id));
@@ -138,7 +142,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, cards, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, warning, cards, bell].filter(Boolean));
     if (data.connected) {
       api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }

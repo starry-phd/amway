@@ -20,7 +20,7 @@ import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
 import {compare, compareAll, shareLists} from './repeats.js';
-import {simplify} from './simplified.js';
+import {forms} from './simplified.js';
 import {openVideo, readCover} from './stream.js';
 import * as tikhub from './tikhub.js';
 import {payer, reconcile} from './usage.js';
@@ -36,8 +36,12 @@ const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdriv
 const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const LANES = 4; // 同時備份幾支
-/** 第一次讀清單時，讀到還沒存的影片滿這麼多就先不讀，存掉一些再接著讀。每一頁都要付費，下載網址大約一天就過期；這麼多大約兩個小時存得完。 */
-const AHEAD = 600;
+/**
+ * 第一次讀清單：先讀 AHEAD 支，之後雲端硬碟存到讀到的影片的百分之 SAVED，才接著往下讀。
+ * 每一頁都要付費，下載網址卻會過期，所以看儲存的進度，不是看時間。存不了的不會一直等，算處理過了。
+ */
+export const AHEAD = 600;
+export const SAVED = 70;
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
 export const UNSORTED = '未分類'; // 它們的資料夾，裡面再照發布月份分
@@ -46,7 +50,7 @@ const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
-  skipSeconds: 40, maxSeconds: 0, without: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
+  skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
@@ -77,13 +81,22 @@ export function nextQuotaReset(now = Date.now()) {
 export const nextCheck = ({checkHours}, checkedAt) => checkedAt + (checkHours || 1) * HOUR;
 
 const quoted = value => `'${String(value).replaceAll("'", "''")}'`;
+/** 有一個成立就算。寫成兩兩一組，條件很多時才不會超過 D1 的層數上限。 */
+const any = found => found.length < 2 ? found[0] || '0' : `(${any(found.slice(0, found.length >> 1))} OR ${any(found.slice(found.length >> 1))})`;
+const each = words => (words || '').toLowerCase().split(' ').filter(Boolean);
 /** 標題有這個字的條件。標題可能是繁體或簡體，兩種都找。 */
-const titled = words => (words || '').toLowerCase().split(' ').filter(Boolean).map(word => `(instr(lower(v.title), ${quoted(word)}) OR instr(lower(v.title), ${quoted(simplify(word))}))`);
-/** 太短、太長（剛好等於設定值也算）與標題有不要的字。不知道長度的先留著，下載前量到了再決定。 */
+const titled = words => each(words).map(word => any(forms(word).map(form => `instr(lower(v.title), ${quoted(form)})`)));
+/** 標籤的條件：「中國」是任何一個標籤裡有這兩個字，「#中國」是剛好就是這個標籤。v.tags 是 JSON，前後都有引號。 */
+const tagged = words => any(each(words).filter(word => word !== '#').map(word => any(forms(word.replace(/^#/, '')).map(form => {
+  const text = JSON.stringify(form);
+  return `instr(lower(v.tags), ${quoted(word.startsWith('#') ? text : text.slice(1, -1))})`;
+}))));
+/** 太短、太長（剛好等於設定值也算）、標題或標籤有不要的字。不知道長度的先留著，下載前量到了再決定。 */
 export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Number(skipSeconds) || 0})`;
 export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
-export const unwanted = ({without}) => `(${titled(without).join(' OR ') || '0'})`;
-const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)}`;
+export const unwanted = ({without}) => `(${any(titled(without))})`;
+export const mistagged = ({withoutTags}) => `(${tagged(withoutTags)})`;
+const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)} AND NOT ${mistagged(settings)}`;
 /**
  * 一支影片屬於哪些合集。一定要指定索引與順序：資料庫自己選時，會為每一支影片把整個帳號的合集資料讀一遍，
  * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
@@ -98,13 +111,14 @@ export const included = settings => !settings.lists ? fits(settings) : `${fits(s
 /** 台灣時間那一天開始的秒數。 */
 const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
 /** 一批影片的條件，空的不限。內容由 cleanSettings 檢查過。 */
-const matches = ({list, seconds, most, from, to, words}) => [
+const matches = ({list, seconds, most, from, to, words, tags}) => [
   seconds && `v.duration >= ${Number(seconds)}`,
   most && `(v.duration > 0 AND v.duration < ${Number(most)})`,
   from && `v.publishedAt >= ${dayStart(from)}`,
   to && `v.publishedAt < ${dayStart(to) + 86400}`,
   list && `EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
   ...titled(words),
+  tags && tagged(tags),
 ].filter(Boolean).join(' AND ') || '1';
 /** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
 export const batchOf = ({batches}) => `CASE ${batches.map((batch, index) => `WHEN ${matches(batch)} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
@@ -277,7 +291,12 @@ class Run {
     this.key = await this.env.PLATFORMS.tikhubKey();
     if (!this.key) throw new tikhub.TikhubError(401, '還沒有設定 TikHub 金鑰');
     const steps = {collections: this.readCollections, walk: this.readCollectionPage, all: this.readAccountPage};
-    if (settings.backup && !state.indexed) this.room = (this.env.AHEAD || AHEAD) - (await this.sql(`SELECT COUNT(*) AS rest ${unsaved}`, this.id).first()).rest;
+    if (settings.backup && !state.indexed) {
+      const [{results: [{known}]}, {results: [{rest}]}] = await this.env.STARRY_ID_DB.batch([
+        this.sql("SELECT COUNT(*) AS known FROM downloadstarry_sync_videos WHERE sourceId = ? AND status != 'skipped'", this.id), this.sql(`SELECT COUNT(*) AS rest ${unsaved}`, this.id)]);
+      const first = (this.env.AHEAD || AHEAD) - known;
+      this.room = first > 0 ? first : Math.floor((known - rest) * 100 / SAVED) - known + 1; // 剛好存到 SAVED 就再讀一頁
+    }
     // 每一頁都要付費，所以兩個階段都關掉時馬上停。
     while (state.phase && this.room > 0 && !this.late && (await this.refresh('backup') || this.settings.publish)) {
       if (state.limit && state.spent >= state.limit) { // 擁有者同意的金額到這裡為止，其餘的下次檢查再讀
@@ -391,9 +410,9 @@ class Run {
     if (!videos.length) return [];
     const db = this.env.STARRY_ID_DB, now = Date.now();
     const added = (await withDb(this.env, () => db.batch([...videos.map(video => this.sql(`
-      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, tags, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
-    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
+    `, this.id, video.id, video.nonce, video.title, JSON.stringify(video.tags), video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
       {id, duration, md5: raw.objectDesc?.media?.[0]?.md5Sum, text: raw.objectDesc?.description})))]))).slice(0, videos.length);
     this.room -= added.filter(({results}) => results.length).length;
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
@@ -643,7 +662,7 @@ class Run {
       this.settle('gdrive', result, done, body, []);
       if (!done.gdrive) return;
       if (!done.gdrive.id) throw failure(result.error);
-      await this.update(video, {title: draft.title || video.title, done: JSON.stringify(done)});
+      await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
     const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft});
     await this.shelve(video, done, coverId).catch(error => {
@@ -801,7 +820,7 @@ class Run {
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
     if (this.unfit(video)) return;
     const {draft} = found;
-    await this.update(video, {title: draft.title || video.title, status: 'working'});
+    await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), status: 'working'});
     // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。
     const names = [draft.title, draft.guessed_title].filter(Boolean);
     const same = wanted.includes('youtube') && names.map(plain).find(name => this.state.titles?.[name]);

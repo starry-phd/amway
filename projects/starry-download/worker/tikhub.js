@@ -88,6 +88,9 @@ export function archive(value, name = '') {
     .filter(([, item]) => item !== null && item !== '' && !(typeof item === 'object' && !Object.keys(item).length)));
 }
 
+/** 說明裡的 # 標籤，規則和 server/youtube_draft.py 的 hashtags 相同。 */
+export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
+
 /** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
 export function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
@@ -103,7 +106,7 @@ export function toVideo(item, known = {}) {
   const type = Number(media.mediaType ?? about.mediaType);
   const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
-    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
+    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), tags: hashtags(description), publishedAt,
     isVideo: !type || type === 4, duration, raw: archive(item),
     link: url && `${url}#${new URLSearchParams([...Object.entries({
       key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
