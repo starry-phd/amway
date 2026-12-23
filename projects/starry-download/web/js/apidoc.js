@@ -186,7 +186,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
     news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     bytes：還沒存到雲端硬碟的影片大約多大（依長度估計）
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時同步不能開始（409）
-    platforms：{youtube: {done, failed}, …}，每個平台傳好幾支，總數是 count.total；running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null；resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）；backup：{left: 還有幾支要備份, hourly: 一小時內備份了幾支, lost: 備份失敗幾支}；folder：雲端硬碟的資料夾 {name, url} 或 null
+    platforms：{youtube: {done, failed}, …}，每個平台傳好幾支，總數是 count.total；running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null；resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）；backup：{left: 還有幾支要備份, hourly: 照最近的速度，一小時約備份幾支, lost: 備份失敗幾支}；folder：雲端硬碟的資料夾 {name, url} 或 null
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}

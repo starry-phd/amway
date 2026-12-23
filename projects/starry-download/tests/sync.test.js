@@ -753,7 +753,7 @@ test('everything is saved to Google Drive first, and other platforms are filled 
   let source = await read();
   // 一天只傳一支，但全部的影片與封面都已經存好。
   assert.deepEqual(source.platforms, {youtube: {done: 1, failed: 0}, gjw: {done: 0, failed: 0}, gdrive: {done: 5, failed: 0}});
-  assert.deepEqual([source.count.done, source.count.today, source.count.waiting, source.backup, source.bytes], [1, 1, 4, {left: 0, hourly: 5, lost: 0}, 0]);
+  assert.deepEqual([source.count.done, source.count.today, source.count.waiting, source.backup, source.bytes], [1, 1, 4, {left: 0, hourly: 30, lost: 0}, 0]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.ok(source.resumeAt > Date.now() + 86000000 && source.resumeAt <= Date.now() + 86400000);

@@ -109,7 +109,11 @@ async function describe(env, row, now = Date.now()) {
     db.prepare(`SELECT COUNT(*) AS short FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND ${short(settings)}`).bind(row.id),
     // 一天的數量傳滿時，最早那一支滿 24 小時後才會繼續。
     db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
-    db.prepare("SELECT SUM(fileId != '' AND savedAt > ?) AS hourly, SUM(fileId = '' AND tries >= ?) AS lost FROM downloadstarry_sync_files WHERE sourceId = ?").bind(now - 3600000, TRIES, row.id),
+    // 剛開始備份還不到一小時，要照實際花的時間換算，否則估計的時間會長好幾倍。
+    db.prepare(`
+      SELECT SUM(fileId != '' AND savedAt > ?1) * 3600000 / MAX(600000, ?2 - MIN(CASE WHEN fileId != '' AND savedAt > ?1 THEN savedAt END)) AS hourly, SUM(fileId = '' AND tries >= ?3) AS lost
+      FROM downloadstarry_sync_files WHERE sourceId = ?4
+    `).bind(now - 3600000, now, TRIES, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved(settings)}`).bind(row.id),
     ...settings.batches.length ? [db.prepare(`
       SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(json_extract(v.done, '$.gdrive.id') IS NOT NULL) AS saved

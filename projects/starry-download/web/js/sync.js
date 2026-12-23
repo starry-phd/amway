@@ -134,11 +134,11 @@ function state(source) {
   const {now, count, settings} = source, quota = source.pauses.find(({platform}) => platform === 'youtube');
   if (source.status === 'paused') return ['已暫停', '按「繼續同步」，就從上次的地方接著做。', ''];
   if (source.error) return ['先停下來了', source.error, 'bad'];
-  if (now) return [now.kind === 'backup' ? '正在存到雲端硬碟' : '正在上傳', now.title, 'work'];
+  if (now) return [now.kind === 'backup' ? '正在備份到雲端硬碟' : '正在上傳', now.title, 'work'];
   if (source.reading) return source.checkedAt ? ['正在檢查有沒有新影片', '好了就會接著上傳。', 'work'] : ['正在讀取影片清單', '影片很多時，大約要一個小時。', 'work'];
   if (source.status === 'new') return ['影片清單讀好了', '看一下設定，再按「開始同步」。', 'wait'];
   if (source.running) return ['同步中', '正在準備下一支影片。', 'work'];
-  if (source.backup.left) return ['同步中', '還在存到雲端硬碟，幾分鐘內接著做。', 'work'];
+  if (source.backup.left) return ['正在備份到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (!count.waiting) return ['全部同步完成', '有新影片會自動上傳。', 'done'];
   if (quota) return ['YouTube 先休息', `${quota.reason}（${when(quota.until)} 繼續）`, 'wait'];
   if (source.resumeAt > Date.now()) return [`今天的 ${settings.perDay} 支傳完了`, `${when(source.resumeAt)} 之後自動傳下一批。想快一點，就到「同步設定」調高每天的數量。`, 'rest'];
@@ -285,10 +285,12 @@ function sourceCard(source, onremove, redraw) {
     if (headline.textContent !== title) headline.textContent = title;
     if (detail.textContent !== text) detail.textContent = text;
     live.dataset.tone = tone;
+    away.textContent = source.now?.kind === 'backup' || (!source.now && source.backup.left) ? '備份不花錢，也不算在每天的上限裡。關掉網頁也會繼續。' : '關掉網頁也會繼續。';
     away.hidden = source.status === 'paused' || !['work', 'rest'].includes(tone);
     lanes.replaceChildren(...Object.keys(source.platforms).map(name => lane(name, source)));
     lanes.hidden = !total;
     plan.textContent = !total || source.reading ? '' : [`共 ${total} 支${short ? `，另外略過 ${short} 支短影片` : ''}。`,
+      tone === 'work' && waiting && source.resumeAt > Date.now() ? `今天的 ${perDay} 支已經傳完，${when(source.resumeAt)} 之後傳下一批。` : '',
       source.status === 'active' && waiting && perDay !== 1 ? `照現在的設定，大約 ${Math.ceil(waiting / (perDay || MOST))} 天傳完。` : ''].join('');
     plan.hidden = !plan.textContent;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
