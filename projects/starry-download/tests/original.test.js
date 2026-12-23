@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {sha256} from '../worker/http.js';
+import {combine} from '../worker/original.js';
+import {handle} from '../worker/router.js';
+import {createD1} from './d1.js';
+
+const SHARE = 'https://weixin.qq.com/sph/AAes3OFGNS';
+const WEB = {
+  title: '農場', platform: 'WeChat', channel: '安利', resolution: '576×1024・H.264・621 kbps・5 MB', duration: null, qualities: [], published_at: '2026-08-13T07:00:01+08:00',
+  fields: [{key: 'feedInfo.likeCountFmt', label: '讚', value: '9'}, {key: 'versions.0', label: '採用的畫質', value: '網頁版'}], youtube: {title: '農場', notes: `原始連結：${SHARE}`},
+};
+const APP = {...WEB, resolution: '1080×1920・H.264・6000 kbps・50 MB', duration: 61, fields: [{key: 'versions.0', label: '採用的畫質', value: 'App 版'}], youtube: {title: '農場', notes: ''}};
+
+async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app = APP} = {}) {
+  t.mock.method(console, 'error', () => {});
+  const asked = [], calls = [], background = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    return tikhub?.() ?? Response.json({code: 200, params: calls[0], data: {objects: [{id: 1, createtime: 1786575601, contact: {nickname: '安利'}, objectDesc: {description: '農場', mediaType: 4,
+      media: [{url: 'https://finder.video.qq.com/a?encfilekey=K&X-snsvideoflag=xWT111', urlToken: '&token=T', decodeKey: 7, mediaType: 4, spec: [{fileFormat: 'xWT112'}]}]}}]}});
+  });
+  const db = createD1();
+  db.exec("CREATE TABLE users (id TEXT, primaryEmail TEXT, status TEXT); CREATE TABLE profiles (userId TEXT, name TEXT, avatar TEXT, googleAvatar TEXT); INSERT INTO users VALUES ('owner', 'yukidu@gmail.com', 'active'), ('member', 'm@example.com', 'active')");
+  const env = {
+    AUTH_PASSWORD: 'p'.repeat(30), STARRY_ID_DB: db, PLATFORMS: {tikhubKey: async () => key},
+    DOWNLOADER: {getByName: () => ({fetch: async request => {
+      const {url} = await request.json();
+      asked.push(url);
+      const info = url.startsWith('https://weixin') ? web : app;
+      return info.error ? Response.json(info, {status: 502}) : Response.json(info);
+    }})},
+  };
+  const context = {waitUntil: task => background.push(task)};
+  const call = (path, init) => handle(new Request(`https://download.starry.phd${path}`, init), env, context);
+  await call('/api/reports', {method: 'POST', body: JSON.stringify({url: 'https://x.com/a'})}); // 建立資料表
+  await db.prepare('INSERT INTO downloadstarry_sessions VALUES (?, ?, ?, ?)').bind(await sha256(user.padEnd(40, '0')), user, Date.now() + 60000, 0).run();
+  const response = await call('/api/info', {method: 'POST', headers: {Cookie: `downloadstarry_session=${user.padEnd(40, '0')}`}, body: JSON.stringify(body)});
+  await Promise.all(background);
+  const saved = (await db.prepare('SELECT url, data FROM downloadstarry_video_details').all()).results;
+  return {status: response.status, info: await response.json(), asked, calls, saved};
+}
+
+test('a share link gets the app version, with every field of the web version', async t => {
+  const {info, asked, calls, saved} = await ask(t, {url: `${SHARE}?from=x`, original: true});
+  assert.deepEqual(calls, [{share_url: SHARE, raw: true}]);
+  assert.equal(info.resolution, APP.resolution);
+  assert.equal(info.duration, 61);
+  assert.match(info.source, /^https:\/\/finder\.video\.qq\.com\/a\?.+&token=T#key=7&/);
+  assert.ok(asked.includes(info.source));
+  assert.deepEqual(info.fields.map(({value}) => value), ['9', 'App 版']);
+  assert.match(info.youtube.notes, /原始連結/);
+  // 帶授權的下載網址不能存進資料庫。
+  assert.equal(saved[0].url, SHARE);
+  assert.doesNotMatch(JSON.stringify(saved), /encfilekey|token=/);
+});
+
+test('TikHub is only paid for when the owner asks', async t => {
+  for (const [body, options] of [
+    [{url: SHARE}, {}], [{url: SHARE, original: true}, {user: 'member'}], [{url: SHARE, original: true}, {key: ''}], [{url: 'https://x.com/a', original: true}, {}],
+  ]) {
+    const {info, calls} = await ask(t, body, options);
+    assert.equal(calls.length, 0);
+    assert.equal(info.source, undefined);
+  }
+});
+
+test('the web version still works when TikHub does not', async t => {
+  const {info, status} = await ask(t, {url: SHARE, original: true}, {tikhub: () => new Response('{}', {status: 402})});
+  assert.equal(status, 200);
+  assert.equal(info.resolution, WEB.resolution);
+  assert.match(info.original_error, /餘額不足/);
+  const expired = await ask(t, {url: SHARE, original: true}, {app: {error: '這支影片的下載網址已經過期，請重新抓取一次'}});
+  assert.match(expired.info.original_error, /過期/);
+  const both = await ask(t, {url: SHARE, original: true}, {web: {error: '騰訊元寶登入已過期'}, tikhub: () => new Response('{}', {status: 500})});
+  assert.deepEqual([both.status, both.info.error], [502, '騰訊元寶登入已過期']);
+});
+
+test('the app version rescues a link the web version cannot read', async t => {
+  const {info, status} = await ask(t, {url: SHARE, original: true}, {web: {error: '騰訊元寶登入已過期'}});
+  assert.deepEqual([status, info.resolution, Boolean(info.source)], [200, APP.resolution, true]);
+});
+
+test('the sharper version wins', () => {
+  assert.equal(combine(APP, WEB, 'x').source, undefined);
+  assert.equal(combine(WEB, APP, 'x').source, 'x');
+});

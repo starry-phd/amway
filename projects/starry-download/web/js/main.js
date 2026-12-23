@@ -38,8 +38,9 @@ async function grab(text) {
   showLoading(platform);
   const current = lookup = new AbortController();
   try {
-    const info = await api('/api/info', {url}, 'POST', current.signal);
+    const info = await api('/api/info', {url, original: true}, 'POST', current.signal);
     showResult(url, info);
+    if (info.original_error) toast(`這次是網頁版畫質：${info.original_error}`, 'bad');
     mood('happy');
   } catch (error) {
     if (current !== lookup) return;

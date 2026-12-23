@@ -35,13 +35,15 @@ function qualityChips(info) {
 
 export function showResult(url, info) {
   clearResult();
+  // 視頻號的原始畫質要從另一個網址下載；紀錄和收藏仍然用原本的連結。
+  const media = info.source || url;
   const photos = info.media === 'image';
   const quality = qualityChips(info);
   const panels = h('div', {className: 'panels'});
   const save = recordGrab(url, info);
   const get = async (kind, label, options, extra = {}) => {
     const chosen = kind === 'video' ? quality.value() : 'best';
-    if (await download({url, kind, quality: chosen, ...extra}, `${label}：${info.title}`, options)) save(kind, chosen);
+    if (await download({url: media, kind, quality: chosen, ...extra}, `${label}：${info.title}`, options)) save(kind, chosen);
   };
 
   const heart = !isTemporary(url) && h('button', {className: 'round heart', type: 'button', 'aria-label': '收藏', 'aria-pressed': String(isFavorite(url)),
@@ -77,7 +79,7 @@ export function showResult(url, info) {
   const tools = h('div', {className: 'tools'},
     !photos && h('button', {className: 'btn tool', type: 'button', onclick: () => get('audio', '音樂')}, icon('music'), '音樂 MP3'),
     !photos && panelButton('scissors', '裁切', () => {
-      const trim = trimPanel(url, quality.value, () => save('trim', quality.value()));
+      const trim = trimPanel(media, quality.value, () => save('trim', quality.value()));
       cleanup = trim.stop;
       return trim;
     }),
@@ -89,11 +91,11 @@ export function showResult(url, info) {
   const section = $('#result');
   section.append(h('article', {className: 'card'}, cover,
     h('div', {className: 'meta'},
-      h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
+      h('div', {className: 'headline'}, h('p', {className: 'source'}, [info.platform === 'WeChat' ? '微信視頻號' : info.platform, info.channel, info.resolution?.split('・')[0]].filter(Boolean).join('・')), heart),
       h('h2', {}, info.title),
       quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
-  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info, names => save('upload', names)));
+  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(media, info, names => save('upload', names)));
   section.hidden = false;
 }
 

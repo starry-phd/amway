@@ -191,7 +191,18 @@ test('new videos are found later and go to the end of the playlist, before the b
   assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片5》', '《影片6》']);
   assert.equal(w.items.at(-1).first, false);
   // 帳號讀到認得的為止，只重讀有變動的合集。
-  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos', 'fetch_user_videos', 'fetch_user_collections', 'fetch_collection_videos', 'fetch_video_detail']);
+  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos', 'fetch_user_collections', 'fetch_collection_videos', 'fetch_video_detail']);
+
+  // 沒有新影片時只查一次；滿一週才再看一次合集。
+  const recheck = async () => {
+    const from = w.calls.length;
+    await w.rows('UPDATE downloadstarry_sync_sources SET nextAt = 0 RETURNING 1');
+    await w.tick();
+    return w.calls.slice(from);
+  };
+  assert.deepEqual(await recheck(), ['fetch_user_videos']);
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.listedAt', 1) RETURNING 1");
+  assert.deepEqual(await recheck(), ['fetch_user_videos', 'fetch_user_collections']);
 });
 
 test('videos already on the channel are not uploaded again', async () => {

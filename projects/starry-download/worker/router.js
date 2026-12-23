@@ -7,6 +7,7 @@ import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
 import {connectOdysee, disconnectOdysee, isPlatform, platformStatus, publish} from './platforms.js';
+import {originalInfo, SHARE} from './original.js';
 import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
@@ -82,14 +83,16 @@ async function api(request, env, ctx, path) {
   if (path !== '/api/info') return callContainer(request, env);
 
   const asked = request.clone();
-  const response = await callContainer(request, env);
+  const input = await request.clone().json().catch(() => null);
+  const wanted = input?.original === true && SHARE.test(input.url) && (await currentMember(request, env))?.isOwner;
+  const response = (wanted && await originalInfo(request, env, input)) || await callContainer(request, env);
   if (response.ok) {
     // 在背景儲存，不拖慢解析；存不進去也不影響使用。
     const copy = response.clone();
     ctx.waitUntil((async () => {
       const member = await currentMember(asked, env);
       if (member?.isOwner) await saveDetails(env, member, (await asked.json()).url, await copy.json());
-      else await copy.body?.cancel();
+      else void copy.body?.cancel(); // 不等它：另一份還在傳給使用者時，取消不會完成
     })().catch(error => console.error('details not saved', error)));
   }
   return response;

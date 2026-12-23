@@ -121,6 +121,12 @@ export async function accountPage(key, username, buffer) {
   return toPage(await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true}), 'upContinueFlag');
 }
 
+/** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */
+export async function sharedVideo(key, url) {
+  const item = search(await channels(key, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);
+  return item ? toVideo(item) : null;
+}
+
 /** 重新取得一支影片的下載資訊。解密金鑰每次都不同，必須用同一次回應裡的。 */
 export async function videoDetail(key, {id, nonce, ...known}) {
   // 規格只接受純數字的 nonce，微信有時會給帶底線的。

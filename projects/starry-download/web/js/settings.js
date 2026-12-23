@@ -92,7 +92,8 @@ function platformSection() {
 /** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
 function sharperSection() {
   return h('section', {className: 'box'}, h('h2', {}, '視頻號更高畫質'),
-    h('p', {}, '分享連結只拿得到微信網頁版的畫質。用自己的電腦可以取得微信 App 裡的版本：'),
+    h('p', {}, '分享連結本身只有微信網頁版的畫質。在上面的「微信自動同步」連接 TikHub 後，貼上連結就會自動改抓微信 App 的版本，每支約 US$0.01，不必開電腦。'),
+    h('p', {}, '不想付費，也可以用自己的電腦抓：'),
     h('ol', {className: 'steps'},
       h('li', {}, '在電腦安裝微信，以及免費工具 ', h('a', {href: 'https://github.com/putyy/res-downloader/releases', target: '_blank', rel: 'noopener'}, 'res-downloader'), '。'),
       h('li', {}, '打開 res-downloader，按「开启抓取」。'),

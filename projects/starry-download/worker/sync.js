@@ -115,6 +115,7 @@ class Run {
   }
 
   async readCollections() {
+    this.state.listedAt = Date.now();
     const found = await tikhub.collections(this.key, this.row.username);
     const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
     const known = new Map(results.map(list => [list.listId, list]));
@@ -155,7 +156,7 @@ class Run {
       return;
     }
     const {videos, next} = page;
-    const added = await this.addVideos(videos, item.id);
+    const added = (await this.addVideos(videos, item.id)).length;
     const last = item.buffer;
     let more = next && next !== last && ++item.pages < 200 ? next : '';
     if (item.mode === 'check') {
@@ -180,23 +181,26 @@ class Run {
     const {videos, next} = await tikhub.accountPage(this.key, this.row.username, this.state.buffer);
     if (!videos.length && !this.state.buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
     const added = await this.addVideos(videos);
-    // 置頂的舊影片會排在新影片前面，所以整頁都認得才停。
-    if (next && next !== this.state.buffer && ++this.state.pages < 1000 && (added || !this.state.indexed)) {
+    if (added.length) this.state.found = true;
+    // 置頂的舊影片會排在新影片前面，所以看最後一支：它已經認得，後面就都是舊的。
+    if (next && next !== this.state.buffer && ++this.state.pages < 1000 && (!this.state.indexed || added.includes(videos.at(-1)?.id))) {
       this.state.buffer = next;
       return;
     }
-    Object.assign(this.state, {phase: this.state.indexed ? 'collections' : 'match', buffer: '', pages: 0});
+    // 沒有新影片時不重讀合集，省下查詢費；舊影片改放合集的情況很少，每週看一次就好。
+    const lists = this.state.found || !(this.state.listedAt > Date.now() - 7 * DAY);
+    Object.assign(this.state, {phase: !this.state.indexed ? 'match' : lists ? 'collections' : '', buffer: '', pages: 0, found: undefined});
   }
 
-  /** 回傳這一頁有幾支是第一次看到的（listId 有值時，指第一次出現在這個合集）。 */
+  /** 回傳這一頁第一次看到的影片編號（listId 有值時，指第一次出現在這個合集）。 */
   async addVideos(videos, listId = '') {
-    if (!videos.length) return 0;
+    if (!videos.length) return [];
     const db = this.env.STARRY_ID_DB, now = Date.now();
     const added = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
     `, this.id, video.id, video.nonce, video.title, video.publishedAt, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
-    if (!listId) return added.filter(({results}) => results.length).length;
+    if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
     const joined = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
     `, this.id, listId, video.id)));
@@ -205,7 +209,7 @@ class Run {
     if (fresh.length && this.state.indexed) {
       await db.batch(fresh.map(id => this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND videoId = ? AND status = 'done'", this.id, id)));
     }
-    return fresh.length;
+    return fresh;
   }
 
   /** 認出之前手動上傳過的影片，避免重複上傳。 */

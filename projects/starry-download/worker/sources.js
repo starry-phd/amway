@@ -121,7 +121,7 @@ export async function addSource(request, env, ctx, member) {
 const ACTIONS = {
   start: "status = 'active', holdUntil = 0, error = ''",
   pause: "status = 'paused'",
-  check: "nextAt = 0, holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.connectedAt')",
+  check: "nextAt = 0, holdUntil = 0, error = '', state = json_remove(state, '$.pauses', '$.connectedAt', '$.listedAt')",
 };
 
 export async function changeSource(request, env, ctx, member, id) {

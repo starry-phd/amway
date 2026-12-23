@@ -133,3 +133,12 @@ def test_synced_videos_keep_their_date_and_author(monkeypatch):
     # worker/sync.js 用這一行認出已經上傳過的影片，格式不能變。
     assert '原發布時間：2026-08-13 07:00:01' in made['notes'] and '安利' in made['notes'] and made['recording_date'] == '2026-08-13'
     assert wechat_capture.parse(f'{LINK}&time=abc')['time'] is None
+
+
+def test_expired_cloud_addresses_do_not_mention_the_pc_tool(monkeypatch):
+    monkeypatch.setattr(wechat_quality, 'measure', lambda *_: [])
+    for reachable, words in ((False, '過期'), (True, '解不開')):
+        monkeypatch.setattr(wechat_quality, 'reachable', lambda _url, answer=reachable: answer)
+        with pytest.raises(wechat.WeChatError, match=words) as raised:
+            wechat_capture.resolve(f'{LINK}&time=1786575601')
+        assert 'res-downloader' not in str(raised.value)

@@ -1,7 +1,7 @@
 """使用者自己電腦上的 res-downloader 攔到的視頻號資料：微信 App 才拿得到的原始版本網址與解密金鑰。
 
 連結格式：影片網址#key=解密金鑰&title=說明&cover=封面網址&formats=xWT111,xWT112&time=發布時間（Unix 秒）&author=作者
-time 與 author 由帳號自動同步（worker/sync.js）提供，手動貼上的資料沒有。
+time 與 author 由 TikHub（worker/tikhub.js）提供，手動貼上的資料沒有。
 # 後面的內容只在本站使用，不會送給微信。
 """
 from __future__ import annotations
@@ -57,6 +57,10 @@ def resolve(url: str) -> dict:
     versions = wechat_quality.measure(_candidates(item), unlock)
     fitting = [version for version in versions if version['size'] <= MAX_BYTES] or versions
     if not fitting:
+        if item['time'] and not wechat_quality.reachable(item['url']):
+            raise wechat.WeChatError('這支影片的下載網址已經過期，請重新抓取一次')
+        if item['time']:
+            raise wechat.WeChatError('這支影片解不開，請重新抓取一次')
         if not wechat_quality.reachable(item['url']):
             raise wechat.WeChatError('這份視頻號資料已經過期，請在電腦版微信重新打開影片，再到 res-downloader 按一次「复制数据」')
         raise wechat.WeChatError('這份資料解不開。請確認按的是「复制数据」，不是「复制链接」')
