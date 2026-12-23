@@ -23,7 +23,7 @@ const setup = async () => {
   return app;
 };
 const units = (app: TestApp, id: string) => balanceOf(app.env, id);
-const ledger = (app: TestApp, type: string) => app.central.rows('SELECT userId,deltaUnits,uniqueKey,trackId,description FROM battery_transactions WHERE type=? ORDER BY createdAt', type);
+const ledger = (app: TestApp, type: string) => app.central.rows('SELECT userId,deltaUnits,uniqueKey,trackId,description FROM battery_transactions WHERE type=? ORDER BY createdAt,rowid', type);
 
 test('按讚：第一次有獎勵，取消再按不會再拿；訪客可以按但沒有電池', async () => {
   const app = await setup();
