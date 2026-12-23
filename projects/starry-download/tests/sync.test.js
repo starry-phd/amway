@@ -870,7 +870,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, records: 5, hourly: 30, bytes: 0}, 1]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 1]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);

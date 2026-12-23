@@ -334,7 +334,7 @@ function panel(...actions) {
   }};
 }
 
-const LANE = {...NAMES, json: '.json 資料檔'}, ICONS = {...LOGOS, json: 'json'};
+const LANE = {...NAMES, cover: '封面圖', json: '.json 資料檔'}, ICONS = {...LOGOS, cover: 'cover', json: 'json'};
 
 /** 一個平台的進度條，note 是它現在怎麼了。 */
 function lane(name, {done, total}, {live, held, note = []}, ...more) {
@@ -415,6 +415,11 @@ function driveLane(source) {
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
   const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source), lowerButton(source));
+}
+
+/** 封面圖和影片一起存，檔名多一個 -cover。 */
+function coverLane({backup: {done, covers}, now, settings}) {
+  return lane('cover', {done: covers, total: done}, {live: settings.backup && now?.kind === 'backup', note: covers < done ? `${done - covers} 支微信沒有提供封面` : '和影片一起存，檔名多一個 -cover'});
 }
 
 /** 每支存好的影片旁邊都有一個同名的資料檔。影片先存，資料檔最後補。 */
@@ -702,7 +707,7 @@ export function sourceCard(source, reload, redraw) {
     driveRetry.hidden = !settings.backup || !backup.lost;
     driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
     drivePanel.show(driveState(source));
-    driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [recordLane(source)] : []);
+    driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [coverLane(source), recordLane(source)] : []);
     driveLanes.hidden = !backup.total;
 
     const {checkHours} = settings;
