@@ -334,7 +334,7 @@ function panel(...actions) {
   }};
 }
 
-const LANE = {...NAMES, cover: '封面圖', json: '.json 資料檔'}, ICONS = {...LOGOS, cover: 'cover', json: 'json'};
+const LANE = {...NAMES, cover: '封面圖', json: '.json 資料檔', quality: '最高畫質'}, ICONS = {...LOGOS, cover: 'cover', json: 'json', quality: 'quality'};
 
 /** 一個平台的進度條，note 是它現在怎麼了。 */
 function lane(name, {done, total}, {live, held, note = []}, ...more) {
@@ -414,7 +414,40 @@ function driveLane(source) {
   // 還沒讀到的也要算進去
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
   const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
-  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source), lowerButton(source));
+  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
+}
+
+const reviews = new Map(); // 正在檢查或剛檢查完的帳號：編號 → {checked, lower, unsure, missing, busy}
+
+/** 逐支向 Google 核對實際檔案，一批一批來。redraw 讓進度條跟著動。 */
+async function review(source, redraw) {
+  const sum = {checked: 0, lower: 0, unsure: 0, missing: 0, busy: true};
+  reviews.set(source.id, sum);
+  redraw();
+  try {
+    for (let after = ''; ;) {
+      const part = await api(`/api/sync/${source.id}/quality`, {after});
+      for (const name of ['checked', 'lower', 'unsure', 'missing']) sum[name] += part[name];
+      redraw();
+      if (!(after = part.next)) break;
+    }
+    toast(sum.lower ? `檢查完了，${sum.lower} 支不是最高畫質，會自動重抓` : '檢查完了，都是最高畫質');
+  } catch (error) {
+    reviews.delete(source.id);
+    throw error;
+  } finally {
+    sum.busy = false;
+    redraw();
+  }
+}
+
+/** 存到的檔案有幾支和微信列出的最高版本一樣。按「檢查畫質」會重新向 Google 核對每一支，不花錢。 */
+function qualityLane(source, redraw) {
+  const {done, lower, unsure} = source.backup, seen = reviews.get(source.id), again = button('檢查畫質', () => review(source, redraw).catch(error => toast(error.message, 'bad')));
+  again.disabled = Boolean(seen?.busy);
+  if (seen?.busy) return lane('quality', {done: Math.min(seen.checked, done), total: done}, {live: true, note: `正在逐支核對雲端硬碟裡的檔案，請先不要關掉這一頁${seen.lower ? `。目前 ${seen.lower} 支不是最高` : ''}`}, again);
+  const note = [seen && `剛才檢查了 ${seen.checked.toLocaleString()} 支`, lower > 0 ? `${lower} 支不是最高，按下面看是哪幾支` : '都和微信列出的最高版本一樣', unsure > 0 && `${unsure} 支微信沒有寫大小，無法核對`, seen?.missing > 0 && `${seen.missing} 支在雲端硬碟找不到`];
+  return lane('quality', {done: done - lower - unsure, total: done}, {note: note.filter(Boolean).join('・')}, again, lowerButton(source));
 }
 
 /** 封面圖和影片一起存，檔名多一個 -cover。 */
@@ -598,6 +631,7 @@ export function sourceCard(source, reload, redraw) {
   });
   const driveAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始'));
   const retryAct = event => act(event, {action: 'retry'}, '幾分鐘內就會開始'), driveRetry = button('', retryAct);
+  const drawLanes = () => driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [qualityLane(source, () => (reviews.get(source.id)?.busy ? drawLanes() : reload().catch(drawLanes))), coverLane(source), recordLane(source)] : []);
   const drivePanel = panel(driveAgain, driveRetry), driveLanes = h('ul', {className: 'lanes', 'aria-label': '雲端硬碟的進度'});
   const setChecks = async hours => {
     const more = hours && (!source.settings.checkHours || hours < source.settings.checkHours);
@@ -707,7 +741,7 @@ export function sourceCard(source, reload, redraw) {
     driveRetry.hidden = !settings.backup || !backup.lost;
     driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
     drivePanel.show(driveState(source));
-    driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [coverLane(source), recordLane(source)] : []);
+    drawLanes();
     driveLanes.hidden = !backup.total;
 
     const {checkHours} = settings;

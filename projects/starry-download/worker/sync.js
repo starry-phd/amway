@@ -134,7 +134,7 @@ export const chosen = settings => `(${included(settings)}${batched(settings)})`;
 export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 
 /** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
-const NEARLY = 0.98;
+const NEARLY = 0.995;
 export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
 
 /** 第一階段還沒存、或存到的不是最高畫質，而且下載網址還在的影片，不篩選；試太多次的不算。 */

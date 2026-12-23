@@ -229,7 +229,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry�
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有寫大小而無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
@@ -255,6 +255,8 @@ GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, 
     first：和它重複的那一支，欄位相同；那個帳號已經移除時是 null。folder 是在雲端硬碟的位置，url 是檔案網址，還沒存好時都是空字串
     share：視頻號連結（https://weixin.qq.com/sph/…），null 是還沒取得，空字串是微信不給
 POST   /api/sync/{id}/shares {"ids": [影片 id，最多 5 個], "pay": true} → {links: {id: 視頻號連結}}。要付費，每支 US$0.01，取得過的不再收
+POST   /api/sync/{id}/quality {"after": ""} → {checked, lower, unsure, missing, next}，向 Google 核對雲端硬碟裡的檔案是不是最高畫質，一次 100 支，不收費
+    next 有值時帶進 after 查下一批，空字串是查完了；lower 是不是最高畫質的，會自動重抓
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價

@@ -870,7 +870,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 1]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, unsure: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 1]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
@@ -1577,6 +1577,29 @@ test('the download service restarting in the middle of an upload only costs a mo
   const {backup, problems} = await read();
   assert.ok(gone === 20 && !(problems.backup?.until > Date.now() + 60000), '不可以當成連續失敗，停下來半小時');
   assert.ok(backup.done >= 1 && backup.lost === 0, '同一輪就接著存其他的');
+});
+
+test('the owner can check every saved file against the best version, for free and in parts', async () => {
+  w.connected.push('gdrive');
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({perDay: 0, lists: false}), check = (after = '') => w.api('POST', `/api/sync/${id}/quality`, {after});
+  await w.tick();
+  const calls = w.calls.length, size = (await w.rows('SELECT size FROM downloadstarry_sync_files'))[0].size;
+  await w.rows(`UPDATE downloadstarry_sync_videos SET best = ${size}`);
+  assert.deepEqual({...await check(), code: 0}, {checked: 3, lower: 0, unsure: 0, missing: 0, next: '', code: 0});
+  // 紀錄寫錯了也查得出來：看的是 Google 回報的實際檔案
+  const file = number => w.drive.files.find(({appProperties}) => appProperties?.video === idOf(number));
+  file(2).bytes = file(2).bytes.subarray(0, Math.floor(size / 2));
+  await w.rows('UPDATE downloadstarry_sync_files SET tries = 3');
+  assert.equal((await read()).backup.lower, 0);
+  const second = await check();
+  assert.deepEqual([second.lower, (await read()).backup.lower], [1, 1]);
+  assert.deepEqual(await w.rows(`SELECT tries, savedAt FROM downloadstarry_sync_files WHERE videoId = '${idOf(2)}'`), [{tries: 0, savedAt: 0}], '馬上重抓');
+  assert.equal((await check(idOf(2))).checked, 1, '從上一批接著查');
+  assert.equal(w.calls.length, calls, '不查 TikHub');
+  assert.equal((await check('x')).code, 400);
+  await w.tick();
+  assert.deepEqual([(await check()).lower, file(2).bytes.length, w.calls.length], [0, size, calls], '同一個檔案換成最高畫質');
 });
 
 test('a run keeps its account while it works, and one that was killed is taken over soon', async () => {

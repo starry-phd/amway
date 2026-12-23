@@ -112,7 +112,7 @@ export async function removeKey(env) {
   return json({connected: false, balance: null});
 }
 
-const owned = async (env, member, id) => {
+export const owned = async (env, member, id) => {
   const row = await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE id = ? AND userId = ?').bind(id, member.id).first());
   if (!row) throw new HttpError(404, '找不到這個同步帳號');
   return row;
@@ -155,7 +155,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     `).bind(now - 3600000, now, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved}`).bind(row.id),
     db.prepare(`
-      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(${lower}) AS lower, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers,
+      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(${lower}) AS lower, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers, SUM(COALESCE(f.fileId, '') != '' AND v.best = 0) AS unsure,
         SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(TRIES, row.id),
@@ -176,7 +176,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     // 第一階段
-    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, lower: saved.lower, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, lower: saved.lower, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
