@@ -15,7 +15,7 @@ import { useQueryParams } from '../shared/urlState';
 import { BatchSheet } from './BatchSheet';
 import { rankLabel, useStudioTracks } from './data';
 import { DeleteTrack } from './DeleteTrack';
-import { upload } from './upload';
+import { upload } from './uploadState';
 import { UploadersOnly } from './UploadersOnly';
 
 const STATES: { value: string; label: string; test: (track: StudioTrack) => boolean }[] = [
@@ -66,7 +66,7 @@ function Row({ track, picked, onPick, onDelete, showUploader }: { track: StudioT
 function Uploading() {
   const { form, status, name, sent, size } = upload.use(state => state);
   if (status === 'idle') return null;
-  const text = { ready: '還沒開始上傳', sending: `正在上傳 ${Math.floor(sent / size * 100)}%`, waiting: '還沒傳完', done: '上傳完成，還沒存成錄音', error: '上傳中斷了' }[status];
+  const text = { reading: '正在讀取檔案', ready: '還沒開始上傳', sending: `正在上傳 ${Math.floor(sent / size * 100)}%`, waiting: '還沒傳完', done: '上傳完成，還沒存成錄音', error: '上傳中斷了' }[status];
   return (
     <Link href={form === 'new' ? to.newTrack : to.editTrack(form)} className="card flex items-center gap-3 bg-tint p-4">
       <CloudUpload className="size-7 shrink-0 text-brand-ink" aria-hidden /><span className="min-w-0 flex-1"><b className="block truncate">{name}</b><span className={status === 'error' ? 'text-bad' : 'text-muted'}>{text}</span></span><span className="font-semibold text-brand-ink">繼續</span>

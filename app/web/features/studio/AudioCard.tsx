@@ -4,9 +4,9 @@ import { AUDIO_EXTENSIONS, AUDIO_TYPES, fileExtension, HEAD_BYTES, MAX_AUDIO_BYT
 import { minutesLabel } from '../../../shared/time';
 import { Button, Card, IconButton, cx } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
-import { cancel, upload } from './upload';
-
-const megabytes = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 10_485_760 ? 1 : 0);
+import { cancel } from './upload';
+import { UploadBar } from './UploadProgress';
+import { megabytes, percentOf, upload } from './uploadState';
 
 /** 送出前先在手機上檢查，不用等傳了半天才知道檔案不對。 */
 async function check(file: File): Promise<string> {
@@ -46,8 +46,7 @@ export function AudioCard({ form, current, file, onFile, onResume, error }: { fo
     if (state.status !== 'sending' || await confirm({ title: '取消上傳？', body: '已經傳好的部分會丟掉。', confirm: '取消上傳', cancel: '繼續傳', danger: true })) void cancel();
   };
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); void choose(event.dataTransfer.files[0]); };
-  const percent = state.size ? Math.min(100, Math.floor(state.sent / state.size * 100)) : 0;
-  const status = { idle: '', ready: '填好標題和講師就會開始上傳', sending: `正在上傳 ${megabytes(state.sent)}／${megabytes(state.size)} MB`, waiting: '上次傳到一半，重新選同一個檔案就會接著傳', done: '上傳完成', error: state.error }[state.status];
+  const status = { idle: '', reading: '正在讀取檔案…', ready: '填好標題和講師就會開始上傳', sending: `正在上傳 ${megabytes(state.sent)}／${megabytes(state.size)} MB`, waiting: '上次傳到一半，重新選同一個檔案就會接著傳', done: '上傳完成', error: state.error }[state.status];
   return (
     <Card title="錄音檔">
       <input ref={input} type="file" hidden accept={`audio/*,${AUDIO_EXTENSIONS.map(name => `.${name}`).join(',')}`} onChange={event => void choose(event.target.files?.[0])} />
@@ -59,12 +58,12 @@ export function AudioCard({ form, current, file, onFile, onResume, error }: { fo
               <div className="min-w-0 flex-1"><p className="truncate font-semibold">{state.name}</p><p className="text-sm text-muted">{[`${megabytes(state.size)} MB`, state.duration ? minutesLabel(state.duration) : ''].filter(Boolean).join('・')}</p></div>
               <IconButton label="拿掉這個檔案" icon={X} onClick={() => void stop()} />
             </div>
-            {state.status !== 'waiting' && state.status !== 'ready' && (
-              <div role="progressbar" aria-label="上傳進度" aria-valuenow={percent} className="h-3 overflow-hidden rounded-full bg-line"><span className={cx('block h-full rounded-full transition-[width] duration-300', state.status === 'done' ? 'bg-good' : 'bg-brand')} style={{ width: `${percent}%` }} /></div>
+            {(state.status === 'sending' || state.status === 'done' || state.status === 'error') && (
+              <UploadBar state={state} className="h-3" />
             )}
             <div className="flex flex-wrap items-center gap-3">
               <p role="status" className={cx('min-w-0 flex-1 font-medium tabular-nums', state.status === 'error' ? 'text-bad' : state.status === 'done' ? 'text-good' : 'text-muted')}>{status}</p>
-              {state.status === 'sending' && <b className="text-xl tabular-nums text-brand-ink">{percent}%</b>}
+              {state.status === 'sending' && <b className="text-xl tabular-nums text-brand-ink">{percentOf(state)}%</b>}
               {state.status === 'error' && <Button size="sm" icon={RotateCcw} className="min-h-11!" onClick={onResume}>繼續上傳</Button>}
               {state.status === 'waiting' && <Button size="sm" icon={FileAudio} className="min-h-11!" onClick={() => input.current?.click()}>選檔案</Button>}
             </div>
