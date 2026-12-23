@@ -130,7 +130,7 @@ function Oracle({ draw: { track } }: { draw: LuckyDraw }) {
         <span className="ink-oracle-photo"><Cover track={track} full eager className="ink-oracle-ink" /><Cover track={track} full eager className="ink-oracle-color" /></span>
         <span className="ink-oracle-name"><b>{track.speakers.map((name, i) => <span key={name} className="inline-block">{i > 0 && '・'}{name}</span>)}</b>{track.speakerRank && <small>{track.speakerRank}</small>}</span>
         <span className="ink-oracle-seal" aria-hidden>{'繁星\n回聲'}</span>
-        <RankBadge rank={track.speakerRank} size={58} className="ink-oracle-medal" />
+        <RankBadge rank={track.speakerRank} size={44} className="ink-oracle-medal" />
       </div>
       <span className="ink-oracle-rod ink-oracle-weight" aria-hidden />
     </div>
