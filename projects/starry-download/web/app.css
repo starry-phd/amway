@@ -311,6 +311,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 /* 設定頁 */
 .settings { max-width: 860px; margin: 0 auto; padding: 24px 14px 60px; }
 .settings h1 { margin-bottom: 18px; font-size: 38px; font-weight: 800; }
+.settings .box { scroll-margin-top: 14px; }
 .settings #settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; padding: 22px; border-radius: 30px; background: var(--card); box-shadow: var(--shadow); }
 .box h2 { font-size: 23px; font-weight: 800; }

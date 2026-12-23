@@ -223,7 +223,7 @@ function apiSection() {
   write();
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return [
-    h('section', {className: 'box'}, h('h2', {}, 'API 金鑰'),
+    h('section', {className: 'box', id: 'keys'}, h('h2', {}, 'API 金鑰'),
       h('p', {}, '讓另一個 App 連進來使用全部功能，包括上傳到你的 YouTube。'),
       h('p', {className: 'warn'}, '拿到金鑰的人可以操作你的頻道，請不要公開或放進網頁原始碼。外洩時按「撤銷」立刻失效。'),
       form, fresh, list),
@@ -297,9 +297,22 @@ function detailsSection() {
 const returned = new URLSearchParams(location.search);
 if (returned.has('drive') || returned.has('youtube')) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
 
+/** 頁面很長，每天用的「微信自動同步」放最上面，其他用按鈕直接跳過去。 */
+const PLACES = {sync: '微信自動同步', platforms: '上傳平台', spend: 'TikHub 花費', providers: '服務商網址', keys: 'API 串接'};
+const jumps = h('nav', {className: 'chips', 'aria-label': '快速前往'}, h('a', {className: 'chip link', href: '/videos'}, h('span', {}, '影片庫')),
+  Object.entries(PLACES).map(([id, label]) => h('a', {className: 'chip link', href: `#${id}`}, h('span', {}, label))));
+
+/** 各區的內容陸續載入，會把要看的那一區往下推，所以跟著捲，直到使用者自己動手。 */
+function jumpTo(id) {
+  const target = document.getElementById(id), follow = new ResizeObserver(() => target.scrollIntoView());
+  follow.observe(root);
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(event, () => follow.disconnect(), {once: true, passive: true});
+  setTimeout(() => follow.disconnect(), 8000);
+}
+
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [platformSection(returned), syncSection(returned), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [jumps, syncSection(returned), platformSection(returned), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
-if (['#platforms', '#sync', '#spend', '#providers'].includes(location.hash)) $(location.hash)?.scrollIntoView();
+if (member?.isOwner && Object.hasOwn(PLACES, location.hash.slice(1))) jumpTo(location.hash.slice(1));
