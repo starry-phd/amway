@@ -1416,6 +1416,30 @@ test('short videos are left out, and the length can be changed at any time', asy
   }
 });
 
+test('videos left out by a title filter are sent later, once the filter is taken back', async () => {
+  w.connected.push('gdrive');
+  w.collection('纽崔莱');
+  w.add(1, ['纽崔莱']); w.add(2, ['纽崔莱'], {title: '健康中国行动'}); w.add(3, ['纽崔莱']);
+  const id = await add({perDay: 0, without: '中國'}), sent = () => w.uploads.youtube.map(({title}) => title);
+  await start(id);
+  await w.tick();
+  let source = await read();
+  assert.deepEqual([sent(), source.count.total, source.excluded.words, source.backup.done], [['《影片3》', '《影片1》'], 2, 1, 3]); // 還是會存到雲端硬碟
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?state=excluded`)).videos.map(video => video.id), [idOf(2)]);
+  // 撤回條件：只補沒傳的那一支，從雲端硬碟讀，不重新下載也不付費。
+  const calls = w.calls.length, downloads = w.jobs.filter(kind => kind === 'video').length;
+  await w.api('POST', `/api/sync/${id}`, {settings: {without: ''}});
+  await w.tick(); await w.tick();
+  source = await read();
+  assert.deepEqual([sent(), source.count.done, w.calls.length, w.jobs.filter(kind => kind === 'video').length], [['《影片3》', '《影片1》', '《健康中国行动》'], 3, calls, downloads]);
+  assert.deepEqual(w.items.map(({videoId, first}) => [videoId, first]), [['yt1', true], ['yt2', true], ['yt3', true]]); // 補傳的放在播放清單最前面
+  // 之後才加上條件：已經傳出去的不會被撤下來。
+  await w.api('POST', `/api/sync/${id}`, {settings: {without: '影片'}});
+  await w.tick();
+  assert.equal(sent().length, 3);
+  assert.equal(w.channel.length, 3);
+});
+
 test('long videos and unwanted titles are left out, counts follow, and trying settings changes nothing', async () => {
   for (const name of ['纽崔莱', '短片']) w.collection(name);
   w.add(1, ['纽崔莱'], {seconds: 30}); w.add(2, ['纽崔莱'], {seconds: 60, title: '抽奖活动'}); w.add(3, ['纽崔莱', '短片'], {seconds: 180}); w.add(4, [], {seconds: 700});
