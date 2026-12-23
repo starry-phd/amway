@@ -1,6 +1,6 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "amway-echostars"
-main = "worker/starryMainInlineLoginRouter.ts"
+main = "app/server/worker.ts"
 compatibility_date = "2026-10-16"
 compatibility_flags = ["nodejs_compat"]
 
@@ -23,7 +23,7 @@ previews = { }
 [observability]
 enabled = true
 
-# 保留原本 Cloudflare 建置流程；回歸測試由 GitHub Actions額外把關。
+# 型別、測試（含 D1 查詢計畫檢查）和打包都過了才會部署。
 [build]
 command = "npm run build"
 
@@ -32,7 +32,7 @@ command = "npm run build"
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-# 所有請求先經既有安全入口，再由入口分流逐字稿功能。
+# 所有請求先經過 Worker：安全標頭、內建瀏覽器引導、分享頁都在這裡處理。
 run_worker_first = ["/*"]
 
 # 1. Cloudflare D1 資料庫 (SQLite)
@@ -63,7 +63,7 @@ bucket_name = "starry-backups"
 binding = "KV"
 id = "0e2af992ed6e4f338f744407625e38af"
 
-# 4. Cloudflare Workers AI：只用於產生繁體中文逐字稿，不做外語翻譯。
+# 4. Cloudflare Workers AI
 [ai]
 binding = "AI"
 
@@ -89,9 +89,9 @@ class_name = "AudioSegmenterContainer"
 type = "durable-object"
 storage = "sqlite"
 
-# 每 15 分鐘檢查一次；排程器本身保證同時間只處理一份逐字稿。
+# 每 5 分鐘叫醒一次，各工作依自己的間隔執行（app/server/jobs.ts）。
 [triggers]
-crons = ["*/15 * * * *", "*/5 * * * *"]
+crons = ["*/5 * * * *"]
 
 [vars]
 ENVIRONMENT = "production"

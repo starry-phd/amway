@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inAppBrowser, isPageVisit, withoutExternalFlag } from '../app/server/gate/inApp.ts';
-import { secureFetch } from '../worker/securityGate.ts';
+import { inAppBrowser, isPageVisit, withoutExternalFlag } from '../app/server/gate/inApp';
+import worker from '../app/server/index';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP4A; wv) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
-const page = (url: string, ua: string, cookie = '') => secureFetch(
-  new Request(url, { headers: { 'User-Agent': ua, Accept: 'text/html,application/xhtml+xml', Cookie: cookie } }), {} as any, {},
-  async () => new Response('APP', { headers: { 'Content-Type': 'text/html' } }));
-
+const env: any = { ASSETS: { fetch: async () => new Response('APP', { headers: { 'Content-Type': 'text/html' } }) } };
+const page = (url: string, ua: string) => worker.fetch(new Request(url, { headers: { 'User-Agent': ua, Accept: 'text/html,application/xhtml+xml' } }), env, { waitUntil() {} });
 test('通訊軟體的內建瀏覽器看到引導頁，一般瀏覽器與預覽爬蟲不會', () => {
   const inside: [string, string][] = [
     [`${IPHONE} Safari Line/15.8.0`, 'LINE'], [`${IPHONE} Mobile/15E148 [FBAN/FBIOS;FBAV/500.0]`, 'Facebook'],

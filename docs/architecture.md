@@ -1,6 +1,6 @@
 # 繁星回聲 v4 架構
 
-舊版（`src/`、`worker/`、`server.ts`）將在切換上線後刪除。新程式全部在 `app/`。
+程式全部在 `app/`。3.x 舊版在 2026-12-24 切換時刪除，要查可以看 git 記錄。部署、還原、費用看 `docs/deploy.md`。
 
 ```
 app/shared/            伺服器與網頁共用的純規則：獎銜、權限、電池單位、時間、資料型別
@@ -27,6 +27,7 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 - 出錯丟 `HttpError(狀態碼, 給人看的中文, 代碼)`。
 - 一次查完，不要在迴圈裡查資料庫。大量代碼用 `json_each(?)`，D1 一個查詢最多 100 個參數。
 - D1 照讀到的列數收費。測試執行過的每條 SQL，結束時都由 `tests/support/plans.ts` 看一次查詢計畫：子查詢與 JOIN 的內層一定要用到索引；會長大的表要整張讀，得在 SQL 裡寫 `/* 整表：原因 */`，而且只能用在後台、每天一次或有快取的查詢。沒過就不能建置，也就不能部署。
+- 會付費的動作：伺服器用 `requireConsent()`（沒有 `pay: true` 就回 402），並檢查費用沒有超過 `usd`（視窗上寫的最高金額），再用 `logAdmin` 留下紀錄；按鈕寫「（需付費）」，確認視窗寫金額，按鈕寫「同意付費，…」。背景會付費的工作用 `ai/quota.ts` 設每日上限。
 - 「今天」用 `taiwanDay`、`taiwanDayStart`。
 - 新資料表、新欄位寫成 `Migration`，欄位和用到它的資料搬移分成兩步。
 
@@ -41,7 +42,7 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 
 **測試**
 - 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
-- `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build --config vite.next.config.ts`
+- `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build`
 
 ## 和其他繁星 App 的約定
 

@@ -32,7 +32,7 @@ if (free) {
   const ticket = await (await get(`/api/tracks/${encodeURIComponent(free.id)}/play`, { Origin: site, 'Content-Type': 'application/json' }, { method: 'POST', body: '{}' })).json().catch(() => ({}));
   const audio = ticket.url ? await get(ticket.url, { Range: 'bytes=0-1023' }) : null;
   check('訪客可聽的錄音能播放', audio?.status === 206 && (await audio.arrayBuffer()).byteLength === 1024, audio?.status ?? JSON.stringify(ticket));
-  if (ticket.url) check('竄改播放網址會被擋', [401, 403].includes((await get(ticket.url.slice(0, -4) + 'AAAA')).status));
+  if (ticket.url) check('竄改播放網址會被擋', [401, 403].includes((await get(ticket.url.replace(/\.[^.?]+(?=\?|$)/, '.AAAA'))).status));
 }
 const locked = tracks.find(track => track.access === 'login');
 if (locked) check('要登入的錄音，訪客拿不到播放網址', (await get(`/api/tracks/${encodeURIComponent(locked.id)}/play`, { Origin: site, 'Content-Type': 'application/json' }, { method: 'POST', body: '{}' })).status === 401);

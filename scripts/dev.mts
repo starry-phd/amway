@@ -1,6 +1,6 @@
 /**
  * 本機預覽：整個新網站跑在記憶體裡，不碰正式資料。
- *   npx vite build --config vite.next.config.ts && npx tsx scripts/dev.mts
+ *   npx vite build && npx tsx scripts/dev.mts
  * 右側網址加 ?as=owner｜auditor｜platinum｜silver｜newbie 切換身分，?as=guest 登出。
  * 有 DEV_TRACKS（公開清單的 JSON 檔）就用真的錄音標題，沒有就用內建的假資料。
  */
@@ -15,7 +15,7 @@ import worker from '../app/server/index';
 import { cleanName } from '../app/shared/studio';
 
 const PORT = Number(process.env.PORT || 4173);
-const DIST = resolve(process.env.DIST || 'dist-next');
+const DIST = resolve(process.env.DIST || 'dist');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.txt': 'text/plain' };
 
 const app = await testApp();
