@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
-import {nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
 import {createD1, wasteful} from './d1.js';
@@ -1481,6 +1481,7 @@ test('the full cover is used, and every other one is kept when there is none', (
 });
 
 test('helpers', () => {
+  assert.deepEqual(['微信安利君', '微信安利君-', ''].map(prefix => listTitle({prefix}, {name: '紐崔萊'})), ['微信安利君 紐崔萊', '微信安利君-紐崔萊', '紐崔萊']);
   assert.equal(parse('{"id":14690000000000000001,"small":5,"s":"1"}').id, '14690000000000000001');
   assert.equal(parse('{"small":5}').small, 5);
   assert.equal(plain('微信安利君｜紐崔萊 #1'), plain('微信安利君 紐崔萊1'));

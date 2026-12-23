@@ -61,7 +61,8 @@ const failure = (message, kind = {}) => Object.assign(new Error(message), {expec
 export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
 /** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就用播放清單的開頭。 */
 export const homeOf = settings => settings.driveFolder || settings.prefix || HOME;
-export const listTitle = (settings, list) => (list.title || `${settings.prefix} ${list.name}`).trim().slice(0, 150);
+/** 開頭用符號結尾時（例如「微信安利君-」）直接接上名稱，不加空格。 */
+export const listTitle = ({prefix}, list) => (list.title || `${prefix}${/[\p{L}\p{N}]$/u.test(prefix) ? ' ' : ''}${list.name}`).trim().slice(0, 150);
 
 /** YouTube 的額度在美國太平洋時間午夜重新計算。 */
 export function nextQuotaReset(now = Date.now()) {
