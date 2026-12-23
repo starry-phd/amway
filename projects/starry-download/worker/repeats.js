@@ -61,26 +61,32 @@ export async function compareAll(env, userId, sourceId) {
   }
 }
 
-/** 重複的影片，以及第一份放在雲端硬碟的哪裡。 */
+/** 重複的影片，以及它和哪一支重複。兩邊都附上在雲端硬碟的位置與視頻號連結，讓擁有者自己打開比對。 */
 export async function readRepeats(env, sourceId) {
+  const columns = (table, name) => ['sourceId', 'videoId', 'title', 'publishedAt', 'duration', 'done'].map(column => `${table}.${column} AS ${name}_${column}`).join(', ');
   const [{results}, {results: lists}] = await withDb(env, db => db.batch([
     // 疑似重複的對象自己也可能是沒有存的那一支，要再往前找一層。
-    db.prepare(`SELECT r.exact, v.videoId, v.title, v.publishedAt, v.duration, v.done, o.sourceId AS ofSource, o.title AS ofTitle, o.publishedAt AS ofTime, o.done AS ofDone, s.name, s.settings
+    db.prepare(`SELECT r.exact, ${columns('v', 'it')}, me.name AS it_name, me.settings AS it_settings, a.url AS it_share, ${columns('o', 'of')}, s.name AS of_name, s.settings AS of_settings, b.url AS of_share
       FROM downloadstarry_sync_repeats r JOIN downloadstarry_sync_videos v ON v.sourceId = r.sourceId AND v.videoId = r.videoId
+        JOIN downloadstarry_sync_sources me ON me.id = r.sourceId
         LEFT JOIN downloadstarry_sync_repeats c ON c.sourceId = r.ofSource AND c.videoId = r.ofVideo AND c.exact = 1
         LEFT JOIN downloadstarry_sync_videos o ON o.sourceId = COALESCE(c.ofSource, r.ofSource) AND o.videoId = COALESCE(c.ofVideo, r.ofVideo)
         LEFT JOIN downloadstarry_sync_sources s ON s.id = o.sourceId
+        LEFT JOIN downloadstarry_sync_shares a ON a.sourceId = r.sourceId AND a.videoId = r.videoId
+        LEFT JOIN downloadstarry_sync_shares b ON b.sourceId = o.sourceId AND b.videoId = o.videoId
       WHERE r.sourceId = ? ORDER BY r.exact DESC, v.publishedAt DESC LIMIT 500`).bind(sourceId),
-    db.prepare('SELECT sourceId, listId, name FROM downloadstarry_sync_lists WHERE sourceId IN (SELECT DISTINCT ofSource FROM downloadstarry_sync_repeats WHERE sourceId = ?)').bind(sourceId),
+    db.prepare('SELECT sourceId, listId, name FROM downloadstarry_sync_lists WHERE sourceId = ?1 OR sourceId IN (SELECT DISTINCT ofSource FROM downloadstarry_sync_repeats WHERE sourceId = ?1)').bind(sourceId),
   ]));
   const names = new Map(lists.map(list => [`${list.sourceId}/${list.listId}`, list.name]));
-  const urlOf = done => JSON.parse(done || '{}').gdrive?.url || '';
-  return json({repeats: results.map(row => {
-    const {gdrive} = JSON.parse(row.ofDone || '{}'), [list] = gdrive?.lists || [];
-    const inside = list === LOOSE ? `${UNSORTED}／${monthOf(row.ofTime)}` : names.get(`${row.ofSource}/${list}`);
+  const side = (row, name) => {
+    const video = Object.fromEntries(Object.entries(row).filter(([key]) => key.startsWith(`${name}_`)).map(([key, value]) => [key.slice(3), value]));
+    if (!video.name) return null;
+    const {gdrive} = JSON.parse(video.done), [list] = gdrive?.lists || [];
+    const inside = list === LOOSE ? `${UNSORTED}／${monthOf(video.publishedAt)}` : names.get(`${video.sourceId}/${list}`);
     return {
-      id: row.videoId, title: row.title, publishedAt: row.publishedAt, duration: row.duration, same: Boolean(row.exact), saved: Boolean(urlOf(row.done)), url: urlOf(row.done),
-      first: row.name ? {account: row.name, title: row.ofTitle, publishedAt: row.ofTime, folder: gdrive?.id ? [homeOf(settingsOf(row.settings)), inside].filter(Boolean).join('／') : '', url: urlOf(row.ofDone)} : null,
+      source: video.sourceId, account: video.name, id: video.videoId, title: video.title, publishedAt: video.publishedAt, duration: video.duration,
+      folder: gdrive?.id ? [homeOf(settingsOf(video.settings)), inside].filter(Boolean).join('／') : '', url: gdrive?.url || '', share: video.share ?? null,
     };
-  })});
+  };
+  return json({repeats: results.map(row => ({same: Boolean(row.exact), ...side(row, 'it'), first: side(row, 'of')}))});
 }

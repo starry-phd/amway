@@ -94,7 +94,7 @@ export function guide(origin, key) {
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
 - 自動同步存到雲端硬碟的檔案改了放法：封面放在影片旁邊，檔名相同，多一個 -cover；檔名是「發布日期 時間 標題」；沒有合集的放在「未分類」裡的發布月份。以前存的會自動整理，檔案編號不變
-- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完。GET /api/sync 多了 listing：讀到哪裡
+- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完；讀到還沒存的滿 600 支就先不讀，存掉一些再接著讀，下載網址才不會過期。GET /api/sync 多了 listing：讀到哪裡
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
 - 【要改程式】/api/info 的 original: true 不再付費。要付費時回傳網頁版，並附上 original_price；擁有者同意後改帶 original: "pay"。original: "again" 與 original_expired 已取消
@@ -129,6 +129,7 @@ export function guide(origin, key) {
 - action: check 馬上檢查新影片：US$0.01～0.05，系統最多只查 5 次，沒讀完的下次接著讀
 - settings.checkHours 自動檢查新影片：每次 US$0.01～0.05，每天一次的話每個月 US$0.30～1.50。打開、檢查得更頻繁，或 checkHours 不是 0 時重新打開 backup 都要同意
 - 加入時沒有讀合集，後來才把 settings.lists 打開：每 1,000 支影片約 US$0.6
+- POST /api/sync/{id}/shares 取得重複影片的視頻號連結：每支 US$0.01，取得過的不再收
 其他全部不花錢：下載、存到雲端硬碟、上傳到各平台、重試、改條件、改設定。
 
 ## 金鑰放哪裡
@@ -238,9 +239,11 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
-GET    /api/sync/{id}/repeats → {repeats: [{id, title, publishedAt, duration, same, saved, url, first: {account, title, publishedAt, folder, url}}]}，最多 500 支，讀取不收費
-    same：true 是檔案完全相同，沒有再存也不會再上傳（saved 是 true 時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
-    first：先存的那一份，folder 是在雲端硬碟的位置（還沒存好時是空字串），url 是檔案網址；那個帳號已經移除時 first 是 null
+GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, folder, url, share, first: {…}}]}，最多 500 組，讀取不收費
+    same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
+    first：和它重複的那一支，欄位相同；那個帳號已經移除時是 null。folder 是在雲端硬碟的位置，url 是檔案網址，還沒存好時都是空字串
+    share：視頻號連結（https://weixin.qq.com/sph/…），null 是還沒取得，空字串是微信不給
+POST   /api/sync/{id}/shares {"ids": [影片 id，最多 5 個], "pay": true} → {links: {id: 視頻號連結}}。要付費，每支 US$0.01，取得過的不再收
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費

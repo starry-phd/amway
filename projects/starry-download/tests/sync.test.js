@@ -255,6 +255,61 @@ test('videos are saved to Google Drive while the list is still being read, and n
   assert.ok(id);
 });
 
+test('the first read waits until most of what it found is saved, so no paid link expires', async () => {
+  w.connected.push('gdrive');
+  w.page = 1;
+  w.env.AHEAD = 2;
+  for (let number = 1; number <= 5; number++) w.add(number);
+  await add({lists: false});
+  const now = async () => { const {indexed, listing, backup} = await read(); return [w.calls.filter(name => name === 'fetch_user_videos').length, backup.done, listing?.read, indexed]; };
+  assert.deepEqual(await now(), [2, 0, 2, false]);
+  await w.tick();
+  assert.deepEqual(await now(), [2, 2, 2, false], '還沒存的夠多，先不付費讀下一頁');
+  await w.tick();
+  assert.deepEqual(await now(), [4, 4, 4, false]);
+  // 雲端硬碟斷線時存不了，讀到上限也會停下來等。
+  w.connected = ['youtube'];
+  await w.tick(); await w.tick();
+  assert.equal((await now())[1], 4);
+  w.connected.push('gdrive');
+  await w.tick(); await w.tick();
+  assert.deepEqual((await now()).slice(1), [5, undefined, true]);
+  assert.equal(w.jobs.filter(kind => kind === 'video').length, 5);
+});
+
+test('a list that breaks off early is tried again later instead of being taken as complete', async () => {
+  w.connected.push('gdrive');
+  w.page = 1;
+  for (let number = 1; number <= 5; number++) w.add(number);
+  const {tikhub} = w;
+  let broken = true;
+  w.tikhub = (path, body) => {
+    if (broken && path.endsWith('/fetch_user_videos') && body.last_buffer === 'b2') { w.calls.push('empty'); return new Response('{"code":200,"params":{},"data":{"object":[],"feedsCount":5,"lastBuffer":"b2"}}'); }
+    return tikhub(path, body);
+  };
+  await add({lists: false});
+  await w.tick();
+  let source = await read();
+  assert.deepEqual([source.indexed, w.calls.filter(name => name === 'empty').length, source.backup.done], [false, 2, 2]);
+  assert.match(source.problems.read.reason, /清單讀到 2／5 支就中斷了/);
+  broken = false;
+  await w.open(); await w.tick(); await w.tick();
+  source = await read();
+  assert.deepEqual([source.indexed, source.backup.done], [true, 5]);
+});
+
+test('the next run takes over as soon as the previous one is done', async () => {
+  w.connected.push('gdrive');
+  w.add(1);
+  await add({lists: false});
+  await w.rows(`UPDATE downloadstarry_sync_sources SET leaseUntil = ${Date.now() + 60000} RETURNING 1`);
+  setTimeout(() => w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 0 RETURNING 1'), 60);
+  await w.tick();
+  assert.equal(w.drive.videos().length, 1);
+  await w.rows(`UPDATE downloadstarry_sync_sources SET leaseUntil = ${Date.now() + 60000} RETURNING 1`);
+  await w.tick({budget: 30100}); // 等不到就留給下一次排程
+});
+
 test('when the balance runs out halfway through the list, what was read is saved anyway', async () => {
   w.connected.push('gdrive');
   w.page = 1;
@@ -541,6 +596,8 @@ test('the whole account is read, not only its first page', async () => {
   w.hiccup = (name, body) => name === 'fetch_user_videos' && body.last_buffer === 'b4' && failures-- > 0; // 中途的空回應
   const id = await add();
   const pages = () => w.calls.filter(name => name === 'fetch_user_videos').length;
+  assert.deepEqual([(await read()).reading, pages()], [true, 4]); // 還差一半以上：隔一陣子才試最後一次
+  await w.open(); await w.tick();
   assert.deepEqual([(await read()).count.total, (await read()).reading, pages()], [9, false, 5 + 2 + 1]);
 
   // 舊版只讀了第一頁就停：不用重新加入，下一輪自動補讀，而且補到的不算新影片。
@@ -1059,7 +1116,7 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   const source = await read(), statuses = async () => (await w.rows("SELECT videoId FROM downloadstarry_sync_videos WHERE status = 'skipped' ORDER BY videoId")).map(row => row.videoId);
   assert.deepEqual([source.repeats, source.backup.done, source.backup.total, source.count.total, w.drive.videos().length, w.uploads.youtube.length], [{same: 1, alike: 1}, 7, 7, 7, 7, 7]);
   const found = await repeats(id), [skipped] = await statuses(), first = [idOf(1), idOf(2)].find(video => video !== skipped);
-  assert.deepEqual(found.map(({id: video, same, saved}) => [video, same, saved]), [[skipped, true, false], [found[1].id, false, true]]);
+  assert.deepEqual(found.map(({id: video, same, url}) => [video, same, Boolean(url)]), [[skipped, true, false], [found[1].id, false, true]]);
   const file = w.drive.videos().find(({appProperties}) => appProperties.video === first);
   assert.deepEqual([found[0].first.account, found[0].first.folder, found[0].first.url.includes(file.id)], ['安利', `微信安利君／${w.drive.path(file).split('/')[1]}`, true]);
   // 兩份在不同的合集：檔案放一個，另一個放捷徑；兩份播放清單都有。
@@ -1070,13 +1127,23 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   assert.equal((await w.api('GET', `/api/sync/${id}/videos?state=excluded`)).videos[0].id, skipped);
   assert.equal((await w.api('GET', '/api/sync/nope/repeats')).code, 404);
 
+  // 視頻號連結要付費：沒有同意不查，每一支只付一次，不是這個帳號的不查。
+  const {tikhub: before} = w, paid = () => w.calls.filter(name => name === 'fetch_video_share_url').length, shares = body => w.api('POST', `/api/sync/${id}/shares`, body);
+  w.tikhub = (path, body) => path.endsWith('/fetch_video_share_url') ? (w.calls.push('fetch_video_share_url'), Response.json({code: 200, data: {object_id: body.object_id, share_url: body.object_id === first ? 'https://weixin.qq.com/sph/Abc12' : 'javascript:1'}})) : before(path, body);
+  assert.deepEqual([(await shares({ids: [first]})).code, (await shares({ids: [], pay: true})).code, (await shares({ids: Array.from({length: 6}, (_, number) => idOf(number)), pay: true})).code, paid()], ['PAYMENT', 400, 400, 0]);
+  assert.deepEqual((await shares({ids: [first, skipped, '123'], pay: true})).links, {[first]: 'https://weixin.qq.com/sph/Abc12', [skipped]: ''});
+  await shares({ids: [first, skipped], pay: true});
+  assert.equal(paid(), 2);
+  assert.deepEqual([(await repeats(id))[0].share, (await repeats(id))[0].first.share, (await repeats(id))[1].share], ['', 'https://weixin.qq.com/sph/Abc12', null]);
+  assert.deepEqual((await w.api('GET', '/api/sync/usage')).rows.filter(({kind}) => kind === 'share').map(({count, usd}) => [count, usd]), [[2, 0.02]]);
+
   // 這個功能之前就存好的：兩份都留著，只列出來。
   const {puts} = w.drive;
   await w.rows('DELETE FROM downloadstarry_sync_marks RETURNING 1'); await w.rows('DELETE FROM downloadstarry_sync_repeats RETURNING 1');
   await w.rows(`UPDATE downloadstarry_sync_videos SET status = 'done', done = '{"gdrive":{"id":"old","url":"https://old","lists":["x"]}}' WHERE videoId = '${skipped}' RETURNING 1`);
   await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.compared') RETURNING 1");
   await w.tick();
-  assert.deepEqual([(await repeats(id)).map(({same, saved}) => [same, saved]), await statuses(), w.drive.puts], [[[true, true], [false, true]], [], puts]);
+  assert.deepEqual([(await repeats(id)).map(({same, url}) => [same, Boolean(url)]), await statuses(), w.drive.puts], [[[true, true], [false, true]], [], puts]);
 
   // 另一個帳號也有同樣的檔案，知道是哪個帳號、放在哪裡。
   const {tikhub} = w;
@@ -1084,7 +1151,7 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   const other = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
   await w.tick(); await w.tick();
   const copies = (await repeats(other)).filter(({same}) => same);
-  assert.deepEqual([copies.length, copies.every(item => !item.saved && item.first.account === '安利' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
+  assert.deepEqual([copies.length, copies.every(item => !item.url && item.account === '纽崔莱' && item.first.account === '安利' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
   await w.api('DELETE', `/api/sync/${id}`);
   assert.deepEqual((await repeats(other)).map(({first: gone}) => gone), Array((await repeats(other)).length).fill(null));
   assert.deepEqual(await w.rows(`SELECT * FROM downloadstarry_sync_marks WHERE sourceId = '${id}'`), []);

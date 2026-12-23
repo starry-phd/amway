@@ -465,10 +465,13 @@ body:has(.pending) { padding-bottom: 260px; }
 .btn.danger { color: var(--coral-text); }
 .effects { display: grid; gap: 8px; padding-left: 1.3em; list-style: disc; }
 .effects a { color: var(--blue); }
-.repeats { display: grid; gap: 10px; margin: 8px 0 16px; padding: 0; list-style: none; }
-.repeats li { display: grid; gap: 4px; padding: 12px; border-radius: 14px; background: var(--well); overflow-wrap: anywhere; }
+.repeats { display: grid; gap: 14px; margin: 8px 0 20px; padding: 0; list-style: none; }
+.repeats li { display: grid; gap: 1px; overflow: hidden; border-radius: 14px; }
+.repeats li > div { display: grid; gap: 4px; padding: 12px; background: var(--well); overflow-wrap: anywhere; }
+.repeats b { color: var(--blue); font-size: 15px; font-weight: 800; }
 .repeats span { font-size: 15px; font-variant-numeric: tabular-nums; }
 .repeats p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.repeats p:empty { display: none; }
 .ends { justify-content: space-between; margin-top: 20px; }
 
 /* 微信帳號：每個帳號一列，點開才看到細節 */

@@ -164,6 +164,12 @@ export async function accountPage(payer, {username, name}, buffer) {
   return {...toPage(data, '', name), total: Number(find(data, 'feedsCount')) || 0};
 }
 
+/** 影片編號 → 分享連結（https://weixin.qq.com/sph/…），微信不給時是空字串。 */
+export async function shareLink(payer, id) {
+  const url = String(find(await channels(payer, 'fetch_video_share_url', {object_id: id, raw: false}), 'share_url', 'feedH5Url') || '');
+  return /^https:\/\/weixin\.qq\.com\/sph\/[\w-]+$/.test(url) ? url : '';
+}
+
 /** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */
 export async function sharedVideo(payer, url) {
   const item = search(await channels(payer, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);

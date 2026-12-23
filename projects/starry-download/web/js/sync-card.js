@@ -301,18 +301,43 @@ function lane(name, {done, total}, {live, held, note = []}, ...more) {
     h('span', {className: 'tally'}, h('b', {}, String(done)), `／${total}`), bar, note.length > 0 && h('p', {}, note), more);
 }
 
-const day = seconds => seconds ? new Date(seconds * 1000).toLocaleDateString('zh-TW', {timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric'}) : '日期不明';
+const at = seconds => seconds ? new Date(seconds * 1000).toLocaleString('zh-TW', {timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false}) : '日期不明';
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
-const place = ({first}) => !first ? ['原本的帳號已經移除，檔案還在你的雲端硬碟。'] : !first.folder ? [`已經有了：「${first.account}」的同一支，還沒存好。`]
-  : [`已經有了：${first.folder}（${day(first.publishedAt)}）`, first.url && h('a', {className: 'btn small', href: first.url, target: '_blank', rel: 'noopener'}, '打開舊檔')];
+const SHARES = 5, MOST_SHARES = 50; // 一個請求最多幾支（worker/sources.js 的 SHARES）；按一次最多幾支
 
-/** 列出重複的影片，以及先存的那一份放在哪裡。 */
+/** 重複的影片：兩支並排，都附上雲端硬碟和視頻號的連結，讓擁有者自己打開比對。 */
 async function showRepeats(source) {
-  const {repeats} = await api(`/api/sync/${source.id}/repeats`);
-  const part = (title, note, found) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 支）`), h('p', {}, note), h('ul', {className: 'repeats'}, found.map(item =>
-    h('li', {}, h('strong', {}, item.title), h('span', {}, `${day(item.publishedAt)}・${clock(item.duration)}`), h('p', {}, place(item)))))];
-  dialog('重複的影片', part('檔案完全相同', '沒有再存，也不會再上傳。', repeats.filter(({same, saved}) => same && !saved)), part('檔案完全相同，之前已經存了兩份', '兩份都留著，不需要的可以自己刪。', repeats.filter(({same, saved}) => same && saved)),
-    part('疑似重複', '說明和長度相同，但檔案不同，可能是重新剪過的，所以兩支都會存。', repeats.filter(({same}) => !same)));
+  const {repeats} = await api(`/api/sync/${source.id}/repeats`), body = h('div', {}), open = (label, href) => href && h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
+  const side = (label, video, kept) => h('div', {}, h('b', {}, label), !video ? h('p', {}, '原本的帳號已經移除，檔案還在你的雲端硬碟。') : [
+    h('strong', {}, video.title), h('span', {}, `${at(video.publishedAt)} 發布・長 ${clock(video.duration)}${video.source === source.id ? '' : `・${video.account}`}`),
+    kept && h('span', {}, video.folder ? `位置：${video.folder}` : '還沒存好，存好後這裡會有雲端硬碟連結。'),
+    h('p', {}, open('打開雲端硬碟', video.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結')]);
+  const part = (title, note, labels, found, kept = true) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 組）`), h('p', {}, note), h('ul', {className: 'repeats'}, found.map(item =>
+    h('li', {}, side(labels[0], item.first, true), side(labels[1], item, kept))))];
+  const missing = () => [...new Map(repeats.flatMap(item => [item, item.first]).filter(video => video?.share === null).map(video => [`${video.source}/${video.id}`, video])).values()].slice(0, MOST_SHARES);
+
+  const buy = button('', () => busy(buy, async () => {
+    const wanted = missing();
+    if (await agree({title: '取得視頻號連結', low: wanted.length * PRICE, yes: '取得連結', notes: [`向 TikHub 取得 ${wanted.length} 支影片的分享連結，每支 US$${PRICE}。`, '每支只收這一次，以後都能打開。', '雲端硬碟的連結不用錢。']}) !== 'pay') return;
+    for (const from of new Set(wanted.map(video => video.source))) {
+      const ids = wanted.filter(video => video.source === from).map(({id}) => id);
+      for (let start = 0; start < ids.length; start += SHARES) {
+        const {links} = await api(`/api/sync/${from}/shares`, {ids: ids.slice(start, start + SHARES), pay: true});
+        for (const video of repeats.flatMap(item => [item, item.first])) if (video?.source === from && links[video.id] !== undefined) video.share = links[video.id];
+        draw();
+      }
+    }
+  }), 'btn sun');
+  const draw = () => {
+    const left = missing().length;
+    if (left) buy.replaceChildren(...paid(`取得 ${left} 支的視頻號連結`));
+    body.replaceChildren(...[left > 0 && buy,
+      part('檔案完全相同', '同一個檔案重新發布，只存先找到的那一支。', ['存這一支', '重複，沒有存'], repeats.filter(({same, url}) => same && !url), false),
+      part('檔案完全相同，之前已經存了兩份', '兩份都留著，不需要的可以自己刪。', ['第一份', '第二份'], repeats.filter(({same, url}) => same && url)),
+      part('疑似重複', '說明和長度一樣，但檔案不同，兩支都會存。', ['第一支', '第二支'], repeats.filter(({same}) => !same))].flat(9).filter(Boolean));
+  };
+  draw();
+  dialog('重複的影片', body);
 }
 
 function repeatsButton(source) {
@@ -321,9 +346,10 @@ function repeatsButton(source) {
 }
 
 function driveLane(source) {
-  const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', hours = backup.hourly >= 20 && Math.ceil(backup.left / backup.hourly);
-  const {listing} = source;
-  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', {listing} = source;
+  // 還沒讀到的也要算進去
+  const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
+  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支，存掉一些會自動接著讀`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
 }
 

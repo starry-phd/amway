@@ -354,13 +354,33 @@ export async function changeLists(request, env, member, id) {
   return answer(env, member, id);
 }
 
+const SHARES = 5; // 一次最多取得幾支的連結，也就是一個請求最多花 US$0.05
+/** 付費取得視頻號分享連結。每一支只付一次，之後都用存下來的。 */
+export async function buyShares(request, env, member, id) {
+  await owned(env, member, id);
+  const input = await readJson(request), ids = [...new Set(Array.isArray(input.ids) ? input.ids.map(String) : [])].filter(item => /^\d{1,32}$/.test(item));
+  if (!ids.length || ids.length > SHARES) throw new HttpError(400, `ids 要有 1～${SHARES} 個影片編號`);
+  requireConsent(input, `取得 ${ids.length} 支影片的視頻號連結要 US$${(ids.length * PRICE).toFixed(2)}。`);
+  const key = await tikhubKey(env), list = JSON.stringify(ids);
+  const {results} = await withDb(env, db => db.prepare(`SELECT v.videoId FROM json_each(?2) j CROSS JOIN downloadstarry_sync_videos v ON v.sourceId = ?1 AND v.videoId = j.value
+    LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = v.sourceId AND s.videoId = v.videoId WHERE s.videoId IS NULL`).bind(id, list).all());
+  const asked = await Promise.allSettled(results.map(async ({videoId}) => {
+    const url = await tikhub.shareLink(payer(env, key, 'share', id), videoId);
+    await withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_sync_shares (sourceId, videoId, url) VALUES (?, ?, ?)').bind(id, videoId, url).run());
+  }));
+  const failed = asked.find(({status}) => status === 'rejected');
+  if (failed) explain(failed.reason); // 成功的已經存下來，再按一次不會重複付費
+  const known = await withDb(env, db => db.prepare('SELECT videoId, url FROM downloadstarry_sync_shares WHERE sourceId = ? AND videoId IN (SELECT value FROM json_each(?))').bind(id, list).all());
+  return json({links: Object.fromEntries(known.results.map(({videoId, url}) => [videoId, url]))});
+}
+
 export const readSourceRepeats = async (env, member, id) => { await owned(env, member, id); return readRepeats(env, id); };
 
 /** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
 export async function removeSource(env, member, id) {
   await owned(env, member, id);
   await withDb(env, db => db.batch([
-    ...['videos', 'members', 'lists', 'links', 'files', 'raw', 'marks', 'repeats'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    ...['videos', 'members', 'lists', 'links', 'files', 'raw', 'marks', 'repeats', 'shares'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
     db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
   ]));

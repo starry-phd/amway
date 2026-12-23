@@ -36,6 +36,8 @@ const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdriv
 const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const LANES = 4; // 同時備份幾支
+/** 第一次讀清單時，讀到還沒存的影片滿這麼多就先不讀，存掉一些再接著讀。每一頁都要付費，下載網址大約一天就過期；這麼多大約兩個小時存得完。 */
+const AHEAD = 600;
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
 export const UNSORTED = '未分類'; // 它們的資料夾，裡面再照發布月份分
@@ -131,23 +133,30 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, lease = 15 * MINUTE, 
   const [,, {results}] = await withDb(env, db => db.batch([
     db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
-    db.prepare('SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY s.createdAt'),
+    // 還在讀清單的帳號先做：它們的下載網址會過期，整理舊檔案可以等。
+    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
   // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
   let round = results.filter(({id}) => !only || id === only);
   do {
     const again = [];
+    let idle = true;
     for (const [index, {id, changing}] of round.entries()) {
       const now = Date.now(), share = now + (deadline - now) / (round.length - index);
       const row = await claim(env, id, lease);
-      if (!row) continue;
+      if (!row) {
+        if (!only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
+        continue;
+      }
+      idle = false;
       if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
       const run = new Run(env, ctx, row, share);
       await run.start(upload);
       if (run.late) again.push({id, changing});
     }
     round = again;
+    if (idle && round.length) await pause(env.POLL_MS || 15000);
   } while (round.length && deadline - Date.now() > MINUTE / 2);
 }
 
@@ -179,7 +188,8 @@ async function savePastes(env, ctx, deadline) {
 
 class Run {
   constructor(env, ctx, row, deadline) {
-    Object.assign(this, {env, ctx, row, deadline, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
+    // room：讀清單時還可以再讀幾支，見 AHEAD
+    Object.assign(this, {env, ctx, row, deadline, room: Infinity, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
   }
 
   sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
@@ -267,8 +277,9 @@ class Run {
     this.key = await this.env.PLATFORMS.tikhubKey();
     if (!this.key) throw new tikhub.TikhubError(401, '還沒有設定 TikHub 金鑰');
     const steps = {collections: this.readCollections, walk: this.readCollectionPage, all: this.readAccountPage};
+    if (settings.backup && !state.indexed) this.room = (this.env.AHEAD || AHEAD) - (await this.sql(`SELECT COUNT(*) AS rest ${unsaved}`, this.id).first()).rest;
     // 每一頁都要付費，所以兩個階段都關掉時馬上停。
-    while (state.phase && !this.late && (await this.refresh('backup') || this.settings.publish)) {
+    while (state.phase && this.room > 0 && !this.late && (await this.refresh('backup') || this.settings.publish)) {
       if (state.limit && state.spent >= state.limit) { // 擁有者同意的金額到這裡為止，其餘的下次檢查再讀
         const {phase, buffer, pages, queue, pass, found} = state;
         Object.assign(state, {rest: {phase, buffer, pages, queue, pass, found}, phase: '', buffer: '', pages: 0, queue: undefined, pass: undefined, found: undefined});
@@ -353,7 +364,11 @@ class Run {
     if (!buffer) state.pass = {read: 0, total, empty: 0, top: videos.map(({id}) => id), last: []};
     const pass = state.pass ||= {read: 0, total, empty: 0, top: [], last: []};
     // 讀到一半偶爾會拿到空的回應，再試幾次才當作讀完。
-    if (!videos.length && whole && !(pass.total && pass.read >= pass.total) && ++pass.empty < TRIES) return;
+    if (!videos.length && whole && !(pass.total && pass.read >= pass.total) && ++pass.empty < TRIES) {
+      // 還差很多時，最後一次隔一陣子再試：當作讀完的話，後面的影片就永遠不會存。
+      if (pass.empty > 1 && pass.read < pass.total * 0.9) throw new tikhub.TikhubError(0, `清單讀到 ${pass.read}／${pass.total} 支就中斷了，稍後會自動再試`, 20 * MINUTE);
+      return;
+    }
     await this.keepLinks(videos);
     const added = await this.addVideos(videos);
     if (added.length) this.state.found = true;
@@ -380,6 +395,7 @@ class Run {
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
     `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
       {id, duration, md5: raw.objectDesc?.media?.[0]?.md5Sum, text: raw.objectDesc?.description})))]))).slice(0, videos.length);
+    this.room -= added.filter(({results}) => results.length).length;
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
     const named = videos.filter(video => video.name);
     if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
@@ -506,8 +522,11 @@ class Run {
   }
 
   /** 先存最早讀到的，它們的下載網址最早過期。剛失敗的隔一小時再試。 */
+  /** 重複的先存，擁有者才能早點打開來比對。 */
   async unsaved(limit, now = Date.now()) {
-    return (await withDb(this.env, db => db.prepare(`SELECT v.* ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC, l.linkAt / ${HOUR}, v.publishedAt DESC, v.videoId LIMIT ?`).bind(this.id, now - HOUR, limit).all())).results;
+    return (await withDb(this.env, db => db.prepare(`SELECT v.* ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC,
+      v.videoId IN (SELECT videoId FROM downloadstarry_sync_repeats WHERE sourceId = ? UNION SELECT ofVideo FROM downloadstarry_sync_repeats WHERE sourceId = ?) DESC,
+      l.linkAt / ${HOUR}, v.publishedAt DESC, v.videoId LIMIT ?`).bind(this.id, now - HOUR, this.id, this.id, limit).all())).results;
   }
 
   /** 雲端硬碟照視頻號的合集分資料夾。搬動不必重新上傳。 */
