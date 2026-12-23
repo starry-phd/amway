@@ -77,6 +77,23 @@ test('saving the key works on a brand new database', async () => {
   assert.equal((await overview(env)).ready, true);
 });
 
+test('an item the key may not read is left out, not the whole key', async () => {
+  const {env} = await setup(), full = globalThis.fetch, asked = [];
+  globalThis.fetch = async (url, options) => {
+    const {query} = JSON.parse(options.body), bad = ['build', 'aiHour'].filter(name => query.includes(`  ${name}: `));
+    asked.push(query);
+    if (!bad.length) return full(url, options);
+    return Response.json({data: null, errors: [{message: 'account does not have access to the path', path: ['viewer', 'accounts', '0', bad[0]]}]});
+  };
+  assert.equal(await saveKey(env, TOKEN), '');
+  assert.equal(asked.slice(0, 3).filter(query => query.includes('d1Hour')).length, 3);
+  const {items, extra} = await overview(env);
+  assert.deepEqual(items.filter(({unknown}) => unknown).map(({id}) => id), ['build']);
+  assert.equal(extra.toFixed(3), '0.256');
+  globalThis.fetch = async () => Response.json({data: null, errors: [{message: 'does not have access', path: ['viewer', 'accounts', '0', 'queries']}]});
+  assert.match(await saveKey(env, TOKEN), /不接受/); // 看不到資料庫用量的金鑰沒有用
+});
+
 test('a repeat of 2026-12-23 is stopped within one check', async () => {
   const {told, at, pause, env} = await running();
   await at(5, {hour: 9e7}); // 12:00 那時的速度：先提醒

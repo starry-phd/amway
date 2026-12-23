@@ -31,26 +31,34 @@ export const ITEMS = [
   {id: 'build', name: '部署時間', included: 6000, price: 0.005},
 ];
 
-const both = (name, set, fields) => `${name}: ${set}(limit: 1000, filter: {date_geq: $day}) {${fields}} ${name}Hour: ${set}(limit: 1000, filter: {datetime_geq: $hour}) {${fields}}`;
-const size = (name, set, fields) => `${name}: ${set}(limit: 1000, filter: {date_geq: $recent}) {${fields}}`;
-const QUERY = `query ($account: String!, $day: Date!, $hour: Time!, $since: Time!, $recent: Date!) {viewer {accounts(filter: {accountTag: $account}) {
-  ${both('d1', 'd1AnalyticsAdaptiveGroups', 'sum {rowsRead rowsWritten} dimensions {databaseId}')}
-  ${size('d1Size', 'd1StorageAdaptiveGroups', 'max {databaseSizeBytes} dimensions {databaseId}')}
-  queries: d1QueriesAdaptiveGroups(limit: 50, filter: {datetime_geq: $since}, orderBy: [sum_rowsRead_DESC]) {sum {rowsRead} dimensions {query}}
-  ${both('worker', 'workersInvocationsAdaptive', 'sum {requests cpuTimeUs}')}
-  ${both('object', 'durableObjectsInvocationsAdaptiveGroups', 'sum {requests}')}
-  ${both('objectTime', 'durableObjectsPeriodicGroups', 'sum {duration rowsRead rowsWritten inboundWebsocketMsgCount}')}
-  ${size('objectSize', 'durableObjectsSqlStorageGroups', 'max {storedBytes} dimensions {namespaceId}')}
-  ${both('box', 'containersUsageAdaptiveGroups', 'sum {allocatedMemory allocatedDisk cpuTimeSec txBytes} dimensions {applicationId}')}
-  ${both('kv', 'kvOperationsAdaptiveGroups', 'sum {requests} dimensions {actionType}')}
-  ${size('kvSize', 'kvStorageAdaptiveGroups', 'max {byteCount} dimensions {namespaceId}')}
-  ${both('r2', 'r2OperationsAdaptiveGroups', 'sum {requests} dimensions {actionType}')}
-  ${size('r2Size', 'r2StorageAdaptiveGroups', 'max {payloadSize metadataSize} dimensions {bucketName storageClass}')}
-  ai: aiInferenceAdaptiveGroups(limit: 100, filter: {date_geq: $day}) {sum {totalNeurons} dimensions {date}}
-  aiHour: aiInferenceAdaptiveGroups(limit: 1, filter: {datetime_geq: $hour}) {sum {totalNeurons}}
-  ${both('queue', 'queueMessageOperationsAdaptiveGroups', 'sum {billableOperations}')}
-  build: workersBuildsBuildMinutesAdaptiveGroups(limit: 100, filter: {date_geq: $day}) {sum {buildMinutes}}
+const both = (name, set, fields) => [[name, `${set}(limit: 1000, filter: {date_geq: $day}) {${fields}}`], [`${name}Hour`, `${set}(limit: 1000, filter: {datetime_geq: $hour}) {${fields}}`]];
+const size = (name, set, fields) => [[name, `${set}(limit: 1000, filter: {date_geq: $recent}) {${fields}}`]];
+const PARTS = new Map([
+  ...both('d1', 'd1AnalyticsAdaptiveGroups', 'sum {rowsRead rowsWritten} dimensions {databaseId}'),
+  ...size('d1Size', 'd1StorageAdaptiveGroups', 'max {databaseSizeBytes} dimensions {databaseId}'),
+  ['queries', 'd1QueriesAdaptiveGroups(limit: 50, filter: {datetime_geq: $since}, orderBy: [sum_rowsRead_DESC]) {sum {rowsRead} dimensions {query}}'],
+  ...both('worker', 'workersInvocationsAdaptive', 'sum {requests cpuTimeUs}'),
+  ...both('object', 'durableObjectsInvocationsAdaptiveGroups', 'sum {requests}'),
+  ...both('objectTime', 'durableObjectsPeriodicGroups', 'sum {duration rowsRead rowsWritten inboundWebsocketMsgCount}'),
+  ...size('objectSize', 'durableObjectsSqlStorageGroups', 'max {storedBytes} dimensions {namespaceId}'),
+  ...both('box', 'containersUsageAdaptiveGroups', 'sum {allocatedMemory allocatedDisk cpuTimeSec txBytes} dimensions {applicationId}'),
+  ...both('kv', 'kvOperationsAdaptiveGroups', 'sum {requests} dimensions {actionType}'),
+  ...size('kvSize', 'kvStorageAdaptiveGroups', 'max {byteCount} dimensions {namespaceId}'),
+  ...both('r2', 'r2OperationsAdaptiveGroups', 'sum {requests} dimensions {actionType}'),
+  ...size('r2Size', 'r2StorageAdaptiveGroups', 'max {payloadSize metadataSize} dimensions {bucketName storageClass}'),
+  ['ai', 'aiInferenceAdaptiveGroups(limit: 100, filter: {date_geq: $day}) {sum {totalNeurons} dimensions {date}}'],
+  ['aiHour', 'aiInferenceAdaptiveGroups(limit: 1, filter: {datetime_geq: $hour}) {sum {totalNeurons}}'],
+  ...both('queue', 'queueMessageOperationsAdaptiveGroups', 'sum {billableOperations}'),
+  ['build', 'workersBuildsBuildMinutesAdaptiveGroups(limit: 100, filter: {date_geq: $day}) {sum {buildMinutes}}'],
+]);
+/** 沒有這兩項就認不出這次的事故，所以一定要查得到；其他的查不到就略過，畫面上標示出來。 */
+const NEEDED = ['d1', 'd1Hour', 'queries'];
+/** 每一項用量來自哪一段查詢，沒寫的和 id 同名。 */
+const SOURCE = {d1Read: 'd1', d1Write: 'd1', requests: 'worker', cpu: 'worker', boxMemory: 'box', boxDisk: 'box', boxCpu: 'box', boxOut: 'box', objectRequests: 'object', objectRead: 'objectTime', objectWrite: 'objectTime', r2Write: 'r2', r2Read: 'r2', kvRead: 'kv', kvWrite: 'kv'};
+export const query = names => `query ($account: String!, $day: Date!, $hour: Time!, $since: Time!, $recent: Date!) {viewer {accounts(filter: {accountTag: $account}) {
+${names.map(name => `  ${name}: ${PARTS.get(name)}`).join('\n')}
 }}}`;
+export const ALL = [...PARTS.keys()];
 
 const date = time => new Date(time).toISOString().slice(0, 10);
 
@@ -74,15 +82,26 @@ export async function readUsage(account, token, {now = Date.now(), day = 1, sinc
     account, day: date(cycleStart(now, day)), recent: date(now - 48 * HOUR), hour: new Date(now - HOUR).toISOString(),
     since: new Date(Math.min(now - 60000, Math.max(now - HOUR, since))).toISOString(),
   };
-  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
-    method: 'POST', signal: AbortSignal.timeout(30000), headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify({query: QUERY, variables}),
-  });
-  const body = await response.json().catch(() => null);
-  const problem = body?.errors?.[0]?.message || '';
-  if ([400, 401, 403].includes(response.status) || /auth|not authorized|does not have access/i.test(problem)) throw new ReadError(`Cloudflare 不接受這把金鑰（${response.status} ${problem.slice(0, 200)}）`, true);
-  const data = body?.data?.viewer?.accounts?.[0];
-  if (!response.ok || problem || !data) throw new ReadError(`查不到用量（${response.status} ${problem.slice(0, 200)}）`);
-  return measure(data, now);
+  const ask = async names => {
+    const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
+      method: 'POST', signal: AbortSignal.timeout(20000), headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json'}, body: JSON.stringify({query: query(names), variables}),
+    });
+    const body = await response.json().catch(() => null), errors = body?.errors || [], problem = errors[0]?.message || '', data = body?.data?.viewer?.accounts?.[0];
+    if (response.ok && !errors.length && data) return {data};
+    // 錯誤指名是哪幾段查詢時，只有那幾段不能看。
+    const refused = errors.map(({path = []}) => names.find(name => path.includes(name)));
+    if (refused.length && refused.every(name => name && !NEEDED.includes(name))) return {refused};
+    const denied = [400, 401, 403].includes(response.status) || /auth|does not have access/i.test(problem);
+    throw new ReadError(`${denied ? 'Cloudflare 不接受這把金鑰' : '查不到用量'}（${response.status} ${problem.slice(0, 200)}）`, denied);
+  };
+  let names = ALL;
+  for (let turn = 0; turn < 3; turn++) {
+    const {data, refused} = await ask(names);
+    if (data) return measure(data, now, ALL.filter(name => !names.includes(name)));
+    console.error('not allowed to read', refused.join(', '));
+    names = names.filter(name => !refused.includes(name));
+  }
+  throw new ReadError('查不到用量');
 }
 
 const total = (rows, pick) => rows.reduce((sum, row) => sum + (pick(row) || 0), 0);
@@ -93,7 +112,8 @@ const largest = (rows, pick) => {
   return [...sizes.values()].reduce((sum, value) => sum + value, 0);
 };
 
-export function measure(data, now) {
+export function measure(data, now, missing = []) {
+  for (const name of missing) data[name] = [];
   const counts = suffix => {
     const rows = name => data[name + suffix] || [];
     const r2 = pattern => total(rows('r2').filter(({dimensions: {actionType}}) => pattern.test(actionType)), row => row.sum.requests);
@@ -120,7 +140,7 @@ export function measure(data, now) {
     // AI 每天各有免費額度，所以一天一天算。
     const over = item.id === 'ai' ? total(data.ai, row => Math.max(0, row.sum.totalNeurons - item.included)) : Math.max(0, used[item.id] - item.included);
     return {id: item.id, name: item.name, used: used[item.id], included: item.included, share: used[item.id] / item.included, extra: over * item.price,
-      daily: item.hour ? hour[item.id] * 24 * item.price : 0};
+      daily: item.hour ? hour[item.id] * 24 * item.price : 0, ...(missing.includes(SOURCE[item.id] || item.id) && {unknown: true})};
   });
   return {items, extra: items.reduce((sum, item) => sum + item.extra, 0), apps: {download: downloadUse(data)}};
 }

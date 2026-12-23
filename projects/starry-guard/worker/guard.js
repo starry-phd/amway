@@ -38,7 +38,7 @@ export async function check(env, now = Date.now(), quiet = false) {
   // 先停下來，再通知。上次沒通知成功的也一起補。
   const halt = stop ? {at: now, reason: stop, tries: 0} : pause.at && !pause.told && pause.tries < TRIES ? pause : null;
   if (stop) await save(env.DB, 'pause:download', halt);
-  await save(env.DB, 'status', {checkedAt: now, okAt: now, failures: 0, problem: '', cycle, extra: usage.extra, items: usage.items.map(({id, name, used, included, share, extra}) => ({id, name, used, included, share, extra}))});
+  await save(env.DB, 'status', {checkedAt: now, okAt: now, failures: 0, problem: '', cycle, extra: usage.extra, items: usage.items.map(({daily, ...item}) => item)});
   const loud = due.filter(({quiet}) => !quiet);
   let ok = true;
   if (halt || loud.length) {

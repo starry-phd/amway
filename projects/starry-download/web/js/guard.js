@@ -7,8 +7,8 @@ const percent = share => share > 0 && share < 0.01 ? '不到 1%' : `${Math.floor
 const ago = time => { const minutes = Math.round((Date.now() - time) / 60000); return minutes < 1 ? '剛剛' : minutes < 60 ? `${minutes} 分鐘前` : `${Math.round(minutes / 60)} 小時前`; };
 const PROBLEMS = {key: 'Cloudflare 不接受目前的金鑰，請換一把新的。', blind: '暫時查不到用量，正在重試。下面是上次查到的數字。'};
 
-const row = ({name, share, extra}) => h('li', {dataset: share >= 1 ? {full: ''} : {}}, h('span', {}, name),
-  h('b', {}, share >= 1 ? extra > 0 ? `超過，${twd(extra).replace(/^NT/, '多 NT')}` : '用完了' : percent(share)), h('div', {className: 'bar'}, h('i', {style: `width: ${Math.min(100, share * 100)}%`})));
+const row = ({name, share, extra, unknown}) => h('li', {dataset: share >= 1 ? {full: ''} : {}}, h('span', {}, name),
+  h('b', {}, unknown ? '看不到' : share >= 1 ? extra > 0 ? `超過，${twd(extra).replace(/^NT/, '多 NT')}` : '用完了' : percent(share)), h('div', {className: 'bar'}, h('i', {style: `width: ${Math.min(100, share * 100)}%`})));
 
 export function guardSection() {
   const body = h('div', {className: 'sync-body'}, h('p', {role: 'status'}, '讀取中…'));
