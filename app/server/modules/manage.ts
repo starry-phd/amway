@@ -76,7 +76,7 @@ export const manage: Module = {
     // 搜尋要逐筆比對文字，只找最近一年，紀錄變多以後費用也不會一直增加
     route('GET', '/api/manage/logs', 'owner', { query: z.object({ before: z.coerce.number().optional(), search: z.string().max(100).optional() }) }, async ({ env, query }): Promise<AdminLogPage> => {
       const { results } = await env.DB.prepare(`SELECT id,actorName AS actor,action,target,detail,createdAt AS at FROM admin_logs
-        WHERE createdAt<?1 AND createdAt>=?3 AND (?2='' OR INSTR(LOWER(actorName||' '||action||' '||target||' '||detail),?2)>0) ORDER BY createdAt DESC LIMIT 51`).bind(query.before || Number.MAX_SAFE_INTEGER, (query.search || '').trim().toLowerCase(), query.search?.trim() ? Date.now() - 365 * DAY : 0).all();
+        WHERE createdAt<?1 AND createdAt>=?3 AND (?2='' OR INSTR(LOWER(actorName||' '||action||' '||target||' '||detail),?2)>0) ORDER BY createdAt DESC,rowid DESC LIMIT 51`).bind(query.before || Number.MAX_SAFE_INTEGER, (query.search || '').trim().toLowerCase(), query.search?.trim() ? Date.now() - 365 * DAY : 0).all();
       const logs = results.slice(0, 50);
       return { logs, next: results.length > 50 ? logs.at(-1).at : 0 };
     })
