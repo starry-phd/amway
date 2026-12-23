@@ -350,7 +350,7 @@ async function showRepeats(source) {
   /** 沒有存的看不到檔案，只能靠連結，所以先問這些；都有了再問其餘的。 */
   const next = () => {
     const unsaved = missing(repeats.filter(({same, url}) => same && !url));
-    return unsaved.length ? [unsaved, `取得沒有存的 ${unsaved.length} 支的視頻號連結`] : (rest => [rest, `取得其餘 ${rest.length} 支的視頻號連結`])(missing(repeats.flatMap(item => [item, item.first])));
+    return unsaved.length ? [unsaved, `沒有存的 ${unsaved.length} 支視頻號連結`] : (rest => [rest, `其餘 ${rest.length} 支視頻號連結`])(missing(repeats.flatMap(item => [item, item.first])));
   };
   const one = video => { const node = button(paid('視頻號連結'), () => get(node, [video]), 'btn small'); return node; };
 
