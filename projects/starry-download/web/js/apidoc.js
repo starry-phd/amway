@@ -87,6 +87,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
 - 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
@@ -210,22 +211,25 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
         batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部
         rest：不符合任何一批的，最後要不要傳，預設 false。例如 batches: [{"seconds": 180}, {"seconds": 60}], rest: true 是先傳 3 分鐘以上，再傳 1 分鐘以上，最後傳剩下的
-        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。order：同一批裡 new 從最新的開始，或 old
+        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。maxSeconds：這個秒數以上的長影片不傳（0～36000），預設 0 是不限。without：標題有這些字的不傳，空格分開，有一個就算，繁體簡體都可以
+        order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
-    第二階段：count：{total, done, waiting, failed, today, short}，符合條件的影片，short 是不傳的短影片數量；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
+    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）
+POST   /api/sync/{id}/preview {"settings": {…}} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
     state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文或沒有勾選的合集）
     platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, excluded}，是符合 q 和 list 的數量
     ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
+    ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest。seconds 是符合的影片總長度
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）

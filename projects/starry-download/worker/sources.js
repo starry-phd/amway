@@ -5,7 +5,7 @@ import {renameHome} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, homeOf, included, listTitle, nextCheck, settingsOf, short, tick, unsaved, toTraditional} from './sync.js';
+import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, nextCheck, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer, PRICE} from './usage.js';
@@ -53,10 +53,17 @@ export function cleanSettings(input, current = DEFAULTS) {
   next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
   next.checkHours = within(input.checkHours ?? next.checkHours, 0, 720, next.checkHours);
   next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
+  next.maxSeconds = within(input.maxSeconds ?? next.maxSeconds, 0, 36000, next.maxSeconds);
+  if (input.without !== undefined) next.without = text(String(input.without ?? '').replace(/[,，、]/g, ' '), 100);
   return next;
 }
 
+function requireRange({skipSeconds, maxSeconds}) {
+  if (maxSeconds && maxSeconds <= skipSeconds + 1) throw new HttpError(400, '最長要大於最短，不然沒有影片符合');
+}
+
 async function checked(env, settings, before = DEFAULTS) {
+  requireRange(settings);
   if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
   if (settings.odyseeChannel && settings.odyseeChannel !== before.odyseeChannel) {
     const {channels} = await (await odyseeChannels(env)).json();
@@ -103,28 +110,34 @@ const owned = async (env, member, id) => {
   return row;
 };
 
+/** 不傳的原因，照這個順序只算第一個。 */
+const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+/** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
+const LENGTHS = [0, 60, 180, 600, 1e9];
+
 async function describe(env, row, now = Date.now()) {
   const settings = settingsOf(row.settings), state = JSON.parse(row.state), {targets} = settings;
   const has = (name, field) => `json_extract(v.done, '$.${name}.${field}') IS NOT NULL`;
   const uploaded = name => `SUM(${has(name, 'id')} OR ${has(name, 'before')}) AS ${name}_done`;
-  const [counts, lists, recent, shorts, full, speed, rest, drive, batches] = await withDb(env, db => db.batch([
+  const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, batches] = await withDb(env, db => db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed, SUM(v.uploadedAt > ?) AS today,
         ${targets.map(name => `${uploaded(name)}, SUM(${has(name, 'final')}) AS ${name}_failed`).join(', ') || '0'}
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${chosen(settings)}
     `).bind(now - 86400000, row.id),
     db.prepare(`
-      SELECT l.*, (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
-        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND v.status = 'done' AND NOT ${short(settings)}) AS done,
-        (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
-        WHERE m.sourceId = l.sourceId AND m.listId = l.listId AND ${short(settings)}) AS short
-      FROM downloadstarry_sync_lists l WHERE l.sourceId = ? ORDER BY l.position, l.name
+      WITH found AS (
+        SELECT c.listId, COUNT(*) AS everything, SUM(${eligible(settings)}) AS total, SUM(${eligible(settings)} AND v.status = 'done') AS done
+        FROM downloadstarry_sync_members c JOIN downloadstarry_sync_videos v ON v.sourceId = c.sourceId AND v.videoId = c.videoId
+        WHERE c.sourceId = ?1 AND v.status != 'skipped' GROUP BY c.listId)
+      SELECT l.*, f.everything, f.total AS found, f.done FROM downloadstarry_sync_lists l LEFT JOIN found f ON f.listId = l.listId WHERE l.sourceId = ?1 ORDER BY l.position, l.name
     `).bind(row.id),
     db.prepare(`
       SELECT videoId, title, status, error, done, publishedAt, updatedAt FROM downloadstarry_sync_videos v
       WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
     `).bind(row.id),
-    db.prepare(`SELECT COUNT(*) AS short FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${short(settings)}`).bind(row.id),
+    db.prepare(`SELECT ${reasonOf(settings)} AS reason, COUNT(*) AS total, SUM(v.duration) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' GROUP BY 1`).bind(row.id),
+    db.prepare(`SELECT ${LENGTHS.slice(1).map((end, index) => `SUM(v.duration > 0 AND v.duration >= ${LENGTHS[index]} AND v.duration < ${end}) AS n${index}`).join()} FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'`).bind(row.id),
     // 一天的數量傳滿時，最早那一支滿 24 小時後才會繼續。
     db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
     // 剛開始還不到一小時，要照實際花的時間換算，否則估計的時間會長好幾倍。
@@ -144,7 +157,8 @@ async function describe(env, row, now = Date.now()) {
     `).bind(row.id)] : [],
   ]));
   const numbers = found => Object.fromEntries(Object.entries(found || {}).map(([name, value]) => [name, Number(value) || 0]));
-  const [number, saved] = [{...counts.results[0], ...shorts.results[0], ...speed.results[0], ...rest.results[0]}, drive.results[0]].map(numbers);
+  const [number, saved] = [{...counts.results[0], ...speed.results[0], ...rest.results[0]}, drive.results[0]].map(numbers);
+  const because = Object.fromEntries(reasons.results.map(({reason, total}) => [reason, total])), left = name => because[name] || 0;
   const running = row.leaseUntil > now, problem = stage => state.stuck?.[stage]?.until > now ? state.stuck[stage] : null;
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
@@ -155,7 +169,8 @@ async function describe(env, row, now = Date.now()) {
     backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
-    count: Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today', 'short'].map(name => [name, number[name]])),
+    count: {...Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
+    excluded: Object.fromEntries(['short', 'long', 'words', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
     platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
     batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
       const found = numbers(batches.results.find(({batch}) => batch === index));
@@ -163,7 +178,7 @@ async function describe(env, row, now = Date.now()) {
     }) : [],
     resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
     privacy: await describePrivacy(env, row.id, now),
-    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
+    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: state.indexed ? list.found || 0 : list.total, all: state.indexed ? list.everything || 0 : list.total, done: list.done || 0, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => ({
       id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
       links: linksOf(video.done), notes: Object.values(JSON.parse(video.done)).filter(item => item.note).map(item => item.note),
@@ -181,6 +196,14 @@ export async function readSources(env, member) {
 
 const answer = async (env, member, id) => json(await describe(env, await owned(env, member, id)));
 export const readSource = answer;
+
+/** 換成這些設定會傳哪些影片，只計算、不儲存。 */
+export async function previewSource(request, env, member, id) {
+  const row = await owned(env, member, id), settings = cleanSettings((await readJson(request)).settings || {}, settingsOf(row.settings));
+  requireRange(settings);
+  const {count, excluded, lists, batches, platforms} = await describe(env, {...row, settings: JSON.stringify(settings)});
+  return json({settings, count, excluded, lists, batches, platforms});
+}
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
 const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));

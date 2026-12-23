@@ -1007,7 +1007,7 @@ test('one check never costs more than the owner agreed to, and the next one goes
   w.add(2, names);
   const calls = await check();
   assert.deepEqual([calls.length, calls.slice(0, 3)], [5, ['fetch_user_videos', 'fetch_user_collections', 'fetch_collection_videos']]);
-  assert.equal((await read()).lists.filter(({total}) => total === 2).length, 6);
+  assert.equal((await read()).lists.filter(({total}) => total === 2).length, 3); // 只算已經讀到的影片
   const members = () => w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_members WHERE videoId = (SELECT videoId FROM downloadstarry_sync_videos ORDER BY publishedAt DESC LIMIT 1)");
   assert.equal((await members())[0].n, 3);
   const pages = 'fetch_collection_videos';
@@ -1199,6 +1199,31 @@ test('short videos are left out, and the length can be changed at any time', asy
   for (const [given, kept] of [[-5, 0], [99999, 3600], ['', 3600], ['abc', 3600], [25.4, 25]]) {
     assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {skipSeconds: given}})).settings.skipSeconds, kept);
   }
+});
+
+test('long videos and unwanted titles are left out, counts follow, and trying settings changes nothing', async () => {
+  for (const name of ['纽崔莱', '短片']) w.collection(name);
+  w.add(1, ['纽崔莱'], {seconds: 30}); w.add(2, ['纽崔莱'], {seconds: 60, title: '抽奖活动'}); w.add(3, ['纽崔莱', '短片'], {seconds: 180}); w.add(4, [], {seconds: 700});
+  const id = await add({skipSeconds: 0});
+  const settings = {skipSeconds: 40, maxSeconds: 180, without: '直播、抽獎'}, before = await read();
+  assert.deepEqual([before.count.total, before.count.seconds, before.lengths, before.lists.map(({total, all}) => [total, all])], [4, 970, [1, 1, 1, 1], [[3, 3], [1, 1]]]);
+  let tried = await w.api('POST', `/api/sync/${id}/preview`, {settings});
+  assert.deepEqual([tried.settings.without, tried.count.total, tried.excluded, tried.lists.map(({total, all}) => [total, all])], ['直播 抽獎', 0, {short: 1, long: 2, words: 1, lists: 0, batches: 0}, [[0, 3], [0, 1]]]);
+  tried = await w.api('POST', `/api/sync/${id}/preview`, {settings: {batches: [{seconds: 100, most: 600}]}});
+  assert.deepEqual([tried.count.total, tried.excluded.batches, tried.lists.map(({total}) => total)], [1, 3, [1, 1]]);
+  assert.deepEqual((await read()).settings, before.settings);
+  assert.match((await w.api('POST', `/api/sync/${id}`, {settings: {skipSeconds: 60, maxSeconds: 60}})).error, /最長要大於最短/);
+  assert.equal((await w.api('POST', `/api/sync/${id}/preview`, {settings: {skipSeconds: 60, maxSeconds: 50}})).code, 400);
+  await w.api('POST', `/api/sync/${id}`, {settings: {maxSeconds: 700, without: '抽獎'}});
+  await start(id);
+  await w.tick();
+  assert.equal(w.uploads.youtube.length, 2); // 影片 1 與 3
+  const find = async query => (await w.api('GET', `/api/sync/${id}/videos?${query}`));
+  let found = await find('min=60&max=700&sort=longest');
+  assert.deepEqual([found.videos.map(({duration}) => duration), found.counts.all, found.seconds], [[180, 60], 2, 240]);
+  found = await find('sort=shortest&state=excluded');
+  assert.deepEqual([found.videos.map(({duration}) => duration), found.seconds], [[60, 700], 760]);
+  assert.equal((await find('sort=x')).code, 400);
 });
 
 test('another app can read every video and where it was uploaded, with an API key', async () => {

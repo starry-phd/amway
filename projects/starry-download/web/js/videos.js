@@ -1,11 +1,14 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, clock, h, toast} from './dom.js';
+import {$, clock, h, lasting, toast} from './dom.js';
 import {LOGOS, NAMES} from './sync-card.js';
 
 const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};
+/** 長度的選項：從幾秒到不滿幾秒。 */
+const LENGTHS = {'': '全部長度', '0-60': '不到 1 分鐘', '60-180': '1～3 分鐘', '180-600': '3～10 分鐘', '600-0': '10 分鐘以上', own: '自訂長度…'};
+const SORTS = {new: '最新的在前', old: '最舊的在前', longest: '最長的在前', shortest: '最短的在前'};
 const day = value => value ? new Date(value).toLocaleDateString('zh-TW', {year: 'numeric', month: 'numeric', day: 'numeric'}) : '';
 
 /** 分享給別人看得到的網址：私人的影片和雲端硬碟只有自己打得開。 */
@@ -38,15 +41,28 @@ function library(sources, wanted) {
 
   const words = h('input', {type: 'search', value: wanted.get('q') || '', placeholder: '搜尋標題，繁體簡體都可以', 'aria-label': '搜尋影片', enterKeyHint: 'search', oninput: () => { clearTimeout(typing); typing = setTimeout(load, 300); }});
   let typing;
+  // 長度：常用的用選的，自訂的填幾分鐘
+  const options = names => Object.entries(names).map(([value, label]) => h('option', {value}, label));
+  const [from, to] = ['min', 'max'].map(name => Math.max(0, Math.round(Number(wanted.get(name)))) || 0), given = `${from}-${to}`;
+  const minute = (label, seconds) => h('input', {type: 'number', min: 0, max: 600, step: 'any', inputMode: 'decimal', placeholder: '不限', 'aria-label': label, value: seconds ? Math.round(seconds / 6) / 10 : '', oninput: () => { clearTimeout(typing); typing = setTimeout(load, 300); }});
+  const [least, most] = [minute('至少幾分鐘', from), minute('不到幾分鐘', to)], own = h('div', {className: 'span own'}, least, '到', most, '分鐘');
+  const length = h('select', {'aria-label': '影片長度', onchange: () => { own.hidden = length.value !== 'own'; if (own.hidden) void load(); else least.focus(); }}, options(LENGTHS));
+  length.value = given === '0-0' ? '' : Object.hasOwn(LENGTHS, given) ? given : 'own';
+  own.hidden = length.value !== 'own';
+  const range = () => length.value === 'own' ? [least, most].map(({value}) => Math.round(value * 60) || 0) : (length.value || '0-0').split('-').map(Number);
+  const sort = h('select', {'aria-label': '排序', onchange: () => load()}, options(SORTS));
+  if (Object.hasOwn(SORTS, wanted.get('sort') || '')) sort.value = wanted.get('sort');
   const list = h('select', {'aria-label': '播放清單', onchange: () => load()});
   const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); fillLists(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source.id;
   const fillLists = () => list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source.lists.map(({id, title}) => h('option', {value: id}, title)));
   fillLists();
+  if (wanted.get('list')) list.value = wanted.get('list');
+  if (!list.value) list.value = '';
 
   const tabs = h('div', {className: 'states', role: 'group', 'aria-label': '依狀況篩選'});
   const videos = h('ul', {className: 'videos'});
-  const empty = h('p', {hidden: true});
+  const empty = h('p', {hidden: true}), sum = h('strong', {className: 'sum-line', role: 'status'});
   const more = h('button', {className: 'btn more', type: 'button', hidden: true, onclick: () => load(page + 1)}, '再看 100 支');
   const retry = h('button', {className: 'btn sun', type: 'button', hidden: true, onclick: async () => {
     retry.disabled = true;
@@ -59,7 +75,7 @@ function library(sources, wanted) {
     .map(([name, label, total]) => h('button', {type: 'button', dataset: {state: name}, 'aria-pressed': String(state === name), onclick: () => { state = name; void load(); }}, h('strong', {}, total.toLocaleString()), label)));
 
   async function load(next = 1) {
-    const turn = ++asked, query = new URLSearchParams({page: next, ...(state && {state}), ...(words.value.trim() && {q: words.value.trim()}), ...(list.value && {list: list.value})});
+    const [min, max] = range(), turn = ++asked, query = new URLSearchParams({page: next, ...(state && {state}), ...(words.value.trim() && {q: words.value.trim()}), ...(list.value && {list: list.value}), ...(min && {min}), ...(max && {max}), ...(sort.value !== 'new' && {sort: sort.value})});
     try {
       const data = await api(`/api/sync/${source.id}/videos?${query}`);
       if (turn !== asked) return; // 已經改問別的了
@@ -69,7 +85,8 @@ function library(sources, wanted) {
       if (next === 1) videos.replaceChildren(...rows); else videos.append(...rows);
       more.hidden = !data.more;
       empty.hidden = videos.children.length > 0;
-      empty.textContent = words.value.trim() ? '找不到符合的影片，換個字詞試試看。' : '這裡沒有影片。';
+      sum.textContent = `${data.counts[state || 'all'].toLocaleString()} 支，共 ${lasting(data.seconds)}`;
+      empty.textContent = words.value.trim() || min || max ? '找不到符合的影片，換個條件試試看。' : '這裡沒有影片。';
       retry.hidden = state !== 'failed' || !data.counts.failed;
       query.delete('page');
       if (sources.length > 1) query.set('source', source.id);
@@ -78,9 +95,9 @@ function library(sources, wanted) {
   }
   void load();
   // 同步中的狀況會變，停在第一頁時自動更新。
-  setInterval(() => { if (!document.hidden && page === 1 && document.activeElement !== words) void load(); }, 30000);
+  setInterval(() => { if (!document.hidden && page === 1 && ![words, least, most].includes(document.activeElement)) void load(); }, 30000);
 
-  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list), h('div', {className: 'row'}, retry), h('p', {className: 'legend'}, '彩色圖示：已傳好，點一下可以打開。灰色：還沒傳。'), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, sort, own), sum, h('div', {className: 'row'}, retry), h('p', {className: 'legend'}, '彩色圖示：已傳好，點一下可以打開。灰色：還沒傳。'), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));

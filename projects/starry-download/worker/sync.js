@@ -39,7 +39,7 @@ const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
-  skipSeconds: 40, batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君',
+  skipSeconds: 40, maxSeconds: 0, without: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
@@ -68,31 +68,39 @@ export function nextQuotaReset(now = Date.now()) {
 /** 下次自動檢查新影片的時間。沒有開自動檢查時不會用到。 */
 export const nextCheck = ({checkHours}, checkedAt) => checkedAt + (checkHours || 1) * HOUR;
 
-/** 太短的影片，長度剛好等於設定值也算；不知道長度的先留著，下載前量到了再決定。 */
+const quoted = value => `'${String(value).replaceAll("'", "''")}'`;
+/** 標題有這個字的條件。標題可能是繁體或簡體，兩種都找。 */
+const titled = words => (words || '').toLowerCase().split(' ').filter(Boolean).map(word => `(instr(lower(v.title), ${quoted(word)}) OR instr(lower(v.title), ${quoted(simplify(word))}))`);
+/** 太短、太長（剛好等於設定值也算）與標題有不要的字。不知道長度的先留著，下載前量到了再決定。 */
 export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Number(skipSeconds) || 0})`;
-/** 要同步的影片：夠長，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。不分播放清單時就是全部。 */
-export const included = settings => !settings.lists ? `NOT ${short(settings)}` : `NOT ${short(settings)} AND (EXISTS (
+export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
+export const unwanted = ({without}) => `(${titled(without).join(' OR ') || '0'})`;
+const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)}`;
+/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。不分播放清單時就是全部。 */
+export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
     SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
     WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
     ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
 
-const quoted = value => `'${String(value).replaceAll("'", "''")}'`;
 /** 台灣時間那一天開始的秒數。 */
 const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
-/** 一批影片的條件，空的不限。內容由 cleanSettings 檢查過。標題可能是繁體或簡體，兩種都找。 */
+/** 一批影片的條件，空的不限。內容由 cleanSettings 檢查過。 */
 const matches = ({list, seconds, most, from, to, words}) => [
   seconds && `v.duration >= ${Number(seconds)}`,
   most && `(v.duration > 0 AND v.duration < ${Number(most)})`,
   from && `v.publishedAt >= ${dayStart(from)}`,
   to && `v.publishedAt < ${dayStart(to) + 86400}`,
   list && `EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
-  ...(words || '').toLowerCase().split(' ').filter(Boolean).map(word => `(instr(lower(v.title), ${quoted(word)}) OR instr(lower(v.title), ${quoted(simplify(word))}))`),
+  ...titled(words),
 ].filter(Boolean).join(' AND ') || '1';
 /** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
 export const batchOf = ({batches}) => `CASE ${batches.map((batch, index) => `WHEN ${matches(batch)} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
 const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
 /** 第二階段要傳的影片。沒有分批就是全部；有分批時，都不符合的要不要傳看 rest。 */
-export const chosen = settings => `(${included(settings)}${settings.batches.length && !settings.rest ? ` AND ${batchOf(settings)} < ${settings.batches.length}` : ''})`;
+const batched = settings => settings.batches.length && !settings.rest ? ` AND ${batchOf(settings)} < ${settings.batches.length}` : '';
+export const chosen = settings => `(${included(settings)}${batched(settings)})`;
+/** 和 chosen 相同，但不管合集有沒有勾選，用來算每個合集勾選後會傳幾支。 */
+export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 
 /** 第一階段還沒存、下載網址也還在的影片，不篩選；試太多次的不算。 */
 export const unsaved = `FROM downloadstarry_sync_videos v
@@ -610,7 +618,7 @@ class Run {
         await this.upload(video, done, wanted, lists);
         if (wanted.some(name => done[name] && !done[name].error && !done[name].sending)) this.stumbles = 0;
       }
-      if (this.tooShort(video)) return;
+      if (this.unfit(video)) return;
       await this.file(video, done, lists);
     } catch (error) {
       if (error.restarting) {
@@ -678,7 +686,7 @@ class Run {
   }
 
   /** 清單沒有寫長度的影片，下載前才量得到。 */
-  tooShort({duration}) { return duration > 0 && duration <= this.settings.skipSeconds; }
+  unfit({duration}) { return duration > 0 && (duration <= this.settings.skipSeconds || this.settings.maxSeconds > 0 && duration >= this.settings.maxSeconds); }
 
   /** 從微信下載到容器，再由各平台分段讀取。coverOnly 是硬碟裡已經有影片，只差封面。 */
   async download({link, thumbnail}, coverOnly = false) {
@@ -721,7 +729,7 @@ class Run {
 
   async upload(video, done, wanted, lists) {
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
-    if (this.tooShort(video)) return;
+    if (this.unfit(video)) return;
     const {draft} = found;
     await this.update(video, {title: draft.title || video.title, status: 'working'});
     // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。

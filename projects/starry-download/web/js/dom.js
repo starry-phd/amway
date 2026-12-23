@@ -54,6 +54,9 @@ export function clock(seconds) {
   return hours ? `${hours}:${parts.join(':')}` : parts.join(':');
 }
 
+/** 全部加起來有多長。 */
+export const lasting = seconds => seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString()} 小時` : `${Math.ceil(seconds / 60)} 分鐘`;
+
 export function size(bytes) {
   if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
