@@ -162,6 +162,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
   const running = row.leaseUntil > now, problem = stage => state.stuck?.[stage]?.until > now ? state.stuck[stage] : null;
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
+    listing: !state.indexed && state.pass?.total ? {read: state.pass.read, total: state.pass.total} : null, // 第一次讀清單讀到哪裡
     checkedAt: row.checkedAt, nextAt: settings.backup && settings.checkHours ? row.nextAt : 0, news: (state.news || []).filter(({at}) => at > now - 30 * 86400000),
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),

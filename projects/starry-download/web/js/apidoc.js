@@ -92,7 +92,8 @@ export function guide(origin, key) {
 - GET /api/sync 請不要少於 15 秒查一次，平常 60 秒就好：每查一次都要讀資料庫，會用掉擁有者的 Cloudflare 額度
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
-- 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
+- 自動同步存到雲端硬碟的檔案改了放法：封面放在影片旁邊，檔名相同，多一個 -cover；檔名是「發布日期 時間 標題」；沒有合集的放在「未分類」裡的發布月份。以前存的會自動整理，檔案編號不變
+- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完。GET /api/sync 多了 listing：讀到哪裡
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
 - 【要改程式】/api/info 的 original: true 不再付費。要付費時回傳網頁版，並附上 original_price；擁有者同意後改帶 original: "pay"。original: "again" 與 original_expired 已取消
@@ -201,15 +202,15 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 每 5 分鐘在背景處理一批。讀取影片清單需要 TikHub 金鑰（付費，在設定頁貼上）。分成兩個獨立的階段：
     第一階段 settings.backup：把帳號的全部影片存到 Google 雲端硬碟，不篩選，預設打開
     第二階段 settings.publish：把符合條件的影片從雲端硬碟傳到 YouTube、乾淨世界、Odysee，預設關閉。關掉再打開會從上次的進度接著傳，不會重複
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, running, now, problems, pauses, backup, folder, count, platforms, batches, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
-POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，讀好就開始存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
+POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
 POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
     start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。都不收費
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
-        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾
+        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾，沒有合集的放在「未分類」裡的發布月份。封面放在影片旁邊，檔名相同，多一個 -cover
         checkHours：幾小時自動檢查一次新影片（1～720），0 是不自動檢查，預設 0。打開要付費，帶 "pay": true
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
         batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部
@@ -222,7 +223,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
-    running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null
+    listing：第一次讀清單時讀到哪裡 {read, total}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）

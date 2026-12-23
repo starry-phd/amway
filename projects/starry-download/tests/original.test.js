@@ -129,7 +129,7 @@ test('a paid video is saved to Google Drive, and read from there ever after', as
       await run();
       now += 11 * 60000;
       await run();
-      assert.deepEqual(drive.tree().sort(), ['繁星捕手', '繁星捕手/2026-08-13 農場.mp4', '繁星捕手/繁星捕手 封面', '繁星捕手/繁星捕手 封面/農場.jpg'].sort());
+      assert.deepEqual(drive.tree().sort(), ['繁星捕手', '繁星捕手/2026-08-13 農場.mp4', '繁星捕手/2026-08-13 農場-cover.jpg'].sort());
       assert.deepEqual(jobs.map(([kind]) => kind), ['video', 'youtube-cover']);
       drive.videos()[0].videoMediaMetadata = {width: 1080, height: 1920, durationMillis: '61000'};
       expired = true;

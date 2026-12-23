@@ -212,17 +212,17 @@ test('Google Drive gets every byte once, dated like the original and never share
   const done = (await toDrive(t, drive, {title: '《安利》 A/B: 農場?', playlist: PLAYLIST})).at(-1);
   assert.deepEqual([done.type, done.privacy, done.playlist, done.note], ['done', 'private', true, '只有你自己看得到']);
   const [home, list, file] = drive.files;
-  assert.deepEqual(drive.tree(), ['繁星捕手', '繁星捕手/微信安利君-紐崔萊', '繁星捕手/微信安利君-紐崔萊/2026-08-13 《安利》 A B 農場.mp4']);
+  assert.deepEqual(drive.tree(), ['繁星捕手', '繁星捕手/微信安利君-紐崔萊', '繁星捕手/微信安利君-紐崔萊/2026-08-13 07.00 《安利》 A B 農場.mp4']);
   assert.ok(same(file.bytes, FILE));
   assert.deepEqual([file.createdTime, file.modifiedTime, file.description, done.url], ['2026-08-12T23:00:01.000Z', '2026-08-12T23:00:01.000Z', PUBLISHED, file.webViewLink]);
   assert.deepEqual([[...drive.tokens], 'permissions' in file, drive.puts], [['Bearer DRIVE'], false, 3]);
   // 使用者把資料夾改名、搬走以後還是認得；丟到垃圾桶的才重新建立。
   Object.assign(list, {name: '我改的名稱', parents: ['root']});
   await toDrive(t, drive, {playlist: PLAYLIST});
-  assert.equal(drive.tree().at(-1), '我改的名稱/2026-08-13 《安利》 農場.mp4');
+  assert.equal(drive.tree().at(-1), '我改的名稱/2026-08-13 07.00 《安利》 農場.mp4');
   home.trashed = true;
   await toDrive(t, drive);
-  assert.deepEqual(drive.tree().slice(-2), ['繁星捕手', '繁星捕手/2026-08-13 《安利》 農場.mp4']);
+  assert.deepEqual(drive.tree().slice(-2), ['繁星捕手', '繁星捕手/2026-08-13 07.00 《安利》 農場.mp4']);
 });
 
 test('a video in several collections is stored once, with shortcuts in the others', async t => {
@@ -230,7 +230,7 @@ test('a video in several collections is stored once, with shortcuts in the other
   const input = {key: '14690000', folder: '微信安利君', playlists: [{title: '微信安利君 紐崔萊'}, {title: '微信安利君 健康'}]};
   const first = (await toDrive(t, drive, input)).at(-1);
   const tree = drive.tree();
-  assert.deepEqual(tree.slice(2), ['微信安利君/微信安利君 紐崔萊/2026-08-13 《安利》 農場.mp4', '微信安利君/微信安利君 健康', '微信安利君/微信安利君 健康/2026-08-13 《安利》 農場.mp4 →']);
+  assert.deepEqual(tree.slice(2), ['微信安利君/微信安利君 紐崔萊/2026-08-13 07.00 《安利》 農場.mp4', '微信安利君/微信安利君 健康', '微信安利君/微信安利君 健康/2026-08-13 07.00 《安利》 農場.mp4 →']);
   // 同一支影片再來一次：找到原本的檔案，什麼都不增加。
   const again = (await toDrive(t, drive, input)).at(-1);
   assert.deepEqual([again.type, again.id, drive.tree(), drive.puts], ['done', first.id, tree, 1]);
@@ -241,7 +241,7 @@ test('a video collected later is moved out of the top folder, then linked from t
   const {id} = (await toDrive(t, drive, {folder: '微信安利君'})).at(-1);
   const env = {PLATFORMS: drive.platform};
   for (const title of ['微信安利君 健康', '微信安利君 健康', '微信安利君 紐崔萊', '微信安利君 紐崔萊']) await fileInDrive(env, id, {title}, '微信安利君');
-  assert.equal(drive.path(drive.files.find(file => file.id === id)), '微信安利君/微信安利君 健康/2026-08-13 《安利》 農場.mp4');
+  assert.equal(drive.path(drive.files.find(file => file.id === id)), '微信安利君/微信安利君 健康/2026-08-13 07.00 《安利》 農場.mp4');
   assert.deepEqual([drive.files.length, drive.tree().filter(path => path.endsWith('→')).length], [5, 1]);
 });
 

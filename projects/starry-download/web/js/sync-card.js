@@ -240,10 +240,13 @@ const again = ({reason, until}) => `${reason}（${when(until)} 再試）`;
 function driveState(source) {
   const {backup, now, problems, pauses, settings} = source, pause = pauses.find(({platform}) => platform === 'gdrive');
   if (!settings.backup) return ['已關閉', '打開後會把全部影片存到雲端硬碟。', ''];
-  if (!source.indexed) return problems.read ? ['讀清單時停下來了', again(problems.read), 'bad'] : ['正在讀取影片清單', '影片很多時，大約要一個小時。', 'work'];
   if (known.linked && !known.linked.gdrive?.connected) return ['還沒連接 Google 雲端硬碟', '到設定頁的「上傳平台」連接，就會自動開始。', 'bad'];
   if (pause || problems.backup) return ['先停下來了', again(pause || problems.backup), 'bad'];
-  if (now?.kind === 'backup') return ['正在存到雲端硬碟', now.title, 'work'];
+  if (now?.kind === 'tidy') return ['正在整理雲端硬碟', '封面搬到影片旁邊，檔名改成一樣。', 'work'];
+  if (!source.indexed && problems.read) return ['讀清單時停下來了', again(problems.read), 'bad'];
+  if (!source.indexed && !backup.done && now?.kind !== 'backup') return ['正在讀取影片清單', '讀到的影片會馬上開始存，不必等全部讀完。', 'work'];
+  if (now?.kind === 'backup') return [source.indexed ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
+  if (!source.indexed) return ['一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '微信的下載網址過期了，或影片有問題。其他都存好了。', 'bad'];
   return ['全部都存好了', settings.checkHours ? '有新影片會自動存。' : '', 'done'];
@@ -270,7 +273,7 @@ export function summaryOf(source) {
   const bad = states.find(([, , tone]) => tone === 'bad');
   const sent = Object.entries(source.platforms).map(([name, {done}]) => `${PLATFORMS[name]} ${done}`).join('、');
   return {
-    text: bad || !source.indexed ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${settings.publish ? sent : '還沒打開上傳'}`,
+    text: bad || !source.indexed && !backup.done ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${!source.indexed ? '還在讀清單' : settings.publish ? sent : '還沒打開上傳'}`,
     tone: bad ? 'bad' : states.some(([, , tone]) => tone === 'work') ? 'work' : states[0][2] === 'done' ? 'done' : '',
     share: backup.total ? backup.done / backup.total : 0,
   };
@@ -300,7 +303,8 @@ function lane(name, {done, total}, {live, held, note = []}, ...more) {
 
 function driveLane(source) {
   const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', hours = backup.hourly >= 20 && Math.ceil(backup.left / backup.hourly);
-  const note = crowded(backup.bytes) || [hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  const {listing} = source;
+  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`));
 }
 

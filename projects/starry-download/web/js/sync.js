@@ -63,7 +63,7 @@ export function syncSection() {
       if (!links.length) throw new Error('請貼上影片的分享連結，開頭是 https://weixin.qq.com/sph/');
       if (links.length > MOST) throw new Error(`一次最多加入 ${MOST} 個帳號`);
       const answer = await agree({title: several ? `加入 ${links.length} 個帳號` : '加入帳號', every: several ? '每個帳號，每 1,000 支影片' : '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '讀取清單', notes: [
-        several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${balance.textContent}。`, '讀好後，影片會自動存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
+        several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${balance.textContent}。`, '一邊讀清單，一邊把影片存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
       ]});
       if (answer !== 'pay') return;
       const left = [];
@@ -73,7 +73,7 @@ export function syncSection() {
         results.append(line);
         try {
           const {name} = await api('/api/sync', {channelId: link, prefix: several ? '' : prefix.value, lists: useLists.checked, youtubeChannel: known.linked?.defaultChannel, pay: true});
-          line.textContent = `「${name}」已加入，正在讀取影片清單`;
+          line.textContent = `「${name}」已加入，開始讀清單並存到雲端硬碟`;
         } catch (error) {
           left.push(link);
           line.className = 'bad';

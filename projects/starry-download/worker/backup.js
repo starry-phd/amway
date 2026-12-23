@@ -30,11 +30,12 @@ export async function openBackup(env, sourceId, videoId) {
   }
 }
 
-/** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。 */
-export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, home}) {
-  const coverId = cover ? await saveCover(env, {cover, title: draft.title, home, key: videoId}) : '';
+/** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。回傳封面的檔案編號。 */
+export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft}) {
+  const coverId = cover ? await saveCover(env, {cover, beside: fileId, key: videoId}) : '';
   await withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now()).run());
+  return coverId;
 }
 
 /** 試了 TRIES 次還是存不了就放棄這一支。 */
