@@ -13,10 +13,30 @@ def _strip(text: str) -> str:
     return re.sub(r'[<>]', '', text or '').strip()
 
 
+_TITLED = (
+    re.compile(r'^\s*《([^《》\n]+)》\s*$', re.MULTILINE),
+    re.compile(r'(?:^|[\s。！？!?～~…，,：:”」』）)])《([^《》\n]+)》\s*(?=[#＃]|$)', re.MULTILINE),
+)
+_TAIL = re.compile(r'(?:[#＃][^\s#＃,，。、；;！!？?]*[#＃]?[\s,，、。]*)+$')
+_INLINE = re.compile(r'[#＃]([^\s#＃,，。、；;！!？?]+)[#＃]?[ \t]*')
+_SENTENCE = re.compile(r'[^。！？!?～~…]+[。！？!?～~…]*[”」』）)]*')
+
+
 def _post_title(caption: str) -> str:
-    """貼文的標題：優先取獨立一行的《…》，其次是文中第一個《…》，都沒有才用第一行（標籤之前）。"""
-    named = re.search(r'^\s*《([^《》\n]+)》\s*$', caption, re.MULTILINE) or re.search(r'《([^《》\n]+)》', caption)
-    return named.group(1).strip() if named and named.group(1).strip() else _first_line(caption)
+    """貼文的標題：獨立一行或寫在最後的《…》，都沒有就用第一行。句子裡提到的《…》通常是節目或書名，很多支都一樣，不能當標題。"""
+    named = next((found.group(1) for pattern in _TITLED if (found := pattern.search(caption))), '')
+    return _INLINE.sub(r'\1', named).strip() or _headline(caption)
+
+
+def _headline(caption: str) -> str:
+    """第一行有內容的文字。行尾的標籤去掉，句子中間的（補充#蛋白質 ，要記住…）留下文字；太長時只留放得下的完整句子。"""
+    lines = (_INLINE.sub(r'\1', _TAIL.sub('', line)).strip() for line in caption.split('\n'))
+    title = ''
+    for sentence in _SENTENCE.findall(next(filter(None, lines), '')):
+        if title and len(title + sentence) > 60:
+            break
+        title += sentence
+    return title.strip().rstrip('。，、；,;') or ' '.join(hashtags(caption))
 
 
 def _first_line(text: str) -> str:
