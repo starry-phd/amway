@@ -5,8 +5,12 @@
       document.cookie = 'echo_inapp=tg;path=/;max-age=31536000;samesite=lax;secure';
       if (document.cookie.indexOf('echo_inapp=tg') >= 0) location.reload();
     }
-    var dark = localStorage.getItem('echo_dark');
-    if (dark === 'true' || (dark === null && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+    var root = document.documentElement, dark = localStorage.getItem('echo_dark');
+    var paint = JSON.parse(localStorage.getItem('echo_paint') || '{"skin":"cosmos","light":"#eef0fb","dark":"#070a1c","wantsDark":true}'); // 上次用的介面和它的底色，由 core/theme.ts 寫入；第一次來就是預設的那款
+    if (dark === null) dark = String(typeof paint.wantsDark === 'boolean' ? paint.wantsDark : matchMedia('(prefers-color-scheme: dark)').matches);
+    if (dark === 'true') root.classList.add('dark');
+    if (paint.skin) root.setAttribute('data-skin', paint.skin);
+    if (dark === 'true' ? paint.dark : paint.light) root.style.background = dark === 'true' ? paint.dark : paint.light;
   } catch (error) { /* 無痕模式 */ }
   // 發布新版的那幾秒，網頁和程式檔可能來自不同版本，畫面會一片空白。等一下重新整理就好，十分鐘內最多三次。
   // 打開之後才載入的頁面由 App.tsx 的 Boundary 處理。

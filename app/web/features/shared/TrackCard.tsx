@@ -1,13 +1,15 @@
 import { Check, EyeOff, Heart, KeyRound, LoaderCircle, Lock, MessageCircle, Pause, Play, Star, BatteryCharging, LogIn } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { Track } from '../../../shared/types';
 import { minutesLabel } from '../../../shared/time';
 import { formatBatteries } from '../../../shared/battery';
 import { to } from '../../core/links';
 import { play, player, toggle } from '../../player/engine';
+import { part } from '../../skins/runtime';
 import { Cover, cx, PlayingBars } from '../../ui';
 import { toggleLike } from './actions';
+import { lazyPaint } from './lazyPaint';
 import { TrackMenu } from './TrackMenu';
 
 /** 為什麼還不能聽，一句話。能聽就是 null。 */
@@ -21,22 +23,14 @@ export function lockLabel(track: Track): { icon: typeof Lock; text: string } | n
   }
 }
 
-/**
- * 捲到才排版，一百多張卡片切換條件時才不會卡住。
- * 量過的高度要記著，返回清單時才能捲回原來的位置。
- */
-const heights = new Map<string, number>();
-const measure = new ResizeObserver(entries => entries.forEach(({ target, contentRect }) => heights.set((target as HTMLElement).dataset.id!, contentRect.height)));
-const watch = (card: HTMLElement | null) => { if (card) measure.observe(card); return () => { if (card) measure.unobserve(card); }; };
-
 /** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。右上角預設是更多選單，傳 menu 可以換掉，傳 null 就不顯示。 */
-export const TrackCard = memo(function TrackCard({ track, menu = <TrackMenu track={track} />, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
+export const TrackCard = part('TrackCard', function FlatTrackCard({ track, menu = <TrackMenu track={track} />, eager }: { track: Track; menu?: ReactNode; eager?: boolean }) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const playing = status === 'playing', on = playing || status === 'loading';
   const lock = lockLabel(track);
   const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
   return (
-    <article ref={watch} data-id={track.id} style={{ contentVisibility: 'auto', containIntrinsicHeight: `auto ${heights.get(track.id) || 138}px` }} className={cx('card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand', on && 'border-brand! ring-2 ring-brand/35')}>
+    <article {...lazyPaint(track.id, 138)} className={cx('card group relative flex gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand', on && 'border-brand! ring-2 ring-brand/35')}>
       <div className="relative w-28 shrink-0 self-start overflow-clip rounded-2xl sm:w-32">
         <Cover track={track} eager={eager} />
         {lock
@@ -66,4 +60,4 @@ export const TrackCard = memo(function TrackCard({ track, menu = <TrackMenu trac
   );
 });
 
-export const TrackGrid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
+export const TrackGrid = ({ children }: { children: ReactNode }) => <div className="track-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;

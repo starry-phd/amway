@@ -3,6 +3,7 @@ import { api, url } from '../../core/api';
 import { askLogin } from '../../core/login';
 import { keys, patchTrack, queryClient, refreshSession } from '../../core/query';
 import type { SessionInfo } from '../../../shared/types';
+import { cue } from '../../skins/cue';
 import { toast } from '../../ui/feedback';
 
 /** 按讚、收藏、評分：先改畫面再送出，失敗就改回來。reward 是這次拿到的電池。 */
@@ -18,14 +19,19 @@ async function react(track: Track, change: Partial<Track>, send: () => Promise<R
   } catch (error) { patchTrack(track.id, before); toast.error(error); }
 }
 
-export const toggleLike = (track: Track) => react(track, { liked: !track.liked, likes: track.likes + (track.liked ? -1 : 1) }, () => api.put<Reaction>(url`/api/tracks/${track.id}/like`, { on: !track.liked }));
+export function toggleLike(track: Track) {
+  cue(track.liked ? 'unlike' : 'like');
+  return react(track, { liked: !track.liked, likes: track.likes + (track.liked ? -1 : 1) }, () => api.put<Reaction>(url`/api/tracks/${track.id}/like`, { on: !track.liked }));
+}
 
 export function toggleFavorite(track: Track) {
   if (!signedIn()) return askLogin('登入後就能收藏，換手機也找得到。');
+  cue(track.favorited ? 'unlike' : 'favorite');
   return react(track, { favorited: !track.favorited }, () => api.put<Reaction>(url`/api/tracks/${track.id}/favorite`, { on: !track.favorited }));
 }
 
 export function rate(track: Track, score: number) {
+  cue('rate', { level: score });
   const count = track.ratingCount + (track.myRating ? 0 : 1);
   const rating = Math.round((track.rating * track.ratingCount - track.myRating + score) / count * 10) / 10;
   return react(track, { myRating: score, ratingCount: count, rating }, () => api.put<Reaction>(url`/api/tracks/${track.id}/rating`, { score }));

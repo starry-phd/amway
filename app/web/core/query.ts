@@ -8,11 +8,16 @@ export const queryClient = new QueryClient({
 
 export const keys = { session: ['session'], tracks: ['tracks'], track: (id: string) => ['track', id], comments: (id: string) => ['comments', id], notifications: ['notifications'] } satisfies Record<string, QueryKey | ((id: string) => QueryKey)>;
 
-export const useSession = () => useQuery({ queryKey: keys.session, queryFn: () => api.get<SessionInfo>('/api/session'), staleTime: 5 * 60_000 });
+const session = { queryKey: keys.session, queryFn: () => api.get<SessionInfo>('/api/session'), staleTime: 5 * 60_000 };
+const tracks = { queryKey: keys.tracks, queryFn: () => api.get<{ tracks: Track[] }>('/api/tracks').then(data => data.tracks) };
+/** 打開網站時，不等介面下載好就先要資料。 */
+export const warmUp = () => { void queryClient.prefetchQuery(session); void queryClient.prefetchQuery(tracks); };
+
+export const useSession = () => useQuery(session);
 /** 目前登入的會員；還在讀取或沒登入都是 null。 */
 export const useMe = () => useSession().data?.me ?? null;
 
-export const useTracks = () => useQuery({ queryKey: keys.tracks, queryFn: () => api.get<{ tracks: Track[] }>('/api/tracks').then(data => data.tracks) });
+export const useTracks = () => useQuery(tracks);
 export const useTrack = (id: string) => useQuery({
   queryKey: keys.track(id), queryFn: () => api.get<TrackDetail>(url`/api/tracks/${id}`), enabled: Boolean(id),
   placeholderData: () => {

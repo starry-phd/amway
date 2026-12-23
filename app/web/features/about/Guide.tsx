@@ -4,7 +4,10 @@ import type { BatteryRules } from '../../../shared/batteryApi';
 import { formatBatteries } from '../../../shared/battery';
 import { to } from '../../core/links';
 import { ButtonLink, Page, ScrollRow } from '../../ui';
+import { SKINS } from '../../skins/registry';
+import { SkinPreview } from '../../skins/SkinPreview';
 import { useRules } from '../battery/data';
+import '../../skins/chooser.css';
 
 /** 插圖用和真正畫面一樣的樣子畫，但只是圖，不能按，也不念給螢幕閱讀器聽。 */
 const Picture = ({ children }: { children: ReactNode }) => <div aria-hidden className="grid min-h-44 content-center gap-3 rounded-2xl bg-tint p-4 font-semibold select-none">{children}</div>;
@@ -59,6 +62,8 @@ const OfflinePicture = () => (
   </Picture>
 );
 
+const SkinPicture = () => <Picture><span className="flex justify-center gap-4">{SKINS.slice(0, 2).map(item => <span key={item.id} className="grid w-32 gap-1.5 text-center"><SkinPreview info={item} />{item.name}</span>)}</span></Picture>;
+
 type Topic = { id: string; title: string; picture: ReactNode; steps: ReactNode[]; more?: ReactNode };
 
 export default function Guide() {
@@ -69,7 +74,8 @@ export default function Guide() {
     { id: 'unlock', title: '解鎖錄音', picture: <UnlockPicture />, steps: ['封面下方會寫還差什麼：登入、獎銜、電池或密碼。', '點進錄音，照畫面上的按鈕做就能聽。', '要更新獎銜，到「我的」按「編輯資料」。'], more: <ButtonLink href={to.editProfile} variant="soft">更新我的獎銜</ButtonLink> },
     { id: 'battery', title: '賺電池', picture: <BatteryPicture rules={rules} />, steps: ['聽完錄音，寫下心得就有電池。', '評分、按讚、加關鍵字、回覆別人，也都有。', '真的聽滿八成、播到結尾才算聽完，直接拖到最後不算。'], more: <ButtonLink href={to.battery} variant="soft">看完整的電池規則</ButtonLink> },
     { id: 'share', title: '分享給朋友', picture: <SharePicture />, steps: ['點錄音右上角的「⋮」，再點「分享給朋友」。', '選 LINE 或其他 App 傳出去，對方點開就會到這場錄音。', '想做成圖片，到錄音頁按「圖卡」。'], more: <ButtonLink href={to.card} variant="soft">做我的學習卡</ButtonLink> },
-    { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在播放畫面按「存到手機」。', '沒有網路時，打開「收聽紀錄」的「已存」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> }
+    { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在播放畫面按「存到手機」。', '沒有網路時，打開「收聽紀錄」的「已存」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> },
+    { id: 'skin', title: '換介面', picture: <SkinPicture />, steps: ['打開選單，按「介面設定」。', '選 3D 星際或平面經典，馬上就會換，之後會記住。', '音效、震動、省電模式也在同一頁。'], more: <ButtonLink href={to.settings} variant="soft">去介面設定</ButtonLink> }
   ];
   return (
     <Page title="使用教學">

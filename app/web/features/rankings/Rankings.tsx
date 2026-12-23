@@ -8,6 +8,7 @@ import { relativeTime } from '../../../shared/time';
 import { api, url } from '../../core/api';
 import { useMe, useTracks } from '../../core/query';
 import { Avatar, Button, Card, Chip, Cover, Empty, ErrorNote, Page, ScrollRow, Select, Spinner, Tabs, cx } from '../../ui';
+import { part } from '../../skins/runtime';
 import { SearchBox } from '../shared/SearchBox';
 import { useQueryParams } from '../shared/urlState';
 import { metricsOf, placeOf, rowsFor, tally, type Board, type Row } from './boards';
@@ -45,6 +46,9 @@ export default function Rankings() {
   );
 }
 
+/** 前三名的頒獎台。平面版沒有，直接看清單。 */
+const Podium = part('Podium', () => null);
+
 function List({ rows, me, members, at }: { rows: Row[]; me: Me | null; members: boolean; at: number }) {
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -54,6 +58,7 @@ function List({ rows, me, members, at }: { rows: Row[]; me: Me | null; members: 
     <>
       {members && me && rows.length > 0 && <div className="mb-3 flex"><SearchBox value={q} onSearch={setQ} label="用名字找會員" /></div>}
       {mine && !q && <p className="mb-3 rounded-2xl bg-tint px-4 py-3 font-semibold text-brand-ink">你目前第 {placeOf(rows, mine)} 名・{mine.label}</p>}
+      {!q && rows.length > 2 && <Podium rows={rows} />}
       {found.length ? (
         <ol className="card divide-y divide-line overflow-hidden">{found.slice(0, shown).map(row => <RankRow key={row.id} row={row} place={placeOf(rows, row)} top={rows[0].value} mine={row.id === mine?.id} />)}</ol>
       ) : <Empty icon={ChartNoAxesColumn} title={q ? '沒有這個名字的會員' : '這段時間還沒有紀錄'} />}

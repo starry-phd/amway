@@ -1,0 +1,17 @@
+.hall { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: #fff; background: radial-gradient(80% 55% at 50% 34%, color-mix(in oklab, var(--gem) 34%, #14183f), transparent), radial-gradient(120% 60% at 50% 110%, color-mix(in oklab, var(--brand) 45%, #0c1030), transparent 70%), #05071a; animation: fade .3s ease-out both; transition: background .6s; }
+.hall[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
+.hall-stage { position: relative; min-height: 0; pointer-events: none; }
+.hall-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.hall-canvas:active { cursor: grabbing; }
+.hall-text, .hall-strip { position: relative; }
+.hall-arrow, .hall-close { position: absolute; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: rgb(255 255 255 / .16); box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 3px 0 rgb(0 0 0 / .4); }
+.hall-arrow { top: 50%; pointer-events: auto; }
+.hall-arrow:active, .hall-close:active { transform: translateY(3px); }
+.hall-close { right: .75rem; top: calc(env(safe-area-inset-top) + .75rem); }
+.hall-text { display: grid; justify-items: center; gap: .6rem; min-height: 9.5rem; align-content: start; padding: 0 1rem .75rem; text-align: center; }
+.hall-name { font-size: 1.9rem; font-weight: 900; letter-spacing: .08em; background: linear-gradient(100deg, var(--gem), #fff 45%, var(--gem2)); background-clip: text; color: transparent; filter: drop-shadow(0 2px 12px color-mix(in oklab, var(--gem) 55%, transparent)); animation: rise .5s var(--ease-out) both; }
+.hall-chip { display: inline-flex; align-items: center; min-height: 2.6rem; padding-inline: 1rem; border-radius: 99px; font-weight: 600; background: rgb(255 255 255 / .15); box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 3px 0 rgb(0 0 0 / .4); }
+.hall-strip { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; padding: .5rem 50% calc(env(safe-area-inset-bottom) + 1.1rem); perspective: 500px; }
+.hall-pin { flex-shrink: 0; width: 3.5rem; height: 5.2rem; padding: .3rem; border-radius: .9rem; opacity: .6; transform: rotateX(18deg) scale(.88); transition: transform .35s cubic-bezier(.3, 1.6, .5, 1), opacity .3s; }
+.hall-pin img { width: 100%; height: 100%; object-fit: contain; }
+.hall-on { opacity: 1; transform: translateY(-.4rem) scale(1.12); background: rgb(255 255 255 / .16); box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 4px 0 rgb(0 0 0 / .4), 0 0 22px var(--gem); }

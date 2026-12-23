@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { part } from '../../skins/runtime';
 import { cx } from '../../ui';
 import { plainRank } from './speakers';
 import './badge.css';
@@ -10,15 +11,19 @@ const FILES: Record<string, string> = {
   皇冠大使: '23皇冠大使', 創辦人皇冠大使: '24創辦人皇冠大使'
 };
 
+/** 全部 24 個獎銜，由低到高。 */
+export const BADGES = Object.keys(FILES);
+/** 獎章圖的網址；沒有對應獎章是 undefined。 */
+export const badgeUrl = (rank: string) => { const file = FILES[plainRank(rank)]; return file && `/media/badge/${encodeURIComponent(`${file}.png`)}`; };
+
 /** 講師的獎章。沒有對應獎章的獎銜不顯示。48px 以上會發光，小圖保持安靜。 */
-export function RankBadge({ rank, size = 48, className }: { rank: string; size?: number; className?: string }) {
+export const RankBadge = part('RankBadge', function FlatRankBadge({ rank, size = 48, className }) {
   const [broken, setBroken] = useState(false);
-  const file = FILES[plainRank(rank)];
-  if (!file || broken) return null;
-  const src = `/media/badge/${encodeURIComponent(`${file}.png`)}`;
+  const src = badgeUrl(rank);
+  if (!src || broken) return null;
   return (
     <span className={cx('rank-badge', size >= 48 && 'rank-badge-glow', className)} style={{ width: size, height: size, '--badge': `url("${src}")` } as React.CSSProperties}>
       <img src={src} alt={`${plainRank(rank)}獎章`} width={size} height={size} loading="lazy" decoding="async" onError={() => setBroken(true)} />
     </span>
   );
-}
+});

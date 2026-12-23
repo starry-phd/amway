@@ -12,11 +12,23 @@ export const FONT_ZOOMS = [1, 1.1, 1.2, 1.3, 1.4];
 
 // 沿用舊版的儲存位置，大家原本選好的主題和字級不會跑掉。
 const legacyPalette = () => { try { return localStorage.getItem('sq_light_palette_v1') || 'rose'; } catch { return 'rose'; } };
+const systemDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 export const theme = createStore({
   palette: saved.get('echo_palette', legacyPalette()),
-  dark: saved.get<boolean | null>('echo_dark', null) ?? matchMedia('(prefers-color-scheme: dark)').matches,
+  dark: document.documentElement.classList.contains('dark'), // boot.js 已經看過設定、介面和系統
   zoom: saved.get('echo_zoom', 1)
 });
+
+/** 目前這款介面的底色；平面版沒有指定，就用主題顏色。 */
+let paint: { light: string; dark: string } | undefined;
+let dressed = false;
+/** 換介面時：底色跟著換；沒自己選過深淺色的人，用這款介面建議的。 */
+export function followSkin(id: string, wanted: { paint?: typeof paint; dark?: boolean }) {
+  paint = wanted.paint;
+  dressed = true;
+  theme.set({ dark: saved.get<boolean | null>('echo_dark', null) ?? wanted.dark ?? systemDark() });
+  saved.set('echo_paint', { skin: id, light: paint?.light, dark: paint?.dark, wantsDark: wanted.dark }); // 給 boot.js，下次打開不會先閃一下別的顏色
+}
 
 export function applyTheme() {
   const { palette, dark, zoom } = theme.get();
@@ -25,7 +37,8 @@ export function applyTheme() {
   root.classList.toggle('dark', dark);
   root.style.setProperty('--brand', color);
   root.style.setProperty('--font-zoom', String(zoom));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b0e18' : color);
+  if (dressed) root.style.background = (dark ? paint?.dark : paint?.light) || '';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? paint?.dark || '#0b0e18' : paint?.light || color);
 }
 theme.subscribe(applyTheme);
 

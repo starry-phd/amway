@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { queryClient, keys } from '../core/query';
 import { createStore } from '../core/store';
+import { cue } from '../skins/cue';
 import type { SessionInfo } from '../../shared/types';
 import { Button, Sheet, cx } from './index';
 
@@ -15,6 +16,7 @@ function show(kind: Toast['kind'], message: ReactNode, action?: Toast['action'])
   const seconds = queryClient.getQueryData<SessionInfo>(keys.session)?.settings.toastSeconds || 2;
   const toast: Toast = { id: next++, kind, message, action, ms: Math.max(kind === 'error' || action ? 5000 : 2200, seconds * 1000) };
   feedback.set(state => ({ toasts: [...state.toasts.slice(-2), toast] }));
+  cue(kind);
   setTimeout(() => dismiss(toast.id), toast.ms);
 }
 
@@ -47,7 +49,7 @@ export function FeedbackHost() {
         {toasts.map(({ id, kind, message, action, ms }) => {
           const Icon = ICONS[kind];
           return (
-            <div key={id} role={kind === 'error' ? 'alert' : 'status'} className={cx('pointer-events-auto relative flex max-w-md animate-rise items-center gap-3 overflow-hidden rounded-2xl py-3 pl-4 pr-2 font-medium shadow-float', kind === 'reward' ? 'bg-brand text-white' : 'bg-[#1b2233] text-white')}>
+            <div key={id} role={kind === 'error' ? 'alert' : 'status'} className={cx(`ui-toast ui-toast-${kind} pointer-events-auto relative flex max-w-md animate-rise items-center gap-3 overflow-hidden rounded-2xl py-3 pl-4 pr-2 font-medium shadow-float`, kind === 'reward' ? 'bg-brand text-white' : 'bg-[#1b2233] text-white')}>
               <Icon className={cx('size-6 shrink-0', kind === 'error' ? 'text-[#ff9d96]' : kind === 'reward' ? 'text-[#ffe08a]' : 'text-[#7fe0b3]')} aria-hidden />
               <span className="min-w-0 flex-1 whitespace-pre-line">{message}</span>
               {action && <button type="button" className="min-h-11 rounded-full px-3 font-bold underline underline-offset-4" onClick={() => { dismiss(id); action.run(); }}>{action.label}</button>}

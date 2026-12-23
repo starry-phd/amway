@@ -1,11 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Telescope } from 'lucide-react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
-import { Redirect, Route, Switch, useLocation } from 'wouter';
+import { Redirect, Route, Router, Switch, useLocation, type AroundNavHandler } from 'wouter';
 import { LoginSheet, completeRedirectLogin, silentLogin } from './core/login';
 import { to } from './core/links';
 import { queryClient, useSession } from './core/query';
 import { Shell } from './shell/Shell';
+import { FirstChoice } from './skins/FirstChoice';
+import { skin } from './skins/runtime';
 import { Button, ButtonLink, Empty, Page, Spinner } from './ui';
 import { FeedbackHost } from './ui/feedback';
 import { Lucky } from './features/lucky/Lucky';
@@ -33,6 +35,7 @@ const pages: [path: string, page: ReturnType<typeof lazy>][] = [
   [to.install, lazy(() => import('./features/about/Install'))],
   [to.studio, lazy(() => import('./features/studio/Studio'))],
   ['/studio/:id', lazy(() => import('./features/studio/TrackForm'))],
+  [to.settings, lazy(() => import('./features/settings/Settings'))],
   [to.manage, lazy(() => import('./features/manage/Manage'))],
   ['/manage/:section', lazy(() => import('./features/manage/Manage'))]
 ];
@@ -100,10 +103,18 @@ function Routes() {
         </Suspense>
       </Boundary>
       <Lucky open={lucky} onClose={() => setLucky(false)} />
+      <FirstChoice />
     </Shell>
   );
 }
 
+/** 換頁先交給目前這款介面，它可以加上轉場。同一頁只改搜尋條件時不用。 */
+const aroundNav: AroundNavHandler = (navigate, path, options) => {
+  const travel = skin.get().module.aroundNav;
+  if (travel && !options?.replace && new URL(path, location.href).pathname !== location.pathname) travel(navigate, path, options);
+  else navigate(path, options);
+};
+
 export function App() {
-  return <QueryClientProvider client={queryClient}><Routes /><LoginSheet /><FeedbackHost /></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><Router aroundNav={aroundNav}><Routes /></Router><LoginSheet /><FeedbackHost /></QueryClientProvider>;
 }

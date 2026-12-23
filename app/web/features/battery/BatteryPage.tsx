@@ -6,6 +6,7 @@ import { formatBatteries } from '../../../shared/battery';
 import { relativeTime } from '../../../shared/time';
 import { to } from '../../core/links';
 import { Button, Card, Empty, ErrorNote, Page, Spinner, Tabs, cx } from '../../ui';
+import { part } from '../../skins/runtime';
 import { MembersOnly } from '../me/MembersOnly';
 import { GiftSheet } from './GiftSheet';
 import { useBatteries, useBatteryHistory, useRules } from './data';
@@ -28,10 +29,12 @@ export default function BatteryPage() {
   );
 }
 
+const BatteryArt = part('BatteryArt', () => <BatteryCharging aria-hidden className="absolute -right-6 -top-6 size-40 text-white/10" />);
+
 function Balance({ data, onGift }: { data: BatteryOverview; onGift: () => void }) {
   return (
-    <section className="relative overflow-clip rounded-[var(--radius-card)] bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_78%,#101532)] to-[#101532] p-6 text-white shadow-float">
-      <BatteryCharging aria-hidden className="absolute -right-6 -top-6 size-40 text-white/10" />
+    <section className="battery-hero relative overflow-clip rounded-[var(--radius-card)] bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_78%,#101532)] to-[#101532] p-6 text-white shadow-float">
+      <BatteryArt amount={data.balance} />
       <p className="font-semibold text-white/80">目前有</p>
       <p className="flex items-baseline gap-2"><span className="text-5xl font-bold tabular-nums">{formatBatteries(data.balance)}</span><span className="text-xl">顆電池</span></p>
       <div className="mt-4 flex flex-wrap items-center gap-3">

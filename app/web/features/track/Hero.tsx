@@ -5,7 +5,8 @@ import { minutesLabel } from '../../../shared/time';
 import type { TrackDetail } from '../../../shared/types';
 import { to } from '../../core/links';
 import { SaveOffline } from '../../player/SaveOffline';
-import { Chip, Cover, cx, Stars } from '../../ui';
+import { Artwork } from '../../player/Artwork';
+import { Chip, cx, Stars } from '../../ui';
 import { homeLink } from '../home/filters';
 import { rate, toggleFavorite, toggleLike } from '../shared/actions';
 import { CardSheet } from '../share/card/CardSheet';
@@ -23,13 +24,12 @@ function Action({ icon: Icon, active, label, onClick, children }: { icon: Lucide
 export function Hero({ track }: { track: TrackDetail }) {
   const [card, setCard] = useState(false);
   return (
-    <section className="dark relative isolate overflow-clip rounded-[1.75rem] bg-[#101532] text-ink shadow-float">
+    <section className="track-hero dark relative isolate overflow-clip rounded-[1.75rem] bg-[#101532] text-ink shadow-float">
       {track.thumb && <img src={track.thumb} alt="" className="absolute inset-0 -z-20 size-full scale-125 object-cover opacity-45 blur-3xl" />}
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-[#101532]/55 to-[#101532]/95" />
       <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-10 lg:p-9">
         <div className="relative mx-auto w-60 max-w-full self-center sm:w-72 lg:w-full">
-          {[1.1, 2.2].map(size => <span key={size} aria-hidden style={{ inset: `-${size}rem` }} className="absolute rounded-[2.75rem] border border-white/10" />)}
-          <Cover track={track} full eager className="relative rounded-3xl shadow-float" />
+          <Artwork track={track} place="page" />
         </div>
         <div className="grid min-w-0 grid-cols-1 content-start gap-5">
           <div className="text-center lg:text-left">
@@ -44,7 +44,7 @@ export function Hero({ track }: { track: TrackDetail }) {
                 {track.speakers.map((name, i) => <Fragment key={name}>{i > 0 && '、'}<Link href={to.speaker(name)} className="inline-flex min-h-11 items-center text-brand-ink underline decoration-white/30 underline-offset-[6px]">{name}</Link></Fragment>)}
                 {track.speakerRank && <span className="ml-2 font-medium text-muted">{track.speakerRank}</span>}
               </p>
-              <RankBadge rank={track.speakerRank} size={52} />
+              <RankBadge rank={track.speakerRank} size={52} zoom />
             </div>
             <p className="mt-1 flex flex-wrap items-center justify-center gap-x-4 text-muted lg:justify-start">
               <span>{minutesLabel(track.duration)}</span>

@@ -1,0 +1,23 @@
+import { lazy } from 'react';
+import type { SkinInfo } from './types';
+
+/**
+ * 所有介面都在這裡登記，選擇畫面和設定頁會自動列出來。
+ * 要新增一款：照 README.md 建一個資料夾，再加一筆。
+ */
+export const SKINS: readonly SkinInfo[] = [
+  {
+    id: 'cosmos', name: '3D 星際', tag: '全新', slogan: '飛進銀河裡聽演講。立體翻牌、會轉的獎章，有音效和震動。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./cosmos/Preview')), load: () => import('./cosmos/index')
+  },
+  {
+    id: 'flat', name: '平面經典', slogan: '原本的樣子。乾淨、安靜，舊手機也很順。',
+    Preview: lazy(() => import('./flat/Preview')), load: () => import('./flat/index')
+  }
+];
+
+/** 還沒選過的人先看到這一款。 */
+export const DEFAULT_SKIN = 'cosmos';
+/** 載入失敗時退回這一款，它不需要額外的檔案。 */
+export const BASE_SKIN = 'flat';

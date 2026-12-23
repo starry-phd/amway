@@ -1,4 +1,4 @@
-import { BadgeCheck, BatteryCharging, ChevronRight, Heart, History, Hourglass, IdCard, LogOut, MonitorSmartphone, Pencil, UsersRound, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BatteryCharging, Boxes, ChevronRight, Heart, History, Hourglass, IdCard, LogOut, MonitorSmartphone, Pencil, UsersRound, type LucideIcon } from 'lucide-react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
 import { ROLE_NAMES } from '../../../shared/options';
@@ -7,7 +7,8 @@ import { api } from '../../core/api';
 import { to } from '../../core/links';
 import { logout } from '../../core/login';
 import { refreshAll, useMe } from '../../core/query';
-import { Appearance } from '../../shell/Shell';
+import { SKINS } from '../../skins/registry';
+import { skin } from '../../skins/runtime';
 import { Avatar, Button, ButtonLink, Card, Page } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { LearningSummary } from '../history/LearningSummary';
@@ -18,6 +19,7 @@ import { useProfile } from './profile';
 export default function Me() {
   const me = useMe();
   const profile = useProfile().data;
+  const current = skin.use(state => state.id);
   return (
     <Page title="我的" hideTitle={Boolean(me)}>
       <MembersOnly reason="登入後，收聽進度、收藏和電池都在這裡">
@@ -33,7 +35,7 @@ export default function Me() {
             </nav>
             <LearningSummary />
             {profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
-            <Card title="外觀"><Appearance /></Card>
+            <nav aria-label="設定" className="card overflow-hidden"><Row href={to.settings} icon={Boxes} value={SKINS.find(({ id }) => id === current)?.name}>介面設定</Row></nav>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" icon={LogOut} className="flex-1" onClick={() => void logout().catch(toast.error)}>登出</Button>
               <Button variant="ghost" icon={MonitorSmartphone} className="flex-1" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>

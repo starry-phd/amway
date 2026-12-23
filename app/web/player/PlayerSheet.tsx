@@ -6,7 +6,8 @@ import { to } from '../core/links';
 import { keys, queryClient, useTracks } from '../core/query';
 import { toggleFavorite, toggleLike } from '../features/shared/actions';
 import { afterSheet } from '../features/shared/urlState';
-import { Cover, Sheet, Switch, cx } from '../ui';
+import { Sheet, Switch, cx } from '../ui';
+import { Artwork } from './Artwork';
 import { expand, neighbour, playNeighbour, player, RATES, setAutoNext, setRate, setSleep, skip, toggle } from './engine';
 import { SaveOffline } from './SaveOffline';
 import { SeekBar } from './SeekBar';
@@ -65,8 +66,7 @@ function Now({ track: started }: { track: Track }) {
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-[15rem_1fr] sm:gap-x-8">
       <div className="grid content-start justify-items-center gap-4 text-center">
         <span className="relative w-full max-w-56 sm:max-w-none">
-          <span aria-hidden className={cx('absolute -inset-3 rounded-[2.2rem] bg-[var(--glow)] blur-xl transition duration-700', playing ? 'opacity-100' : 'opacity-40')} />
-          <Cover track={track} full eager className="relative rounded-[1.75rem] shadow-float" />
+          <Artwork track={track} place="player" />
         </span>
         <div className="w-full">
           <Link href={page} onClick={event => { event.preventDefault(); expand(false); afterSheet(() => go(page)); }} className="inline-flex min-h-11 items-center gap-1 text-xl font-bold leading-snug"><span className="line-clamp-2 text-balance">{track.title}</span><ChevronRight className="size-5 shrink-0 text-muted" aria-hidden /></Link>
@@ -78,7 +78,7 @@ function Now({ track: started }: { track: Track }) {
         {error && <p role="status" className={cx('text-center font-medium', status === 'error' ? 'text-bad' : 'text-muted')}>{error}</p>}
         <div className="flex items-center justify-between sm:justify-center sm:gap-3">
           <Skip seconds={-30} /><Skip seconds={-10} />
-          <button type="button" onClick={toggle} aria-label={playing || status === 'loading' ? '暫停' : '播放'} className="grid size-20 place-items-center rounded-full bg-brand text-white shadow-[0_14px_30px_-12px_var(--glow)] transition active:scale-95">
+          <button type="button" onClick={toggle} aria-label={playing || status === 'loading' ? '暫停' : '播放'} className="play-orb grid size-20 place-items-center rounded-full bg-brand text-white shadow-[0_14px_30px_-12px_var(--glow)] transition active:scale-95">
             {status === 'loading' ? <LoaderCircle className="size-9 animate-spin" aria-hidden /> : playing ? <Pause className="size-9" fill="currentColor" aria-hidden /> : <Play className="size-9 translate-x-0.5" fill="currentColor" aria-hidden />}
           </button>
           <Skip seconds={10} /><Skip seconds={30} />
