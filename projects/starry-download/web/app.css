@@ -295,7 +295,8 @@ img { display: block; }
   .hero::before { display: none; }
   .intro ul { grid-template-columns: 1fr 1fr; }
   .intro li:last-child { grid-column: 1 / -1; }
-  .platforms { display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; }
+  .platforms { display: grid; grid-template-columns: repeat(8, minmax(0, 34px)); justify-content: space-between; }
+  .platforms img { display: block; width: 100%; height: auto; }
   .task:only-child { grid-template-columns: 1fr; }
   .task:only-child .dock-actions { grid-area: 3 / 1; justify-content: flex-start; }
   .task:only-child .rail { margin-bottom: 14px; }
@@ -308,8 +309,8 @@ img { display: block; }
 /* 設定頁 */
 .settings { max-width: 860px; margin: 0 auto; padding: 24px 14px 60px; }
 .settings h1 { margin-bottom: 18px; font-size: 38px; font-weight: 800; }
-.settings #settings { display: grid; gap: 18px; }
-.box { display: grid; gap: 14px; min-width: 0; padding: 22px; border-radius: 30px; background: var(--card); box-shadow: var(--shadow); }
+.settings #settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; padding: 22px; border-radius: 30px; background: var(--card); box-shadow: var(--shadow); }
 .box h2 { font-size: 23px; font-weight: 800; }
 .box h3 { margin-top: 8px; font-size: 18px; font-weight: 800; }
 .box form input { flex: 1 1 220px; width: auto; min-width: 0; }
