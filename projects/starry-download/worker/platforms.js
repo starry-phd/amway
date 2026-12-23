@@ -3,7 +3,7 @@ import {HttpError, json, readJson} from './http.js';
 import {countedBody, eventStream, openVideo, progress, readCover} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata} from './youtube.js';
-import {hashtag} from '../web/js/hashtag.js';
+import {hashtag} from './hashtag.js';
 
 const MB = 1024 * 1024;
 const NAMES = {gjw: '乾淨世界', facebook: 'Facebook 粉專', odysee: 'Odysee'};

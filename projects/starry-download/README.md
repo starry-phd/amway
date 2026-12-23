@@ -35,7 +35,7 @@
 ## 權限
 
 - 解析、下載、分享、裁切、字幕、播放清單、回報：任何人都能使用。每個 IP 每分鐘最多 40 次解析與下載（`wrangler.jsonc` 的 `LIMITER`）。
-- 紀錄與收藏：未登入存在瀏覽器，登入後存在帳號。
+- 紀錄與收藏：未登入存在瀏覽器，登入後存在帳號。每下載或上傳一次就是一筆，不合併；抓取時先存一筆，第一個下載或上傳會補在同一筆上。存不進帳號的先留在裝置上，下次開啟再補送。
 - API 金鑰：擁有者在 `/settings` 產生，其他 App 帶 `Authorization: Bearer` 就擁有和擁有者相同的權限（不限次數、開放 CORS）；只有管理金鑰必須親自登入。完整串接說明在 `web/js/apidoc.js`。
 - 上傳到各平台、處理回報：只限 `worker/session.js` 的 `OWNER_EMAIL`。這兩項會動到擁有者自己的頻道與資料，不可開放。
 
@@ -68,7 +68,7 @@
 - 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
   - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制）。
-  - Facebook：Graph API 的 `video_lists` 只能讀取，改在貼文最後加上標籤（`web/js/hashtag.js`，去掉名稱裡的符號）。
+  - Facebook：Graph API 的 `video_lists` 只能讀取，改在貼文最後加上標籤（`worker/hashtag.js`，去掉名稱裡的符號）。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
 - Facebook 授權只要求 `pages_show_list`、`pages_read_engagement`、`pages_manage_posts`；Meta 應用程式沒有加上其中任何一個就會顯示「Invalid Scopes」。
@@ -82,7 +82,8 @@
 
 - `web/js/platforms.js` 的 `capturedUrl` 轉成 `影片網址#key=…&title=…&cover=…&formats=…`，之後的流程與一般連結相同。
 - `server/wechat_capture.py` 只接受微信影片網域，逐一量出原始版本（只留 `encfilekey` 與 `token`）和清單中的每個畫質，挑最高且不超過 512 MB 的；下載後用 ISAAC64 解開前 128 KB。
-- 這種網址會過期且帶有授權：不寫進說明、下載紀錄、收藏、回報或欄位存檔。
+- 這種網址會過期且帶有授權：不寫進說明、收藏、回報或欄位存檔；下載紀錄只留標題與時間。
+- 給使用者看的操作步驟在 `/settings`。
 
 支援 `https://weixin.qq.com/sph/...`。以騰訊元寶登入解析，登入 Cookie 存在 Worker Secret `YUANBAO_COOKIE`，只會送給騰訊元寶官方 API。出現「騰訊元寶登入已過期」時，重新登入元寶並更新這個 Secret，再等容器休眠（約 2 分鐘沒有人使用）後重新啟動就會生效。
 

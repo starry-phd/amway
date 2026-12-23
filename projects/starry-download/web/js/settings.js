@@ -88,6 +88,19 @@ function platformSection() {
         h('li', {}, '回來重新連接，同意時勾選要上傳的粉絲專頁。'))));
 }
 
+/** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
+function sharperSection() {
+  return h('section', {className: 'box'}, h('h2', {}, '視頻號更高畫質'),
+    h('p', {}, '分享連結只拿得到微信網頁版的畫質。用自己的電腦可以取得微信 App 裡的版本：'),
+    h('ol', {className: 'steps'},
+      h('li', {}, '在電腦安裝微信，以及免費工具 ', h('a', {href: 'https://github.com/putyy/res-downloader/releases', target: '_blank', rel: 'noopener'}, 'res-downloader'), '。'),
+      h('li', {}, '打開 res-downloader，按「开启抓取」。'),
+      h('li', {}, '用電腦版微信打開這支影片，播放幾秒。'),
+      h('li', {}, '回到 res-downloader，在這支影片的「更多操作」選「复制数据」（不是「复制链接」）。'),
+      h('li', {}, '回到繁星捕手首頁按「貼上」，就會用微信提供的最高畫質。')),
+    h('p', {className: 'warn'}, 'res-downloader 會在電腦安裝一張憑證，開啟抓取時看得到這台電腦的上網內容。只在自己的電腦使用，複製完就按「关闭抓取」。'));
+}
+
 function apiSection() {
   let key = KEY_PLACEHOLDER;
   const docs = h('pre', {className: 'code', tabIndex: 0});
@@ -186,7 +199,7 @@ function detailsSection() {
 
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [platformSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [platformSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
 if (location.hash === '#platforms') $('#platforms')?.scrollIntoView();

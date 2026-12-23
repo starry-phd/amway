@@ -232,13 +232,47 @@ test('history and favorites are kept per member', async () => {
   await add({list: 'favorites', url, title: '收藏'});
   assert.equal((await add({list: 'favorites', url: 'javascript:alert(1)'})).status, 400);
   let library = await (await call('/api/library', {user: MEMBER})).json();
-  assert.deepEqual(library.history.map(({title, thumbnail}) => [title, thumbnail]), [['新', '']]);
+  assert.deepEqual(library.history.map(({kind, title, thumbnail}) => [kind, title, thumbnail]).sort(), [['audio', '新', ''], ['video', '新', '']]);
   assert.equal(library.favorites.length, 1);
   assert.deepEqual((await (await call('/api/library', {user: OWNER})).json()).history, []);
   assert.equal((await call('/api/library')).status, 401);
   await call('/api/library', {method: 'DELETE', body: {list: 'favorites', url}, user: MEMBER});
   library = await (await call('/api/library', {user: MEMBER})).json();
   assert.equal(library.favorites.length, 0);
+});
+
+test('every download and upload stays as its own record', async () => {
+  const {call} = await setup();
+  const url = 'https://weixin.qq.com/sph/a';
+  const send = (body, method = 'POST', user = MEMBER) => call('/api/library', {method, body: {list: 'history', url, title: '影片', ...body}, user});
+  const read = async (query = '', user = MEMBER) => (await call(`/api/library${query}`, {user})).json();
+  const id = crypto.randomUUID();
+  const start = Date.now() - 1000000;
+  await send({id, kind: 'grab', thumbnail: 'https://x.com/t.jpg', createdAt: start});
+  await send({id, kind: 'upload', quality: 'YouTube、Odysee', createdAt: start + 5});
+  // 晚到或重送的抓取不能蓋掉上傳，別人也不能改這一筆。
+  await send({id, kind: 'grab', createdAt: start});
+  await send({id, kind: 'video', createdAt: start + 9}, 'POST', OWNER);
+  let {history, more} = await read();
+  assert.deepEqual(history, [{id, url, kind: 'upload', quality: 'YouTube、Odysee', createdAt: start + 5, title: '影片', thumbnail: 'https://x.com/t.jpg'}]);
+  assert.equal(more, false);
+  assert.deepEqual((await read('', OWNER)).history, []);
+
+  for (let n = 1; n <= 120; n++) await send({id: crypto.randomUUID(), kind: 'video', createdAt: start + 1000 + n});
+  ({history, more} = await read());
+  assert.deepEqual([history.length, more, history[0].createdAt], [100, true, start + 1120]);
+  const older = await read(`?before=${history.at(-1).createdAt}`);
+  assert.equal(older.more, false);
+  assert.equal(new Set([...history, ...older.history].map(item => item.id)).size, 121);
+
+  // 一次只刪一筆，而且只能刪自己的；沒有指定時間或時間在未來時，以伺服器時間為準。
+  await send({id}, 'DELETE', OWNER);
+  assert.equal((await read(`?before=${start + 5}`)).history.length, 1);
+  await send({id}, 'DELETE');
+  assert.equal((await read(`?before=${start + 5}`)).history.length, 0);
+  assert.equal((await read()).history.length, 100);
+  await send({kind: 'cover', createdAt: Date.now() + 9e9});
+  assert.ok((await read()).history[0].createdAt <= Date.now());
 });
 
 test('reports work without login, are rate limited, and can be resolved', async () => {

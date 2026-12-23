@@ -116,7 +116,7 @@ POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
 ## 紀錄、收藏與回報
-GET    /api/library          → 下載紀錄與收藏
+GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁
 POST   /api/reports          {"url", "note"} 回報無法下載的連結
 GET    /api/reports          → 所有回報
 

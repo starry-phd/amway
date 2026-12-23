@@ -1,30 +1,12 @@
 /** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Facebook 粉專。 */
 import {api, apiStream} from './api.js';
-import {h, icon, publishedText, size, toast} from './dom.js';
-import {hashtag} from './hashtag.js';
+import {h, icon, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
 
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const SAVED = 'youtube';
 const PINS = 'youtube-pins';
 const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
-// 各平台能做到的隱藏程度不同，選的時候就說清楚。
-const MEANING = {
-  private: {youtube: 'YouTube 私人', gjw: '乾淨世界存成私人草稿', odysee: 'Odysee 私人', facebook: 'FB 粉專存成草稿'},
-  unlisted: {youtube: 'YouTube 有連結才看得到', gjw: '乾淨世界有連結才看得到', odysee: 'Odysee 有連結才看得到', facebook: 'FB 粉專存成草稿'},
-  public: {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'},
-};
-
-/** 選好的播放清單在每個平台會怎麼處理。 */
-function playlistMeaning(names, privacy, title) {
-  const odysee = names.includes('odysee');
-  const joins = names.filter(name => ['youtube', 'gjw'].includes(name) || (name === 'odysee' && privacy === 'public'));
-  return [
-    joins.some(name => name !== 'youtube') && `${joins.map(name => PLATFORMS[name]).join('、')} 都會放進這個清單，其他平台沒有同名清單會自動建立`,
-    odysee && (privacy === 'public' ? 'Odysee 的播放清單一定是公開的' : 'Odysee 只有「公開」的影片能放進播放清單'),
-    names.includes('facebook') && (hashtag(title) ? `FB 粉專不開放加入清單，改在貼文加上 ${hashtag(title)}` : 'FB 粉專不開放加入清單，需要手動加入'),
-  ].filter(Boolean).join('。');
-}
 let status;
 let others;
 let showPins = () => {};
@@ -32,11 +14,10 @@ let showPins = () => {};
 const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
 const today = () => { const now = new Date(); return new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
-function field(label, control, hint) {
-  return h('label', {className: 'field'}, h('span', {}, label), control, hint && h('small', {}, hint));
-}
+const field = (label, control) => h('label', {className: 'field'}, h('span', {}, label), control);
 
-export function youtubePanel(url, info) {
+/** 上傳成功時呼叫 onUploaded(平台名稱)。 */
+export function youtubePanel(url, info, onUploaded) {
   const body = h('div', {}, h('p', {className: 'hint'}, '正在讀取你的頻道…'));
   const head = h('header', {className: 'yt-head'}, h('h3', {}, '上傳到我的平台'));
   const panel = h('section', {className: 'youtube'}, head, body);
@@ -48,7 +29,7 @@ export function youtubePanel(url, info) {
       const [channel, platforms] = await Promise.all([status, others]);
       if (channel.connected) {
         moveOldPins(channel);
-        const {node, submit} = form(url, info, channel, platforms);
+        const {node, submit} = form(url, info, channel, platforms, onUploaded);
         head.append(submit);
         return body.replaceChildren(node);
       }
@@ -88,8 +69,8 @@ async function refreshPins() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshPins(); });
 
-/** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。選擇改變時呼叫 onChange(清單名稱)。 */
-function playlistPicker(channel, initial, note, onChange) {
+/** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。 */
+function playlistPicker(channel, initial) {
   const select = h('select', {'aria-label': '所有播放清單'});
   const pinned = h('div', {className: 'pins', role: 'radiogroup', 'aria-label': '釘選的播放清單'});
   const pin = h('button', {className: 'btn small', type: 'button'});
@@ -116,7 +97,6 @@ function playlistPicker(channel, initial, note, onChange) {
     }
     pinned.querySelectorAll('input').forEach(input => { input.checked = input.value === select.value; });
     pinned.hidden = !items.length;
-    onChange(select.value && select.selectedOptions[0].textContent);
     pin.hidden = !select.value;
     pin.replaceChildren(icon('pin'), ids.includes(select.value) ? '取消釘選' : '釘選這個清單');
   };
@@ -161,7 +141,7 @@ function playlistPicker(channel, initial, note, onChange) {
   name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); create.click(); } };
   fill(initial);
   draw();
-  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, note, h('div', {className: 'row'}, pin, add), creator)};
+  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, h('div', {className: 'row'}, pin, add), creator)};
 }
 
 /** 要上傳到哪些平台。已連接的預設全選，沒連接的給連接入口。 */
@@ -179,18 +159,14 @@ function targetPicker(platforms, off, onChange) {
   };
 }
 
-function form(url, info, channel, platforms) {
+function form(url, info, channel, platforms, onUploaded) {
   const draft = info.youtube;
   const last = saved();
   const title = h('input', {type: 'text', required: true, maxLength: 100, value: draft.title});
   const useTechnical = h('input', {type: 'checkbox', checked: last.withTechnical === true});
   const description = h('textarea', {rows: 12, value: [draft.caption, draft.notes, useTechnical.checked && draft.technical].filter(Boolean).join('\n\n')});
-  const room = h('small', {});
-  const measure = () => {
-    const used = new TextEncoder().encode(description.value).length;
-    room.textContent = used > 5000 ? `說明太長（${used}／5000 位元組），超過的部分上傳時會被截掉` : `已用 ${used}／5000 位元組`;
-    room.classList.toggle('bad', used > 5000);
-  };
+  const tooLong = h('p', {className: 'bad', role: 'status'}, '說明太長，超過的部分上傳時會被截掉');
+  const measure = () => { tooLong.hidden = new TextEncoder().encode(description.value).length <= 5000; };
   description.oninput = measure;
   useTechnical.onchange = () => {
     const text = description.value.replace(draft.technical, '').trimEnd();
@@ -200,42 +176,32 @@ function form(url, info, channel, platforms) {
   measure();
   const technicalField = draft.technical && h('label', {className: 'check'}, useTechnical, '說明最後附上技術資料');
   const tags = h('input', {type: 'text', value: draft.tags.join(', '), placeholder: '用逗號分開'});
-  const summary = h('p', {className: 'yt-summary', 'aria-live': 'polite'});
-  const playlistNote = h('small', {'aria-live': 'polite'});
-  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId, playlistNote, name => summary.replaceChildren(
-    ...(name ? ['上傳後加入播放清單：', h('strong', {}, name)] : ['這支影片不會加入播放清單'])));
-
+  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId);
   const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
-  const meaning = h('small', {className: 'meaning', 'aria-live': 'polite'});
-  const targets = targetPicker(platforms, last.off || [], () => explain());
+  const targets = targetPicker(platforms, last.off || [], () => refresh());
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
     h('input', {type: 'radio', name: 'privacy', value, checked: value === 'unlisted'}), h('span', {}, text)));
   const useCover = h('input', {type: 'checkbox', checked: last.cover !== false});
   const coverField = info.thumbnail && h('label', {className: 'yt-cover'},
     h('img', {src: info.thumbnail, alt: '封面預覽', referrerPolicy: 'no-referrer'}),
-    h('span', {}, h('b', {}, useCover, '同時設為各平台的封面'), h('small', {}, '使用平台提供的最大原圖')));
+    h('b', {}, useCover, '同時設為各平台的封面'));
   // 按鈕在右上角、表單之外；在欄位裡按 Enter 不會誤觸上傳。
   const submit = h('button', {className: 'btn coral', type: 'button', onclick: () => node.requestSubmit()}, '一鍵上傳');
-  const result = h('p', {className: 'hint', role: 'status'});
+  const result = h('p', {className: 'yt-result', role: 'status', hidden: true});
+  const say = text => { result.textContent = text; result.hidden = !text; };
 
   const node = h('form', {className: 'yt-form'},
-    h('div', {}, h('p', {className: 'hint'}, `頻道：${channel.channelName}`), summary, result),
-    targets.node, playlistField,
-    h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices, meaning),
-    coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), room, technicalField), field('標籤', tags),
-    field('拍攝日期（選填）', recordingDate, draft.recording_date && `已填入原發布日期：${publishedText(info.published_at)}`));
+    result, targets.node, h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices), playlistField,
+    coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), tooLong, technicalField), field('標籤', tags),
+    field('拍攝日期（選填）', recordingDate));
 
-  const explain = () => {
+  const refresh = () => {
     const names = targets.chosen();
-    const privacy = new FormData(node).get('privacy');
-    playlistField.hidden = summary.hidden = !names.some(name => name !== 'facebook');
-    playlistNote.textContent = playlist.value ? playlistMeaning(names, privacy, playlist.selectedOptions[0].textContent) : '';
+    playlistField.hidden = !names.some(name => name !== 'facebook');
     submit.disabled = !names.length;
-    const texts = names.map(name => MEANING[privacy][name]);
-    meaning.textContent = !names.length ? '請至少選一個平台' : privacy === 'public' ? `上傳後立即公開：${texts.join('、')}` : `${texts.join('、')}`;
   };
-  node.onchange = explain;
-  explain();
+  node.onchange = refresh;
+  refresh();
 
   node.onsubmit = async event => {
     event.preventDefault();
@@ -243,7 +209,7 @@ function form(url, info, channel, platforms) {
     if (!names.length) return;
     localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
-    result.textContent = '上傳中，請不要關閉這個頁面';
+    say('上傳中，請不要關閉這個頁面');
     const chosen = channel.playlists.find(item => item.id === playlist.value);
     const done = await upload(url, names, coverField && useCover.checked, {
       playlist: chosen && {title: chosen.title, privacy: chosen.privacy},
@@ -251,11 +217,12 @@ function form(url, info, channel, platforms) {
       privacy: new FormData(node).get('privacy'),
     });
     submit.disabled = false;
+    if (done.length) onUploaded(done.map(name => PLATFORMS[name]).join('、'));
     // 成功的取消勾選，再按一次只會補傳失敗的平台。
     const failed = names.filter(name => !done.includes(name));
     if (failed.length) done.forEach(name => targets.uncheck(name));
     submit.textContent = failed.length ? '一鍵上傳' : '再上傳一次';
-    result.textContent = !failed.length ? '這支影片已經上傳過了' : done.length ? `已完成：${done.map(name => PLATFORMS[name]).join('、')}。再按一次「一鍵上傳」只會補傳其他平台` : '';
+    say(failed.length && done.length ? `已完成：${done.map(name => PLATFORMS[name]).join('、')}。再按一次「一鍵上傳」只會補傳其他平台` : '');
   };
   return {node, submit};
 }

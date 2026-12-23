@@ -54,12 +54,6 @@ export function clock(seconds) {
   return hours ? `${hours}:${parts.join(':')}` : parts.join(':');
 }
 
-/** 原發布時間，伺服器已換成台灣時間，直接照字面顯示，不受裝置時區影響。 */
-export function publishedText(value) {
-  const [, year, month, day, time] = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/) || [];
-  return year ? `${year}年${+month}月${+day}日${time ? ` ${time}` : ''}` : '';
-}
-
 export function size(bytes) {
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }

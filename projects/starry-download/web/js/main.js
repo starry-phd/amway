@@ -121,5 +121,8 @@ if (shared) void ready.then(() => grab(shared));
 void ready.then(() => {
   $('#reports').hidden = $('#settings-link').hidden = !session.member?.isOwner;
   if (query.has('reports') && session.member?.isOwner) void openReportList(grab);
-  return setupLibrary(grab);
+  return setupLibrary(url => {
+    window.scrollTo({top: 0, behavior: 'smooth'});
+    void grab(url);
+  });
 });

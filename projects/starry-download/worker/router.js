@@ -23,7 +23,7 @@ async function session(request, env) {
 const API = {
   'GET /api/session': session,
   'POST /api/logout': logout,
-  'GET /api/library': async (request, env) => readLibrary(env, await requireMember(request, env)),
+  'GET /api/library': async (request, env) => readLibrary(request, env, await requireMember(request, env)),
   'POST /api/library': async (request, env) => addToLibrary(request, env, await requireMember(request, env)),
   'DELETE /api/library': async (request, env) => removeFromLibrary(request, env, await requireMember(request, env)),
   'POST /api/push': async (request, env) => subscribe(request, env, await requireMember(request, env)),

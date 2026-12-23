@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {explain, odyseeName, publish} from '../worker/platforms.js';
 import {RemoteError, tusUpload} from '../worker/tus.js';
-import {hashtag} from '../web/js/hashtag.js';
+import {hashtag} from '../worker/hashtag.js';
 
 const JOB = 'a'.repeat(32);
 const COVER = 'b'.repeat(32);

@@ -2,6 +2,7 @@
 import {api} from './api.js';
 import {dialog, h, toast} from './dom.js';
 import {fileUrl, run, save, track} from './jobs.js';
+import {record} from './library.js';
 
 export async function openPlaylist(url) {
   const body = h('div', {className: 'playlist'}, h('p', {className: 'hint'}, '正在讀取播放清單…'));
@@ -54,11 +55,13 @@ async function downloadAll(entries, choice, folder) {
       const request = {url: entry.url, kind: choice === 'audio' ? 'audio' : 'video', quality: choice === 'audio' ? 'best' : choice};
       const job = await run(request, percent => row.update((index + percent / 100) / entries.length * 100, place), handle);
       if (!job) break;
-      if (!folder) { save(job); continue; }
+      const keep = () => record(entry.url, {title: entry.title, platform: 'YouTube'}, request.kind, request.quality);
+      if (!folder) { save(job); keep(); continue; }
       const response = await fetch(fileUrl(job));
       if (!response.ok) throw new Error('檔案讀取失敗');
       const file = await folder.getFileHandle(`${String(index + 1).padStart(String(entries.length).length, '0')}-${job.filename}`, {create: true});
       await response.body.pipeTo(await file.createWritable());
+      keep();
     } catch { failed.push(entry.title); }
   }
   if (stopped) return row.stopped();

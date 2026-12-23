@@ -1,8 +1,8 @@
 /** 解析結果卡片：一個主要動作，其他選項排在旁邊。 */
 import {session} from './account.js';
-import {$, clock, h, icon, publishedText} from './dom.js';
+import {$, clock, h, icon} from './dom.js';
 import {canShareFiles, download} from './jobs.js';
-import {isFavorite, record, toggleFavorite} from './library.js';
+import {isFavorite, recordGrab, toggleFavorite} from './library.js';
 import {isTemporary, platformOf} from './platforms.js';
 import {openPlaylist} from './playlist.js';
 import {trimPanel} from './trim.js';
@@ -38,7 +38,7 @@ export function showResult(url, info) {
   const photos = info.media === 'image';
   const quality = qualityChips(info);
   const panels = h('div', {className: 'panels'});
-  const save = (kind, chosen) => { if (!isTemporary(url)) record(url, info, kind, chosen); };
+  const save = recordGrab(url, info);
   const get = async (kind, label, options, extra = {}) => {
     const chosen = kind === 'video' ? quality.value() : 'best';
     if (await download({url, kind, quality: chosen, ...extra}, `${label}：${info.title}`, options)) save(kind, chosen);
@@ -56,8 +56,8 @@ export function showResult(url, info) {
   const main = h('button', {className: 'btn sun big', type: 'button', onclick: () => get(photos ? 'image' : 'video', photos ? '照片' : '影片')},
     icon(photos ? 'image' : 'video'), photos ? `下載 ${count}照片` : '下載影片');
 
-  const coverButton = !photos && info.thumbnail && h('button', {className: 'btn big', type: 'button', title: '平台提供的最大原圖',
-    onclick: () => download({url, kind: 'cover'}, `封面圖：${info.title}`)}, icon('image'), '下載封面圖');
+  const coverButton = !photos && info.thumbnail && h('button', {className: 'btn big', type: 'button',
+    onclick: () => get('cover', '封面圖')}, icon('image'), '下載封面圖');
 
   /** 展開式選項：一次只開一個。 */
   const panelButton = (name, text, build) => {
@@ -91,26 +91,10 @@ export function showResult(url, info) {
     h('div', {className: 'meta'},
       h('div', {className: 'headline'}, h('p', {className: 'source'}, `${info.platform === 'WeChat' ? '微信視頻號' : info.platform}・${info.channel}`), heart),
       h('h2', {}, info.title),
-      info.published_at && h('p', {className: 'published'}, `原發布時間：${publishedText(info.published_at)}`),
-      info.resolution && h('p', {className: 'published'}, `微信提供的最高畫質：${info.resolution}`),
-      info.platform === 'WeChat' && !isTemporary(url) && sharperHelp(), quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
+      quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));
-  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info));
+  if (!photos && session.member?.isOwner && info.platform !== 'YouTube') section.prepend(youtubePanel(url, info, names => save('upload', names)));
   section.hidden = false;
-}
-
-/** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
-function sharperHelp() {
-  const link = (href, text) => h('a', {href, target: '_blank', rel: 'noopener'}, text);
-  return h('details', {className: 'sharper'}, h('summary', {}, '想要更高畫質？'),
-    h('p', {}, '分享連結只拿得到微信網頁版的畫質。用自己的電腦可以取得微信 App 裡的版本：'),
-    h('ol', {},
-      h('li', {}, '在電腦安裝微信，以及免費工具 ', link('https://github.com/putyy/res-downloader/releases', 'res-downloader'), '。'),
-      h('li', {}, '打開 res-downloader，按「开启抓取」。'),
-      h('li', {}, '用電腦版微信打開這支影片，播放幾秒。'),
-      h('li', {}, '回到 res-downloader，在這支影片的「更多操作」選「复制数据」（不是「复制链接」）。'),
-      h('li', {}, '回到這裡按「貼上」，就會用微信提供的最高畫質。')),
-    h('p', {className: 'warn'}, 'res-downloader 會在電腦安裝一張憑證，開啟抓取時看得到這台電腦的上網內容。只在自己的電腦使用，複製完就按「关闭抓取」。'));
 }
 
 function subtitlePanel(tracks, onDownload) {
@@ -121,9 +105,9 @@ function subtitlePanel(tracks, onDownload) {
     h('button', {className: 'btn sun', type: 'button', onclick: () => onDownload(select.value)}, '下載 SRT')));
 }
 
-/** 平台提供的每一個欄位，以及上傳時放進 YouTube 的哪裡。 */
+/** 平台提供的每一個欄位。 */
 function fieldsPanel(fields) {
   return h('div', {className: 'panel'}, h('h3', {}, `全部欄位（${fields.length}）`),
-    h('dl', {className: 'fill fields'}, fields.map(({key, label, value, youtube}) =>
-      h('div', {}, h('dt', {title: key}, label), h('dd', {}, value || '（沒有內容）', h('small', {}, `→ ${youtube}`))))));
+    h('dl', {className: 'fill fields'}, fields.map(({label, value}) =>
+      h('div', {}, h('dt', {}, label), h('dd', {}, value || '（沒有內容）')))));
 }
