@@ -221,7 +221,7 @@ export async function previewSource(request, env, member, id) {
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
-const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
+const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
 
 export async function addSource(request, env, ctx, member) {
   const input = await readJson(request);

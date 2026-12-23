@@ -143,14 +143,27 @@ export const unsaved = `FROM downloadstarry_sync_videos v
     LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
   WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND (COALESCE(f.fileId, '') = '' OR ${lower}) AND COALESCE(f.tries, 0) < ${TRIES}`;
 
-/** 同一時間只有一個執行在處理這個帳號。 */
-async function claim(env, id, lease, now = Date.now()) {
-  const {results} = await withDb(env, db => db.prepare('UPDATE downloadstarry_sync_sources SET leaseUntil = ? WHERE id = ? AND leaseUntil < ? RETURNING *').bind(now + lease, id, now).all());
-  return results[0];
+/**
+ * 同一時間只有一個執行在處理這個帳號。處理期間每分鐘續一次；整輪被 Cloudflare 中止時不會再續，三分鐘內就換下一輪接手
+ * （2026-12-24 用固定的 15 分鐘，被中止以後乾等了 13 分鐘）。
+ */
+const LEASE = 3 * MINUTE;
+async function hold(env, id, work) {
+  const lease = env.LEASE_MS || LEASE, now = Date.now(), db = env.STARRY_ID_DB;
+  let until = now + lease;
+  const {results: [row]} = await withDb(env, () => db.prepare('UPDATE downloadstarry_sync_sources SET leaseUntil = ? WHERE id = ? AND leaseUntil < ? RETURNING *').bind(until, id, now).all());
+  if (!row) return false;
+  const beat = setInterval(async () => {
+    const next = Date.now() + lease;
+    // 已經做完（改成 0）就不可以再鎖回去。
+    try { if ((await db.prepare('UPDATE downloadstarry_sync_sources SET leaseUntil = ? WHERE id = ? AND leaseUntil = ?').bind(next, id, until).run()).meta.changes) until = next; } catch (error) { console.error('lease not extended', error.message); }
+  }, lease / 3);
+  try { await work(row); } finally { clearInterval(beat); }
+  return true;
 }
 
 /** budget 是開始處理下一步的期限；正在上傳的那一支會做完。upload 為 false 時只讀清單。 */
-export async function tick(env, ctx, {budget = 8 * MINUTE, lease = 15 * MINUTE, only = '', upload = true} = {}) {
+export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = true} = {}) {
   const deadline = Date.now() + budget;
   const [,, {results}] = await withDb(env, db => db.batch([
     db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
@@ -167,16 +180,14 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, lease = 15 * MINUTE, 
     let idle = true;
     for (const [index, {id, changing}] of round.entries()) {
       const now = Date.now(), share = now + (deadline - now) / (round.length - index);
-      const row = await claim(env, id, lease);
-      if (!row) {
-        if (!only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
-        continue;
-      }
-      idle = false;
-      if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
-      const run = new Run(env, ctx, row, share);
-      await run.start(upload);
-      if (run.late) again.push({id, changing});
+      const mine = await hold(env, id, async row => {
+        idle = false;
+        if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
+        const run = new Run(env, ctx, row, share);
+        await run.start(upload);
+        if (run.late) again.push({id, changing});
+      });
+      if (!mine && !only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
     }
     round = again;
     if (idle && round.length) await pause(env.POLL_MS || 15000);

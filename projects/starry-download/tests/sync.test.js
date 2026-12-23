@@ -1541,6 +1541,26 @@ test('the description of a platform has what was chosen, and always the time it 
   assert.match(technical, /微信版本：xWR111[^]+作者上傳的原檔（微信不開放下載）：9×9・4\.8 MB/);
 });
 
+test('a run keeps its account while it works, and one that was killed is taken over soon', async () => {
+  w.connected.push('gdrive');
+  w.env.LEASE_MS = 60;
+  w.add(1);
+  const id = await add({perDay: 0, lists: false}), left = async () => (await w.rows('SELECT leaseUntil FROM downloadstarry_sync_sources'))[0].leaseUntil;
+  await w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 0');
+  let held = 0;
+  w.onJob = async () => { if (!held) { await new Promise(resolve => setTimeout(resolve, 200)); held = await left() - Date.now(); } };
+  await w.tick();
+  assert.ok(held > 0, '處理很久時還是鎖著，不會有另一輪來搶');
+  assert.equal(await left(), 0);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(await left(), 0, '做完以後不會又鎖回去');
+  // 被中止的那一輪沒有解鎖：過期以後就接手。
+  w.add(2);
+  await w.rows(`UPDATE downloadstarry_sync_sources SET leaseUntil = ${Date.now() + 40}, nextAt = 0, state = json_set(state, '$.relist', 1)`);
+  await w.tick();
+  assert.deepEqual([w.drive.videos().length, await left(), Boolean(id)], [2, 0, true]);
+});
+
 test('a saved file that is not the best version of WeChat is fetched again and replaced in place', async () => {
   w.connected.push('gdrive');
   w.add(1);
