@@ -3,6 +3,8 @@
   // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
   "name": "amway-download",
   "main": "worker/index.js",
+  // 部署前一定先跑測試，沒過就不會上線。其中 tests/d1.js 會擋下讀取量過大的資料庫查詢（2026-12-23 一條查詢一天讀了 85 億列）。
+  "build": {"command": "node --test tests/*.test.js"},
   // 網頁檔案由 Cloudflare 節點直接送出，不必等容器啟動；其餘路徑才進 Worker。
   "assets": {"directory": "./web"},
   "compatibility_date": "2026-10-10",

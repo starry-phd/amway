@@ -1,7 +1,7 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
-import {renameHome} from './drive.js';
+import {renameFolder} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
@@ -115,8 +115,8 @@ const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${l
 /** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
 const LENGTHS = [0, 60, 180, 600, 1e9];
 
-async function describe(env, row, now = Date.now()) {
-  const settings = settingsOf(row.settings), state = JSON.parse(row.state), {targets} = settings;
+async function describe(env, row, settings = settingsOf(row.settings), now = Date.now()) {
+  const state = JSON.parse(row.state), {targets} = settings;
   const has = (name, field) => `json_extract(v.done, '$.${name}.${field}') IS NOT NULL`;
   const uploaded = name => `SUM(${has(name, 'id')} OR ${has(name, 'before')}) AS ${name}_done`;
   const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, batches] = await withDb(env, db => db.batch([
@@ -199,10 +199,14 @@ export const readSource = answer;
 
 /** 換成這些設定會傳哪些影片，只計算、不儲存。 */
 export async function previewSource(request, env, member, id) {
-  const row = await owned(env, member, id), settings = cleanSettings((await readJson(request)).settings || {}, settingsOf(row.settings));
+  const row = await owned(env, member, id), input = await readJson(request), settings = cleanSettings(input.settings || {}, settingsOf(row.settings));
   requireRange(settings);
-  const {count, excluded, lists, batches, platforms} = await describe(env, {...row, settings: JSON.stringify(settings)});
-  return json({settings, count, excluded, lists, batches, platforms});
+  const {results} = await env.STARRY_ID_DB.prepare('SELECT listId, enabled FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id).all();
+  const enabled = new Map(results.map(list => [list.listId, Boolean(list.enabled)]));
+  for (const change of Array.isArray(input.changes) ? input.changes : []) if (enabled.has(change?.id) && typeof change.enabled === 'boolean') enabled.set(change.id, change.enabled);
+  const on = [...enabled].filter(([, chosen]) => chosen).map(([list]) => list);
+  const {count, excluded, lists, batches, platforms} = await describe(env, row, {...settings, on});
+  return json({settings, count, excluded, lists: lists.map(list => ({...list, enabled: enabled.get(list.id)})), batches, platforms});
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
@@ -220,7 +224,8 @@ export async function addSource(request, env, ctx, member) {
   const {results} = await withDb(env, db => db.prepare('SELECT channelId, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
   if (results.some(row => row.channelId === channelId)) throw new HttpError(409, '這個帳號已經加入了');
   // 名稱開頭相同，兩個帳號的資料夾與播放清單會混在一起。付費之前就擋下。
-  const taken = new Set(results.map(row => settingsOf(row.settings).prefix));
+  const taken = new Set(results.map(row => settingsOf(row.settings).prefix)), folders = new Set(results.map(row => homeOf(settingsOf(row.settings))));
+  if (settings.driveFolder && folders.has(settings.driveFolder)) throw new HttpError(400, `已經有帳號用「${settings.driveFolder}」這個雲端硬碟資料夾，請換一個`);
   if (settings.prefix && taken.has(settings.prefix)) {
     if (input.prefix !== undefined) throw new HttpError(400, `已經有帳號用「${settings.prefix}」當名稱開頭，請換一個`);
     settings.prefix = '';
@@ -232,7 +237,7 @@ export async function addSource(request, env, ctx, member) {
   if (!settings.prefix) { // 沒有取名時用帳號名稱
     const [name] = await toTraditional(env, [found.name]), base = text(`微信${name}`, 50);
     settings.prefix = base;
-    for (let number = 2; taken.has(settings.prefix); number++) settings.prefix = `${base} ${number}`;
+    for (let number = 2; taken.has(settings.prefix) || (!settings.driveFolder && folders.has(settings.prefix)); number++) settings.prefix = `${base} ${number}`;
   }
   const id = crypto.randomUUID();
   await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -248,14 +253,12 @@ const ACTIONS = {
 };
 
 /** 換了雲端硬碟的資料夾名稱，就把現有的資料夾改名。別的帳號也在用的資料夾不改。 */
-async function moveFolder(env, member, row, before, settings) {
-  const from = homeOf(before), to = homeOf(settings);
-  if (from === to || !JSON.parse(row.state).folder) return;
-  const {results} = await env.STARRY_ID_DB.prepare('SELECT settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, row.id).all();
-  if (results.some(other => homeOf(settingsOf(other.settings)) === from)) return;
-  try { await renameHome(env, from, to); } catch (error) {
-    console.error('folder not renamed', error);
-    throw new HttpError(502, '暫時改不了 Google 雲端硬碟的資料夾名稱，請稍後再試');
+/** 名稱不能和別的帳號相同，否則播放清單、資料夾分不出是誰的。 */
+async function requireOwnNames(env, member, id, before, next) {
+  const {results} = await withDb(env, db => db.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, id).all());
+  const others = results.map(row => ({name: row.name, prefix: settingsOf(row.settings).prefix, folder: homeOf(settingsOf(row.settings))}));
+  for (const [field, label] of Object.entries({name: '帳號名稱', prefix: '播放清單名稱的開頭', folder: '雲端硬碟資料夾'})) {
+    if (next[field] && next[field] !== before[field] && others.some(other => other[field] === next[field])) throw new HttpError(400, `${label}「${next[field]}」已經有別的帳號在用，請換一個`);
   }
 }
 
@@ -266,22 +269,33 @@ export async function changeSource(request, env, ctx, member, id) {
   if (action && !['start', 'pause', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
   // start 與 pause 是第二階段的開關。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
-  if (input.settings || Object.keys(wanted).length) {
+  const name = input.name === undefined ? row.name : text(input.name, 60);
+  if (!name) throw new HttpError(400, '請填帳號名稱');
+  if (input.settings || Object.keys(wanted).length || name !== row.name) {
     const before = settingsOf(row.settings), settings = await checked(env, cleanSettings(wanted, before), before);
+    // 資料夾已經建立以後，只換播放清單的開頭不會動到它。
+    if (settings.prefix !== before.prefix && wanted.driveFolder === undefined && !before.driveFolder && JSON.parse(row.state).folder) settings.driveFolder = homeOf(before);
+    await requireOwnNames(env, member, id, {name: row.name, prefix: before.prefix, folder: homeOf(before)}, {name, prefix: settings.prefix, folder: homeOf(settings)});
     if (settings.publish && !before.publish) await requireSettled(env, id);
     requireCheckConsent(input, before, settings);
     if (settings.lists && !before.lists && !JSON.parse(row.state).listedAt) {
       requireConsent(input, '讀取播放清單要付費，每 1,000 支影片約 US$0.6。');
       settings.listsAgreed = Date.now();
     }
-    await moveFolder(env, member, row, before, settings);
+    const {folder} = JSON.parse(row.state);
+    if (folder?.key && homeOf(settings) !== homeOf(before)) {
+      try { await renameFolder(env, folder.id, homeOf(settings)); } catch (error) {
+        console.error('folder not renamed', error);
+        throw new HttpError(502, '暫時改不了 Google 雲端硬碟的資料夾名稱，請稍後再試');
+      }
+    }
     const forget = [
       '$.connectedAt', // 換了平台或頻道，下一輪就重新確認有哪些影片要補傳
       settings.youtubeChannel !== before.youtubeChannel && '$.pauses.youtube', // 額度與授權是各頻道分開的
       settings.publish && !before.publish && '$.stuck.upload', settings.backup && !before.backup && '$.stuck.backup',
     ].filter(Boolean);
-    await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, nextAt = CASE WHEN nextAt AND ? THEN ? ELSE nextAt END, state = json_remove(state, ${forget.map(path => `'${path}'`).join()}) WHERE id = ?`)
-      .bind(JSON.stringify(settings), Number(settings.checkHours !== before.checkHours), nextCheck(settings, row.checkedAt), id).run();
+    await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, name = ?, nextAt = CASE WHEN nextAt AND ? THEN ? ELSE nextAt END, state = json_remove(state, ${forget.map(path => `'${path}'`).join()}) WHERE id = ?`)
+      .bind(JSON.stringify(settings), name, Number(settings.checkHours !== before.checkHours), nextCheck(settings, row.checkedAt), id).run();
   }
   if (action === 'retry') {
     // 只清掉失敗的平台，已經傳好的保留。

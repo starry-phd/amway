@@ -43,6 +43,8 @@ function platformSection(returned) {
       message.textContent = `已連接 Odysee 頻道「${channel.name}」`;
       picker.hidden = channels.length < 2;
       const select = h('select', {'aria-label': 'Odysee 頻道', onchange: async () => {
+        if (!confirm(`改成上傳到「${select.selectedOptions[0].textContent}」？`)) { select.value = channel.id; return; }
+        channel.id = select.value;
         try { await api('/api/platforms/odysee', {channelId: select.value}); toast('已更換頻道'); await load(); } catch (error) { toast(error.message, 'bad'); }
       }}, channels.map(item => h('option', {value: item.id}, item.name)));
       select.value = channel.id;
@@ -97,6 +99,7 @@ function platformSection(returned) {
 
   // 一鍵上傳預設的頻道；上傳時還是可以改選。
   const preferred = h('select', {onchange: async () => {
+    if (!confirm(`一鍵上傳改成預設傳到「${preferred.selectedOptions[0].textContent}」？`)) return load();
     try { await api('/api/youtube/channels', {default: preferred.value}); toast('已儲存'); await load(); } catch (error) { toast(error.message, 'bad'); }
   }});
   const preferredField = h('label', {className: 'field', hidden: true}, h('span', {}, '一鍵上傳預設的 YouTube 頻道'), preferred);

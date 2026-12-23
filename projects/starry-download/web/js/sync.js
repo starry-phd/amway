@@ -93,6 +93,7 @@ export function syncSection() {
   const label = () => {
     for (const source of sources) {
       const {text, tone, share} = summaryOf(source), row = rows.get(source.id), summary = row.firstChild;
+      summary.querySelector('strong').textContent = source.name;
       row.dataset.tone = tone;
       summary.querySelector('span').textContent = text;
       summary.querySelector('b').style.width = `${share * 100}%`;
@@ -122,7 +123,8 @@ export function syncSection() {
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
       const open = new Set([...rows].filter(([, row]) => row.open).map(([id]) => id));
       if (!shown.length && data.sources.length === 1) open.add(data.sources[0].id); // 只有一個帳號時直接展開
-      shown = data.sources.map(source => sourceCard(source, load, async () => { shown = []; await load(); }));
+      for (const card of shown) card.close();
+      shown = data.sources.map(source => sourceCard(source, load, async () => { shown.forEach(card => card.close()); shown = []; await load(); }));
       rows.clear();
       cards.replaceChildren(...shown.map(({id, node}, index) => {
         const row = h('details', {className: 'member', open: open.has(id)}, h('summary', {}, h('strong', {}, data.sources[index].name), h('span', {}), h('i', {'aria-hidden': 'true'}, h('b'))), node);
