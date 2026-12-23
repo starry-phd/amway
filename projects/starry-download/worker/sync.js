@@ -10,6 +10,7 @@
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {addToPlaylist, publish} from './platforms.js';
+import {notify} from './push.js';
 import * as tikhub from './tikhub.js';
 import {uploadToYouTube} from './youtube.js';
 
@@ -19,7 +20,7 @@ export const ALL = ['youtube', 'gjw', 'odysee'];
 const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const TRIES = 3;
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, odyseeChannel: '', perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, odyseeChannel: '', perDay: 30, order: 'new', hours: 12, lists: true, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
@@ -41,8 +42,8 @@ export function nextQuotaReset(now = Date.now()) {
 
 /** 太短的影片，長度剛好等於設定值也算；不知道長度的先留著，下載前量到了再決定。 */
 export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Number(skipSeconds) || 0})`;
-/** 要同步的影片：夠長，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。 */
-export const included = settings => `NOT ${short(settings)} AND (EXISTS (
+/** 要同步的影片：夠長，而且至少屬於一個有勾選的合集；沒有合集的影片依設定。不分播放清單時就是全部。 */
+export const included = settings => !settings.lists ? `NOT ${short(settings)}` : `NOT ${short(settings)} AND (EXISTS (
     SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
     WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
     ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
@@ -109,7 +110,7 @@ class Run {
       // 剛加入（new）的帳號只先讀一次清單，等使用者按開始。
       if (this.row.nextAt > Date.now() || (this.row.status === 'new' && this.state.indexed)) return;
       // 之後的檢查先看帳號最新的影片：先讀合集的話，會分不出帳號裡還有哪些是新的。
-      Object.assign(this.state, {phase: this.state.indexed ? 'all' : 'collections', buffer: '', pages: 0});
+      Object.assign(this.state, {phase: this.state.indexed || !this.settings.lists ? 'all' : 'collections', buffer: '', pages: 0});
     }
     const steps = {collections: this.readCollections, walk: this.readCollectionPage, all: this.readAccountPage, match: this.matchYouTube};
     while (this.state.phase && !this.late) {
@@ -133,6 +134,14 @@ class Run {
         INSERT INTO downloadstarry_sync_lists (sourceId, listId, topic, topicType, name, total, position) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(sourceId, listId) DO UPDATE SET topic = excluded.topic, name = excluded.name, total = excluded.total, position = excluded.position
       `, this.id, id, topic, type, names[position], total, position)));
+      // 第一次讀清單不算新的；之後對方多開了合集就通知使用者。
+      const added = known.size ? names.filter((_name, position) => !known.has(found[position].id)).map(name => listTitle(this.settings, {name})) : [];
+      if (added.length) {
+        this.state.news = [...this.state.news || [], ...added.map(title => ({title, at: Date.now()}))].slice(-10);
+        this.ctx.waitUntil(notify(this.env, 's.userId = ?', this.row.userId, {
+          title: `繁星捕手｜「${this.row.name}」有新的播放清單`, body: `${added.join('、')}。影片會自動放進去，不必設定。`.slice(0, 700), url: '/settings#sync',
+        }).catch(error => console.error('new list not announced', error)));
+      }
     }
     // 只重讀數量有變的合集；seen 是上次讀完時的數量。
     this.state.queue = found.filter(({id, total}) => total !== (known.get(id)?.seen || 0))
@@ -198,7 +207,7 @@ class Run {
       return;
     }
     // 沒有新影片時不重讀合集，省下查詢費；舊影片改放合集的情況很少，每週看一次就好。
-    const lists = this.state.found || !(this.state.listedAt > Date.now() - 7 * DAY);
+    const lists = this.settings.lists && (this.state.found || !(this.state.listedAt > Date.now() - 7 * DAY));
     Object.assign(this.state, {phase: !this.state.indexed ? 'match' : lists ? 'collections' : '', buffer: '', pages: 0, found: undefined});
   }
 
@@ -324,7 +333,7 @@ class Run {
 
   async process(video) {
     const done = JSON.parse(video.done);
-    const {results: lists} = await this.sql(`
+    const {results: lists} = !this.settings.lists ? {results: []} : await this.sql(`
       SELECT l.* FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
       WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position
     `, this.id, video.videoId).all();

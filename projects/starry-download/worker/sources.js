@@ -16,6 +16,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
+  if (typeof input.lists === 'boolean') next.lists = input.lists;
   next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
   next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
   next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
@@ -89,7 +90,7 @@ async function describe(env, row, now = Date.now()) {
   const count = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
-    indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed, count,
+    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed, count,
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {

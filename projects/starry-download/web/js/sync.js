@@ -1,9 +1,11 @@
 /** 設定頁的「微信自動同步」：加入視頻號帳號、選平台與播放清單、看進度。 */
+import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
 import {h, icon, toast} from './dom.js';
 
 const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
+const LISTS = '微信的合集變成播放清單';
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const PER_DAY = [5, 10, 20, 30, 50, 80];
 export const TIKHUB = 'https://user.tikhub.io/';
@@ -92,6 +94,7 @@ function sourceCard(source, onremove) {
   const meter = h('progress', {max: 1, value: 0, 'aria-label': '同步進度'});
   const plan = h('p');
   const problems = h('div', {className: 'problems'});
+  const news = h('div', {className: 'problems'});
   const caution = h('p', {className: 'warn'}, '影片的版權屬於原帳號。請先確認你有權轉載，否則平台可能下架影片，甚至停用你的頻道。');
   const start = button('開始同步', event => act(event, {action: 'start'}), 'btn sun');
   const pause = button('暫停', event => act(event, {action: 'pause'}));
@@ -111,9 +114,13 @@ function sourceCard(source, onremove) {
     return save({skipSeconds: Number(skip.value)});
   }});
   const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => save({loose: loose.checked})});
+  const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: () => save({lists: useLists.checked})});
+  const prefixField = h('label', {className: 'field'}, h('span', {}, '播放清單名稱的開頭'), prefix);
+  const looseField = h('label', {className: 'check'}, loose, '沒有放進合集的影片也要同步');
 
   const lists = h('ul', {className: 'sync-lists'});
   const listsTitle = h('summary', {});
+  const listsBox = h('details', {}, listsTitle, lists);
   const recent = h('ul', {className: 'sync-recent'});
   const recentBox = h('details', {open: true}, h('summary', {}, '最近同步'), recent);
 
@@ -154,9 +161,11 @@ function sourceCard(source, onremove) {
     const days = Math.ceil(waiting / source.settings.perDay);
     plan.textContent = source.reading ? '影片很多時需要一個小時左右，可以先離開這個頁面。'
       : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(source.count, days) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
+    news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
     problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]
       .filter(Boolean).map(text => h('p', {className: 'bad'}, text)), ...advice(source.settings));
     channel.update(source.settings);
+    for (const node of [prefixField, looseField, listsBox]) node.hidden = !source.settings.lists;
     caution.hidden = source.status === 'active';
     start.hidden = source.status === 'active';
     start.textContent = source.status === 'paused' ? '繼續同步' : '開始同步';
@@ -174,7 +183,7 @@ function sourceCard(source, onremove) {
   update(source);
 
   const node = h('article', {className: 'sync'},
-    h('header', {}, h('h3', {}, source.name), badge), numbers, meter, plan, problems, caution,
+    h('header', {}, h('h3', {}, source.name), badge), numbers, meter, plan, news, problems, caution,
     h('div', {className: 'row'}, start, pause, check, retry),
     h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
       h('div', {className: 'sync-settings'},
@@ -183,9 +192,8 @@ function sourceCard(source, onremove) {
         choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
         h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
-        h('label', {className: 'field'}, h('span', {}, '播放清單名稱的開頭'), prefix),
-        h('label', {className: 'check'}, loose, '沒有放進合集的影片也要同步'))),
-    h('details', {}, listsTitle, lists), recentBox,
+        h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),
+    listsBox, recentBox,
     button('移除這個帳號', async () => {
       if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;
       try { await api(path, {}, 'DELETE'); toast('已移除'); onremove(); } catch (error) { toast(error.message, 'bad'); }
@@ -226,12 +234,15 @@ export function syncSection() {
   const channel = h('input', {type: 'text', required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, '加入帳號');
   // 加入前就能決定的設定，加入後在帳號卡片裡都還能改。
-  const picked = {targets: Object.keys(PLATFORMS), odyseeChannel: '', privacy: 'unlisted', prefix: '微信安利君'};
+  const picked = {targets: Object.keys(PLATFORMS), odyseeChannel: '', privacy: 'unlisted', lists: true, prefix: '微信安利君'};
   const channelField = channelPicker(id => { picked.odyseeChannel = id; remind(); });
   const hints = h('div', {className: 'problems'});
   const example = h('span');
   const prefix = h('input', {type: 'text', maxLength: 60, value: picked.prefix, oninput: () => { picked.prefix = prefix.value; remind(); }});
+  const useLists = h('input', {type: 'checkbox', checked: true, onchange: () => { picked.lists = useLists.checked; remind(); }});
+  const prefixField = h('label', {className: 'field'}, example, prefix);
   const remind = () => {
+    prefixField.hidden = !picked.lists;
     hints.replaceChildren(...advice(picked));
     channelField.update(picked);
     example.textContent = `播放清單名稱的開頭，例如「${`${picked.prefix.trim()} 紐崔萊`.trim()}」`;
@@ -248,9 +259,10 @@ export function syncSection() {
   }}, h('p', {}, '貼上這個帳號任何一支影片的分享連結。'), channel,
   targetPicker(picked.targets, targets => { picked.targets = targets; remind(); }), channelField.node,
   choices('誰看得到', PRIVACY, picked.privacy, privacy => { picked.privacy = privacy; }),
-  h('label', {className: 'field'}, example, prefix), hints, h('div', {className: 'row'}, submit));
+  h('label', {className: 'check'}, useLists, LISTS), prefixField, hints, h('div', {className: 'row'}, submit));
   const adder = h('details', {className: 'sync'}, h('summary', {}, '加入帳號'), add);
   remind();
+  const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
   const redraw = () => { remind(); shown.forEach(card => card.refresh()); };
   const readChannels = async () => {
     if (!linked?.odysee?.connected) return;
@@ -278,7 +290,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(service, setup, cards, adder);
+    if (!body.contains(cards)) body.replaceChildren(...[service, setup, cards, bell, adder].filter(Boolean));
     if (data.connected) {
       api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }

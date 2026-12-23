@@ -157,13 +157,14 @@ POST /api/publish/{gjw｜odysee}   {"jobId", "coverJobId", "title", "description
 
 ## 微信自動同步
 每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, pauses, error, reading}]}
-POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "odyseeChannel", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading}]}
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, odyseeChannel, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
-    targets：youtube、gjw、odysee，預設三個都選；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, odyseeChannel, lists, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
+    targets：youtube、gjw、odysee，預設三個都選；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；lists：合集變成播放清單，false 就不讀合集、只同步影片（查詢費較省），預設 true；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
+    news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, status, error, lists: [合集 id], links: [{platform, url}]}], page, more}

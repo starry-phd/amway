@@ -20,7 +20,7 @@ export async function loadSession() {
 function openAccount() {
   const push = pushSupported() && Notification.permission !== 'granted' && h('button', {
     className: 'btn', type: 'button', onclick: async event => { if (await enablePush()) event.target.remove(); },
-  }, session.member.isOwner ? '有新回報時通知我' : '修好連結時通知我');
+  }, session.member.isOwner ? '開啟手機通知' : '修好連結時通知我');
   dialog(session.member.name,
     h('p', {}, '你的下載紀錄和收藏會跟著帳號，在任何裝置登入都看得到。'),
     h('div', {className: 'row'}, session.member.isOwner && h('a', {className: 'btn sun', href: '/settings'}, '設定'), push, h('button', {className: 'btn', type: 'button', onclick: async () => {
@@ -56,6 +56,7 @@ export async function enablePush() {
       toast('瀏覽器沒有允許通知，可以到網站設定裡開啟', 'bad');
       return false;
     }
+    await navigator.serviceWorker.register('/sw.js');
     await sendSubscription(await navigator.serviceWorker.ready);
     toast('已開啟通知');
     return true;

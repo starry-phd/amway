@@ -398,6 +398,44 @@ test('an account can be added from the share link of any of its videos', async (
   assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x'})).code, 409);
 });
 
+test('an account without playlists never pays for its collections until they are wanted', async () => {
+  w.collection('健康说');
+  w.add(1, ['健康说']); w.add(2);
+  const id = await add({lists: false, loose: false});
+  assert.deepEqual(w.calls.filter(name => /collection/.test(name)), []);
+  await start(id);
+  await w.tick();
+  let source = await read();
+  assert.deepEqual([w.uploads.youtube.length, w.items.length, source.lists.length, source.count.done, source.count.total], [2, 0, 0, 2, 2]);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  assert.deepEqual(w.calls.filter(name => /collection/.test(name)), []);
+
+  // 後來想要播放清單：補讀合集，已經上傳的影片只補進清單。
+  await w.api('POST', `/api/sync/${id}`, {settings: {lists: true}});
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  await w.tick();
+  source = await read();
+  assert.deepEqual([w.uploads.youtube.length, w.items.length, source.lists.length], [2, 1, 1]);
+});
+
+test('a collection opened later is announced once and synced by itself', async () => {
+  w.collection('健康说');
+  w.add(1, ['健康说']);
+  const id = await add();
+  await start(id);
+  await w.tick();
+  assert.deepEqual((await read()).news, []); // 一開始就有的不算新的
+  w.collection('纽崔莱');
+  w.add(2, ['纽崔莱']);
+  for (let round = 0; round < 2; round++) {
+    await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+    await w.tick();
+  }
+  const source = await read();
+  assert.deepEqual([source.news.map(({title}) => title), source.lists.map(({title, enabled}) => [title, enabled])], [['微信安利君 紐崔萊'], [['微信安利君 健康說', true], ['微信安利君 紐崔萊', true]]]);
+  assert.equal(w.items.at(-1).playlistId, 'PLold'); // 放進同名的清單
+});
+
 test('nothing goes to Odysee before a channel is chosen, then it catches up there', async () => {
   w.connected = ['youtube', 'odysee'];
   const video = w.add(1); w.add(2);
