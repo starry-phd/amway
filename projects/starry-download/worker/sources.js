@@ -90,7 +90,7 @@ async function describe(env, row, now = Date.now()) {
   const count = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
-    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed, count,
+    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count,
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {

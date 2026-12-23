@@ -109,9 +109,10 @@ function toVideo(item, known = {}) {
 
 const isVideoItem = item => has('objectDesc')(item);
 
+/** more 是「還有下一頁」的欄位；空的表示沒有可靠的欄位，由呼叫端判斷哪裡是最後一頁。 */
 function toPage(data, more, author) {
   const items = search(data, value => Array.isArray(value) && value.some(item => item && isVideoItem(item))) || [];
-  return {videos: items.filter(item => item && isVideoItem(item)).map(item => toVideo(item, {author})).filter(video => video.id), next: find(data, more) ? String(find(data, 'lastBuffer', 'last_buffer') || '') : ''};
+  return {videos: items.filter(item => item && isVideoItem(item)).map(item => toVideo(item, {author})).filter(video => video.id), next: !more || find(data, more) ? String(find(data, 'lastBuffer', 'last_buffer') || '') : ''};
 }
 
 /**
@@ -146,7 +147,9 @@ export async function collectionPage(key, {username, name}, {id, topic, type}, b
 }
 
 export async function accountPage(key, {username, name}, buffer) {
-  return toPage(await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true}), 'upContinueFlag', name);
+  const data = await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true});
+  // 文件說用 upContinueFlag 判斷，但它一直是 0（2026-12 實際只讀到第一頁就停）。
+  return {...toPage(data, '', name), total: Number(find(data, 'feedsCount')) || 0};
 }
 
 /** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */

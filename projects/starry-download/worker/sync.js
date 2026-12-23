@@ -108,7 +108,8 @@ class Run {
   async readLists() {
     if (!this.state.phase) {
       // 剛加入（new）的帳號只先讀一次清單，等使用者按開始。
-      if (this.row.nextAt > Date.now() || (this.row.status === 'new' && this.state.indexed)) return;
+      const unfinished = this.state.indexed && !this.state.listed; // 帳號的影片還沒有從頭到尾讀過一次
+      if (!unfinished && (this.row.nextAt > Date.now() || (this.row.status === 'new' && this.state.indexed))) return;
       // 之後的檢查先看帳號最新的影片：先讀合集的話，會分不出帳號裡還有哪些是新的。
       Object.assign(this.state, {phase: this.state.indexed || !this.settings.lists ? 'all' : 'collections', buffer: '', pages: 0});
     }
@@ -196,19 +197,28 @@ class Run {
   }
 
   async readAccountPage() {
-    const {videos, next} = await tikhub.accountPage(this.key, this.row, this.state.buffer);
-    await this.keepLinks(videos, this.state.buffer || '');
-    if (!videos.length && !this.state.buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
+    const {state} = this, buffer = state.buffer || '', whole = !state.listed;
+    const {videos, next, total} = await tikhub.accountPage(this.key, this.row, buffer);
+    if (!videos.length && !buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
+    if (!buffer) state.pass = {read: 0, total, empty: 0, top: videos.map(({id}) => id), last: []};
+    const pass = state.pass ||= {read: 0, total, empty: 0, top: [], last: []};
+    // 讀到一半偶爾會拿到空的回應，再試幾次才當作讀完。
+    if (!videos.length && whole && !(pass.total && pass.read >= pass.total) && ++pass.empty < TRIES) return;
+    await this.keepLinks(videos, buffer);
     const added = await this.addVideos(videos);
     if (added.length) this.state.found = true;
+    // 每一頁都要付費：整頁都是上一頁或第一頁的影片，表示翻頁在原地打轉。
+    const again = buffer && videos.every(({id}) => pass.last.includes(id) || pass.top.includes(id));
     // 置頂的舊影片會排在新影片前面，所以看最後一支：它已經認得，後面就都是舊的。
-    if (next && next !== this.state.buffer && ++this.state.pages < 1000 && (!this.state.indexed || added.includes(videos.at(-1)?.id))) {
-      this.state.buffer = next;
+    if (videos.length && next && next !== buffer && !again && ++state.pages < 1000 && (whole || added.includes(videos.at(-1).id))) {
+      Object.assign(pass, {read: pass.read + videos.length, empty: 0, last: videos.map(({id}) => id)});
+      state.buffer = next;
       return;
     }
+    state.listed = true;
     // 沒有新影片時不重讀合集，省下查詢費；舊影片改放合集的情況很少，每週看一次就好。
     const lists = this.settings.lists && (this.state.found || !(this.state.listedAt > Date.now() - 7 * DAY));
-    Object.assign(this.state, {phase: !this.state.indexed ? 'match' : lists ? 'collections' : '', buffer: '', pages: 0, found: undefined});
+    Object.assign(this.state, {phase: whole ? 'match' : lists ? 'collections' : '', buffer: '', pages: 0, found: undefined, pass: undefined});
   }
 
   /** 回傳這一頁第一次看到的影片編號（listId 有值時，指第一次出現在這個合集）。 */
@@ -218,7 +228,7 @@ class Run {
     const added = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
-    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.indexed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)));
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
     const named = videos.filter(video => video.name);
     if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));

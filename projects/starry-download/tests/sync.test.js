@@ -36,13 +36,19 @@ function world() {
   w.tikhub = (path, body) => {
     const name = path.split('/').at(-1);
     w.calls.push(name);
+    if (w.hiccup?.(name, body)) return new Response('{"code":200,"data":{"baseResponse":{"ret":-1}}}');
     if (w.outage?.(name, body)) return new Response('{"detail":"x"}', {status: w.outage(name, body)});
     const ok = data => new Response(`{"code":200,"params":${JSON.stringify(body || {})},"data":${data}}`, {headers: {'Content-Type': 'application/json'}});
     if (name === 'get_user_info') return Response.json({code: 200, user_data: {email: 'x', balance: 4.5, free_credit: 0.05}});
     if (name === 'fetch_channel_id_to_username') return ok(body.channel_id === 'sph1cdO3ajXT03x' ? '{"username":"v2_abc@finder","nickname":"安利"}' : '{"username":"","error":"not found"}');
     if (name === 'fetch_user_collections') return ok(JSON.stringify({count: 1, collections: w.collections.map(item => ({topic_id: item.id, name: item.name, feed_count: item.videos.length, topic_type: 16}))}));
     if (name === 'fetch_collection_videos') return ok(page([...w.collections.find(item => item.id === body.topic_id).videos].sort((a, b) => b.time - a.time), body.last_buffer, 'downContinueFlag'));
-    if (name === 'fetch_user_videos') return ok(page([...w.videos].sort((a, b) => b.time - a.time), body.last_buffer, 'upContinueFlag'));
+    if (name === 'fetch_user_videos') {
+      // 真實情況：upContinueFlag 永遠是 0，最後一頁也有翻頁位置，再往後是空的。
+      const from = Number(body.last_buffer?.slice(1) || 0), all = [...w.videos.filter(({pinned}) => pinned), ...[...w.videos].sort((a, b) => b.time - a.time)];
+      const start = w.loops && from >= all.length ? 0 : from;
+      return ok(`{"object":[${all.slice(start, start + w.page).map(object).join(',')}],"feedsCount":${w.videos.length},"upContinueFlag":0,"continueFlag":0,"lastBuffer":"b${from + w.page}"}`);
+    }
     // 官方規格：raw=false 時 data 就是一支影片，帳號代碼在 username。
     if (body.share_url) return ok(body.share_url.endsWith('/ADmz0tSGbz') ? '{"id":"1","username":"v2_abc@finder","nickname":"安利","title":"x"}' : '{"error":"not found"}');
     const video = w.videos.find(item => item.id === body.object_id);
@@ -451,6 +457,43 @@ test('the title the creator typed is used, and older uploads are still recognise
   await start(id);
   await w.tick();
   assert.deepEqual(w.uploads.youtube.map(({title}) => title).sort(), ['早餐这样吃才对', `《${w.videos[2].title}》`].sort());
+});
+
+test('the whole account is read, not only its first page', async () => {
+  w.collection('健康说');
+  for (let number = 1; number <= 9; number++) w.add(number, number > 5 ? ['健康说'] : []);
+  w.videos[0].pinned = true;
+  let failures = 2;
+  w.hiccup = (name, body) => name === 'fetch_user_videos' && body.last_buffer === 'b4' && failures-- > 0; // 中途的空回應
+  const id = await add();
+  const pages = () => w.calls.filter(name => name === 'fetch_user_videos').length;
+  assert.deepEqual([(await read()).count.total, (await read()).reading, pages()], [9, false, 5 + 2 + 1]);
+
+  // 舊版只讀了第一頁就停：不用重新加入，下一輪自動補讀，而且補到的不算新影片。
+  await w.env.STARRY_ID_DB.batch([
+    w.env.STARRY_ID_DB.prepare("DELETE FROM downloadstarry_sync_videos WHERE videoId IN (?, ?, ?)").bind(idOf(1), idOf(2), idOf(3)),
+    w.env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.listed')"),
+  ]);
+  w.calls.length = 0;
+  assert.equal((await read()).reading, true);
+  await w.tick();
+  assert.deepEqual([(await read()).count.total, (await read()).reading, pages()], [9, false, 6]);
+  assert.deepEqual(await w.rows('SELECT DISTINCT fresh FROM downloadstarry_sync_videos'), [{fresh: 0}]);
+  await w.tick();
+  assert.equal(pages(), 6); // 讀完一次就不再重讀
+
+  // 讀完後的檢查只看第一頁。
+  await start(id);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  await w.tick();
+  assert.equal(pages(), 7);
+});
+
+test('a list that starts over again does not keep charging', async () => {
+  for (let number = 1; number <= 6; number++) w.add(number);
+  w.loops = true;
+  await add();
+  assert.deepEqual([(await read()).count.total, w.calls.filter(name => name === 'fetch_user_videos').length], [6, 4]);
 });
 
 test('nothing goes to Odysee before a channel is chosen, then it catches up there', async () => {
