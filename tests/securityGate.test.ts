@@ -74,6 +74,9 @@ test('音檔依獎銜、VIP 密碼、電池解鎖逐檔放行', async () => {
   assert.equal(await file('paid', 'member'), 200);
   assert.equal(await file('unknown', 'member'), 403);
   assert.equal(await file('vip', 'owner'), 200);
+  const path = async (key: string) => (await call(db, 'GET', '/api/r2/file/' + encodeURIComponent(key))).status;
+  for (const key of ['cover/a.jpg', 'Pin-Level/15 EDC.png', 'Success_Crown/01.jpg']) assert.equal(await path(key), 200, key);
+  for (const key of ['transcripts/open/transcript.json', 'cover/../uploads/gold.mp3', 'cover/a.html']) assert.equal(await path(key), 401, key);
 });
 
 test('公開清單不含別人的 Email 與裝置代碼', async () => {

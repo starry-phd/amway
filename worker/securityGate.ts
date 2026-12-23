@@ -136,8 +136,9 @@ async function guardFile(request: Request, env: Env, ctx: any, next: Next) {
   let key = '';
   try { key = decodeURIComponent(url.pathname.slice(FILE_PREFIX.length)); } catch { return json({ error: '檔案網址錯誤' }, 400); }
 
-  const isCover = key.startsWith('cover/') && !key.includes('..');
-  if (!isCover) {
+  // 封面、獎章、皇冠大使照片本來就公開；錄音與逐字稿一律檢查權限。
+  const isPicture = /^(cover|Pin-Level|Success_Crown)\/[^/]+\.(jpe?g|png|webp)$/i.test(key);
+  if (!isPicture) {
     if (!env.DB) return json({ error: '資料庫尚未連線' }, 503);
     const track = (await tracksByFile(env)).get(key);
     const viewer = await currentViewer(request, env);
@@ -153,7 +154,7 @@ async function guardFile(request: Request, env: Env, ctx: any, next: Next) {
   const type = (headers.get('Content-Type') || '').toLowerCase();
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
-  if (!isCover) headers.set('Cache-Control', 'private, max-age=3600');
+  if (!isPicture) headers.set('Cache-Control', 'private, max-age=3600');
   if (response.ok && !/^audio\//.test(type) && !/^image\/(jpeg|png|webp|gif|avif)/.test(type)) {
     headers.set('Content-Type', 'application/octet-stream');
     headers.set('Content-Disposition', 'attachment');
