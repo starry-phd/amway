@@ -20,8 +20,10 @@ import { drafts, rankLabel, refreshStudio, useCategories, useEditable, useLangua
 import { DeleteTrack } from './DeleteTrack';
 import { DateInput, LinkInput, NameInput } from './inputs';
 import { guessFromName, readDuration, readTags } from './tags';
-import { choose, forget, restore, start, upload } from './upload';
+import { choose, forget, ready, restore, start } from './upload';
+import { FormUpload } from './UploadProgress';
 import { UploadersOnly } from './UploadersOnly';
+import { upload } from './uploadState';
 
 const same = (a: TrackInput, b: TrackInput) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,6 +49,9 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
   const savedLanguage = useLanguage(original ? id : '').data || 'auto';
   const [language, setLanguage] = useState<LanguageHint | null>(null);
   const mounted = useRef(true);
+  // 讀檔案要幾秒，讀完要看「現在」填了什麼，不能蓋掉這幾秒內他自己打的
+  const now = useRef({ input, fresh });
+  now.current = { input, fresh };
   const categories = useCategories();
   const suggestions = useSuggestions();
   const uploading = upload.use(state => state.form === id ? state.status : 'idle');
@@ -66,6 +71,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
 
   /** 加入認得的講師時，順便帶入他最近一場的獎銜和封面。 */
   const setSpeakers = (values: string[]) => {
+    const { input, fresh } = now.current;
     const speakers = speakerNames(values).slice(0, MAX_SPEAKERS);
     const known = suggestions.latest.get(speakers[0]);
     setErrors(all => ({ ...all, speakers: undefined }));
@@ -79,9 +85,10 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
   const pick = async (picked: File) => {
     setErrors(all => ({ ...all, audio: undefined }));
     setFile(picked);
+    choose(id, picked);
     const [duration, tags] = await Promise.all([readDuration(picked), readTags(picked).catch(() => ({}) as Awaited<ReturnType<typeof readTags>>)]);
-    choose(id, picked, duration);
-    if (original) return; // 換檔案時不動已經填好的內容
+    if (!ready(picked, duration) || original) return; // 換檔案時不動已經填好的內容
+    const { input, fresh } = now.current;
     const guess = guessFromName(picked.name, suggestions.speakers);
     const speakers = speakerNames([tags.artist || guess.speaker]).slice(0, MAX_SPEAKERS);
     const title = tags.title || guess.title;
@@ -90,14 +97,15 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
     if (tags.cover && !input.cover && !fresh) await coverFrom(tags.cover).then(setFresh, () => undefined);
   };
 
-  const replacing = Boolean(original) && uploading !== 'idle' && uploading !== 'waiting';
+  const chosen = uploading !== 'idle' && uploading !== 'waiting' && uploading !== 'reading';
+  const replacing = Boolean(original) && chosen;
   // 讀不到新檔案的長度就算不出最高金額，伺服器會留給逐字稿後台處理，這裡不收費
-  const canTranscribe = me.role === 'owner' && duration > 0 && (original ? replacing && original.redoTranscript : uploading !== 'idle' && uploading !== 'waiting');
+  const canTranscribe = me.role === 'owner' && duration > 0 && (original ? replacing && original.redoTranscript : chosen);
   const paysTranscript = canTranscribe && (Boolean(original) || transcribe);
   const usd = transcribeCostUsd(duration);
   const price = `需付費，最高 US$${usd.toFixed(2)}`;
   const problems = () => ({
-    ...(!original && (uploading === 'idle' || uploading === 'waiting') ? { audio: '請先選擇錄音檔' } : {}),
+    ...(uploading === 'reading' ? { audio: '正在讀取錄音檔，請等幾秒再按一次' } : !original && !chosen ? { audio: '請先選擇錄音檔' } : {}),
     ...(!input.title.trim() ? { title: '請填寫標題' } : {}),
     ...(!input.speakers.length ? { speakers: '請填寫講師' } : {})
   });
@@ -224,8 +232,8 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
 
       {original && <div className="flex justify-center"><Button variant="ghost" icon={Trash2} className="text-bad!" onClick={() => setDeleting(true)}>刪除這場錄音</Button></div>}
       <StickyBar>
-        <span className="min-w-0 flex-1 truncate font-semibold">{saving && uploading === 'sending' ? '傳完就會自動儲存' : input.title || (original ? '編輯錄音' : '新增錄音')}</span>
-        <Button icon={Save} busy={saving} onClick={() => void save()}>{original ? '儲存' : '上架'}{paysTranscript && '（需付費）'}</Button>
+        <FormUpload form={id} saving={saving}>{input.title || (original ? '編輯錄音' : '新增錄音')}</FormUpload>
+        <Button icon={Save} busy={saving} onClick={() => void save()}>{original ? '儲存' : '上架'}{paysTranscript && !saving && '（需付費）'}</Button>
       </StickyBar>
       {deleting && <DeleteTrack track={{ id, title: input.title }} onClose={() => setDeleting(false)} onDeleted={() => { drafts.write(draftKey, null); navigate(to.studio, { replace: true }); }} />}
     </div>

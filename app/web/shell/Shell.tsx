@@ -5,6 +5,7 @@ import { askLogin, logout } from '../core/login';
 import { to } from '../core/links';
 import { useMe } from '../core/query';
 import { FONT_ZOOMS, PALETTES, setDark, setPalette, setZoom, surprisePalette, theme } from '../core/theme';
+import { UploadElsewhere } from '../features/studio/UploadProgress';
 import { install } from '../install/banner';
 import { MiniPlayer } from '../player/MiniPlayer';
 import { PlayerSheet } from '../player/PlayerSheet';
@@ -119,6 +120,7 @@ export function Shell({ children, onLucky }: { children: ReactNode; onLucky: () 
           {me ? <Link href={to.me} aria-label="我的" className="rounded-full p-1"><Avatar person={me} size={38} /></Link> : <Button size="sm" onClick={() => askLogin()}>登入</Button>}
           <IconButton label="打開選單" icon={Menu} onClick={() => setMenu(true)} />
         </div>
+        <UploadElsewhere />
       </header>
       {children}
       <MiniPlayer />

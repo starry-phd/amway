@@ -1,24 +1,12 @@
 import { HEAD_BYTES, PART_BYTES, type NewAudio } from '../../../shared/studio';
 import { api, RequestError, url } from '../../core/api';
-import { createStore, saved } from '../../core/store';
+import { saved } from '../../core/store';
+import { IDLE, upload } from './uploadState';
 
 /**
  * 錄音上傳。放在頁面外面，所以上傳到一半去看別頁也不會中斷。
  * 檔案切成 8 MB 一段，斷線只重傳那一段；重新整理後選同一個檔案，會接著上次的進度傳。
  */
-export type UploadState = {
-  /** 哪一張表單在用：new 或錄音代碼。 */
-  form: string;
-  status: 'idle' | 'ready' | 'sending' | 'waiting' | 'done' | 'error';
-  name: string;
-  size: number;
-  sent: number;
-  duration: number;
-  error: string;
-};
-const IDLE: UploadState = { form: '', status: 'idle', name: '', size: 0, sent: 0, duration: 0, error: '' };
-export const upload = createStore<UploadState>(IDLE);
-
 type Naming = { title: string; speakers: string[]; speakerRank: string };
 /** 記在這台裝置上的進度。 */
 type Memory = { id: string; form: string; name: string; size: number; modified: number; duration: number };
@@ -31,11 +19,18 @@ let task: { id: string; stop: AbortController; result: Promise<NewAudio> } | nul
 
 const sameFile = (memory: Memory | null, form: string, picked: File) => memory?.form === form && memory.name === picked.name && memory.size === picked.size && memory.modified === picked.lastModified;
 
-/** 選好檔案，還沒開始傳（等標題和講師，才能替檔案取名字）。 */
-export function choose(form: string, picked: File, duration: number) {
+/** 選好檔案。大檔案要幾秒才讀得出長度，先把檔名顯示出來，讓他知道有選到。 */
+export function choose(form: string, picked: File) {
   void cancel(!sameFile(saved.get<Memory | null>(MEMORY, null), form, picked));
   file = picked;
-  upload.set({ ...IDLE, form, status: 'ready', name: picked.name, size: picked.size, duration });
+  upload.set({ ...IDLE, form, status: 'reading', name: picked.name, size: picked.size });
+}
+
+/** 讀好長度了，可以開始傳（還要等標題和講師，才能替檔案取名字）。中途換了檔案或取消就回 false。 */
+export function ready(picked: File, duration: number): boolean {
+  if (file !== picked) return false;
+  upload.set({ status: 'ready', duration });
+  return true;
 }
 
 /** 打開表單時：上次已經傳完、只差儲存的檔案直接接回來。 */
