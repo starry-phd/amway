@@ -6,7 +6,7 @@ import { sortStickerTracks } from './homePlaylistPolicy';
 import { StickerFeedback, showStickerDelta, showStickerNotice, setFeedbackRules, getFeedbackRules } from './components/StickerFeedback';
 import { IOSInstallPage } from './components/IOSInstallPage';
 import { StickerSpendDialog } from './components/StickerSpendDialog';
-import { vipPasswordForTrack } from '../shared/stickers';
+import { vipPasswordForTrack, withVipPassword } from '../shared/stickers';
 import { baseSpeakerRank, effectiveMemberRank } from './utils/ranks';
 import { normalizeSpeakerRankForBadge } from './utils/speakerRankBadge';
 /**
@@ -1342,7 +1342,7 @@ export default function App() {
     if (audioRef.current) {
       const cachedUrl = !navigator.onLine ? await getOfflineAudioUrl(track.audioUrl) : null;
       if (audioRef.current.src.startsWith('blob:')) URL.revokeObjectURL(audioRef.current.src);
-      audioRef.current.src = cachedUrl || track.audioUrl;
+      audioRef.current.src = cachedUrl || withVipPassword(track.audioUrl, track.id);
       audioRef.current.currentTime = resumeTime;
       audioRef.current.playbackRate = playbackRate;
       audioRef.current

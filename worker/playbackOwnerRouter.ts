@@ -217,12 +217,11 @@ function legacyIdentityFilter(aliases: string[]) {
 async function trackMetaMap(db: any, trackIds: string[]) {
   const ids = [...new Set(trackIds.filter(Boolean))];
   if (!ids.length) return {} as Record<string, TrackProgressMeta>;
-  const placeholders = ids.map(() => '?').join(',');
   const result = await db.prepare(`
     SELECT id, title, speaker, speakerRank, durationSeconds
     FROM tracks
-    WHERE id IN (${placeholders})
-  `).bind(...ids).all();
+    WHERE id IN (SELECT value FROM json_each(?))
+  `).bind(JSON.stringify(ids)).all();
   const map: Record<string, TrackProgressMeta> = {};
   for (const row of result.results || []) map[String((row as any).id)] = row as TrackProgressMeta;
   return map;

@@ -19,6 +19,10 @@ previews = { }
 # 不在此聲明 Custom Domains：echo.starry.phd 是否改指向本 Worker 由後台手動切換，
 # 避免部署時自動搶走其他 Worker 已綁定的網域。
 
+# 執行紀錄：出事時才查得到是誰、在什麼時候做了什麼。
+[observability]
+enabled = true
+
 # 保留原本 Cloudflare 建置流程；回歸測試由 GitHub Actions額外把關。
 [build]
 command = "npm run build"

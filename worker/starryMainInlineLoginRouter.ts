@@ -1,4 +1,5 @@
 import type { Env } from './index';
+import { secureFetch } from './securityGate';
 import appWorker from './starryMainBatteryGameRouter';
 import { handleStarryIdRandomMotto } from './starryIdRandomMottoRouter';
 import { handleStarryEcosystemAuthEntry } from './starryEcosystemAuthEntryRouter';
@@ -274,8 +275,7 @@ function isTranscriptV281Path(pathname: string) {
     /^\/api\/v281\/transcripts\/[^/]+\/segments\/[^/]+$/.test(pathname);
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx?: any): Promise<Response> {
+async function routeRequest(request: Request, env: Env, ctx?: any): Promise<Response> {
     const url = new URL(request.url);
 
     const ecosystemAuthResponse = handleStarryEcosystemAuthEntry(request, env);
@@ -348,6 +348,12 @@ export default {
       return ledger.injectTranscriptLedgerSettings(response);
     }
     return appWorker.fetch(request, env, ctx);
+}
+
+export default {
+  // 所有請求都先經過安全閘門；內層路由不直接對外。
+  fetch(request: Request, env: Env, ctx?: any): Promise<Response> {
+    return secureFetch(request, env, ctx, routeRequest);
   },
   async scheduled(controller: any, env: Env, ctx: any) {
     // Separate bounded five-track analysis from transcription / biography priority.

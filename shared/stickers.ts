@@ -60,3 +60,9 @@ export function vipPasswordForTrack(trackId: string): string {
   const raw = window.location.search.replace(/^\?/, '');
   return /^\d{4,12}$/.test(raw) ? raw : '';
 }
+
+/** 音檔逐檔檢查權限；私密 VIP 音檔要帶上已驗證的分享密碼才讀得到。 */
+export function withVipPassword(audioUrl: string, trackId: string): string {
+  const password = vipPasswordForTrack(trackId);
+  return password && audioUrl.startsWith('/api/r2/file/') ? `${audioUrl}?vip=${password}` : audioUrl;
+}
