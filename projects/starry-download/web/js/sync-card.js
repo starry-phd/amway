@@ -4,8 +4,8 @@ import {dialog, h, icon, size, toast} from './dom.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, readingLists} from './pay.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
-const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
-const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
+export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
+export const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const CHECKS = {0: '不自動檢查', 6: '每 6 小時', 12: '每 12 小時', 24: '每天', 48: '每 2 天', 168: '每週'};

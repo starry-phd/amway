@@ -444,12 +444,11 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .effects a { color: var(--blue); }
 .ends { justify-content: space-between; margin-top: 20px; }
 
-/* 影片庫：左邊的顏色和文字說明整體狀況，下面是每個平台的結果 */
-.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }
-.states button { display: grid; justify-items: center; gap: 1px; padding: 9px 6px; border: 0; border-radius: 16px; background: var(--well); box-shadow: inset 0 0 0 2px transparent; font-size: 15px; font-weight: 700; }
-.states strong { font-size: 23px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.states [aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--blue); }
-.states button::after { content: ""; width: 34px; height: 6px; margin-top: 3px; border-radius: 3px; background: var(--tone, var(--blue)); }
+/* 影片庫：每支影片兩行，標題一行，狀況、日期與各平台圖示一行 */
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 8px; }
+.states button { min-width: 0; padding: 7px 4px 6px; border: 0; border-bottom: 5px solid var(--tone, var(--blue)); border-radius: 12px; background: var(--well); font-size: 14px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.states strong { display: block; font-size: 19px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.states [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--blue); }
 .states [data-state="excluded"], .videos [data-state="excluded"] { --tone: var(--line); }
 .states [data-state="waiting"], .videos [data-state="waiting"] { --tone: #a9b4d6; --on-tone: #10173a; }
 .states [data-state="synced"], .videos [data-state="synced"] { --tone: var(--mint); --on-tone: #00201a; }
@@ -461,26 +460,32 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .filters input { flex: 2; min-width: 0; min-height: 50px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 15px; background: var(--card); }
 .filters input:focus { border-color: var(--blue); outline: 0; }
 .box > .row:not(:has(> :not([hidden]))) { display: none; }
-.videos > li { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 13px 0; border-top: 2px solid var(--well); }
-.videos .state { align-self: start; padding: 3px 0; border-radius: 10px; background: var(--tone); color: var(--on-tone, var(--ink)); font-size: 14px; font-weight: 800; text-align: center; }
-.videos [data-state="excluded"] { color: var(--muted); }
-.videos strong { font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
-.videos p { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-.videos .reason { margin-top: 4px; }
+.legend { color: var(--muted); font-size: 13px; }
+.videos > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 8px 0; border-top: 2px solid var(--well); }
+.videos strong { font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.videos .about { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: 13px; }
+.videos .state { padding: 1px 5px; border-radius: 6px; background: var(--tone); color: var(--on-tone, var(--ink)); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.videos .when { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.videos [data-state="excluded"] strong { color: var(--muted); }
+.videos .reason { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
 .videos .bad { color: var(--coral-text); font-weight: 600; }
-.results { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.results li > * { position: relative; display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; border-radius: 9px; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); font-size: 14px; font-weight: 700; text-decoration: none; }
-.results .i { width: 15px; height: 15px; stroke-width: 3.5; }
-.results [data-result="done"] > * { background: color-mix(in srgb, var(--mint) 20%, var(--card)); box-shadow: none; color: var(--ink); }
-.results [data-result="failed"] > * { background: color-mix(in srgb, var(--coral) 22%, var(--card)); box-shadow: none; color: var(--ink); }
-.results [data-result="working"] > * { background: var(--sun); box-shadow: none; color: var(--sun-ink); }
-.results a:hover { text-decoration: underline; }
-.btn.line { background: #06c755; color: #00240e; box-shadow: 0 4px 0 #04933f; }
+.videos .line { padding: 3px 9px; border-radius: 8px; background: #06c755; color: #00240e; font-size: 13px; font-weight: 800; text-decoration: none; }
+.results { display: flex; gap: 2px; margin-left: auto; }
+.results a, .results img { display: block; }
+.results img { width: 20px; height: 20px; border-radius: 5px; }
+.results a { position: relative; }
+.results a::after { content: ""; position: absolute; inset: -6px -1px; } /* 圖示小，按得到的範圍大一點 */
+.results [data-result="waiting"] img { filter: grayscale(1); opacity: .28; }
+.results [data-result="failed"] img { box-shadow: 0 0 0 2px var(--coral); }
+.results [data-result="working"] img { box-shadow: 0 0 0 2px var(--sun); }
 @media (max-width: 560px) {
-  .states { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .filters { flex-direction: column; }
-  .videos > li { grid-template-columns: 70px minmax(0, 1fr); gap: 4px 12px; }
-  .videos .line { grid-column: 2; justify-self: start; margin-top: 6px; }
+  .videos-page .box { gap: 10px; padding: 14px 12px; border-radius: 22px; }
+  .videos .when { font-size: 12px; }
+  .results img { width: 18px; height: 18px; }
+  .videos-page h1 { margin-bottom: 10px; font-size: 28px; }
+  .states { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .filters { gap: 6px; flex-direction: column; }
+  .filters input, .filters select { flex: none; min-height: 44px; padding: 6px 12px; }
 }
 
 /* TikHub 花費 */

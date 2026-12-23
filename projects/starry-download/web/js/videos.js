@@ -1,8 +1,8 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, clock, h, icon, toast} from './dom.js';
-import {PLATFORMS} from './sync-card.js';
+import {$, clock, h, toast} from './dom.js';
+import {LOGOS, NAMES} from './sync-card.js';
 
 const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};
@@ -17,19 +17,19 @@ function shareable({platforms}) {
 function row(video) {
   const url = shareable(video);
   const results = Object.entries(video.platforms);
-  const reasons = results.filter(([, item]) => item.error || item.note).map(([name, item]) => `${PLATFORMS[name]}：${item.error || item.note}`);
+  const reasons = results.filter(([, item]) => item.error || item.note).map(([name, item]) => `${NAMES[name]}：${item.error || item.note}`);
   if (!reasons.length && video.error) reasons.push(video.error);
   return h('li', {dataset: {state: video.state}},
-    h('span', {className: 'state'}, STATES[video.state]),
-    h('div', {},
-      h('strong', {}, video.title || '未命名影片'),
-      h('p', {}, [day(video.publishedAt), video.duration && clock(video.duration)].filter(Boolean).join('・')),
+    h('strong', {title: video.title}, video.title || '未命名影片'),
+    url && h('a', {className: 'line', href: `https://line.me/R/share?text=${encodeURIComponent(`${video.title}\n${url}`)}`, target: '_blank', rel: 'noopener', 'aria-label': `把「${video.title}」分享到 LINE`}, 'LINE'),
+    h('div', {className: 'about'},
+      h('span', {className: 'state'}, STATES[video.state]),
+      h('span', {className: 'when'}, [day(video.publishedAt), video.duration && clock(video.duration)].filter(Boolean).join('・')),
       results.length > 0 && h('ul', {className: 'results'}, results.map(([name, item]) => {
-        const label = [item.state === 'done' && icon('check'), item.state === 'failed' && icon('close'), PLATFORMS[name], h('span', {className: 'sr'}, RESULTS[item.state])];
-        return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, label) : h('span', {}, label));
-      })),
-      reasons.length > 0 && h('p', {className: results.some(([, item]) => item.error) || video.error ? 'reason bad' : 'reason'}, reasons.join('；'), video.state === 'waiting' || video.state === 'partial' ? '（會自動再試）' : '')),
-    url && h('a', {className: 'btn small line', href: `https://line.me/R/share?text=${encodeURIComponent(`${video.title}\n${url}`)}`, target: '_blank', rel: 'noopener', 'aria-label': `把「${video.title}」分享到 LINE`}, 'LINE 分享'));
+        const label = `${NAMES[name]}：${name === 'gdrive' && item.state === 'done' ? '已存好' : RESULTS[item.state]}`, logo = h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: label, title: label, width: 20, height: 20});
+        return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, logo) : logo);
+      }))),
+    reasons.length > 0 && h('p', {className: results.some(([, item]) => item.error) || video.error ? 'reason bad' : 'reason'}, reasons.join('；'), video.state === 'waiting' || video.state === 'partial' ? '（會自動再試）' : ''));
 }
 
 function library(sources, wanted) {
@@ -80,7 +80,7 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   setInterval(() => { if (!document.hidden && page === 1 && document.activeElement !== words) void load(); }, 30000);
 
-  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list), h('div', {className: 'row'}, retry), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list), h('div', {className: 'row'}, retry), h('p', {className: 'legend'}, '彩色圖示：已傳好，點一下可以打開。灰色：還沒傳。'), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
