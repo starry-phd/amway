@@ -167,8 +167,8 @@ function loginPage(env: Env) {
   <title>登入 Starry ID</title>
   <style>
     *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#050714;color:#f5fbff;font-family:"Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif}
-    body{display:grid;place-items:center;padding:18px}.card{width:min(420px,100%);text-align:center;padding:26px 18px 24px;border:1px solid rgba(146,221,255,.22);border-radius:22px;background:rgba(9,15,35,.96);box-shadow:0 20px 70px rgba(0,0,0,.35)}
-    h1{margin:0 0 8px;font-size:22px}p{margin:0 0 22px;color:#abc7da;font-size:14px;line-height:1.65}.google{min-height:44px;display:flex;justify-content:center}.status{min-height:22px;margin-top:16px;color:#bfe9ff;font-size:13px}.error{color:#ffb8b8}.spinner{display:inline-block;width:14px;height:14px;margin-right:7px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}@keyframes spin{to{transform:rotate(360deg)}}
+    body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:18px}.card{width:min(420px,100%);text-align:center;padding:26px 18px 24px;border:1px solid rgba(146,221,255,.22);border-radius:22px;background:rgba(9,15,35,.96);box-shadow:0 20px 70px rgba(0,0,0,.35)}
+    h1{margin:0 0 8px;font-size:22px}p{margin:0 0 22px;color:#abc7da;font-size:14px;line-height:1.65}.google{color-scheme:light;min-height:44px;display:flex;justify-content:center}.status{min-height:22px;margin-top:16px;color:#bfe9ff;font-size:13px}.error{color:#ffb8b8}.spinner{display:inline-block;width:14px;height:14px;margin-right:7px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-2px}@keyframes spin{to{transform:rotate(360deg)}}
   </style>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -232,8 +232,10 @@ function loginPage(env: Env) {
         cancel_on_tap_outside: false,
         itp_support: true
       });
-      google.accounts.id.renderButton(document.getElementById('googleButton'), {
-        type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 300, locale: 'zh_TW'
+      // Google 按鈕要指定像素寬度（200–400）；窄螢幕跟著容器縮小，卡片才不會被撐出畫面。
+      const box = document.getElementById('googleButton');
+      google.accounts.id.renderButton(box, {
+        type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: Math.max(200, Math.min(300, box.clientWidth)), locale: 'zh_TW'
       });
       statusEl.textContent = '請選擇 Google 帳號';
     }

@@ -27,3 +27,12 @@ test('central login is inserted inside the established production wrapper chain'
   assert.match(inlineEntry, /handleStarryEcosystemAuthEntry/);
   assert.match(inlineEntry, /return appWorker\.fetch\(request, env, ctx\)/);
 });
+
+test('login cards fit narrow phones', () => {
+  for (const page of [authEntry, inlineEntry]) {
+    assert.match(page, /grid-template-columns:minmax\(0,1fr\)/);
+    assert.match(page, /\.google\{color-scheme:light;/);
+    assert.match(page, /Math\.min\(300, ?box\.clientWidth\)/);
+    assert.doesNotMatch(page, /width: ?300\b/);
+  }
+});
