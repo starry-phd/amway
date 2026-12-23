@@ -31,6 +31,11 @@
     "binding": "PLATFORMS",
     "service": "amway-starsvideosync",
     "entrypoint": "PlatformUpload"
+  }, {
+    // 用量保全（projects/starry-guard）：設定頁看用量、存金鑰、恢復使用。
+    "binding": "GUARD",
+    "service": "amway-starry-guard",
+    "entrypoint": "Settings"
   }],
   // 下載不需要登入，以來源 IP 限制每分鐘的解析與下載次數，避免被濫用。
   "ratelimits": [{

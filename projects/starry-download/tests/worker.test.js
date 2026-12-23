@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {sha256} from '../worker/http.js';
+import {alertOwner, mayRun} from '../worker/guard.js';
 import {handle} from '../worker/router.js';
 import {cleanMetadata, cleanTags, youtubeErrorMessage} from '../worker/youtube.js';
 import {createD1} from './d1.js';
@@ -434,4 +435,64 @@ test('expired downloads and bad input stop before contacting YouTube', async () 
   assert.equal((await upload({jobId: JOB, title: ''})).status, 400);
   assert.equal((await upload({jobId: JOB, title: 'x', playlistId: 'a b'})).status, 400);
   assert.equal(sessions.length, 0);
+});
+
+const guardState = (db, name, value) => db.exec(`CREATE TABLE IF NOT EXISTS starryguard_state (name TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL);
+  INSERT OR REPLACE INTO starryguard_state VALUES ('${name}', '${JSON.stringify(value)}', 0)`);
+
+test('when the usage guard pauses the app, only single downloads and resuming still work', async context => {
+  const {call, db, env} = await setup();
+  context.mock.timers.enable({apis: ['Date'], now: Date.now() + 31000}); // 沒有暫停的結果會記 30 秒
+  assert.equal(await mayRun(env), true); // 保全還沒部署時照常運作
+  guardState(db, 'pause:download', {at: 5, reason: '讀太多'});
+  for (const path of ['/api/sync', '/api/library', '/api/details', '/api/sync/00000000-0000-4000-8000-000000000000/videos']) {
+    const response = await call(path, {user: OWNER});
+    assert.equal(response.status, 503, path);
+    assert.equal((await response.json()).code, 'PAUSED');
+  }
+  assert.equal((await call('/api/session', {user: OWNER})).status, 200);
+  assert.equal((await call('/api/info', {method: 'POST', body: {url: 'https://x.com/a'}})).status, 200);
+  assert.equal(await mayRun(env), false);
+  let resumed = 0;
+  env.GUARD = {resume: async () => { resumed++; guardState(db, 'pause:download', {at: 0, resumedAt: 6}); }, overview: async () => ({ready: true, checkedAt: Date.now(), account: 'abc', paused: null})};
+  assert.equal((await call('/api/guard', {method: 'POST', body: {resume: true}, user: MEMBER})).status, 403);
+  const state = await (await call('/api/guard', {method: 'POST', body: {resume: true}, user: OWNER})).json();
+  assert.deepEqual([resumed, state.stale, 'account' in state], [1, false, false]);
+  assert.equal(new URL(state.keyUrl).searchParams.get('permissionGroupKeys'), '[{"key":"account_analytics","type":"read"}]');
+  assert.equal((await call('/api/library', {user: OWNER})).status, 200);
+  assert.equal(await mayRun(env), true);
+});
+
+test('the usage key is only accepted from the signed-in owner and goes straight to the guard', async () => {
+  const {call, env} = await setup();
+  assert.equal((await call('/api/guard', {user: OWNER})).status, 503);
+  const saved = [];
+  env.GUARD = {saveKey: async key => { saved.push(key); return key.startsWith('bad') ? '不接受' : ''; }, setCycleDay: async day => saved.push(day), overview: async () => ({ready: true, checkedAt: 1, account: 'abc'})};
+  const send = body => call('/api/guard', {method: 'POST', body, user: OWNER});
+  assert.equal((await send({key: 'short'})).status, 400);
+  assert.equal((await send({key: `bad${'x'.repeat(40)}`})).status, 400);
+  assert.equal((await (await send({key: ` Bearer ${'k'.repeat(40)}\n`})).json()).stale, true);
+  assert.equal((await send({cycleDay: 32})).status, 400);
+  assert.equal((await send({cycleDay: 9})).status, 200);
+  assert.equal((await send({})).status, 400);
+  assert.deepEqual(saved, [`bad${'x'.repeat(40)}`, 'k'.repeat(40), 9]);
+  const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json(), headers = {Authorization: `Bearer ${key}`};
+  assert.equal((await call('/api/guard', {headers})).status, 200);
+  assert.equal((await call('/api/guard', {method: 'POST', body: {resume: true}, headers})).status, 403);
+});
+
+test('a guard that stopped checking is reported once a day', async () => {
+  const {db, env} = await setup(), now = Date.now(), hour = 3600000;
+  const watched = async () => (await db.prepare("SELECT value FROM starryguard_state WHERE name = 'watch'").first())?.value;
+  guardState(db, 'status', {checkedAt: now - hour / 2});
+  assert.equal(await mayRun(env, now), true);
+  assert.equal(await watched(), undefined);
+  assert.equal(await mayRun(env, now + hour), true);
+  const first = await watched();
+  assert.ok(first);
+  await mayRun(env, now + 2 * hour);
+  assert.equal(await watched(), first);
+  await mayRun(env, now + 26 * hour);
+  assert.notEqual(await watched(), first);
+  assert.equal(await alertOwner(env, {title: 'a', body: 'b'}), 0); // 沒有設定通知金鑰時老實回報沒送到
 });

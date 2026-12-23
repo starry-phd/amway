@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "amway-starry-guard",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-18",
+  "build": {"command": "node --test tests/*.test.js"},
+  // 沒有公開網址：只由排程執行，以及由繁星捕手的設定頁透過內部入口呼叫。
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": {"crons": ["*/5 * * * *"]},
+  "vars": {"ACCOUNT_ID": "9ff1b4c261141730ac2fe0683f730062"},
+  // 只使用 starryguard_state 這一張小表。
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "starry_id_db",
+    "database_id": "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
+  }],
+  // 手機通知由繁星捕手代送；信件自己寄，所以繁星捕手壞掉時仍然通知得到。
+  "services": [{"binding": "APP", "service": "amway-download", "entrypoint": "Alerts"}],
+  "send_email": [{"name": "EMAIL", "allowed_sender_addresses": ["notifications@starry.phd"]}],
+  // 另有兩個 secret：SECRET（加密用量金鑰）、ALERT_EMAIL（收通知的信箱，必須在 Cloudflare 驗證過）。
+  "observability": {"enabled": true, "logs": {"enabled": true, "invocation_logs": false}, "traces": {"enabled": true}}
+}

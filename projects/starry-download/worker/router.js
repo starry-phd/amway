@@ -5,6 +5,7 @@ import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
 import {callContainer, containerRoute} from './container.js';
 import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
+import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
@@ -56,6 +57,8 @@ const API = {
   'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
   'GET /api/sync/usage': async (request, env) => { await requireOwner(request, env); return readUsage(env); },
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
+  'GET /api/guard': async (request, env) => { await requireOwner(request, env); return readGuard(env); },
+  'POST /api/guard': async (request, env) => { await requireOwnerLogin(request, env); return changeGuard(request, env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
   'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),
   'POST /api/keys': async (request, env) => createKey(request, env, await requireOwnerLogin(request, env)),
@@ -63,11 +66,16 @@ const API = {
   'POST /api/youtube': async (request, env, ctx) => { await requireOwner(request, env); return uploadToYouTube(request, env, ctx); },
 };
 
+/** 用量保全暫停時仍然能用的：看狀況、恢復，以及不讀大表的單支下載。 */
+const ALWAYS = ['/api/session', '/api/logout', '/api/guard'];
+
 async function api(request, env, ctx, path) {
   // 金鑰不會被瀏覽器自動帶上，不怕其他網站冒用，因此可以從任何來源呼叫。
   const withKey = bearer(request) !== null;
   if (!withKey) requireSameOrigin(request);
   else if (!await currentMember(request, env)) throw new HttpError(401, 'API 金鑰不正確或已撤銷');
+  const route = containerRoute(request.method, path);
+  if (!route && !ALWAYS.includes(path)) await requireRunning(env);
   const handler = API[`${request.method} ${path}`];
   if (handler) return handler(request, env, ctx);
 
@@ -89,7 +97,6 @@ async function api(request, env, ctx, path) {
     return publish(request, env, ctx, target);
   }
 
-  const route = containerRoute(request.method, path);
   if (!route) throw new HttpError(404, '找不到此功能');
   if (route.limited && env.LIMITER && !withKey) {
     const {success} = await env.LIMITER.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});

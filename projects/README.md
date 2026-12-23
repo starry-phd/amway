@@ -33,13 +33,14 @@ repo 根目錄仍是「繁星回聲」（原 `yukidu/Echo-Starry`）；其餘專
 
 `leanlearn` 的預設分支已被原作者清空（0 個檔案），因此沒有子資料夾，原始碼只存在於 bundle 的歷史中。
 
-另外有三個資料夾不是匯入 repo 的預設分支，而是對應舊 Cloudflare 帳號上實際部署的內容：
+另外有四個資料夾不是匯入 repo 的預設分支。前三個對應舊 Cloudflare 帳號上實際部署的內容：
 
 | 資料夾 | 原 Worker | 說明 |
 |---|---|---|
 | `projects/hglobal-restored/` | `hglobal-restored` | 寰宇舊站靜態還原版（圖片與影片放在 R2，不在 git） |
 | `projects/quotes-starry-phd/` | `quotes-starry-phd` | 「改變生命未來式」金句頁（單一 HTML） |
 | `projects/hglobal-preview/` | Pages 專案 `hglobal-preview` | 寰宇新站測試環境；內容取自 `yukidu/hglobal1985` 的 `feat/test-environment-foundation` 分支（`918ef0c`，舊 Pages 最後部署的版本） |
+| `projects/starry-guard/` | （新增，2026-12-24） | 用量保全：每 5 分鐘檢查 Cloudflare 用量，異常時通知並暫停繁星捕手 |
 
 ## 取回某個未合併的分支
 

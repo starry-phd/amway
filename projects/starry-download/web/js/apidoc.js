@@ -85,8 +85,9 @@ export function guide(origin, key) {
 
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
-更新日期：2026-12-23
+更新日期：2026-12-24
 最近更新：
+- 新增 GET /api/guard：這期的 Cloudflare 用量與估計費用。用量異常時會自動暫停，除了單支下載以外的 API 都回 503、code: PAUSED，要等擁有者在設定頁按「恢復」，請不要一直重試
 - 帳號可以改名：POST /api/sync/{id} {"name"}。改 prefix 不會再動到雲端硬碟的資料夾，資料夾只看 driveFolder；name、prefix、driveFolder 和別的帳號相同會回 400
 - GET /api/sync 請不要少於 15 秒查一次，平常 60 秒就好：每查一次都要讀資料庫，會用掉擁有者的 Cloudflare 額度
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
@@ -240,6 +241,10 @@ GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（�
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價
     kind：lists 讀合集｜videos 讀影片清單｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
+
+## Cloudflare 用量
+GET    /api/guard            → {ready, checkedAt, stale, since, cycleDay, extra, items: [{id, name, used, included, share, extra}], paused, problem}，每 5 分鐘更新，不收費
+    extra 是這期月費以外的費用（美元，估計值），share 是額度用掉的比例；paused 是 {at, reason} 或 null。金鑰、帳單日與恢復使用只能由本人在設定頁操作
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁

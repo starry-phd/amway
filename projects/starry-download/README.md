@@ -171,7 +171,9 @@ Worker Secrets：`AUTH_PASSWORD`（至少 20 字元，Worker 與容器之間的�
 
 D1 照讀到的列數收費。`tests/d1.js` 會看每一條查詢的執行計畫，為每一支影片重複讀整個帳號的，測試直接失敗。逐支影片找合集一律用 `worker/sync.js` 的 `MEMBERS`（指定索引）。頁面自動更新一律用 `web/js/dom.js` 的 `keepFresh()`：處理中 15 秒、平常 60 秒、十分鐘沒操作 5 分鐘，在背景時停止。
 
-Workers Builds 會在推送後自動建置。**先部署 `projects/starry-sync`，再部署這裡**，否則 service binding 找不到對應的方法。
+Workers Builds 會在推送後自動建置。**先部署 `projects/starry-sync` 與 `projects/starry-guard`，再部署這裡**，否則 service binding 找不到對應的方法。
+
+用量異常時，`projects/starry-guard` 會在 `starryguard_state` 寫下 `pause:download`；`worker/guard.js` 看到就停止排程，除了單支下載以外的 API 都回 503（`PAUSED`），直到擁有者在設定頁按「恢復」。
 
 ## 測試
 

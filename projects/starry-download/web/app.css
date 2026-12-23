@@ -542,6 +542,15 @@ body:has(.pending) { padding-bottom: 260px; }
   .filters :is([aria-label="播放清單"], [aria-label="同步帳號"]) { grid-column: 1 / -1; }
 }
 
+/* Cloudflare 用量 */
+.quota { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.quota li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.quota b { font-variant-numeric: tabular-nums; }
+.quota .bar { height: 10px; }
+.quota [data-full] .bar i { background: var(--coral); }
+.halted { display: grid; gap: 10px; justify-items: start; border: 3px solid var(--coral); }
+.halted strong { font-size: 20px; font-weight: 900; }
+
 /* TikHub 花費 */
 .spend { width: 100%; border-collapse: collapse; }
 .spend th, .spend td { padding: 11px 0 11px 12px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
