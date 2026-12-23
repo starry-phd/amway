@@ -4,7 +4,11 @@ import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
+import {cleanChannel} from './youtube.js';
 import {payer} from './usage.js';
+
+/** 估計雲端硬碟要多少空間：安利 1,906 支影片實際提供的檔案，平均每秒約 150 KB。 */
+const BYTES_PER_SECOND = 150000;
 
 const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
 const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
@@ -15,6 +19,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
   if (Array.isArray(input.targets)) next.targets = ALL.filter(name => input.targets.includes(name));
   if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
+  if (input.youtubeChannel !== undefined) next.youtubeChannel = cleanChannel(input.youtubeChannel);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   if (typeof input.lists === 'boolean') next.lists = input.lists;
@@ -24,11 +29,14 @@ export function cleanSettings(input, current = DEFAULTS) {
   return next;
 }
 
-async function checked(env, settings, before = '') {
+async function checked(env, settings, before = DEFAULTS) {
   if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
-  if (settings.odyseeChannel && settings.odyseeChannel !== before) {
+  if (settings.odyseeChannel && settings.odyseeChannel !== before.odyseeChannel) {
     const {channels} = await (await odyseeChannels(env)).json();
     if (!channels.some(({id}) => id === settings.odyseeChannel)) throw new HttpError(400, '找不到這個 Odysee 頻道');
+  }
+  if (settings.youtubeChannel && settings.youtubeChannel !== before.youtubeChannel && !(await env.YOUTUBE.channels()).some(({id}) => id === settings.youtubeChannel)) {
+    throw new HttpError(400, '找不到這個 YouTube 頻道，請先加入');
   }
   return settings;
 }
@@ -73,7 +81,7 @@ async function describe(env, row, now = Date.now()) {
   const [counts, lists, recent, shorts] = await db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed,
-        SUM(v.uploadedAt > ?) AS today FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)}
+        SUM(v.uploadedAt > ?) AS today, SUM(CASE WHEN v.status IN ('waiting', 'working') AND json_extract(v.done, '$.gdrive.id') IS NULL THEN v.duration ELSE 0 END) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)}
     `).bind(now - 86400000, row.id),
     db.prepare(`
       SELECT l.*, (SELECT COUNT(*) FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
@@ -88,10 +96,10 @@ async function describe(env, row, now = Date.now()) {
     `).bind(row.id),
     db.prepare(`SELECT COUNT(*) AS short FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND ${short(settings)}`).bind(row.id),
   ]);
-  const count = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
+  const {seconds, ...count} = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
   return {
     id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
-    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count,
+    news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count, bytes: seconds * BYTES_PER_SECOND,
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {
@@ -177,9 +185,10 @@ export async function changeSource(request, env, ctx, member, id) {
   const db = env.STARRY_ID_DB;
   if (input.settings) {
     const before = JSON.parse(row.settings);
-    const settings = await checked(env, cleanSettings(input.settings, before), before.odyseeChannel);
+    const settings = await checked(env, cleanSettings(input.settings, before), before);
     // 換了平台或頻道，下一輪就重新確認有哪些影片要補傳。
-    await db.prepare("UPDATE downloadstarry_sync_sources SET settings = ?, state = json_remove(state, '$.connectedAt') WHERE id = ?").bind(JSON.stringify(settings), id).run();
+    const moved = settings.youtubeChannel !== (before.youtubeChannel || ''); // 額度與授權是各頻道分開的
+    await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, state = json_remove(state, '$.connectedAt'${moved ? ", '$.pauses.youtube'" : ''}) WHERE id = ?`).bind(JSON.stringify(settings), id).run();
   }
   if (input.action === 'retry') {
     // 只清掉失敗的平台，已經傳好的保留。

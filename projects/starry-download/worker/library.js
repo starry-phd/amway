@@ -58,7 +58,7 @@ export async function addToLibrary(request, env, member) {
       INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET type = excluded.type, quality = excluded.quality, createdAt = excluded.createdAt
       WHERE downloadstarry_history.userId = excluded.userId AND excluded.type <> 'grab'
-    `).bind(id, member.id, url, text(body.kind, 40), text(body.quality, 80), createdAt),
+    `).bind(id, member.id, url, text(body.kind, 40), text(body.quality, 200), createdAt),
     db.prepare(`
       INSERT INTO downloadstarry_url_metadata (userId, url, title, thumbnail, updatedAt) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(userId, url) DO UPDATE SET title = excluded.title, updatedAt = excluded.updatedAt,

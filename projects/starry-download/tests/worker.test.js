@@ -123,11 +123,12 @@ test('other platforms are managed by the owner, and connecting needs a real logi
     connectOdysee: async input => { seen.push(input); return input.token.startsWith('bad') ? {ok: false, error: '不接受'} : {ok: true, channel: {id: 'c', name: 'n'}, channels: []}; },
     disconnectOdysee: async () => { seen.push('gone'); },
     odyseeChannels: async () => ({channel: 'c', channels: [{id: 'c', name: 'n'}]}),
+    driveLogin: async () => 'https://accounts.google.com/x', disconnectDrive: async () => { seen.push('drive gone'); },
   };
   for (const user of [undefined, MEMBER]) {
     const status = user ? 403 : 401;
     assert.equal((await call('/api/platforms', {user})).status, status);
-    for (const path of ['/api/platforms/odysee', '/api/publish/gjw', '/api/publish/odysee']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
+    for (const path of ['/api/platforms/odysee', '/api/platforms/gdrive', '/api/publish/gjw', '/api/publish/odysee', '/api/publish/gdrive']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
   }
   const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
   const headers = {Authorization: `Bearer ${key}`};
@@ -139,9 +140,12 @@ test('other platforms are managed by the owner, and connecting needs a real logi
   assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {token: `bad${'a'.repeat(32)}`}, user: OWNER})).status, 422);
   for (const body of [{}, {email: 'a@b.c', password: 'x'}, {token: 'short'}]) assert.equal((await call('/api/platforms/odysee', {method: 'POST', body, user: OWNER})).status, 400);
   assert.equal((await call('/api/platforms/odysee', {method: 'DELETE', user: OWNER})).status, 200);
+  assert.equal((await call('/api/platforms/gdrive', {method: 'POST', body: {}, headers})).status, 403);
+  assert.match((await (await call('/api/platforms/gdrive', {method: 'POST', body: {}, user: OWNER})).json()).url, /accounts\.google\.com/);
+  assert.equal((await call('/api/platforms/gdrive', {method: 'DELETE', user: OWNER})).status, 200);
   assert.equal((await call('/api/publish/facebook', {method: 'POST', body: {jobId: JOB, title: 'a'}, user: OWNER})).status, 404); // 已移除
-  assert.deepEqual(seen, [{token: 'a'.repeat(32)}, {token: `bad${'a'.repeat(32)}`}, 'gone']);
-  for (const [path, body] of [['/api/publish/gjw', {title: 'a'}], ['/api/publish/gjw', {jobId: JOB}], ['/api/publish/odysee', {jobId: JOB, title: 'a', publishAt: '2099-01-01T00:00:00Z'}]]) {
+  assert.deepEqual(seen, [{token: 'a'.repeat(32)}, {token: `bad${'a'.repeat(32)}`}, 'gone', 'drive gone']);
+  for (const [path, body] of [['/api/publish/gjw', {title: 'a'}], ['/api/publish/gjw', {jobId: JOB}], ['/api/publish/odysee', {jobId: JOB, title: 'a', publishAt: '2099-01-01T00:00:00Z'}], ['/api/publish/gdrive', {jobId: JOB, title: 'a', key: "' or trashed"}]]) {
     assert.equal((await call(path, {method: 'POST', body, user: OWNER})).status, 400);
   }
   assert.equal((await call('/api/publish/toString', {method: 'POST', body: {}, user: OWNER})).status, 404);
@@ -150,14 +154,40 @@ test('other platforms are managed by the owner, and connecting needs a real logi
 
 test('the owner can create a playlist', async () => {
   const made = [];
-  const {call} = await setup({youtube: {createPlaylist: async item => { made.push(item); return item.title === '滿' ? {ok: false, status: 403, error: 'quotaExceeded'} : {ok: true, playlist: {id: 'PL9', ...item}}; }}});
+  const {call} = await setup({youtube: {createPlaylist: async ({channel, ...item}) => { made.push(channel); return item.title === '滿' ? {ok: false, status: 403, error: 'quotaExceeded'} : {ok: true, playlist: {id: 'PL9', ...item}}; }}});
   const create = (body, user) => call('/api/youtube/playlists', {method: 'POST', body, user});
   assert.equal((await create({title: 'x'})).status, 401);
   assert.equal((await create({title: 'x'}, MEMBER)).status, 403);
   assert.equal((await create({title: ' <> '}, OWNER)).status, 400);
   assert.equal((await create({title: '滿'}, OWNER)).status, 502);
   assert.deepEqual(await (await create({title: ' 健康 <b>', privacy: 'public'}, OWNER)).json(), {id: 'PL9', title: '健康 b', privacy: 'public'});
-  assert.equal(made.length, 2);
+  await create({title: '新頻道的清單', channelId: 'UC0123456789abcdefghijkl'}, OWNER);
+  assert.equal((await create({title: 'x', channelId: 'https://youtube.com'}, OWNER)).status, 400);
+  assert.deepEqual(made, ['', '', 'UC0123456789abcdefghijkl']);
+});
+
+test('another YouTube channel is added by the owner in person, and never removes the main one', async () => {
+  const id = 'UC0123456789abcdefghijkl', gone = [];
+  const {call} = await setup({youtube: {
+    channels: async () => [{id: '', name: '杜杜龍', connected: true}, ...(gone.length ? [] : [{id, name: '微信專用', connected: true}])],
+    login: async () => 'https://accounts.google.com/x', removeChannel: async item => { gone.push(item.id); },
+  }});
+  const path = '/api/youtube/channels';
+  for (const [user, status] of [[undefined, 401], [MEMBER, 403]]) for (const method of ['GET', 'POST', 'DELETE']) assert.equal((await call(path, {method, user, ...(method !== 'GET' && {body: {id}})})).status, status);
+  const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
+  const headers = {Authorization: `Bearer ${key}`};
+  assert.equal((await (await call(path, {headers})).json()).channels.length, 2);
+  assert.equal((await call(path, {method: 'POST', body: {}, headers})).status, 403);
+  assert.match((await (await call(path, {method: 'POST', body: {}, user: OWNER})).json()).url, /accounts\.google\.com/);
+  // 一鍵上傳預設的頻道跟著帳號走；頻道移除後回到主要頻道。
+  assert.equal((await (await call(path, {headers})).json()).default, '');
+  assert.equal((await call(path, {method: 'POST', body: {default: 'UCsomebodyelse'}, user: OWNER})).status, 400);
+  await call(path, {method: 'POST', body: {default: id}, user: OWNER});
+  assert.equal((await (await call(path, {headers})).json()).default, id);
+  assert.equal((await call(path, {method: 'DELETE', body: {id: ''}, user: OWNER})).status, 400);
+  const left = await (await call(path, {method: 'DELETE', body: {id}, user: OWNER})).json();
+  assert.deepEqual([left.channels.length, left.default], [1, '']);
+  assert.deepEqual(gone, [id]);
 });
 
 test('pinned playlists follow the account, not the browser', async () => {
@@ -310,7 +340,7 @@ test('metadata follows YouTube limits and dates', () => {
   assert.equal('tags' in cleanMetadata({title: 'x', tags: []}, now), false);
   assert.ok(cleanTags(Array.from({length: 90}, (_, i) => `標籤 ${i}`)).map(tag => `"${tag}"`).join().length <= 500);
   assert.match(youtubeErrorMessage(403, 'quotaExceeded'), /額度/);
-  assert.match(youtubeErrorMessage(401), /重新授權/);
+  assert.match(youtubeErrorMessage(401), /重新連接/);
 });
 
 const COVER = 'c'.repeat(32);
@@ -337,11 +367,17 @@ async function runUpload(t, {body = {}, upload, addToPlaylist = async () => ({ok
 
 test('a video is streamed to YouTube and filed into the playlist', async t => {
   const {calls, events, last} = await runUpload(t, {body: {playlistId: 'PLtravel', recordingDate: '2026-12-01', privacy: 'unlisted'}});
-  assert.deepEqual(calls.sessions[0], {title: '標題', description: '', privacy: 'unlisted', recordingDate: '2026-12-01', fileSize: 11, mimeType: 'video/mp4'});
+  assert.deepEqual(calls.sessions[0], {title: '標題', description: '', privacy: 'unlisted', recordingDate: '2026-12-01', fileSize: 11, mimeType: 'video/mp4', channel: ''});
   assert.deepEqual(calls.puts[0], {url: 'https://upload.example/1', auth: 'Bearer tok', body: 'video-bytes'});
-  assert.deepEqual(calls.playlists, [{playlistId: 'PLtravel', videoId: 'vid1'}]);
+  assert.deepEqual(calls.playlists, [{playlistId: 'PLtravel', videoId: 'vid1', channel: ''}]);
   assert.deepEqual(events[0], {type: 'progress', sent: 11, total: 11});
   assert.deepEqual([last.type, last.videoId, last.playlist], ['done', 'vid1', true]);
+});
+
+test('a video can go to another channel, together with its cover and playlist', async t => {
+  const channelId = 'UC0123456789abcdefghijkl';
+  const {calls} = await runUpload(t, {body: {channelId, playlistId: 'PLnew', coverJobId: COVER}});
+  assert.deepEqual([calls.sessions[0].channel, calls.playlists[0].channel, calls.covers[0].channel], [channelId, channelId, channelId]);
 });
 
 test('the cover is set after the upload and never fails it', async t => {

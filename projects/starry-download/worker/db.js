@@ -9,6 +9,8 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_pinned_playlists (
     userId TEXT NOT NULL, playlistId TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY (userId, playlistId))`,
   // 視頻號帳號自動同步（worker/sync.js）：帳號、合集、合集裡有哪些影片、每支影片在各平台的結果。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_preferences (
+    userId TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (userId, name))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_sources (
     id TEXT PRIMARY KEY, userId TEXT NOT NULL, channelId TEXT NOT NULL, username TEXT NOT NULL, name TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'paused', settings TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '',

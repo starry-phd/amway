@@ -218,7 +218,8 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .odysee-login ol { display: grid; gap: 6px; padding-left: 1.5em; list-style: decimal; }
 #platforms > details > * + * { margin-top: 10px; }
 #platforms > details summary, .sync summary { width: fit-content; cursor: pointer; font-weight: 700; }
-#platforms > details ul { display: grid; gap: 8px; padding-left: 1.4em; list-style: disc; }
+#platforms > details :is(ul, ol) { display: grid; gap: 8px; padding-left: 1.4em; list-style: disc; }
+#platforms > details ol { list-style: decimal; }
 #platforms code { overflow-wrap: anywhere; }
 .task[data-state="failed"] span { color: #ffb3bb; font-size: 15px; }
 

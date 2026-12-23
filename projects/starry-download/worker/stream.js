@@ -60,11 +60,12 @@ export async function openVideo(request, env, jobId) {
 }
 
 /**
- * 上傳失敗的種類，讓背景同步決定下一步：limit 今天額度用完、auth 授權失效、funds 餘額不足、
+ * 上傳失敗的種類，讓背景同步決定下一步：limit 今天額度用完、auth 授權失效、funds 餘額不足、space 硬碟滿了、
  * check 可能已經傳上去（不能自動重傳）、空字串是可以再試的一般錯誤。
  */
 export function failureCode(status, detail = '') {
-  if (/(uploadLimit|quota|rateLimit|dailyLimit)Exceeded/.test(detail) || status === 429) return 'limit';
+  if (/storageQuotaExceeded/.test(detail)) return 'space';
+  if (/(uploadLimit|quota|[rR]ateLimit|dailyLimit)Exceeded/.test(detail) || status === 429) return 'limit';
   if (/not enough funds/i.test(detail)) return 'funds';
   if (status === 401 || status === 403 || /insufficientPermissions|SCOPE_INSUFFICIENT|auth_error/i.test(detail)) return 'auth';
   return '';

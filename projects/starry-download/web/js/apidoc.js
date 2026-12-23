@@ -43,7 +43,7 @@ async function upload(platform, body) {
 
 // 一鍵：貼上連結 → 用最高畫質下載 → 連同封面同時上傳到選好的平台
 // playlist 是播放清單名稱，沒有就自動建立；不需要就留空
-async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee'], privacy = 'unlisted', playlist = '', title} = {}) {
+async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee', 'gdrive'], privacy = 'unlisted', playlist = '', title} = {}) {
   const info = await call('/api/info', {url, original: true});
   const media = info.source || url;
   const video = await runJob({url: media, kind: 'video'});
@@ -85,8 +85,10 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- 新平台 gdrive：把影片存進擁有者的 Google 雲端硬碟。POST /api/publish/gdrive，/api/platforms 多了 gdrive，自動同步的 targets 也能選
+- 可以傳到另一個 YouTube 頻道：GET /api/youtube/channels 列出頻道，上傳與播放清單的 API 加上 channelId；自動同步用 settings.youtubeChannel
 - 已移除 Facebook：/api/platforms 沒有 facebook，/api/publish/facebook 已關閉。程式裡的平台清單請拿掉 facebook
-- POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee（不公開）。要傳到 Odysee 必須指定 odyseeChannel
+- POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee、gdrive（不公開）。要傳到 Odysee 必須指定 odyseeChannel
 - 新增 GET /api/platforms/odysee（頻道清單）；/api/publish/odysee 可以用 channelId 指定頻道
 - /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
 - 新增 GET /api/sync/usage（TikHub 花費明細）
@@ -137,36 +139,42 @@ YouTube 會不定時擋住雲端主機，和速度或同時幾支無關，而且
 3. 影片如果是從微信視頻號來的，直接用原本的視頻號連結取聲音，最穩定。
 
 ## YouTube
-GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}], pins: [播放清單 id]}
+GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}], pins: [播放清單 id]}，加上 ?channelId= 讀取另一個頻道
+GET  /api/youtube/channels   → {channels: [{id, name, connected}], default}，id 是空字串的是主要頻道；default 是擁有者選的預設頻道。加入頻道與更換預設請用網站的設定頁
 POST /api/youtube/pins       {"add": [id], "remove": [id]} → {pins}，釘選的播放清單，所有裝置同步
-POST /api/youtube/playlists  {"title", "privacy"} → {id, title, privacy}
-POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate"}
+POST /api/youtube/playlists  {"title", "privacy", "channelId"} → {id, title, privacy}
+POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "channelId"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）
     privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD
+    channelId（選填）：要傳到哪個 YouTube 頻道，省略就是主要頻道（不是 default）；playlistId 要屬於同一個頻道
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。
 
-## 乾淨世界、Odysee
-GET  /api/platforms          → {gjw, odysee}，每個都是 {connected, name}；gjw 另有 playlists，false 表示沒有播放清單權限。要連接請用網站的設定頁
+## 乾淨世界、Odysee、Google 雲端硬碟
+GET  /api/platforms          → {gjw, odysee, gdrive}，每個都是 {connected, name}。要連接請用網站的設定頁
+    gjw 另有 playlists，false 表示沒有播放清單權限；gdrive 另有 free、total（剩餘與全部空間，bytes；null 是沒有上限）
 GET  /api/platforms/odysee   → {channel, channels: [{id, name}]}，channel 是一鍵上傳預設使用的頻道
-POST /api/publish/{gjw｜odysee}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
+POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
     playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
     乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的
+    gdrive：不管 privacy 是什麼，都只有擁有者本人看得到。playlist 會變成同名的資料夾，檔名是「日期 標題」；可以多帶 folder（最上層的資料夾名稱，預設「繁星捕手」）
+        與 key（影片在你那邊的編號，英數字；硬碟裡已經有同一個 key 就不重複上傳）。空間不夠時回傳 error
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note","playlist","playlistNote"} 或 {"type":"error","error"}
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
 ## 微信自動同步
 每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading}]}
-POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading, bytes}]}
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "youtubeChannel", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, odyseeChannel, lists, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
-    targets：youtube、gjw、odysee，預設三個都選；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；lists：合集變成播放清單，false 就不讀合集、只同步影片（查詢費較省），預設 true；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, youtubeChannel, odyseeChannel, lists, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
+    targets：youtube、gjw、odysee、gdrive，預設都選；youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；lists：合集變成播放清單，false 就不讀合集、只同步影片（查詢費較省），預設 true；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
     news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
+    bytes：還沒存到雲端硬碟的影片大約多大（依長度估計）
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, status, error, lists: [合集 id], links: [{platform, url}]}], page, more}
@@ -182,7 +190,7 @@ GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, a
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁
 POST   /api/library          {"list": "history", "url", "title", "thumbnail", "kind", "quality"} 新增一筆紀錄；list 是 favorites 時加入收藏
-    用 API 下載或上傳不會自動寫進紀錄，要讓它出現在網站的紀錄裡，請自己加這一筆（kind：video、audio、upload…；upload 的 quality 填平台名稱，用「、」分開）
+    用 API 下載或上傳不會自動寫進紀錄，要讓它出現在網站的紀錄裡，請自己加這一筆（kind：video、audio、upload…；upload 的 quality 填平台名稱，用「、」分開；傳到另外加入的 YouTube 頻道時填「YouTube（頻道名稱）」，自動同步才認得出來）
 DELETE /api/library          {"list": "history", "id"} 或 {"list": "favorites", "url"}
 POST   /api/reports          {"url", "note"} 回報無法下載的連結
 GET    /api/reports          → 所有回報

@@ -1,5 +1,7 @@
 import {safeReturnTo, readLoginContext} from './authReturn';
 import {insertPlaylistItem,startUploadSession} from './youtubeSession';
+import {driveAccount} from './googleDrive';
+import {CALLBACK,granted,loginUrl,settingsUrl,SITE,type LoginKind} from './googleLogin';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -61,15 +63,18 @@ export async function upsertToken(env:Env, provider:string, token:any, meta:any=
 }
 export async function tokenRow(env:Env, provider:string) { return env.DB.prepare('SELECT * FROM platform_tokens WHERE provider=?').bind(provider).first<any>(); }
 
-export async function youtubeChannelName(env:Env) { const row:any=await tokenRow(env,'youtube'); return String(row?.channel_name||''); }
-export async function youtubeAccess(env:Env) {
-  const row:any=await tokenRow(env,'youtube'); if(!row) throw new Error('YouTube 尚未連接');
+async function googleAccess(env:Env, provider:string, label:string) {
+  const row:any=await tokenRow(env,provider); if(!row) throw new Error(`${label} 尚未連接`);
   if(Number(row.access_expires_at||0)>Date.now()+60000) return decrypt(env,row.access_token_enc);
-  const refresh=await decrypt(env,row.refresh_token_enc); if(!refresh) throw new Error('YouTube refresh token 不存在，請重新授權');
+  const refresh=await decrypt(env,row.refresh_token_enc); if(!refresh) throw new Error(`${label} refresh token 不存在，請重新授權`);
   const form=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,refresh_token:refresh,grant_type:'refresh_token'});
   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form}); const t:any=await r.json();
-  if(!r.ok) throw new Error(t.error_description||'YouTube token 更新失敗'); await upsertToken(env,'youtube',t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
+  if(!r.ok) throw new Error(t.error_description||`${label} token 更新失敗`); await upsertToken(env,provider,t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
 }
+/** 主要頻道存在 youtube，另外加入的頻道各自一筆。沒有指定就是主要頻道。 */
+export const youtubeProvider=(channel='')=>channel?`youtube:${channel}`:'youtube';
+export const youtubeAccess=(env:Env,channel='')=>googleAccess(env,youtubeProvider(channel),'YouTube');
+export const driveAccess=(env:Env)=>googleAccess(env,'gdrive','Google 雲端硬碟');
 export async function gjwAccess(env:Env) {
   const row:any=await tokenRow(env,'gjw'); if(!row) throw new Error('Gan Jing World 尚未連接');
   if(Number(row.access_expires_at||0)>Date.now()+60000) return decrypt(env,row.access_token_enc);
@@ -111,10 +116,37 @@ async function youtubeStart(request:Request,env:Env){
   const q=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirectUri,response_type:'code',scope:'openid email profile https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl',access_type:'offline',include_granted_scopes:'true',prompt:'consent',state});
   return redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
 }
+/** 由繁星捕手的內部呼叫開始（只有擁有者叫得到），所以能帶著這個 state 回來的就是擁有者。 */
+export async function startGoogleLogin(env:Env,kind:LoginKind){
+  const state=randomToken(); await env.DB.prepare('INSERT INTO oauth_states(state,provider,verifier,expires_at) VALUES(?,?,?,?)').bind(state,kind,JSON.stringify({origin:SITE}),Date.now()+10*60*1000).run();
+  return loginUrl(env.GOOGLE_CLIENT_ID,state,kind);
+}
+async function finishGoogleLogin(url:URL,env:Env,kind:LoginKind){
+  const done=(result:string)=>redirect(settingsUrl(kind,result));
+  const code=url.searchParams.get('code')||''; if(!code)return done('denied');
+  const form=new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:SITE+CALLBACK,grant_type:'authorization_code'});
+  const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});const t:any=await r.json().catch(()=>({}));
+  if(!r.ok||!t.refresh_token){console.error('Google login failed',kind,r.status,t.error);return done('failed');}
+  if(!granted(t.scope,kind))return done('denied');
+  if(kind==='gdrive'){
+    // 還沒啟用 Google Drive API 時讀不到帳號，授權仍然有效：先存起來，設定頁會說明怎麼啟用。
+    const account=await driveAccount(String(t.access_token)).catch(error=>{console.error('Google Drive account unavailable',error);return null;});
+    const before=await tokenRow(env,'gdrive');
+    await upsertToken(env,'gdrive',t,{channelName:account?.name});
+    return done(before?'ok':'new');
+  }
+  const answer=await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{headers:{Authorization:`Bearer ${t.access_token}`}});const data:any=await answer.json().catch(()=>({}));
+  if(!answer.ok){console.error('YouTube channel unavailable',answer.status,JSON.stringify(data).slice(0,300));return done('failed');}
+  const channel=data.items?.[0]; if(!channel)return done('none');
+  if(channel.id===(await tokenRow(env,'youtube'))?.channel_id)return done('main');
+  await upsertToken(env,youtubeProvider(channel.id),t,{channelId:channel.id,channelName:channel.snippet?.title});
+  return done(channel.id);
+}
 async function youtubeCallback(request:Request,env:Env){
-  const url=new URL(request.url),state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||''; const st:any=await env.DB.prepare('DELETE FROM oauth_states WHERE state=? AND provider=? AND expires_at>? RETURNING state,verifier').bind(state,'youtube',Date.now()).first(); if(!st)return json({error:'YouTube OAuth state 無效或逾時'},400);
+  const url=new URL(request.url),state=url.searchParams.get('state')||'',code=url.searchParams.get('code')||''; const st:any=await env.DB.prepare("DELETE FROM oauth_states WHERE state=? AND provider IN ('youtube','gdrive','youtube-channel') AND expires_at>? RETURNING provider,verifier").bind(state,Date.now()).first(); if(!st)return json({error:'Google 登入逾時，請回到原本的頁面重新連接'},400);
   const context=readLoginContext(st.verifier);
   if(context.origin && context.origin!==url.origin)return json({error:'登入網址與開始授權的網域不同，請從目前網站重新登入'},400);
+  if(st.provider!=='youtube')return finishGoogleLogin(url,env,st.provider);
   if(url.searchParams.has('error') || !code)return redirect(`${context.returnTo}${context.returnTo.includes('?')?'&':'?'}login_error=1`);
   const redirectUri=`${url.origin}/api/auth/youtube/callback`;const form=new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:redirectUri,grant_type:'authorization_code'}); const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form}); const t:any=await r.json();if(!r.ok)return json({error:t.error_description||'Google OAuth 失敗'},400);
   const meR=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:`Bearer ${t.access_token}`}});const me:any=await meR.json();if(String(me.email||'').toLowerCase()!==String(env.ADMIN_EMAIL).toLowerCase())return json({error:'這個 Google 帳號不是 StarsVideoSync 指定管理員'},403);

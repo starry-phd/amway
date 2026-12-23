@@ -2,8 +2,8 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
-import {$, h, icon, toast} from './dom.js';
-import {syncSection, TIKHUB} from './sync.js';
+import {$, h, icon, size, toast} from './dom.js';
+import {googleLogin, syncSection, TIKHUB} from './sync.js';
 import {usageSection} from './usage.js';
 
 const root = $('#settings');
@@ -18,11 +18,19 @@ async function copy(text, message) {
 
 const copyButton = (label, text, message, className = 'btn') => h('button', {className, type: 'button', onclick: () => copy(text(), message)}, icon('copy'), label);
 
-function platformSection() {
+/** 從 Google 登入回來時，網址上帶著的結果。 */
+const RETURNED = {
+  drive: {new: '已連接 Google 雲端硬碟', ok: '已重新連接 Google 雲端硬碟', denied: '沒有完成 Google 雲端硬碟的授權，請再按一次「連接」並同意權限', failed: 'Google 雲端硬碟連接失敗，請再試一次'},
+  youtube: {main: '這是原本就連接的頻道。請再按一次「加入另一個頻道」，改選另一個 Google 帳號', none: '這個 Google 帳號還沒有 YouTube 頻道，請先到 YouTube 建立一個',
+    denied: '沒有完成授權：權限要全部打勾才能上傳，請再按一次「加入另一個頻道」', failed: 'YouTube 頻道連接失敗，請再試一次'},
+};
+const outcome = returned => RETURNED.drive[returned.get('drive')] || RETURNED.youtube[returned.get('youtube')] || (/^UC/.test(returned.get('youtube')) ? '已加入新的 YouTube 頻道，之後預設傳到這裡' : '');
+
+function platformSection(returned) {
   const list = h('ul', {className: 'keys'}, h('li', {className: 'hint'}, '讀取中…'));
   const link = (href, label) => h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
   const token = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 auth_token', 'aria-label': 'auth_token'});
-  const message = h('p', {className: 'hint', role: 'status'});
+  const message = h('p', {className: 'hint', role: 'status'}, outcome(returned));
   const picker = h('div', {className: 'row', hidden: true});
 
   const connect = async () => {
@@ -54,27 +62,64 @@ function platformSection() {
     h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void connect(); }}, token, submit),
     h('p', {className: 'warn'}, 'auth_token 等於你的登入，不要傳給任何人或截圖。在 Odysee 登出後它就會失效，要重新連接。'));
 
+  // 一鍵上傳預設的頻道；上傳時還是可以改選。
+  const preferred = h('select', {onchange: async () => {
+    try { await api('/api/youtube/channels', {default: preferred.value}); toast('已儲存'); await load(); } catch (error) { toast(error.message, 'bad'); }
+  }});
+  const preferredField = h('label', {className: 'field', hidden: true}, h('span', {}, '一鍵上傳預設的 YouTube 頻道'), preferred);
+
+  let joined = /^UC/.test(returned.get('youtube')) ? returned.get('youtube') : '';
   const load = async () => {
-    const [youtube, others] = await Promise.all([api('/api/youtube'), api('/api/platforms')]);
+    if (joined) {
+      await api('/api/youtube/channels', {default: joined});
+      joined = '';
+    }
+    const [youtube, others, {channels, default: chosen}] = await Promise.all([api('/api/youtube'), api('/api/platforms'), api('/api/youtube/channels')]);
+    const {gdrive = {connected: false, name: ''}} = others;
+    const remove = (label, warning, path, body = {}) => h('button', {className: 'btn small', type: 'button', 'aria-label': `中斷${label}`, onclick: async () => {
+      if (!confirm(warning)) return;
+      try { await api(path, body, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
+    }}, '中斷');
+    const google = (label, path) => h('button', {className: 'btn small', type: 'button', value: path, onclick: event => googleLogin(event.currentTarget)}, label);
     const row = (label, state, action) => h('li', {}, h('div', {}, h('strong', {}, label),
-      h('span', {}, state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接')), action);
+      h('span', {}, state.note || (state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接'))), action);
     list.replaceChildren(
-      row('YouTube', {connected: youtube.connected, name: youtube.channelName}, !youtube.connected && link('https://sync.starry.phd/', '去連接')),
+      row('YouTube', {connected: youtube.connected, name: youtube.channelName}, youtube.connected ? google('加入另一個頻道', '/api/youtube/channels') : link('https://sync.starry.phd/', '去連接')),
+      ...channels.filter(({id}) => id).map(channel => row('YouTube', channel, h('div', {className: 'row'}, !channel.connected && google('重新連接', '/api/youtube/channels'),
+        remove(channel.name, `中斷 YouTube 頻道「${channel.name}」？影片都會保留，之後不會再傳過去。`, '/api/youtube/channels', {id: channel.id})))),
       row('乾淨世界', others.gjw, (!others.gjw.connected || others.gjw.playlists === false) && link('https://sync.starry.phd/', '去連接')),
       row('Odysee', others.odysee, others.odysee.connected
-        ? h('button', {className: 'btn small', type: 'button', onclick: async () => {
-          if (!confirm('中斷 Odysee 連接？之後上傳就不會包含 Odysee。')) return;
-          try { await api('/api/platforms/odysee', {}, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
-        }}, '中斷')
-        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')));
-    document.dispatchEvent(new CustomEvent('platforms', {detail: {youtube, ...others}})); // 「微信自動同步」也要知道
+        ? remove('Odysee', '中斷 Odysee 連接？之後上傳就不會包含 Odysee。', '/api/platforms/odysee')
+        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
+      row('Google 雲端硬碟', {...gdrive, note: gdrive.problem === 'api' ? '差一步：到 Google 按「啟用」' : gdrive.connected && gdrive.free !== null && `已連接・${gdrive.name}・剩 ${size(gdrive.free)}`},
+        gdrive.problem === 'api' ? link(gdrive.enable, '去啟用') : gdrive.connected
+          ? remove('Google 雲端硬碟', '中斷 Google 雲端硬碟？已經存好的影片都會保留，之後不會再存過去。', '/api/platforms/gdrive')
+          : google('連接', '/api/platforms/gdrive')));
+    if (gdrive.enable) enable.href = gdrive.enable;
+    preferredField.hidden = channels.length < 2;
+    preferred.replaceChildren(...channels.map(({id, name}) => h('option', {value: id}, name)));
+    preferred.value = chosen;
+    document.dispatchEvent(new CustomEvent('platforms', {detail: {youtube, channels, defaultChannel: chosen, ...others}})); // 「微信自動同步」也要知道
     if (others.odysee.connected) login.hidden = true;
   };
+  const enable = h('a', {href: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', target: '_blank', rel: 'noopener'}, 'Google Drive API');
   const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
     h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。YouTube 和乾淨世界要到繁星共振授權。'),
-    list, login, picker, message, h('div', {className: 'row'}, refresh),
+    list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh),
+    h('details', {}, h('summary', {}, 'Google 雲端硬碟怎麼連接？'),
+      h('ol', {},
+        h('li', {}, '打開 ', enable, '，用建立 YouTube 授權的那個 Google 帳號登入，按「啟用」。只要做一次。'),
+        h('li', {}, '回到這裡，在 Google 雲端硬碟旁邊按「連接」。'),
+        h('li', {}, '選要存影片的 Google 帳號，按「繼續」。如果出現「Google 尚未驗證這個應用程式」，按「進階」再按「前往」。')),
+      h('p', {}, '繁星捕手只看得到自己存進去的影片，看不到你原本的檔案。存進去的影片只有你自己看得到。')),
+    h('details', {}, h('summary', {}, '怎麼傳到另一個 YouTube 頻道？'),
+      h('ol', {},
+        h('li', {}, '在 YouTube 旁邊按「加入另一個頻道」。'),
+        h('li', {}, '直接選那個頻道自己的 Google 帳號登入，權限全部打勾。只是被邀請來管理的帳號不行，YouTube 不讓它用 API 上傳。'),
+        h('li', {}, '加入後就會成為預設頻道。一鍵上傳時可以改選，自動同步在「微信自動同步」的「YouTube 頻道」選。')),
+      h('p', {}, '新頻道請先完成 ', h('a', {href: 'https://www.youtube.com/verify', target: '_blank', rel: 'noopener'}, '手機驗證'), '，才能換封面和上傳 15 分鐘以上的影片。如果 Google 顯示「已封鎖存取權」，代表授權設定還在測試中，要把這個帳號加進測試使用者，或改成正式版。')),
     h('details', {}, h('summary', {}, '乾淨世界顯示「Invalid Request」怎麼辦？'),
       h('p', {}, '這代表乾淨世界不接受這個應用程式。請用建立它的帳號登入 ', h('a', {href: 'https://www.ganjingworld.com/developers/apps', target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台'), '，打開應用程式，確認：'),
       h('ul', {},
@@ -166,9 +211,10 @@ function apiSection() {
 /** 這個網站用到的外部服務，只記網址與用途。 */
 const PROVIDERS = [
   ['TikHub', '讀取微信影片清單、高畫質（付費，儲值與金鑰在這裡）', TIKHUB],
-  ['Google Cloud', 'YouTube 上傳授權與每日額度', 'https://console.cloud.google.com/apis/dashboard'],
+  ['Google Cloud', 'YouTube、雲端硬碟的授權與每日額度', 'https://console.cloud.google.com/apis/dashboard'],
   ['乾淨世界開發者平台', '乾淨世界上傳', 'https://www.ganjingworld.com/developers/apps'],
   ['Odysee', 'Odysee 上傳', 'https://odysee.com/'],
+  ['Google 雲端硬碟', '看存好的影片、加買空間', 'https://drive.google.com/'],
   ['繁星共振', '連接 YouTube、乾淨世界帳號', 'https://sync.starry.phd/'],
   ['Cloudflare', '網站主機與帳單', 'https://dash.cloudflare.com/'],
 ];
@@ -211,9 +257,12 @@ function detailsSection() {
     status, h('div', {className: 'row'}, save), list);
 }
 
+const returned = new URLSearchParams(location.search);
+if (returned.has('drive') || returned.has('youtube')) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
+
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [platformSection(), syncSection(), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [platformSection(returned), syncSection(returned), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
 if (['#platforms', '#sync', '#spend', '#providers'].includes(location.hash)) $(location.hash)?.scrollIntoView();

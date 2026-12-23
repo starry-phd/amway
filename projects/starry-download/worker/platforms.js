@@ -1,11 +1,12 @@
-/** 把同一支影片上傳到乾淨世界與 Odysee。授權由繁星共振保管，不會送到瀏覽器。 */
+/** 把同一支影片上傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星共振保管，不會送到瀏覽器。 */
+import {fileInDrive, saveToDrive} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
-import {cleanMetadata} from './youtube.js';
+import {cleanMetadata, publishedIn} from './youtube.js';
 
 const MB = 1024 * 1024;
-const NAMES = {gjw: '乾淨世界', odysee: 'Odysee'};
+const NAMES = {gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
 const ODYSEE = 'https://api.na-backend.odysee.com/api/v1';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -17,10 +18,12 @@ class Refused extends Error {
   }
 }
 
+const cleanTitle = value => Array.from(String(value ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
+
 /** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。自動同步的影片可能屬於好幾份。 */
 function cleanPlaylists({playlist, playlists}) {
   return (Array.isArray(playlists) ? playlists.slice(0, 20) : [playlist]).map(item => ({
-    title: Array.from(String(item?.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join(''),
+    title: cleanTitle(item?.title),
     privacy: ['public', 'unlisted'].includes(item?.privacy) ? item.privacy : 'private',
   })).filter(item => item.title);
 }
@@ -193,18 +196,37 @@ async function odyseeLink(account, claim, privacy) {
   }
 }
 
+// ---------- Google 雲端硬碟 ----------
+
+const FULL = 'Google 雲端硬碟的空間不夠了，請清出空間或升級容量';
+
+/** 雲端硬碟沒有播放清單，用資料夾代替。不管選了什麼，檔案都只有本人看得到。 */
+async function toDrive({env, video, metadata, playlists, folder, key, send}) {
+  const {connected, problem, free} = await env.PLATFORMS.driveStatus();
+  if (!connected) throw new Refused(problem === 'api' ? NO_API : 'Google 雲端硬碟還沒連接，或授權已失效，請到設定頁連接', 'auth');
+  if (free !== null && free < video.size) throw new Refused(FULL, 'space');
+  const [first, ...rest] = playlists;
+  const file = await saveToDrive(env, {video, metadata, published: publishedIn(metadata.description), folders: first ? [first.title] : [], home: folder, key, onProgress: progress(send, video.size)});
+  const filed = await fileInto(rest, ' Google 雲端硬碟', playlist => fileInDrive(env, file.id, playlist.title, folder));
+  return {id: file.id, url: file.webViewLink, note: '只有你自己看得到', ...(first && {playlist: true}), ...filed};
+}
+
 // ---------- 共用 ----------
+
+const NO_API = '還沒啟用 Google Drive API，請到設定頁的「上傳平台」按「去啟用」';
 
 export function explain(platform, error) {
   const name = NAMES[platform];
   if (error instanceof Refused) return error.message;
   if (!(error instanceof RemoteError)) return /過期/.test(error?.message) ? error.message : `傳到${name}時中斷了，請先到${name}確認影片是否已出現，再決定是否重傳`;
   const {status, detail} = error;
+  if (/storageQuotaExceeded/.test(detail)) return FULL;
+  if (/accessNotConfigured|SERVICE_DISABLED/.test(detail)) return NO_API;
   if (/not enough funds|insufficient/i.test(detail)) return 'Odysee 帳號的 LBC 餘額不足，無法發布。請先到 Odysee 領取或儲值少量 LBC';
   if (/email.*verif|auth_error/i.test(detail) || status === 401) return `${name}授權已失效，請到設定頁重新連接`;
+  if (status === 429 || /[rR]ateLimitExceeded/.test(detail)) return `${name}暫時限制上傳次數，請晚點再試`;
   if (status === 403) return `${name}沒有給足夠的發布權限，請到設定頁重新連接並同意所有權限`;
   if (status === 413) return `影片超過${name}的大小上限`;
-  if (status === 429) return `${name}暫時限制上傳次數，請晚點再試`;
   return `${name}上傳失敗（${status}），請稍後再試`;
 }
 
@@ -215,17 +237,18 @@ function codeOf(error) {
 }
 
 /** 影片上傳之後才被放進合集時補加。Odysee 的清單只收公開影片，其餘略過。 */
-export async function addToPlaylist(env, platform, id, playlist, privacy, channelId) {
+export async function addToPlaylist(env, platform, id, playlist, privacy, {channelId, folder}) {
   if (platform === 'gjw') return addToGjwPlaylist(env, id, playlist);
+  if (platform === 'gdrive') return fileInDrive(env, id, playlist.title, folder);
   if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await odyseeAccount(env, channelId), claimId: id, playlist, privacy});
 }
 
-const UPLOADERS = {gjw: toGjw, odysee: toOdysee};
+const UPLOADERS = {gjw: toGjw, odysee: toOdysee, gdrive: toDrive};
 export const isPlatform = name => Object.hasOwn(UPLOADERS, name);
 
 export async function platformStatus(env) {
   const none = {connected: false, name: ''};
-  if (!env.PLATFORMS) return json({gjw: none, odysee: none});
+  if (!env.PLATFORMS) return json({gjw: none, odysee: none, gdrive: none});
   return json(await env.PLATFORMS.status());
 }
 
@@ -259,6 +282,16 @@ export async function disconnectOdysee(env) {
   return json({ok: true});
 }
 
+export async function connectDrive(env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  return json({url: await env.PLATFORMS.driveLogin()});
+}
+
+export async function disconnectDrive(env) {
+  await env.PLATFORMS?.disconnectDrive();
+  return json({ok: true});
+}
+
 export async function publish(request, env, ctx, platform) {
   if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
@@ -268,12 +301,14 @@ export async function publish(request, env, ctx, platform) {
   if (input.publishAt) throw new HttpError(400, `${NAMES[platform]}不支援預約公開`);
   const channelId = String(input.channelId || '');
   if (!/^[a-z0-9]{0,64}$/.test(channelId)) throw new HttpError(400, 'Odysee 頻道不正確');
+  const key = String(input.key || '');
+  if (!/^[\w-]{0,64}$/.test(key)) throw new HttpError(400, 'key 只能是英文、數字、底線與減號，最多 64 字');
   const metadata = cleanMetadata(input);
   const cover = await readCover(request, env, coverJobId);
   const video = await openVideo(request, env, input.jobId);
   if (video.response) return video.response;
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
-    return {type: 'done', platform, privacy: metadata.privacy, ...result};
+    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, folder: cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
+    return {type: 'done', platform, privacy: platform === 'gdrive' ? 'private' : metadata.privacy, ...result};
   }, error => ({error: explain(platform, error), code: codeOf(error)}));
 }

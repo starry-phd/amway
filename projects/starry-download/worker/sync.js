@@ -13,26 +13,22 @@ import {addToPlaylist, publish} from './platforms.js';
 import {notify} from './push.js';
 import {payer, reconcile} from './usage.js';
 import * as tikhub from './tikhub.js';
-import {uploadToYouTube} from './youtube.js';
+import {channelLabel, publishedIn, uploadToYouTube} from './youtube.js';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，不會真的連出去
-export const ALL = ['youtube', 'gjw', 'odysee'];
-const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
-const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
+export const ALL = ['youtube', 'gjw', 'odysee', 'gdrive'];
+const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
+const REFILE = ['youtube', 'gjw', 'gdrive']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
+const FINDABLE = ['youtube', 'gdrive']; // 上傳中斷時，可以自己查有沒有傳上去的平台
+const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const TRIES = 3;
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, odyseeChannel: '', perDay: 30, order: 'new', hours: 12, lists: true, loose: true, skipSeconds: 40};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, youtubeChannel: '', odyseeChannel: '', perDay: 30, order: 'new', hours: 12, lists: true, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
 export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
 export const listTitle = (settings, list) => (list.title || `${settings.prefix} ${list.name}`).trim().slice(0, 150);
-
-/** 上傳時寫進說明的「原發布時間」精確到秒，可以用來認出同一支影片。 */
-export function publishedIn(description) {
-  const [, day, time] = String(description || '').match(/原發布時間：(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})/) || [];
-  return day ? Date.parse(`${day}T${time}+08:00`) / 1000 : 0;
-}
 
 /** YouTube 的額度在美國太平洋時間午夜重新計算。 */
 export function nextQuotaReset(now = Date.now()) {
@@ -82,6 +78,10 @@ class Run {
     this.paid = true;
     return payer(this.env, this.key, kind !== 'links' && this.state.listed ? 'check' : kind, this.id);
   }
+  /** 目前選的 YouTube 頻道已經比對過有哪些影片。matched 是比對過的頻道；true 是主要頻道。 */
+  get matched() { return this.state.matched === (this.settings.youtubeChannel || true); }
+  /** 同步要用的 YouTube 頻道，沒有指定就是主要頻道。 */
+  get channel() { return {channel: this.settings.youtubeChannel}; }
   get late() { return Date.now() >= this.deadline; }
 
   /** 使用者可能在同步途中暫停、刪除或改了設定。 */
@@ -259,11 +259,13 @@ class Run {
 
   /** 認出之前手動上傳過的影片，避免重複上傳。 */
   async matchYouTube() {
-    if (!this.state.buffer && !(await this.env.YOUTUBE.status()).connected) {
+    if (!this.state.buffer) this.state.matching = this.settings.youtubeChannel; // 中途換頻道時，先把這個頻道比對完再重來
+    const channel = this.state.matching || '';
+    if (!this.state.buffer && !(await this.env.YOUTUBE.status({channel})).connected) {
       this.state.phase = '';
       return;
     }
-    const {items, next} = await this.env.YOUTUBE.listUploads({pageToken: this.state.buffer || ''});
+    const {items, next} = await this.env.YOUTUBE.listUploads({pageToken: this.state.buffer || '', channel});
     const matched = items.map(item => ({...item, time: publishedIn(item.description)}));
     const shared = await this.sharedTimes();
     const timed = matched.filter(({time}) => time && !shared.has(time));
@@ -276,7 +278,7 @@ class Run {
     this.state.titles = {...this.state.titles, ...Object.fromEntries(matched.filter(({time, title}) => (!time || shared.has(time)) && plain(title).length > 3).map(({id, title}) => [plain(title), id]))};
     this.state.buffer = next;
     this.state.pages += 1;
-    if (!next || this.state.pages >= 100 || Object.keys(this.state.titles).length > 1000) Object.assign(this.state, {phase: '', buffer: '', pages: 0, matched: true});
+    if (!next || this.state.pages >= 100 || Object.keys(this.state.titles).length > 1000) Object.assign(this.state, {phase: '', buffer: '', pages: 0, matched: channel || true, matching: undefined});
   }
 
   // ---------- 2. 上傳 ----------
@@ -287,12 +289,17 @@ class Run {
     for (const [name, {until}] of Object.entries(this.state.pauses ||= {})) if (until <= Date.now()) delete this.state.pauses[name];
     if (this.state.connectedAt > Date.now() - HOUR && !await this.next()) return;
     await this.connect();
-    if (this.targets.includes('youtube') && !this.state.matched) {
-      this.state.phase = 'match'; // YouTube 是後來才連接的：下一輪先比對頻道，再開始上傳
+    if (this.targets.includes('youtube') && !this.matched) {
+      // YouTube 是後來才連接的，或換了頻道：下一輪先比對頻道，再開始上傳。在原本的頻道認出來的影片，新頻道不一定有。
+      if (this.state.matched) {
+        await this.sql(`UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.youtube'), nextAt = 0, status = CASE status WHEN 'done' THEN 'waiting' ELSE status END
+          WHERE sourceId = ? AND json_extract(done, '$.youtube.before')`, this.id).run();
+      }
+      Object.assign(this.state, {phase: 'match', buffer: '', pages: 0, titles: {}, matched: undefined});
       return;
     }
     // 一支影片下載一次就同時傳到所有平台，所以 YouTube 額度用完時整個停下來等，不分開補傳。
-    while (!this.late && !(this.targets.includes('youtube') && this.state.pauses.youtube) && await this.refresh()) {
+    while (!this.late && !(this.targets.includes('youtube') && this.state.pauses.youtube) && await this.refresh() && (this.matched || !this.targets.includes('youtube'))) {
       const video = await this.next();
       if (!video) break;
       await this.process(video);
@@ -306,21 +313,25 @@ class Run {
     for (const {videoId, done} of results) {
       const states = JSON.parse(done);
       for (const [name, state] of Object.entries(states)) {
-        if (state.sending && name !== 'youtube') states[name] = {error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現，沒有再按重試`, final: true};
+        if (state.sending && !FINDABLE.includes(name)) states[name] = {error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現，沒有再按重試`, final: true};
       }
       await this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0, done = ? WHERE sourceId = ? AND videoId = ?", JSON.stringify(states), this.id, videoId).run();
     }
   }
 
   async connect() {
-    const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(), this.env.PLATFORMS.status()]);
+    const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(this.channel), this.env.PLATFORMS.status()]);
     if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
     this.playlists = youtube.playlists;
+    this.channelName = youtube.channelName;
     this.mainChannel = others.odysee?.channel;
     // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
     // Odysee 一定要先指定頻道：發布會寫進區塊鏈，傳到別的頻道很難收拾。
     this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected
       : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || this.settings.odyseeChannel));
+    if (this.targets.includes('gdrive') && others.gdrive.free !== null && others.gdrive.free < ROOM) {
+      this.state.pauses.gdrive ||= {until: Date.now() + 6 * HOUR, reason: '空間不夠了，請清出空間或升級容量'};
+    }
     // 之後才連接的平台，補傳已經處理過的影片。
     const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
     for (const name of added) {
@@ -361,6 +372,11 @@ class Run {
     if (done.youtube?.sending) {
       const id = await this.findUpload(video), tries = (done.youtube.tries || 0) + 1;
       done.youtube = id ? {id, url: `https://youtu.be/${id}`, lists: []} : {error: '上傳一直中斷', tries, final: tries >= TRIES};
+    }
+    // 雲端硬碟在上傳前會先找有沒有同一支影片，所以直接再試就好。
+    if (done.gdrive?.sending) {
+      const tries = (done.gdrive.tries || 0) + 1;
+      done.gdrive = {error: '上傳一直中斷', tries, final: tries >= TRIES};
     }
     const open = name => !done[name] || done[name].sending || (done[name].error && !done[name].final);
     const wanted = this.targets.filter(name => open(name) && !this.state.pauses[name]);
@@ -486,7 +502,7 @@ class Run {
     const cover = info.thumbnail && await this.job({url: link, kind: 'youtube-cover'}).catch(() => null);
     const body = {
       jobId: job.id, coverJobId: cover?.status === 'finished' ? cover.id : '', title: draft.title, description: [draft.caption, draft.notes].filter(Boolean).join('\n\n'),
-      tags: draft.tags, recordingDate: draft.recording_date, privacy: this.settings.privacy, patience: 5 * MINUTE,
+      tags: draft.tags, recordingDate: draft.recording_date, privacy: this.settings.privacy, patience: 5 * MINUTE, folder: this.settings.prefix, key: video.videoId,
       playlists: lists.map(list => ({title: listTitle(this.settings, list), privacy: this.settings.privacy})),
     };
     const tries = Object.fromEntries(wanted.map(name => [name, done[name]?.tries || 0]));
@@ -494,13 +510,13 @@ class Run {
     await this.update(video, {done: JSON.stringify(done)});
     await Promise.all(wanted.map(async name => {
       // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
-      const result = await this.send(name, name !== 'odysee' ? body : {...body, channelId: this.settings.odyseeChannel, ...(body.privacy !== 'public' && {playlists: []})});
+      const result = await this.send(name, {...body, ...(name === 'youtube' && {channelId: this.settings.youtubeChannel}), ...(name === 'odysee' && {channelId: this.settings.odyseeChannel, ...(body.privacy !== 'public' && {playlists: []})})});
       if (result.type === 'done') {
         done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
           lists: result.playlist ? lists.map(({listId}) => listId) : [], ...(result.playlistNote && {note: result.playlistNote})};
       } else if (result.code === 'check') {
-        // YouTube 可以自己查有沒有傳上去；其他平台不能，交給使用者確認。
-        if (name !== 'youtube') done[name] = {error: result.error, final: true};
+        // 可以自己查有沒有傳上去的，下次再確認；其他平台交給使用者。
+        if (!FINDABLE.includes(name)) done[name] = {error: result.error, final: true};
       } else if (result.code) {
         const until = result.code === 'limit' ? name === 'youtube' ? nextQuotaReset() : Date.now() + 3 * HOUR : Date.now() + 6 * HOUR;
         this.state.pauses[name] = {until, reason: result.error};
@@ -541,7 +557,7 @@ class Run {
   async findUpload({publishedAt, title}) {
     const shared = (await this.sharedTimes()).has(publishedAt);
     for (let page = 0, pageToken = ''; page < 2; page++) {
-      const {items, next} = await this.env.YOUTUBE.listUploads({pageToken});
+      const {items, next} = await this.env.YOUTUBE.listUploads({pageToken, ...this.channel});
       const found = items.find(item => publishedIn(item.description) === publishedAt && (!shared || plain(item.title) === plain(title)));
       if (found || !next) return found?.id;
       pageToken = next;
@@ -557,8 +573,9 @@ class Run {
     `, this.row.userId).all()).results;
     const shared = (await this.sharedTimes()).has(publishedAt);
     const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || titles.some(title => plain(item.title).includes(plain(title))))).flatMap(({quality}) => quality.split('、'));
-    // 一鍵上傳用的是另一個 Odysee 頻道時，同步專用的頻道還是要有這支影片。
-    return ALL.filter(name => names.includes(LABELS[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
+    // 一鍵上傳用的是另一個頻道時，同步專用的頻道還是要有這支影片。
+    const labels = {...LABELS, youtube: channelLabel(this.settings.youtubeChannel, this.channelName)};
+    return ALL.filter(name => names.includes(labels[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
   }
 
   // ---------- 播放清單 ----------
@@ -572,7 +589,7 @@ class Run {
         try {
           if (name === 'youtube') await this.fileYouTube(list, playlist, state, video);
           else if (state.note && !REFILE.includes(name)) continue; // 上傳時已經試過，平台不接受
-          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy, this.settings.odyseeChannel);
+          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy, {channelId: this.settings.odyseeChannel, folder: this.settings.prefix});
           state.lists = [...state.lists || [], list.listId];
           if (REFILE.includes(name)) delete state.note;
         } catch (error) {
@@ -591,7 +608,7 @@ class Run {
       throw new Error(result.error);
     };
     if (!id) {
-      const made = await this.env.YOUTUBE.createPlaylist(playlist);
+      const made = await this.env.YOUTUBE.createPlaylist({...playlist, ...this.channel});
       if (!made.ok) refuse(made);
       id = made.playlist.id;
       this.playlists.push(made.playlist);
@@ -599,7 +616,7 @@ class Run {
     // 名稱在建立後固定下來：之後改前綴，不會再多建一份。
     if (id !== list.youtubeId) await this.sql('UPDATE downloadstarry_sync_lists SET youtubeId = ?, title = ? WHERE sourceId = ? AND listId = ?', id, playlist.title, this.id, list.listId).run();
     // 從新到舊補傳時放到最前面，清單裡就會是由舊到新，和微信的合集一樣。
-    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: this.settings.order === 'new' && !video.fresh, once: Boolean(state.before || state.filing)});
+    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: this.settings.order === 'new' && !video.fresh, once: Boolean(state.before || state.filing), ...this.channel});
     if (!result.ok) refuse(result);
   }
 }

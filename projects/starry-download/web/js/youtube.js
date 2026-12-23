@@ -1,4 +1,4 @@
-/** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界與 Odysee。 */
+/** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Google 雲端硬碟。 */
 import {api, apiStream} from './api.js';
 import {h, icon, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
@@ -6,8 +6,10 @@ import {run, track} from './jobs.js';
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const SAVED = 'youtube';
 const PINS = 'youtube-pins';
-const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
-let status;
+const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
+/** 每個頻道的播放清單，讀過就留著；編號是空字串的是主要頻道。 */
+const statuses = new Map();
+let channels;
 let others;
 let showPins = () => {};
 
@@ -16,31 +18,50 @@ const today = () => { const now = new Date(); return new Date(now - now.getTimez
 
 const field = (label, control) => h('label', {className: 'field'}, h('span', {}, label), control);
 
+async function readChannel(id) {
+  if (!statuses.has(id)) statuses.set(id, api(`/api/youtube${id ? `?channelId=${id}` : ''}`).then(channel => ({...channel, id})));
+  try {
+    const channel = await statuses.get(id);
+    if (!channel.connected) statuses.delete(id);
+    return channel;
+  } catch (error) {
+    statuses.delete(id);
+    throw error;
+  }
+}
+
+/** 上傳紀錄用的名稱，格式和 worker/youtube.js 的 channelLabel 相同。 */
+const youtubeLabel = ({id, channelName}) => id ? `YouTube（${channelName.replaceAll('、', ' ')}）` : 'YouTube';
+
 /** 上傳成功時呼叫 onUploaded(平台名稱)。 */
 export function youtubePanel(url, info, onUploaded) {
   const body = h('div', {}, h('p', {className: 'hint'}, '正在讀取你的頻道…'));
   const head = h('header', {className: 'yt-head'}, h('h3', {}, '上傳到我的平台'));
   const panel = h('section', {className: 'youtube'}, head, body);
-  const load = async () => {
+  const load = async wanted => {
     try {
-      if (status) void refreshPins();
-      status ||= api('/api/youtube');
+      if (statuses.size) void refreshPins();
+      channels ||= api('/api/youtube/channels');
       others ||= api('/api/platforms').catch(() => ({}));
-      const [channel, platforms] = await Promise.all([status, others]);
+      const {channels: list, default: preferred} = await channels;
+      const id = wanted ?? preferred;
+      const [channel, platforms] = await Promise.all([readChannel(id), others]);
       if (channel.connected) {
         moveOldPins(channel);
-        const {node, submit} = form(url, info, channel, platforms, onUploaded);
+        const {node, submit} = form(url, info, channel, list, platforms, onUploaded);
         head.append(submit);
         return body.replaceChildren(node);
       }
-      status = null;
-      body.replaceChildren(h('p', {}, 'YouTube 授權已失效，需要重新連接一次。'),
+      channels = null;
+      const name = list.find(item => item.id === id)?.name;
+      body.replaceChildren(h('p', {}, `YouTube${name ? `「${name}」` : ''} 授權已失效，需要重新連接一次。`),
         h('div', {className: 'row'},
-          h('a', {className: 'btn sun', href: 'https://sync.starry.phd', target: '_blank', rel: 'noopener'}, '到繁星共振重新授權'),
-          h('button', {className: 'btn', type: 'button', onclick: load}, '我授權好了')));
+          id ? h('a', {className: 'btn sun', href: '/settings#platforms'}, '到設定頁重新連接') : h('a', {className: 'btn sun', href: 'https://sync.starry.phd', target: '_blank', rel: 'noopener'}, '到繁星共振重新授權'),
+          h('button', {className: 'btn', type: 'button', onclick: () => load(id)}, '我授權好了'),
+          list.filter(item => item.id !== id && item.connected).map(item => h('button', {className: 'btn', type: 'button', onclick: () => load(item.id)}, `改傳到「${item.name}」`))));
     } catch (error) {
-      status = null;
-      body.replaceChildren(h('p', {}, error.message), h('button', {className: 'btn', type: 'button', onclick: load}, '再試一次'));
+      channels = null;
+      body.replaceChildren(h('p', {}, error.message), h('button', {className: 'btn', type: 'button', onclick: () => load(wanted)}, '再試一次'));
     }
   };
   void load();
@@ -51,6 +72,7 @@ export function youtubePanel(url, info, onUploaded) {
 const oldPins = () => { try { return JSON.parse(localStorage.getItem(PINS)) || []; } catch { return []; } };
 
 function moveOldPins(channel) {
+  if (channel.id) return; // 舊版只有主要頻道
   // 已經刪除的播放清單不用搬。
   const old = oldPins().filter(id => channel.playlists.some(item => item.id === id));
   channel.pins = [...new Set([...channel.pins || [], ...old])];
@@ -60,10 +82,10 @@ function moveOldPins(channel) {
 
 /** 從別的分頁或 App 切回來時，換成其他裝置剛改過的釘選。 */
 async function refreshPins() {
-  const channel = await status?.catch(() => null);
-  if (!channel?.connected) return;
+  if (!statuses.size) return;
   try {
-    channel.pins = (await api('/api/youtube/pins')).pins;
+    const {pins} = await api('/api/youtube/pins');
+    for (const channel of await Promise.all(statuses.values())) channel.pins = pins;
     showPins();
   } catch { /* 沒有網路時維持目前的釘選 */ }
 }
@@ -127,7 +149,7 @@ function playlistPicker(channel, initial) {
     if (!name.value.trim()) return name.focus();
     create.disabled = true;
     try {
-      const made = await api('/api/youtube/playlists', {title: name.value, privacy: privacy.value});
+      const made = await api('/api/youtube/playlists', {title: name.value, privacy: privacy.value, channelId: channel.id});
       channel.playlists.unshift(made);
       fill(made.id);
       name.value = '';
@@ -159,7 +181,28 @@ function targetPicker(platforms, off, onChange) {
   };
 }
 
-function form(url, info, channel, platforms, onUploaded) {
+/** 有兩個以上的頻道時，可以改選這次要傳到哪一個。onpick 收到換好的頻道。 */
+function channelPicker(channel, list, onpick) {
+  if (list.length < 2) return null;
+  const select = h('select', {onchange: async () => {
+    const {id, name} = list.find(item => item.id === select.value);
+    select.disabled = true;
+    try {
+      const next = await readChannel(id);
+      if (!next.connected) throw new Error(`「${name}」的授權已失效，請到設定頁重新連接`);
+      channel = next;
+      onpick(next);
+    } catch (error) {
+      select.value = channel.id;
+      toast(error.message, 'bad');
+    }
+    select.disabled = false;
+  }}, list.map(({id, name}) => h('option', {value: id}, name)));
+  select.value = channel.id;
+  return field('YouTube 頻道', select);
+}
+
+function form(url, info, channel, list, platforms, onUploaded) {
   const draft = info.youtube;
   const last = saved();
   const title = h('input', {type: 'text', required: true, maxLength: 100, value: draft.title});
@@ -176,7 +219,14 @@ function form(url, info, channel, platforms, onUploaded) {
   measure();
   const technicalField = draft.technical && h('label', {className: 'check'}, useTechnical, '說明最後附上技術資料');
   const tags = h('input', {type: 'text', value: draft.tags.join(', '), placeholder: '用逗號分開'});
-  const {select: playlist, node: playlistField} = playlistPicker(channel, last.playlistId);
+  let playlist = playlistPicker(channel, last.playlistId);
+  // 每個頻道的播放清單不同，換頻道就換一份，有同名的就選它；已經填好的內容不變。
+  const channelField = channelPicker(channel, list, next => {
+    const title = channel.playlists.find(item => item.id === playlist.select.value)?.title;
+    const fresh = playlistPicker(next, next.playlists.find(item => item.title === title)?.id);
+    playlist.node.replaceWith(fresh.node);
+    [channel, playlist] = [next, fresh];
+  });
   const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
   const targets = targetPicker(platforms, last.off || [], () => refresh());
   const choices = Object.entries(PRIVACY).map(([value, text]) => h('label', {className: 'chip'},
@@ -191,12 +241,13 @@ function form(url, info, channel, platforms, onUploaded) {
   const say = text => { result.textContent = text; result.hidden = !text; };
 
   const node = h('form', {className: 'yt-form'},
-    result, targets.node, h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices), playlistField,
+    result, targets.node, h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices), channelField || [], playlist.node,
     coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), tooLong, technicalField), field('標籤', tags),
     field('拍攝日期（選填）', recordingDate));
 
   const refresh = () => {
     submit.disabled = !targets.chosen().length;
+    if (channelField) channelField.hidden = !targets.chosen().includes('youtube');
   };
   node.onchange = refresh;
   refresh();
@@ -205,17 +256,18 @@ function form(url, info, channel, platforms, onUploaded) {
     event.preventDefault();
     const names = targets.chosen();
     if (!names.length) return;
-    localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
+    localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.select.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
     say('上傳中，請不要關閉這個頁面');
-    const chosen = channel.playlists.find(item => item.id === playlist.value);
+    const target = channel;
+    const chosen = target.playlists.find(item => item.id === playlist.select.value);
     const done = await upload(url, names, coverField && useCover.checked, {
       playlist: chosen && {title: chosen.title, privacy: chosen.privacy},
-      title: title.value, description: description.value, tags: tags.value, playlistId: playlist.value, recordingDate: recordingDate.value,
+      title: title.value, description: description.value, tags: tags.value, playlistId: chosen?.id || '', recordingDate: recordingDate.value, channelId: target.id,
       privacy: new FormData(node).get('privacy'),
     });
     submit.disabled = false;
-    if (done.length) onUploaded(done.map(name => PLATFORMS[name]).join('、'));
+    if (done.length) onUploaded(done.map(name => name === 'youtube' ? youtubeLabel(target) : PLATFORMS[name]).join('、'));
     // 成功的取消勾選，再按一次只會補傳失敗的平台。
     const failed = names.filter(name => !done.includes(name));
     if (failed.length) done.forEach(name => targets.uncheck(name));
@@ -251,7 +303,7 @@ async function upload(url, names, withCover, metadata) {
     try {
       const last = await send(name, body, row);
       if (name === 'youtube') finishYouTube(row, last, withCover);
-      else row.done(['上傳成功', last.note, last.playlist ? `已加入播放清單「${metadata.playlist.title}」` : last.playlistNote].filter(Boolean).join('。'), [h('a', {className: 'btn small sun', href: last.url, target: '_blank', rel: 'noopener', 'aria-label': `在 ${PLATFORMS[name]} 查看`}, names.length > 1 ? '查看' : `在 ${PLATFORMS[name]} 查看`)]);
+      else row.done(['上傳成功', last.note, last.playlist ? `${name === 'gdrive' ? '已放進資料夾' : '已加入播放清單'}「${metadata.playlist.title}」` : last.playlistNote].filter(Boolean).join('。'), [h('a', {className: 'btn small sun', href: last.url, target: '_blank', rel: 'noopener', 'aria-label': `在 ${PLATFORMS[name]} 查看`}, names.length > 1 ? '查看' : `在 ${PLATFORMS[name]} 查看`)]);
       return true;
     } catch (error) {
       row.fail(error.message);
@@ -264,11 +316,11 @@ async function upload(url, names, withCover, metadata) {
   return names.filter((name, index) => results[index]);
 }
 
-async function send(name, body, row) {
+async function send(name, {channelId, ...body}, row) {
   const label = PLATFORMS[name];
   let last;
   row.update(50, `正在連線到 ${label}`);
-  await apiStream(name === 'youtube' ? '/api/youtube' : `/api/publish/${name}`, body, event => {
+  await apiStream(name === 'youtube' ? '/api/youtube' : `/api/publish/${name}`, name === 'youtube' ? {...body, channelId} : body, event => {
     last = event;
     if (event.type === 'progress') row.update(50 + event.sent / event.total * 49, `傳到 ${label}：${size(event.sent)} / ${size(event.total)}`);
     if (event.type === 'stage') row.update(99, event.message);

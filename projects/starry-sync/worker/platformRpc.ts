@@ -1,7 +1,8 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { uploadGjwPoster } from '../src/upload/gjwPoster';
 import { addToPlaylist, canUsePlaylists, MissingScope, type Playlist } from './gjwPlaylist';
-import { createGjwVideo, decrypt, finishGjwVideo, gjwAccess, gjwUploadToken, tokenRow, upsertToken, type Env } from './index';
+import { DriveDisabled, driveAccount, enableUrl } from './googleDrive';
+import { createGjwVideo, decrypt, driveAccess, finishGjwVideo, gjwAccess, gjwUploadToken, startGoogleLogin, tokenRow, upsertToken, type Env } from './index';
 import { channels, NotSignedIn } from './odysee';
 
 const YEAR = 365 * 86400;
@@ -9,27 +10,29 @@ const GJW_GENERAL = 'cat13';
 type PlatformState = { connected: boolean; name: string; channel: string };
 
 /**
- * 乾淨世界與 Odysee 的授權保管處。只給綁定了這個 entrypoint 的 Worker（繁星捕手）呼叫，
+ * 乾淨世界、Odysee 與 Google 雲端硬碟的授權保管處。只給綁定了這個 entrypoint 的 Worker（繁星捕手）呼叫，
  * 沒有公開網址；呼叫端負責先確認操作者是管理員，也不得把權杖交給瀏覽器。
  */
 export class PlatformUpload extends WorkerEntrypoint<Env> {
   /** 實際向各平台確認一次，避免授權已失效還顯示「已連接」。 */
   async status() {
-    const check = async (provider: string, verify: (row: any) => Promise<boolean>): Promise<PlatformState> => {
-      const row: any = await tokenRow(this.env, provider);
-      if (!row) return { connected: false, name: '', channel: '' };
-      const connected = await verify(row).catch((error) => { console.error(`${provider} authorization unavailable`, error); return false; });
-      return { connected, name: String(row.channel_name || ''), channel: String(row.channel_id || '') };
-    };
     let playlists = true;
-    const [gjw, odysee] = await Promise.all([
-      check('gjw', async (row) => {
+    const [gjw, odysee, gdrive] = await Promise.all([
+      this.check('gjw', async (row) => {
         playlists = await canUsePlaylists(await gjwAccess(this.env), String(row.channel_id || ''));
         return true;
       }),
-      check('odysee', async (row) => (await channels(await decrypt(this.env, row.access_token_enc))).length > 0),
+      this.check('odysee', async (row) => (await channels(await decrypt(this.env, row.access_token_enc))).length > 0),
+      this.driveStatus(),
     ]);
-    return { gjw: { ...gjw, playlists }, odysee };
+    return { gjw: { ...gjw, playlists }, odysee, gdrive };
+  }
+
+  private async check(provider: string, verify: (row: any) => Promise<boolean>): Promise<PlatformState> {
+    const row: any = await tokenRow(this.env, provider);
+    if (!row) return { connected: false, name: '', channel: '' };
+    const connected = await verify(row).catch((error) => { console.error(`${provider} authorization unavailable`, error); return false; });
+    return { connected, name: String(row.channel_name || ''), channel: String(row.channel_id || '') };
   }
 
   // ---------- 乾淨世界 ----------
@@ -109,6 +112,34 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
   async odyseeTarget() {
     const row: any = await tokenRow(this.env, 'odysee');
     return row ? { token: await decrypt(this.env, row.access_token_enc), channelId: String(row.channel_id || '') } : null;
+  }
+
+  // ---------- Google 雲端硬碟 ----------
+
+  /** free、total 是剩餘與全部空間（bytes），沒有上限時是 null。problem 是 'api' 時，要先到 enable 啟用 Google Drive API。 */
+  async driveStatus() {
+    let account: { name?: string; free: number | null; total: number | null } = { free: null, total: null };
+    let problem = '';
+    const state = await this.check('gdrive', async () => {
+      try {
+        account = await driveAccount(await driveAccess(this.env));
+        return true;
+      } catch (error) {
+        if (error instanceof DriveDisabled) problem = 'api';
+        throw error;
+      }
+    });
+    return { ...state, ...account, problem, enable: enableUrl(this.env.GOOGLE_CLIENT_ID) };
+  }
+
+  /** 讓擁有者選 Google 帳號的登入網址，10 分鐘內有效。呼叫端要先確認是擁有者本人。 */
+  async driveLogin() { return startGoogleLogin(this.env, 'gdrive'); }
+
+  async driveToken() { return driveAccess(this.env); }
+
+  /** 只忘記這份授權。不向 Google 撤銷：撤銷會連同一個帳號的 YouTube 授權一起失效。 */
+  async disconnectDrive() {
+    await this.env.DB.prepare("DELETE FROM platform_tokens WHERE provider='gdrive'").run();
   }
 
   // ---------- TikHub（讀取視頻號帳號的影片與合集） ----------

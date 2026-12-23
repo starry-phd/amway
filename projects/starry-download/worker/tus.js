@@ -18,7 +18,8 @@ function encode(text) {
   return btoa(binary);
 }
 
-const temporary = error => !(error instanceof RemoteError) || error.status >= 500 || [408, 409, 423, 429].includes(error.status);
+/** 再試一次可能會好的錯誤。 */
+export const temporary = error => !(error instanceof RemoteError) || error.status >= 500 || [408, 409, 423, 429].includes(error.status);
 
 export async function tusUpload({endpoint, video, chunk, metadata, authorization, onProgress, delay = 1000}) {
   const send = async (url, method, headers = {}, init = {}) => fetch(url, {

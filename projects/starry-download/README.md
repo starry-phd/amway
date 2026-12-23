@@ -36,7 +36,7 @@
 
 - 解析、下載、分享、裁切、字幕、播放清單、回報：任何人都能使用。每個 IP 每分鐘最多 40 次解析與下載（`wrangler.jsonc` 的 `LIMITER`）。
 - 紀錄與收藏：未登入存在瀏覽器，登入後存在帳號。每下載或上傳一次就是一筆，不合併；抓取時先存一筆，第一個下載或上傳會補在同一筆上。存不進帳號的先留在裝置上，下次開啟再補送。
-- API 金鑰：擁有者在 `/settings` 產生，其他 App 帶 `Authorization: Bearer` 就擁有和擁有者相同的權限（不限次數、開放 CORS）；只有更換憑證（API 金鑰、Odysee 授權、TikHub 金鑰）必須親自登入。完整串接說明在 `web/js/apidoc.js`，設定頁與公開的 `/api/docs` 顯示同一份；**改了 API 要同時更新說明與「更新日期」**。
+- API 金鑰：擁有者在 `/settings` 產生，其他 App 帶 `Authorization: Bearer` 就擁有和擁有者相同的權限（不限次數、開放 CORS）；只有更換憑證（API 金鑰、Google 與 Odysee 授權、TikHub 金鑰）必須親自登入。完整串接說明在 `web/js/apidoc.js`，設定頁與公開的 `/api/docs` 顯示同一份；**改了 API 要同時更新說明與「更新日期」**。
 - 上傳到各平台、處理回報：只限 `worker/session.js` 的 `OWNER_EMAIL`。這兩項會動到擁有者自己的頻道與資料，不可開放。
 
 ## 一鍵上傳 YouTube
@@ -49,17 +49,21 @@
 - 可以設定標題、說明、播放清單、拍攝日期，以及私人／不公開／公開（每次都預設不公開）。預約公開只在 API 提供（`publishAt`）。
 - 封面：取平台提供的最大原圖（微信會去掉網址裡的縮圖參數，並比較各欄位的實際畫素）。符合 YouTube 規定（JPEG／PNG、2 MB 以內）就原檔上傳；橫式影片配直式封面時，封面保持原尺寸，兩側補模糊背景。自訂封面需要頻道完成手機驗證。
 - 授權由繁星共振（https://sync.starry.phd ）保管，失效時到那裡重新授權。權杖不會送到瀏覽器。
+- 可以再加入其他 YouTube 頻道（`/settings`「加入另一個頻道」），每個頻道用自己的 Google 帳號登入，共用同一個 Google Cloud 專案與每日額度。YouTube 不讓「頻道權限」邀請來的管理者使用 API，所以一定要用頻道自己的帳號。主要頻道存在 `platform_tokens` 的 `youtube`，其他的是 `youtube:頻道編號`。
+- 一鍵上傳預設的頻道存在 `downloadstarry_preferences`，跟著帳號走；剛加入的頻道自動成為預設，上傳時可以改選。API 沒有帶 `channelId` 時一律是主要頻道，避免影響已經串接的 App。
+- 傳到其他頻道時，上傳紀錄的平台名稱是 `YouTube（頻道名稱）`，微信自動同步靠它判斷那個頻道是不是已經有這支影片。
 - 微信視頻號的全部欄位都會讀出（`server/wechat_fields.py` 的對應表）：有對應的放進標題、說明、標籤、拍攝日期、封面，其餘寫進說明備註（技術資料預設不附）；讚、愛心、轉發、留言、內容類型、廣告只存檔。標題優先取《…》裡的文字。登入憑證、下載簽章與臨時存取碼不讀出。擁有者解析過的影片存在 `downloadstarry_video_details`，可在 `/settings` 匯出表格。
 - 上傳中斷不會自動重試，避免 YouTube 出現重複影片。
 
 ## 其他上傳平台
 
-同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界與 Odysee。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
+同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
 
 | 平台 | 傳輸方式 | 選「不公開」時 | 怎麼連接 |
 |---|---|---|---|
 | 乾淨世界 | TUS 續傳，每段 10 MB | 不公開是 `unlisted`，私人存成草稿；封面必填 | 繁星共振首頁授權 |
 | Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 貼上 auth_token |
+| Google 雲端硬碟 | 官方續傳協定，每段 32 MB（`worker/drive.js`） | 一律只有本人看得到 | `/settings` 按「連接」，選自己的 Google 帳號 |
 
 - 除了明確選「公開」，任何平台都不會公開。
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
@@ -67,6 +71,12 @@
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
   - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制，見 odysee-frontend 的 `isClaimAllowedForCollection`）；上傳本身不限，不公開和私人都可以。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
+- Google 雲端硬碟：
+  - 只要求 `drive.file` 權限，看得到的只有這個程式建立的檔案。Google Cloud 專案要先啟用 Google Drive API；登入沿用 YouTube 的回呼網址（繁星共振的 `worker/googleLogin.ts`），不必再登記新的。
+  - 播放清單變成資料夾，放在最上層的資料夾裡（一鍵上傳是「繁星捕手」，自動同步是播放清單的前綴）。同一支影片屬於好幾份清單時，檔案只存一次，其他資料夾放捷徑。
+  - 檔名是「原發布日期 標題」，說明放在檔案的說明欄，建立與修改時間都是原發布時間。
+  - 資料夾與影片用 `appProperties` 做記號：使用者改名、搬動都認得；上傳中斷後會先找有沒有傳上去，不會重複。
+  - 空間不夠時只暫停這個平台。剩不到 300 MB 就不再下載，免得白花查詢費；清出空間後自動補傳。中斷連接只刪除這裡的授權，不向 Google 撤銷，否則同一個帳號的 YouTube 授權會一起失效。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
 - Odysee 沒有公開的上傳 API 文件，流程依官方技術參考（https://odysee.com/$/llms.txt ）與官網前端。它改版時最可能先壞的是這一段。發布需要帳號裡有少量 LBC。
 
@@ -109,11 +119,13 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 - 流程：合集 → 每個合集的影片 → 帳號的所有影片 → 比對 YouTube 頻道已有的 → 等使用者按「開始同步」→ 上傳。每讀一頁就存進度，中斷了從同一頁接著讀。
 - 下載網址：清單查詢每一頁都附上約 15 支影片的網址與解密金鑰（兩者必須來自同一次回應），存在 `downloadstarry_sync_links`。微信沒有公布網址能用多久，所以先試舊的，失效了只重讀那一頁；翻頁位置找不到時才單獨查那一支。滿 30 天一定清空。組成 `網址#key=…&time=…&author=…` 交給 `server/wechat_capture.py`，之後和「一鍵上傳」用同一套程式。
 - 之後每 12 小時檢查一次，平常只查詢一次（帳號最新的影片）；有新影片或滿一週才讀合集，而且只重讀數量有變的。新影片優先上傳，不受「每天最多」限制。
-- 平台：預設 YouTube、乾淨世界與 Odysee，加入帳號時就能選，之後也能改。後來才選或才連接的平台會補傳。Odysee 的頻道每個帳號分開指定（`odyseeChannel`），可以和一鍵上傳用的不同；沒有指定就先不傳，因為發布會寫進區塊鏈，傳錯頻道很難收拾。乾淨世界沒有 `playlist.read`／`playlist.write` 權限時先不上傳，免得影片進不了清單；開通後自動補傳。
+- 平台：預設 YouTube、乾淨世界、Odysee 與 Google 雲端硬碟，加入帳號時就能選，之後也能改。後來才選或才連接的平台會補傳。Odysee 的頻道每個帳號分開指定（`odyseeChannel`），可以和一鍵上傳用的不同；沒有指定就先不傳，因為發布會寫進區塊鏈，傳錯頻道很難收拾。乾淨世界沒有 `playlist.read`／`playlist.write` 權限時先不上傳，免得影片進不了清單；開通後自動補傳。
+- YouTube 頻道每個帳號分開指定（`youtubeChannel`，空的是主要頻道）。換頻道時會重新比對新頻道已有的影片；由同步傳到原本頻道的不重傳。
+- `bytes` 是還沒存到雲端硬碟的影片大約多大，依長度估計（實測平均每秒約 150 KB），網頁用它提醒空間不夠。
 - 避免重複上傳：
   - 說明裡的「原發布時間：」（精確到秒）用來認出頻道上已有的影片；沒有這一行的用標題比對，每個標題只對應一次。**不要更改這一行的格式。**
   - 其他平台比對使用者自己的上傳紀錄。
-  - 上傳到一半斷線時，YouTube 會先查頻道有沒有出現才重傳；其他平台不能查，標成失敗，由使用者確認後按「重試」。
+  - 上傳到一半斷線時，YouTube 會先查頻道、Google 雲端硬碟會先找檔案，沒有出現才重傳；其他平台不能查，標成失敗，由使用者確認後按「重試」。
 - 遇到問題時：
   - YouTube 額度用完：整個停到太平洋時間午夜。其他平台的額度、授權或餘額問題只暫停那一個平台，其餘照常，恢復後再補。
   - TikHub 金鑰或餘額有問題：停 6 小時，或等使用者按「立即檢查」。
