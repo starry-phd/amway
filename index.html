@@ -17,6 +17,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="繁星回聲" />
+    <script>(function(){try{if(("TelegramWebviewProxy" in window||"TelegramWebview" in window)&&document.cookie.indexOf("echo_inapp=tg")<0){document.cookie="echo_inapp=tg;path=/;max-age=31536000;samesite=lax;secure";if(document.cookie.indexOf("echo_inapp=tg")>=0)location.reload()}}catch(e){}})()</script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -33,7 +34,7 @@
       window.__ECHOSTARS_INSTALL_PROMPT__ = null;
       window.addEventListener('beforeinstallprompt', function (event) {
         event.preventDefault();
-        window.__ECHOSTARS_INSTALL_PROMPT__ = event;
+        window.__ECHOSTARS_INSTALL_PROMPT__ = window.__ECHO_INSTALL__ = event;
         window.dispatchEvent(new Event('echostars-install-prompt-ready'));
       });
       window.addEventListener('appinstalled', function () {
@@ -44,6 +45,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <script type="module" src="/app/web/install/mount.ts"></script>
     <script type="module" src="/src/changelogReleaseNotes.ts"></script>
     <script type="module" src="/src/v173ChangelogCompletion.ts"></script>
     <script type="module" src="/src/v174ReleaseNote.ts"></script>

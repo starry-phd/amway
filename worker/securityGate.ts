@@ -1,5 +1,7 @@
 import type { Env } from './index';
 import { RANK_ORDER_FOR_BATTERY } from '../shared/battery';
+import { inAppBrowser, isPageVisit, withoutExternalFlag } from '../app/server/gate/inApp';
+import { gatePage } from '../app/server/gate/page';
 
 /**
  * 全站最外層的安全閘門。
@@ -365,6 +367,12 @@ async function gate(request: Request, env: Env, ctx: any, next: Next): Promise<R
 }
 
 export async function secureFetch(request: Request, env: Env, ctx: any, next: Next): Promise<Response> {
-  const { hostname } = new URL(request.url);
+  const { hostname, pathname } = new URL(request.url);
+  if (hostname !== 'id.starry.phd' && isPageVisit(request, pathname)) {
+    const app = inAppBrowser(request.headers.get('User-Agent'), request.headers.get('Cookie'));
+    if (app) return gatePage(app);
+    const clean = withoutExternalFlag(request.url);
+    if (clean) return new Response(null, { status: 302, headers: { Location: clean, 'Cache-Control': 'no-store' } });
+  }
   return withSecurityHeaders(await gate(request, env, ctx, next), hostname);
 }
