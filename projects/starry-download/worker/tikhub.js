@@ -108,11 +108,14 @@ export async function balance(key) {
   return Number.isFinite(paid) ? paid : null;
 }
 
-/** sph 開頭的影音號 ID → 查詢用的帳號代碼。 */
-export async function account(key, channelId) {
-  const data = await channels(key, 'fetch_channel_id_to_username', {channel_id: channelId, raw: false});
+/**
+ * 影片分享連結或 sph 開頭的影音號 ID → 查詢用的帳號代碼。
+ * 分享連結比較可靠：TikHub 是用微信搜尋來找 ID，有些帳號明明存在也找不到（2026-12 實際遇過）。
+ */
+export async function account(key, from) {
+  const data = await (/^https:/.test(from) ? channels(key, 'fetch_video_detail', {share_url: from, raw: false}) : channels(key, 'fetch_channel_id_to_username', {channel_id: from, raw: false}));
   const username = String(find(data, 'username') || '');
-  return username ? {username, name: String(find(data, 'nickname') || channelId)} : null;
+  return username ? {username, name: String(find(data, 'nickname') || '視頻號')} : null;
 }
 
 export async function collections(key, username) {

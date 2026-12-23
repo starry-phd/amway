@@ -23,13 +23,16 @@ async function busy(target, run) {
 /** 各平台的連接狀況，由「上傳平台」讀到後通知；還不知道時是 null。 */
 let linked = null;
 
-/** 選好的平台有什麼還沒辦好，或有什麼限制。 */
-function advice({targets, privacy}) {
+/** Odysee 帳號裡的頻道，還沒讀到時是 null。 */
+let channels = null;
+
+/** 選好的平台有什麼還沒辦好。 */
+function advice({targets, odyseeChannel}) {
   const link = h('a', {href: '#platforms'}, '去處理');
   return [
     ...targets.filter(name => linked && !linked[name]?.connected).map(name => [`${PLATFORMS[name]}還沒連接，連接後會自動補傳。`, link.cloneNode(true)]),
     targets.includes('gjw') && linked?.gjw?.connected && linked.gjw.playlists === false && ['乾淨世界沒有播放清單權限，開通後會自動補傳。', link],
-    targets.includes('odysee') && privacy !== 'public' && ['Odysee 的播放清單只收公開影片，其他影片只會上傳，不會放進清單。'],
+    targets.includes('odysee') && linked?.odysee?.connected && !odyseeChannel && ['Odysee 還沒選頻道，選好後才會上傳，之前的會自動補傳。'],
   ].filter(Boolean).map(text => h('p', {className: 'warn'}, ...text));
 }
 
@@ -43,6 +46,25 @@ function targetPicker(picked, onpick) {
   const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
   return h('fieldset', {className: 'chips'}, h('legend', {}, '同步到哪些平台'),
     inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PLATFORMS[input.value]))));
+}
+
+/** 同步要傳到哪個 Odysee 頻道，可以和一鍵上傳用的不同。 */
+function channelPicker(onpick) {
+  const select = h('select', {'aria-label': 'Odysee 頻道', onchange: () => onpick(select.value)});
+  const node = h('div', {className: 'field'}, h('span', {}, 'Odysee 頻道'), select,
+    h('div', {className: 'row'}, h('a', {className: 'btn small', href: 'https://odysee.com/$/channel/new', target: '_blank', rel: 'noopener'}, icon('plus'), '開新頻道')));
+  let shown = '';
+  return {node, update({targets, odyseeChannel}) {
+    node.hidden = !targets.includes('odysee') || !linked?.odysee?.connected;
+    const known = channels?.some(({id}) => id === odyseeChannel);
+    const options = [['', channels ? '請選擇頻道' : '讀取中…'], ...(channels || []).map(({id, name}) => [id, name]), ...(odyseeChannel && !known ? [[odyseeChannel, channels ? '原本的頻道已經不在了' : '已選好的頻道']] : [])];
+    // 內容沒變就不重畫，才不會把正在打開的選單關掉。
+    if (shown !== JSON.stringify(options)) {
+      shown = JSON.stringify(options);
+      select.replaceChildren(...options.map(([value, label]) => h('option', {value}, label)));
+    }
+    select.value = odyseeChannel;
+  }};
 }
 
 let count = 0;
@@ -76,6 +98,7 @@ function sourceCard(source, onremove) {
   const check = button('立即檢查', event => act(event, {action: 'check'}).then(() => toast('幾分鐘內就會開始')));
   const retry = button('', event => act(event, {action: 'retry'}));
 
+  const channel = channelPicker(odyseeChannel => save({odyseeChannel}));
   const prefix = h('input', {type: 'text', maxLength: 60, value: source.settings.prefix, onchange: () => save({prefix: prefix.value}).then(() => { drawn = ''; draw(); })});
   const perDay = h('select', {onchange: () => save({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => a - b).map(value => h('option', {value}, `${value} 支`)));
@@ -133,6 +156,7 @@ function sourceCard(source, onremove) {
       : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(source.count, days) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
     problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]
       .filter(Boolean).map(text => h('p', {className: 'bad'}, text)), ...advice(source.settings));
+    channel.update(source.settings);
     caution.hidden = source.status === 'active';
     start.hidden = source.status === 'active';
     start.textContent = source.status === 'paused' ? '繼續同步' : '開始同步';
@@ -154,7 +178,7 @@ function sourceCard(source, onremove) {
     h('div', {className: 'row'}, start, pause, check, retry),
     h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
       h('div', {className: 'sync-settings'},
-        targetPicker(source.settings.targets, targets => save({targets})),
+        targetPicker(source.settings.targets, targets => save({targets})), channel.node,
         choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
         choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
@@ -199,15 +223,17 @@ export function syncSection() {
       await busy(event.target, async () => { await api('/api/sync/key', {}, 'DELETE'); await load(); });
     }, 'btn small'));
 
-  const channel = h('input', {type: 'text', required: true, autocomplete: 'off', spellcheck: false, placeholder: '影音號 ID（sph 開頭）', 'aria-label': '影音號 ID'});
+  const channel = h('input', {type: 'text', required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, '加入帳號');
   // 加入前就能決定的設定，加入後在帳號卡片裡都還能改。
-  const picked = {targets: ['youtube', 'gjw'], privacy: 'unlisted', prefix: '微信安利君'};
+  const picked = {targets: Object.keys(PLATFORMS), odyseeChannel: '', privacy: 'unlisted', prefix: '微信安利君'};
+  const channelField = channelPicker(id => { picked.odyseeChannel = id; remind(); });
   const hints = h('div', {className: 'problems'});
   const example = h('span');
   const prefix = h('input', {type: 'text', maxLength: 60, value: picked.prefix, oninput: () => { picked.prefix = prefix.value; remind(); }});
   const remind = () => {
     hints.replaceChildren(...advice(picked));
+    channelField.update(picked);
     example.textContent = `播放清單名稱的開頭，例如「${`${picked.prefix.trim()} 紐崔萊`.trim()}」`;
   };
   const add = h('form', {className: 'sync-settings', onsubmit: event => {
@@ -219,17 +245,25 @@ export function syncSection() {
       toast('已加入，正在讀取影片清單');
       await load();
     });
-  }}, h('p', {}, '在微信打開對方的視頻號，點名字進「帳號詳情」，就能複製影音號 ID。'), channel,
-  targetPicker(picked.targets, targets => { picked.targets = targets; remind(); }),
-  choices('誰看得到', PRIVACY, picked.privacy, privacy => { picked.privacy = privacy; remind(); }),
+  }}, h('p', {}, '貼上這個帳號任何一支影片的分享連結。'), channel,
+  targetPicker(picked.targets, targets => { picked.targets = targets; remind(); }), channelField.node,
+  choices('誰看得到', PRIVACY, picked.privacy, privacy => { picked.privacy = privacy; }),
   h('label', {className: 'field'}, example, prefix), hints, h('div', {className: 'row'}, submit));
   const adder = h('details', {className: 'sync'}, h('summary', {}, '加入帳號'), add);
   remind();
+  const redraw = () => { remind(); shown.forEach(card => card.refresh()); };
+  const readChannels = async () => {
+    if (!linked?.odysee?.connected) return;
+    ({channels} = await api('/api/platforms/odysee'));
+    redraw();
+  };
   document.addEventListener('platforms', ({detail}) => {
     linked = detail;
-    remind();
-    shown.forEach(card => card.refresh());
+    redraw();
+    readChannels().catch(error => toast(error.message, 'bad'));
   });
+  // 到 Odysee 開好新頻道再切回來，就看得到新的頻道。
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) readChannels().catch(() => {}); });
 
   const show = data => {
     setup.hidden = data.connected;

@@ -122,6 +122,7 @@ test('other platforms are managed by the owner, and connecting needs a real logi
     status: async () => ({gjw: {connected: true, name: '杜杜龍'}}),
     connectOdysee: async input => { seen.push(input); return input.token.startsWith('bad') ? {ok: false, error: '不接受'} : {ok: true, channel: {id: 'c', name: 'n'}, channels: []}; },
     disconnectOdysee: async () => { seen.push('gone'); },
+    odyseeChannels: async () => ({channel: 'c', channels: [{id: 'c', name: 'n'}]}),
   };
   for (const user of [undefined, MEMBER]) {
     const status = user ? 403 : 401;
@@ -131,6 +132,8 @@ test('other platforms are managed by the owner, and connecting needs a real logi
   const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
   const headers = {Authorization: `Bearer ${key}`};
   assert.equal((await (await call('/api/platforms', {headers})).json()).gjw.name, '杜杜龍');
+  assert.equal((await (await call('/api/platforms/odysee', {headers})).json()).channels[0].id, 'c');
+  assert.equal((await call('/api/platforms/odysee', {user: MEMBER})).status, 403);
   assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {token: 'a'.repeat(32)}, headers})).status, 403);
   assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {token: ` auth_token=${'a'.repeat(32)} `}, user: OWNER})).status, 200);
   assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {token: `bad${'a'.repeat(32)}`}, user: OWNER})).status, 422);

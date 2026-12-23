@@ -7,7 +7,7 @@ import {listDetails, saveDetails} from './details.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
-import {connectOdysee, disconnectOdysee, isPlatform, platformStatus, publish} from './platforms.js';
+import {connectOdysee, disconnectOdysee, isPlatform, odyseeChannels, platformStatus, publish} from './platforms.js';
 import {originalInfo, SHARE} from './original.js';
 import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
@@ -37,6 +37,7 @@ const API = {
   'POST /api/youtube/pins': async (request, env) => changePins(request, env, await requireOwner(request, env)),
   'POST /api/youtube/playlists': async (request, env) => { await requireOwner(request, env); return createPlaylist(request, env); },
   'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
+  'GET /api/platforms/odysee': async (request, env) => { await requireOwner(request, env); return odyseeChannels(env); },
   'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },
   'DELETE /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return disconnectOdysee(env); },
   'GET /api/sync': async (request, env) => readSources(env, await requireOwner(request, env)),

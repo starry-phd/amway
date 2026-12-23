@@ -19,7 +19,7 @@ export const ALL = ['youtube', 'gjw', 'odysee'];
 const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const TRIES = 3;
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ['youtube', 'gjw'], perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, odyseeChannel: '', perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
@@ -287,15 +287,18 @@ class Run {
     const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(), this.env.PLATFORMS.status()]);
     if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
     this.playlists = youtube.playlists;
+    this.mainChannel = others.odysee?.channel;
     // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
-    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected && others[name].playlists !== false);
+    // Odysee 一定要先指定頻道：發布會寫進區塊鏈，傳到別的頻道很難收拾。
+    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected
+      : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || this.settings.odyseeChannel));
     // 之後才連接的平台，補傳已經處理過的影片。
     const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
     for (const name of added) {
       await this.sql(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`, this.id).run();
     }
     Object.assign(this.state, {connected: this.targets, connectedAt: Date.now()});
-    if (!this.targets.length) throw new tikhub.TikhubError(0, '選擇的平台都還不能上傳，請先在「上傳平台」連接');
+    if (!this.targets.length) throw new tikhub.TikhubError(0, '選擇的平台都還不能上傳，請先連接平台、選好 Odysee 頻道');
   }
 
   /** 新發布的影片優先，而且不受每天上限限制。 */
@@ -451,7 +454,8 @@ class Run {
     for (const name of wanted) done[name] = {sending: Date.now(), tries: tries[name]};
     await this.update(video, {done: JSON.stringify(done)});
     await Promise.all(wanted.map(async name => {
-      const result = await this.send(name, body);
+      // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
+      const result = await this.send(name, name !== 'odysee' ? body : {...body, channelId: this.settings.odyseeChannel, ...(body.privacy !== 'public' && {playlists: []})});
       if (result.type === 'done') {
         done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
           lists: result.playlist ? lists.map(({listId}) => listId) : [], ...(result.playlistNote && {note: result.playlistNote})};
@@ -514,7 +518,8 @@ class Run {
     `, this.row.userId).all()).results;
     const shared = (await this.sharedTimes()).has(publishedAt);
     const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || plain(item.title).includes(plain(title)))).flatMap(({quality}) => quality.split('、'));
-    return ALL.filter(name => names.includes(LABELS[name]));
+    // 一鍵上傳用的是另一個 Odysee 頻道時，同步專用的頻道還是要有這支影片。
+    return ALL.filter(name => names.includes(LABELS[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
   }
 
   // ---------- 播放清單 ----------
@@ -528,7 +533,7 @@ class Run {
         try {
           if (name === 'youtube') await this.fileYouTube(list, playlist, state, video);
           else if (state.note && !REFILE.includes(name)) continue; // 上傳時已經試過，平台不接受
-          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy);
+          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy, this.settings.odyseeChannel);
           state.lists = [...state.lists || [], list.listId];
           if (REFILE.includes(name)) delete state.note;
         } catch (error) {

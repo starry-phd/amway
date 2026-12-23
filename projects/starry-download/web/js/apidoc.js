@@ -86,7 +86,8 @@ export function guide(origin, key) {
 更新日期：2026-12-23
 最近更新：
 - 已移除 Facebook：/api/platforms 沒有 facebook，/api/publish/facebook 已關閉。程式裡的平台清單請拿掉 facebook
-- POST /api/sync 加入帳號時就能用 targets 選平台，預設改成 youtube 和 gjw（不公開）
+- POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee（不公開）。要傳到 Odysee 必須指定 odyseeChannel
+- 新增 GET /api/platforms/odysee（頻道清單）；/api/publish/odysee 可以用 channelId 指定頻道
 - /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
 - 新增 GET /api/sync/{id}/videos（每支影片在各平台的網址）與 skipSeconds（略過短影片）
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
@@ -145,21 +146,23 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
 
 ## 乾淨世界、Odysee
 GET  /api/platforms          → {gjw, odysee}，每個都是 {connected, name}；gjw 另有 playlists，false 表示沒有播放清單權限。要連接請用網站的設定頁
+GET  /api/platforms/odysee   → {channel, channels: [{id, name}]}，channel 是一鍵上傳預設使用的頻道
 POST /api/publish/{gjw｜odysee}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
     playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
-    乾淨世界一定要有 coverJobId
+    乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note","playlist","playlistNote"} 或 {"type":"error","error"}
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
 ## 微信自動同步
 每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
 GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, pauses, error, reading}]}
-POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "odyseeChannel", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
+    channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
-    targets：youtube、gjw、odysee，預設 ["youtube", "gjw"]；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, odyseeChannel, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
+    targets：youtube、gjw、odysee，預設三個都選；odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title

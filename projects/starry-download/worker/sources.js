@@ -1,6 +1,7 @@
 /** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
+import {odyseeChannels} from './platforms.js';
 import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
 
@@ -12,6 +13,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (input.prefix !== undefined) next.prefix = text(input.prefix, 60);
   if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
   if (Array.isArray(input.targets)) next.targets = ALL.filter(name => input.targets.includes(name));
+  if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
@@ -20,8 +22,12 @@ export function cleanSettings(input, current = DEFAULTS) {
   return next;
 }
 
-function checked(settings) {
+async function checked(env, settings, before = '') {
   if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
+  if (settings.odyseeChannel && settings.odyseeChannel !== before) {
+    const {channels} = await (await odyseeChannels(env)).json();
+    if (!channels.some(({id}) => id === settings.odyseeChannel)) throw new HttpError(400, '找不到這個 Odysee 頻道');
+  }
   return settings;
 }
 
@@ -138,14 +144,18 @@ const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, leas
 
 export async function addSource(request, env, ctx, member) {
   const input = await readJson(request);
-  const channelId = String(input.channelId ?? '').trim();
-  if (!/^sph[A-Za-z0-9_-]{6,40}$/.test(channelId)) throw new HttpError(400, '影音號 ID 是 sph 開頭的一串英文和數字，在微信的帳號詳情裡可以複製');
-  const settings = checked(cleanSettings(input));
+  const given = String(input.channelId ?? '').trim();
+  const share = given.match(/weixin\.qq\.com\/sph\/[A-Za-z0-9]+/)?.[0];
+  const channelId = share ? `https://${share}` : given;
+  if (!share && !/^sph[A-Za-z0-9_-]{6,40}$/.test(given)) throw new HttpError(400, '請貼上這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…）');
+  const settings = await checked(env, cleanSettings(input));
   const key = await tikhubKey(env);
   const {results} = await withDb(env, db => db.prepare('SELECT id FROM downloadstarry_sync_sources WHERE userId = ? AND channelId = ?').bind(member.id, channelId).all());
   if (results.length) throw new HttpError(409, '這個帳號已經加入了');
   const found = await tikhub.account(key, channelId).catch(explain);
-  if (!found) throw new HttpError(404, '找不到這個影音號，請確認 ID 是否正確');
+  if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
+  // 同一個帳號可能用不同的影片或 ID 加入。
+  if (await env.STARRY_ID_DB.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first()) throw new HttpError(409, '這個帳號已經加入了');
   const id = crypto.randomUUID();
   await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, member.id, channelId, found.username, text(found.name, 100), 'new', JSON.stringify(settings), Date.now()).run();
@@ -164,8 +174,10 @@ export async function changeSource(request, env, ctx, member, id) {
   const input = await readJson(request);
   const db = env.STARRY_ID_DB;
   if (input.settings) {
-    const settings = checked(cleanSettings(input.settings, JSON.parse(row.settings)));
-    await db.prepare('UPDATE downloadstarry_sync_sources SET settings = ? WHERE id = ?').bind(JSON.stringify(settings), id).run();
+    const before = JSON.parse(row.settings);
+    const settings = await checked(env, cleanSettings(input.settings, before), before.odyseeChannel);
+    // 換了平台或頻道，下一輪就重新確認有哪些影片要補傳。
+    await db.prepare("UPDATE downloadstarry_sync_sources SET settings = ?, state = json_remove(state, '$.connectedAt') WHERE id = ?").bind(JSON.stringify(settings), id).run();
   }
   if (input.action === 'retry') {
     // 只清掉失敗的平台，已經傳好的保留。

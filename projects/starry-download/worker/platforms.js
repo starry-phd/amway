@@ -127,8 +127,14 @@ async function odyseeThumbnail(cover) {
   return '';
 }
 
-async function toOdysee({env, video, metadata, cover, playlists, send, poll = 5000, patience = 20 * 60000}) {
+/** 沒有指定頻道時，使用連接時選的那一個。 */
+async function odyseeAccount(env, channelId) {
   const account = await env.PLATFORMS.odyseeTarget();
+  return account && channelId ? {...account, channelId} : account;
+}
+
+async function toOdysee({env, video, metadata, cover, playlists, channelId, send, poll = 5000, patience = 20 * 60000}) {
+  const account = await odyseeAccount(env, channelId);
   if (!account) throw new Refused('還沒連接 Odysee', 'auth');
   const headers = {'X-Lbry-Auth-Token': account.token};
   const granted = await fetch(`${ODYSEE}/asynqueries/uploads/`, {method: 'POST', headers});
@@ -209,9 +215,9 @@ function codeOf(error) {
 }
 
 /** 影片上傳之後才被放進合集時補加。Odysee 的清單只收公開影片，其餘略過。 */
-export async function addToPlaylist(env, platform, id, playlist, privacy) {
+export async function addToPlaylist(env, platform, id, playlist, privacy, channelId) {
   if (platform === 'gjw') return addToGjwPlaylist(env, id, playlist);
-  if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await env.PLATFORMS.odyseeTarget(), claimId: id, playlist, privacy});
+  if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await odyseeAccount(env, channelId), claimId: id, playlist, privacy});
 }
 
 const UPLOADERS = {gjw: toGjw, odysee: toOdysee};
@@ -221,6 +227,16 @@ export async function platformStatus(env) {
   const none = {connected: false, name: ''};
   if (!env.PLATFORMS) return json({gjw: none, odysee: none});
   return json(await env.PLATFORMS.status());
+}
+
+export async function odyseeChannels(env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  try {
+    return json(await env.PLATFORMS.odyseeChannels());
+  } catch (error) {
+    console.error('Odysee channels unavailable', error);
+    throw new HttpError(502, '讀不到 Odysee 的頻道，請稍後再試或重新連接');
+  }
 }
 
 export async function connectOdysee(request, env) {
@@ -250,12 +266,14 @@ export async function publish(request, env, ctx, platform) {
   const coverJobId = String(input.coverJobId || '');
   if (coverJobId && !/^[a-f0-9]{32}$/.test(coverJobId)) throw new HttpError(400, '封面圖不正確');
   if (input.publishAt) throw new HttpError(400, `${NAMES[platform]}不支援預約公開`);
+  const channelId = String(input.channelId || '');
+  if (!/^[a-z0-9]{0,64}$/.test(channelId)) throw new HttpError(400, 'Odysee 頻道不正確');
   const metadata = cleanMetadata(input);
   const cover = await readCover(request, env, coverJobId);
   const video = await openVideo(request, env, input.jobId);
   if (video.response) return video.response;
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
+    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
     return {type: 'done', platform, privacy: metadata.privacy, ...result};
   }, error => ({error: explain(platform, error), code: codeOf(error)}));
 }

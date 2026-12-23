@@ -17,7 +17,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 /** 一個假的世界：TikHub、影音容器、YouTube 與其他平台，都會記住收到什麼。 */
 function world() {
   const w = {
-    videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: []}, filed: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
+    videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], odysee: []}, filed: [], rpc: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
     items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2,
   };
   w.add = (number, lists = [], more = {}) => {
@@ -43,6 +43,8 @@ function world() {
     if (name === 'fetch_user_collections') return ok(JSON.stringify({count: 1, collections: w.collections.map(item => ({topic_id: item.id, name: item.name, feed_count: item.videos.length, topic_type: 16}))}));
     if (name === 'fetch_collection_videos') return ok(page([...w.collections.find(item => item.id === body.topic_id).videos].sort((a, b) => b.time - a.time), body.last_buffer, 'downContinueFlag'));
     if (name === 'fetch_user_videos') return ok(page([...w.videos].sort((a, b) => b.time - a.time), body.last_buffer, 'upContinueFlag'));
+    // 官方規格：raw=false 時 data 就是一支影片，帳號代碼在 username。
+    if (body.share_url) return ok(body.share_url.endsWith('/ADmz0tSGbz') ? '{"id":"1","username":"v2_abc@finder","nickname":"安利","title":"x"}' : '{"error":"not found"}');
     const video = w.videos.find(item => item.id === body.object_id);
     // 官方規格：nonce 只能是數字，否則整個請求會被拒絕。
     if (!/^\d*$/.test(body.object_nonce_id ?? '')) return new Response('{"detail":"pattern"}', {status: 422});
@@ -90,7 +92,8 @@ function world() {
       setThumbnail: async () => ({ok: true}),
     },
     PLATFORMS: {
-      status: async () => Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, ...(name === 'gjw' && {playlists: !w.noLists})}])),
+      status: async () => Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, channel: 'main', ...(name === 'gjw' && {playlists: !w.noLists})}])),
+      odyseeTarget: async () => ({token: 'OD', channelId: 'main'}), odyseeChannels: async () => ({channel: 'main', channels: [{id: 'main', name: '杜杜龍'}, {id: 'wechat', name: '微信專用'}]}),
       tikhubKey: async () => w.key, saveTikhub: async ({key}) => { w.key = key; }, removeTikhub: async () => { w.key = ''; },
       createGjw: async video => w.refuse.gjw ? {ok: false, ...w.refuse.gjw} : {ok: true, contentId: `gj${w.uploads.gjw.push(video)}`, channelId: 'ch', uploadId: 'u'},
       gjwToken: async () => 'up', finishGjw: async () => ({ok: true}),
@@ -112,7 +115,16 @@ function world() {
       if (w.lost) throw new TypeError('reset');
       return Response.json({id});
     }
-    if (url.hostname === 'vodapi.cloudokyo.cloud') {
+    if (url.hostname === 'thumbs.odycdn.com') return Response.json({type: 'success', message: 'https://thumbs.odycdn.com/x.jpg'});
+    if (url.hostname === 'api.na-backend.odysee.com') {
+      if (url.pathname.endsWith('/uploads/')) return Response.json({payload: {token: 'UP', location: 'https://uploads-v4.test/'}});
+      if (url.pathname.endsWith('/q1')) return Response.json({result: {outputs: [{claim_id: `od${w.uploads.odysee.length}`, name: 'n'}]}});
+      const {method, params} = JSON.parse(init.body);
+      if (url.pathname.endsWith('/asynqueries/')) { w.uploads.odysee.push(params); return Response.json({payload: {query_id: 'q1'}}); }
+      w.rpc.push([method, params.channel_id]);
+      return Response.json({result: {signature: 's', signing_ts: '1', items: []}});
+    }
+    if (['vodapi.cloudokyo.cloud', 'uploads-v4.test'].includes(url.hostname)) {
       if (init.method === 'POST') return new Response(null, {status: 201, headers: {Location: '/file'}});
       await new Response(init.body).arrayBuffer();
       return new Response(null, {status: 204, headers: {'Upload-Offset': '40'}});
@@ -356,21 +368,52 @@ test('a platform connected later catches up', async () => {
   assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length > 0], [1, true]);
 });
 
-test('by default an account goes to YouTube and Gan Jing World, unlisted and in prefixed playlists', async () => {
+test('by default an account goes to every platform, unlisted and in prefixed playlists', async () => {
   w.connected = ['youtube', 'gjw', 'odysee'];
   w.collection('健康说');
   w.add(1, ['健康说']);
-  for (const targets of [[], ['facebook']]) assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', targets})).code, 400);
-  const id = await add({targets: undefined});
+  for (const settings of [{targets: []}, {targets: ['facebook']}, {odyseeChannel: 'gone'}]) assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', ...settings})).code, 400);
+  const id = await add({targets: undefined, odyseeChannel: 'wechat'});
   await start(id);
   await w.tick();
   const {settings, count, recent} = await read();
-  assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw'], 'unlisted', '微信安利君', 1]);
-  assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy], ['unlisted', 'unlisted']);
+  assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw', 'odysee'], 'unlisted', '微信安利君', 1]);
+  assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy, w.uploads.odysee[0].tags.at(-1)], ['unlisted', 'unlisted', 'c:unlisted']);
   assert.deepEqual(w.filed, [['gj1', '微信安利君 健康說', 'unlisted']]);
+  // 指定的頻道同時用在發布與分享連結；不公開的影片不碰清單，也不囉嗦。
+  assert.deepEqual([w.uploads.odysee[0].channel_id, w.rpc], ['wechat', [['channel_sign', 'wechat']]]);
   assert.deepEqual([w.playlists.at(-1).title, w.playlists.at(-1).privacy, recent[0].notes], ['微信安利君 健康說', 'unlisted', []]);
   const changed = await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['odysee', 'youtube', 'facebook']}});
-  assert.deepEqual(changed.settings.targets, ['youtube', 'odysee']);
+  assert.deepEqual([changed.settings.targets, changed.settings.odyseeChannel], [['youtube', 'odysee'], 'wechat']);
+});
+
+test('an account can be added from the share link of any of its videos', async () => {
+  const missing = await w.api('POST', '/api/sync', {channelId: 'sphNotFound123'});
+  assert.deepEqual([missing.code, /分享連結/.test(missing.error)], [404, true]);
+  assert.equal((await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/Gone12345'})).code, 404);
+  assert.equal((await w.api('POST', '/api/sync', {channelId: 'https://example.com/sph/ADmz0tSGbz'})).code, 400);
+  const added = await w.api('POST', '/api/sync', {channelId: '看看這支影片 https://weixin.qq.com/sph/ADmz0tSGbz'});
+  assert.deepEqual([added.code, added.name, added.channelId], [200, '安利', 'https://weixin.qq.com/sph/ADmz0tSGbz']);
+  // 換一種方式加入同一個帳號，不會變成兩份。
+  assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x'})).code, 409);
+});
+
+test('nothing goes to Odysee before a channel is chosen, then it catches up there', async () => {
+  w.connected = ['youtube', 'odysee'];
+  const video = w.add(1); w.add(2);
+  const id = await add({targets: ['youtube', 'odysee']});
+  // 一鍵上傳傳到主要頻道的影片，專用頻道還是要有。
+  const [{userId}] = await w.rows('SELECT userId FROM downloadstarry_sync_sources');
+  const db = w.env.STARRY_ID_DB;
+  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', 'Odysee', 1)").bind(userId).run();
+  await db.prepare("INSERT INTO downloadstarry_video_details (userId, url, title, publishedAt, data, createdAt, updatedAt) VALUES (?, 'u', 't', ?, '[]', 1, 1)").bind(userId, `${stamp(video.time).replace(' ', 'T')}+08:00`).run();
+  await start(id);
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length, (await read()).count.done], [2, 0, 2]);
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {odyseeChannel: 'gone'}})).code, 400);
+  await w.api('POST', `/api/sync/${id}`, {settings: {odyseeChannel: 'wechat'}});
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.map(item => item.channel_id), (await read()).count.done], [2, ['wechat', 'wechat'], 2]);
 });
 
 test('Gan Jing World waits until its app may use playlists, then catches up', async () => {

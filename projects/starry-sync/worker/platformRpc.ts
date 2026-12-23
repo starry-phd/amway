@@ -6,7 +6,7 @@ import { channels, NotSignedIn } from './odysee';
 
 const YEAR = 365 * 86400;
 const GJW_GENERAL = 'cat13';
-type PlatformState = { connected: boolean; name: string };
+type PlatformState = { connected: boolean; name: string; channel: string };
 
 /**
  * 乾淨世界與 Odysee 的授權保管處。只給綁定了這個 entrypoint 的 Worker（繁星捕手）呼叫，
@@ -17,9 +17,9 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
   async status() {
     const check = async (provider: string, verify: (row: any) => Promise<boolean>): Promise<PlatformState> => {
       const row: any = await tokenRow(this.env, provider);
-      if (!row) return { connected: false, name: '' };
+      if (!row) return { connected: false, name: '', channel: '' };
       const connected = await verify(row).catch((error) => { console.error(`${provider} authorization unavailable`, error); return false; });
-      return { connected, name: String(row.channel_name || '') };
+      return { connected, name: String(row.channel_name || ''), channel: String(row.channel_id || '') };
     };
     let playlists = true;
     const [gjw, odysee] = await Promise.all([
@@ -80,6 +80,13 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
       console.error('Odysee connection failed', error);
       return { ok: false as const, error: `Odysee 暫時無法連接（${(error instanceof Error ? error.message : String(error)).slice(0, 120)}）` };
     }
+  }
+
+  /** channel 是一鍵上傳使用的頻道；微信自動同步可以另外指定。 */
+  async odyseeChannels() {
+    const row: any = await tokenRow(this.env, 'odysee');
+    if (!row) return { channel: '', channels: [] };
+    return { channel: String(row.channel_id || ''), channels: await channels(await decrypt(this.env, row.access_token_enc)) };
   }
 
   async chooseOdyseeChannel({ id }: { id: string }) {
