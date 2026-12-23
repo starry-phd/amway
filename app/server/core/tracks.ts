@@ -1,4 +1,5 @@
 import { canEditTrack, isListed, trackAccess, type AccessTrack, type TrackAccess } from '../../shared/access';
+import { speechDate } from '../../shared/studio';
 import { normalizeDate } from '../../shared/time';
 import type { LinkItem, SocialLink, Track, TrackDetail } from '../../shared/types';
 import type { Env } from './env';
@@ -62,7 +63,7 @@ export function toTrack(row: any, viewer: Viewer | null, proof: TrackProof = {})
     speakerRank: row.speakerRank && row.speakerRank !== '無' ? row.speakerRank : '',
     ...coverUrls(row.speakerAvatar),
     categories: strings(row.categories), keywords: strings(row.keywords), series: String(row.series || '').trim(), seriesOrder: String(row.seriesOrder || '').trim(),
-    speechDate: normalizeDate(row.speechDate), uploadDate: normalizeDate(row.createdAt) || normalizeDate(row.uploadDate), duration: Number(row.durationSeconds) || 0,
+    speechDate: speechDate(row.speechDate), uploadDate: normalizeDate(row.createdAt) || normalizeDate(row.uploadDate), duration: Number(row.durationSeconds) || 0,
     requiredRank: access.requiredRank, isVip: access.isVip, isHidden: access.isHidden, guestVisible: Boolean(row.guestVisible),
     unlockCost: access.unlockCost, commentReward: Math.max(0, Number(row.commentStickerReward) || 0),
     access: trackAccess(access, viewer, { ...proof, unlocked: Boolean(row.unlocked) }), canEdit: canEditTrack(viewer, access),

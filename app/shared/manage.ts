@@ -13,7 +13,7 @@ export type Overview = {
   hours: number;
   weekHours: number;
   weekComments: number;
-  transcripts: { ready: number; working: number; failed: number };
+  transcripts: { ready: number; working: number; failed: number; waiting: number };
   /** 只有超級管理員拿得到；還沒備份過是 null。 */
   backup?: Backup | null;
 };

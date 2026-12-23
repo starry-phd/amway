@@ -11,9 +11,9 @@ import { SearchBox } from '../../shared/SearchBox';
 import { isActive, refresh } from './data';
 import { FullText } from './FullText';
 
-const STATUS = { pending: '等待轉錄', queued: '即將開始', processing: '轉錄中', ready: '已完成', failed: '失敗' } as const;
+const STATUS = { waiting: '還沒轉錄', pending: '等待轉錄', queued: '即將開始', processing: '轉錄中', ready: '已完成', failed: '失敗' } as const;
 const FILTERS: [string, string, (row: TranscriptRow) => boolean][] = [
-  ['all', '全部', () => true], ['working', '處理中', row => row.status === 'pending' || isActive(row.status)], ['ready', '已完成', row => row.status === 'ready'], ['failed', '失敗', row => row.status === 'failed']
+  ['all', '全部', () => true], ['waiting', '還沒轉錄', row => row.status === 'waiting'], ['working', '處理中', row => row.status === 'pending' || isActive(row.status)], ['ready', '已完成', row => row.status === 'ready'], ['failed', '失敗', row => row.status === 'failed']
 ];
 
 /** 重新轉錄的確認：金額、語言都在這裡，按下同意才會付費。 */
@@ -53,7 +53,7 @@ function Row({ row, available, onOpen, onRedo }: { row: TranscriptRow; available
       </div>
       <div className="flex flex-wrap gap-2">
         {row.hasDraft && <Button size="sm" variant="soft" icon={FileText} onClick={onOpen}>看內容</Button>}
-        {(row.status === 'ready' || row.status === 'failed') && <Button size="sm" variant="outline" icon={RefreshCw} disabled={!available} onClick={onRedo}>{row.status === 'failed' ? '重試（需付費）' : '重新轉錄（需付費）'}</Button>}
+        {(row.status === 'waiting' || row.status === 'ready' || row.status === 'failed') && <Button size="sm" variant="outline" icon={RefreshCw} disabled={!available} onClick={onRedo}>{{ waiting: '轉錄（需付費）', failed: '重試（需付費）', ready: '重新轉錄（需付費）' }[row.status]}</Button>}
       </div>
     </li>
   );

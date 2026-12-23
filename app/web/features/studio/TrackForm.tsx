@@ -43,6 +43,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [naming, setNaming] = useState(false);
+  const [transcribe, setTranscribe] = useState(true);
   const savedLanguage = useLanguage(original ? id : '').data || 'auto';
   const [language, setLanguage] = useState<LanguageHint | null>(null);
   const mounted = useRef(true);
@@ -91,7 +92,10 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
 
   const replacing = Boolean(original) && uploading !== 'idle' && uploading !== 'waiting';
   // 讀不到新檔案的長度就算不出最高金額，伺服器會留給逐字稿後台處理，這裡不收費
-  const paysTranscript = replacing && original!.redoTranscript && me.role === 'owner' && duration > 0;
+  const canTranscribe = me.role === 'owner' && duration > 0 && (original ? replacing && original.redoTranscript : uploading !== 'idle' && uploading !== 'waiting');
+  const paysTranscript = canTranscribe && (Boolean(original) || transcribe);
+  const usd = transcribeCostUsd(duration);
+  const price = `需付費，最高 US$${usd.toFixed(2)}`;
   const problems = () => ({
     ...(!original && (uploading === 'idle' || uploading === 'waiting') ? { audio: '請先選擇錄音檔' } : {}),
     ...(!input.title.trim() ? { title: '請填寫標題' } : {}),
@@ -103,8 +107,9 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
   async function agree(): Promise<{ pay?: boolean; usd?: number } | null> {
     if (chargesVip && !await confirm({ title: '設成私密錄音？', body: `會用掉你的 ${formatBatteries(options.vipCost)} 顆電池。存好之後，在錄音頁產生分享連結。`, confirm: `用 ${formatBatteries(options.vipCost)} 顆電池` })) return null;
     if (paysTranscript) {
-      const usd = transcribeCostUsd(duration);
-      return await confirm({ title: '換成新的錄音檔？', body: `原本的逐字稿對不上新的錄音，要重新產生。\n需付費，最高 US$${usd.toFixed(2)}（Cloudflare AI 語音辨識）。`, confirm: '同意付費，換檔並儲存' }) ? { pay: true, usd } : null;
+      const question = original ? { title: '換成新的錄音檔？', body: `原本的逐字稿對不上新的錄音，要重新產生。\n${price}（Cloudflare AI 語音辨識）。`, confirm: '同意付費，換檔並儲存' }
+        : { title: '上架並產生逐字稿？', body: `${price}（Cloudflare AI 語音辨識）。`, confirm: '同意付費，上架' };
+      return await confirm(question) ? { pay: true, usd } : null;
     }
     if (replacing && original!.redoTranscript) return await confirm({ title: '換成新的錄音檔？', body: me.role === 'owner' ? '原本的逐字稿會先拿掉，要到後台的「逐字稿」重新產生。' : '原本的逐字稿會先拿掉，要等管理員重新產生。', confirm: '換檔並儲存' }) ? {} : null;
     return {};
@@ -159,6 +164,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
     <div className="grid grid-cols-1 gap-4">
       {restored && <div className="card flex flex-wrap items-center gap-3 bg-tint p-4"><p className="min-w-0 flex-1 font-medium">已經幫你接回上次沒存完的內容。</p><Button size="sm" variant="outline" icon={Undo2} className="min-h-11!" onClick={startOver}>{original ? '放棄這些修改' : '重新填寫'}</Button></div>}
       <div id="form-audio" className="scroll-mt-20"><AudioCard form={id} current={original ? original.duration : null} file={file} onFile={picked => void pick(picked)} onResume={resume} error={errors.audio} /></div>
+      {!original && canTranscribe && <div className="card px-5 py-3"><Switch label="產生逐字稿" hint={price} checked={transcribe} onChange={setTranscribe} /></div>}
 
       <div id="form-basic" className="scroll-mt-20"><Card title="基本資料"><div className="grid grid-cols-1 gap-5">
         <div className="grid grid-cols-1 gap-5" onFocus={() => setNaming(true)} onBlur={() => setNaming(false)}>
@@ -219,7 +225,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
       {original && <div className="flex justify-center"><Button variant="ghost" icon={Trash2} className="text-bad!" onClick={() => setDeleting(true)}>刪除這場錄音</Button></div>}
       <StickyBar>
         <span className="min-w-0 flex-1 truncate font-semibold">{saving && uploading === 'sending' ? '傳完就會自動儲存' : input.title || (original ? '編輯錄音' : '新增錄音')}</span>
-        <Button icon={Save} busy={saving} onClick={() => void save()}>{!original ? '上架' : paysTranscript ? '儲存（需付費）' : '儲存'}</Button>
+        <Button icon={Save} busy={saving} onClick={() => void save()}>{original ? '儲存' : '上架'}{paysTranscript && '（需付費）'}</Button>
       </StickyBar>
       {deleting && <DeleteTrack track={{ id, title: input.title }} onClose={() => setDeleting(false)} onDeleted={() => { drafts.write(draftKey, null); navigate(to.studio, { replace: true }); }} />}
     </div>

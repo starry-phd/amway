@@ -12,13 +12,13 @@ export const tracks: Module = {
     /** 開始播放：檢查權限，通過才給有期限的播放網址。同一個人半小時內重按只算一次播放。 */
     route('POST', '/api/tracks/:id/play', 'public', { body: z.object({}) }, async (context): Promise<PlayTicket> => {
       const { env, params } = context;
-      await openPlayable(context, params.id);
+      const { row } = await openPlayable(context, params.id);
       const listener = await context.actor();
       const now = Date.now();
       const fresh = await env.DB.prepare(`INSERT INTO rate_limits(key,resetAt,used) VALUES(?1,?2,1) ON CONFLICT(key) DO UPDATE SET resetAt=excluded.resetAt,used=used+1
         WHERE resetAt<=?3 RETURNING 1 AS ok`).bind(`play:${params.id}:${listener}`, now + 1800_000, now).first();
       if (fresh) await env.DB.prepare('UPDATE tracks SET playCount=COALESCE(playCount,0)+1 WHERE id=?').bind(params.id).run();
-      return audioTicket(env, params.id);
+      return audioTicket(env, row);
     })
   ]
 };

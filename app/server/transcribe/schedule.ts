@@ -7,18 +7,15 @@ const STUCK_MS = 60 * 60_000;
 const HAS_AUDIO = "COALESCE(TRIM(t.audioUrl),'')<>''";
 
 /**
- * 挑一場還沒有逐字稿的錄音開始轉錄，同時只做一場。
+ * 挑一場已經同意付費（pending）的錄音開始轉錄，同時只做一場。
  * 排程每 15 分鐘叫一次，每場做完也會自己接下一場，每天最多 50 場。失敗的不會自動重試，等管理員按。
  */
 export async function startNextTranscript(env: Env): Promise<string | null> {
   if (!env.TRANSCRIPT_WORKFLOW || !env.AI || !env.AUDIO_SEGMENTER) return null;
   const now = Date.now();
-  await env.DB.batch([
-    // 還沒開始的自動重排；做到一半的已經花過錢，不自動重跑，讓出位置給下一場，由管理員決定要不要重試
-    env.DB.prepare(`UPDATE transcript_index SET status=CASE status WHEN 'queued' THEN 'pending' ELSE 'failed' END,
-      error=CASE status WHEN 'queued' THEN NULL ELSE '轉錄到一半中斷了，請按重試' END,updatedAt=?1 WHERE status IN ('queued','processing') AND updatedAt<?2`).bind(now, now - STUCK_MS),
-    env.DB.prepare(`INSERT OR IGNORE INTO transcript_index(trackId,status,durationSeconds,createdAt,updatedAt) SELECT t.id,'pending',COALESCE(t.durationSeconds,0),?1,?1 FROM tracks t WHERE ${HAS_AUDIO}`).bind(now)
-  ]);
+  // 還沒開始的自動重排；做到一半的已經花過錢，不自動重跑，讓出位置給下一場，由管理員決定要不要重試
+  await env.DB.prepare(`UPDATE transcript_index SET status=CASE status WHEN 'queued' THEN 'pending' ELSE 'failed' END,
+      error=CASE status WHEN 'queued' THEN NULL ELSE '轉錄到一半中斷了，請按重試' END,updatedAt=?1 WHERE status IN ('queued','processing') AND updatedAt<?2`).bind(now, now - STUCK_MS).run();
   if (!await jobAllowed(env, '__transcripts__')) return null;
   // 搶位和檢查「有沒有別場在做」在同一句完成，兩個排程同時跑也不會開兩場
   const trackId = await env.DB.prepare(`UPDATE transcript_index SET status='queued',model=?1,updatedAt=?2
@@ -41,6 +38,6 @@ export async function queueTranscripts(env: Env, trackIds: string[]): Promise<st
   const now = Date.now();
   const { results } = await env.DB.prepare(`INSERT INTO transcript_index(trackId,status,durationSeconds,createdAt,updatedAt)
     SELECT t.id,'pending',COALESCE(t.durationSeconds,0),?2,?2 FROM tracks t WHERE t.id IN (SELECT value FROM json_each(?1)) AND ${HAS_AUDIO}
-    ON CONFLICT(trackId) DO UPDATE SET status='pending',error=NULL,updatedAt=excluded.updatedAt WHERE transcript_index.status IN ('ready','failed') RETURNING trackId`).bind(JSON.stringify(trackIds), now).all();
+    ON CONFLICT(trackId) DO UPDATE SET status='pending',error=NULL,updatedAt=excluded.updatedAt WHERE transcript_index.status IN ('waiting','ready','failed') RETURNING trackId`).bind(JSON.stringify(trackIds), now).all();
   return results.map((row: any) => row.trackId);
 }

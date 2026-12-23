@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { route, type Module } from '../core/api';
+import { logAdmin } from '../manage/log';
 import { claimProfileReward } from '../members/profile';
 import { answerSpouse, cancelSpouse, requestSpouse, unlinkSpouse } from '../members/spouse';
 import { acceptInvite, listUplines, mergeUplines, myTeam, readInvite, uplineNames } from '../members/uplines';
@@ -30,6 +31,10 @@ export const team: Module = {
     /** 沒有 target 是刪除；只有 target 是新增；兩個都有是改名或合併。 */
     route('PUT', '/api/uplines', 'staff', { body: z.object({
       kind: z.enum(['platinum', 'diamond']), names: z.array(name).max(200, '一次最多 200 個名字').default([]), target: name.or(z.literal('')).default('')
-    }).refine(body => body.target || body.names.length, '請選擇名字') }, ({ env, viewer, body }) => mergeUplines(env, viewer, body.kind, body.names, body.target))
+    }).refine(body => body.target || body.names.length, '請選擇名字') }, async ({ env, viewer, body: { kind, names, target } }) => {
+      const result = await mergeUplines(env, viewer, kind, names, target);
+      await logAdmin(env, viewer, `${!target ? '刪除' : names.length ? '合併或修改' : '新增'}上手${kind === 'platinum' ? '白金' : '鑽石'}名單`, [names.join('、'), target].filter(Boolean).join(' → '));
+      return result;
+    })
   ]
 };

@@ -20,8 +20,8 @@ export const studio: Module = {
     route('GET', '/api/studio/tracks', 'uploader', {}, async ({ env, viewer }) => ({ tracks: await studioTracks(env, viewer) })),
     route('GET', '/api/studio/options', 'uploader', {}, ({ env, viewer }) => studioOptions(env, viewer)),
     route('GET', '/api/studio/tracks/:id', 'uploader', {}, context => editableTrack(context, context.params.id)),
-    route('POST', '/api/studio/tracks', 'uploader', { body: z.object({ operationId: z.uuid(), input: trackInput, audio: newAudio }) }, ({ env, viewer, body }) =>
-      createTrack(env, viewer, body.operationId, body.input, body.audio)),
+    route('POST', '/api/studio/tracks', 'uploader', { body: consent.extend({ usd: z.number().default(0), operationId: z.uuid(), input: trackInput, audio: newAudio }) }, ({ env, viewer, body }) =>
+      createTrack(env, viewer, body.operationId, body.input, body.audio, body)),
     route('PUT', '/api/studio/tracks/:id', 'uploader', { body: consent.extend({ usd: z.number().default(0), input: trackInput, audio: newAudio.optional() }) }, ({ env, viewer, params, body }) =>
       updateTrack(env, viewer, params.id, body.input, body.audio, body)),
     route('PUT', '/api/studio/tracks', 'uploader', { body: z.object({ ids, change: batchChange }) }, async ({ env, viewer, body }) => {

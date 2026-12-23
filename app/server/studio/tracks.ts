@@ -14,9 +14,11 @@ import type { Env } from '../core/env';
 import { HttpError, isUniqueError, notFound } from '../core/http';
 import { record } from '../core/ledger';
 import { people } from '../core/members';
+import { notify } from '../core/notify';
 import { getSettings } from '../core/settings';
 import { accessOf, coverUrls, fileKey, listTracks, parseJson, trackDetail, trackLabel } from '../core/tracks';
 import { roleOf, type Viewer } from '../core/viewer';
+import { logAdmin } from '../manage/log';
 import { tablesWith } from '../manage/tables';
 import { coverUrl, keepStatement, ownUpload, storedUrl, trashStatement } from './files';
 
@@ -181,42 +183,63 @@ const relatedStatements = (env: Env, id: string, input: TrackInput, audio: NewAu
 ];
 const audioColumns = (key: string, { duration }: NewAudio) => ({ audioUrl: storedUrl(key), durationSeconds: Math.round(duration), duration: duration ? minutesLabel(duration) : '' });
 
-/** 編號由瀏覽器這次填表的代碼決定：連按兩次、斷線重送都是同一筆。 */
-export async function createTrack(env: Env, viewer: Viewer, operationId: string, input: TrackInput, audio: NewAudio): Promise<{ id: string }> {
+type Payment = { pay?: boolean; usd: number };
+/** 轉錄逐字稿要付費，只有超級管理員能同意，而且不能超過確認視窗上的金額。讀不到長度就算不出最高金額，不能請他同意。 */
+function paysTranscript(viewer: Viewer, { duration }: NewAudio, { pay, usd }: Payment): boolean {
+  if (viewer.role !== 'owner' || !pay || duration <= 0) return false;
+  if (transcribeCostUsd(duration) > usd) throw new HttpError(409, '費用和剛才看到的不一樣，請重新確認一次', 'PRICE_CHANGED');
+  return true;
+}
+
+/** 別人上傳的錄音，請超級管理員決定要不要付費轉錄。 */
+async function askOwners(env: Env, viewer: Viewer, id: string, title: string) {
+  const { results } = await env.DB.prepare("SELECT id FROM users WHERE role='超級管理員' AND COALESCE(isBlocked,0)=0").all();
+  await notify(env, ...results.map((owner: any) => ({
+    userId: owner.id, type: 'transcript_waiting', title: '有新錄音等你決定要不要轉錄逐字稿', message: `${viewer.name}上傳了「${title}」`, link: '/manage/transcripts', sourceId: `transcript-waiting:${id}:${owner.id}`
+  })));
+}
+
+/**
+ * 編號由瀏覽器這次填表的代碼決定：連按兩次、斷線重送都是同一筆。
+ * 沒有同意付費的錄音先不轉錄，留在逐字稿後台等超級管理員決定。
+ */
+export async function createTrack(env: Env, viewer: Viewer, operationId: string, input: TrackInput, audio: NewAudio, payment: Payment = { usd: 0 }): Promise<{ id: string }> {
   const id = `t-${operationId}`;
   const existing = async () => (await env.DB.prepare('SELECT uploaderId FROM tracks WHERE id=?').bind(id).first('uploaderId')) === viewer.id;
   if (await existing()) return { id };
+  const transcribe = paysTranscript(viewer, audio, payment);
+  const now = Date.now();
   const key = await readyAudio(env, viewer, audio, id);
   const columns: Columns = {
     id, ...await columnsFor(env, viewer, input, null), ...audioColumns(key, audio),
-    uploaderId: viewer.id, uploaderEmail: viewer.email, createdAt: Date.now(), uploadDate: taiwanDay(), playCount: 0
+    uploaderId: viewer.id, uploaderEmail: viewer.email, createdAt: now, uploadDate: taiwanDay(), playCount: 0
   };
   if (input.isVip) await chargeVip(env, viewer, id, input.title);
   const names = Object.keys(columns);
   try {
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO tracks(${names.join(',')}) VALUES(${names.map(() => '?').join(',')})`).bind(...Object.values(columns)),
+      env.DB.prepare('INSERT OR IGNORE INTO transcript_index(trackId,status,durationSeconds,createdAt,updatedAt) VALUES(?,?,?,?,?)').bind(id, transcribe ? 'pending' : 'waiting', audio.duration, now, now),
       ...relatedStatements(env, id, input, audio, key)
     ]);
   } catch (error) {
     if (!isUniqueError(error) || !await existing()) throw error;
+    return { id };
   }
+  if (viewer.role !== 'owner') await askOwners(env, viewer, id, input.title);
+  if (transcribe) await logAdmin(env, viewer, '付費轉錄逐字稿', input.title, `同意最高 US$${payment.usd.toFixed(2)}`);
   return { id };
 }
 
 /**
  * 換掉已經有逐字稿的錄音，舊的稿子對不上，要再付一次轉錄的費用。
- * 只有超級管理員看過金額並同意才會排進去；其他上傳者換檔時標成失敗，等管理員在逐字稿後台決定要不要重做。
+ * 只有超級管理員看過金額並同意才會排進去；其他上傳者換檔時，等管理員在逐字稿後台決定要不要重做。
  */
-export async function updateTrack(env: Env, viewer: Viewer, id: string, input: TrackInput, audio?: NewAudio, payment: { pay?: boolean; usd: number } = { usd: 0 }): Promise<{ id: string }> {
+export async function updateTrack(env: Env, viewer: Viewer, id: string, input: TrackInput, audio?: NewAudio, payment: Payment = { usd: 0 }): Promise<{ id: string }> {
   const before = await ownTrack(env, viewer, id);
   const redo = audio && redoesTranscript(await transcriptStatus(env, id));
-  // 讀不到長度就算不出最高金額，不能請他同意；一樣留給逐字稿後台處理
-  const queue = redo && viewer.role === 'owner' && audio.duration > 0;
-  if (queue) {
-    requireConsent(payment);
-    if (transcribeCostUsd(audio.duration) > payment.usd) throw new HttpError(409, '費用和剛才看到的不一樣，請重新確認一次', 'PRICE_CHANGED');
-  }
+  if (redo && viewer.role === 'owner' && audio.duration > 0) requireConsent(payment);
+  const queue = redo && paysTranscript(viewer, audio, payment);
   const key = audio ? await readyAudio(env, viewer, audio, id) : '';
   const columns: Columns = { ...await columnsFor(env, viewer, input, before), ...(audio ? audioColumns(key, audio) : {}) };
   if (input.isVip && !before.isPrivateVip) await chargeVip(env, viewer, id, input.title);
@@ -225,10 +248,11 @@ export async function updateTrack(env: Env, viewer: Viewer, id: string, input: T
     env.DB.prepare(`UPDATE tracks SET ${Object.keys(columns).map(name => `${name}=?`).join(',')} WHERE id=?`).bind(...Object.values(columns), id),
     ...(audio && oldKey && oldKey !== key ? [trashStatement(env, oldKey)] : []),
     ...(redo ? [env.DB.prepare('UPDATE transcript_index SET status=?,error=?,r2Key=NULL,durationSeconds=?,updatedAt=? WHERE trackId=?')
-      .bind(...(queue ? ['pending', null] : ['failed', '換過錄音檔，請重新產生逐字稿']), audio.duration, Date.now(), id)] : []),
+      .bind(...(queue ? ['pending', null] : ['waiting', '換過錄音檔']), audio.duration, Date.now(), id)] : []),
     ...(input.isVip ? [] : [env.DB.prepare('DELETE FROM vip_share_access WHERE trackId=?').bind(id)]),
     ...relatedStatements(env, id, input, audio, key)
   ]);
+  if (queue) await logAdmin(env, viewer, '付費轉錄逐字稿', input.title, `換過錄音檔，同意最高 US$${payment.usd.toFixed(2)}`);
   return { id };
 }
 

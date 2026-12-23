@@ -10,6 +10,7 @@ import { record } from '../core/ledger';
 import { accessOf, openPlayable, openTrack, trackLabel } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 import { consent, requireAi, requireConsent } from '../ai/models';
+import { logAdmin } from '../manage/log';
 import { cleanSegments, cleanupRules, cleanupSettings, replaceTypos, restoreCleanup, saveCleanup } from '../transcribe/cleanup';
 import { listCorrections, reviewCorrection, submitCorrection } from '../transcribe/corrections';
 import { queueTranscripts, startNextTranscript } from '../transcribe/schedule';
@@ -26,7 +27,7 @@ async function view(context: Context<Viewer | null, any>, trackId: string): Prom
   const { env, viewer } = context;
   await openPlayable(context, trackId);
   const [index, prices] = await Promise.all([env.DB.prepare('SELECT status,r2Key,wordCount FROM transcript_index WHERE trackId=?').bind(trackId).first(), transcriptPrices(env)]);
-  if (!index?.r2Key) return index && index.status !== 'failed' ? { state: 'working' } : { state: 'none' };
+  if (!index?.r2Key) return index && !['waiting', 'failed'].includes(index.status) ? { state: 'working' } : { state: 'none' };
   if (!viewer || !await isUnlocked(env, viewer, trackId, prices.unlockCost)) return { state: viewer ? 'locked' : 'login', unlockCost: prices.unlockCost, words: index.wordCount };
   const transcript = await loadTranscript(env, trackId);
   return transcript ? { state: 'open', segments: transcript.segments, renewing: index.status !== 'ready', correctionReward: prices.correctionReward } : { state: 'none' };
@@ -76,7 +77,7 @@ async function overview(env: Env): Promise<TranscriptAdminData> {
   return {
     prices, pendingCorrections: pending.results[0].n, available: Boolean(env.AI && env.TRANSCRIPT_WORKFLOW && env.AUDIO_SEGMENTER),
     rows: tracks.results.map((row: any): TranscriptRow => ({
-      trackId: row.trackId, title: row.title, speaker: row.speaker, status: row.status || 'pending', error: row.error || '', updatedAt: row.updatedAt || 0, segments: row.segmentCount || 0,
+      trackId: row.trackId, title: row.title, speaker: row.speaker, status: row.status || 'waiting', error: row.error || '', updatedAt: row.updatedAt || 0, segments: row.segmentCount || 0,
       words: row.wordCount || 0, duration: Number(row.durationSeconds) || 0, language: row.languageHint || 'auto', hasDraft: Boolean(row.r2Key)
     }))
   };
@@ -125,14 +126,19 @@ export const transcripts: Module = {
     route('GET', '/api/manage/transcripts/corrections', 'owner', { query: z.object({ view: z.enum(['pending', 'done']).default('pending') }) }, async ({ env, query }) => ({ corrections: await listCorrections(env, query.view) })),
     route('POST', '/api/manage/transcripts/corrections/:id', 'owner', { body: z.discriminatedUnion('action', [z.object({ action: z.enum(['accept', 'revoke']) }), z.object({ action: z.literal('supplement'), text })]) },
       ({ env, viewer, params, body }) => reviewCorrection(env, viewer, params.id, body.action, body.action === 'supplement' ? body.text : '')),
-    route('PUT', '/api/manage/transcripts/prices', 'owner', { body: z.object({ unlockCost: price(100), correctionReward: price(10) }) }, ({ env, viewer, body }) => savePrices(env, body, viewer.id)),
+    route('PUT', '/api/manage/transcripts/prices', 'owner', { body: z.object({ unlockCost: price(100), correctionReward: price(10) }) }, async ({ env, viewer, body }) => {
+      await savePrices(env, body, viewer.id);
+      await logAdmin(env, viewer, '修改逐字稿的電池', `解鎖 ${body.unlockCost} 顆、修正獎勵 ${body.correctionReward} 顆`);
+    }),
     route('GET', '/api/manage/transcripts/cleanup', 'owner', {}, ({ env }) => cleanupSettings(env)),
     route('PUT', '/api/manage/transcripts/cleanup', 'owner', { body: z.object({ version: z.number().int(), rules: cleanupRules }) }, async ({ env, viewer, body }) => {
       await saveCleanup(env, body.rules, body.version, viewer.id);
+      await logAdmin(env, viewer, '修改逐字稿清理規則', '');
       return cleanupSettings(env);
     }),
     route('POST', '/api/manage/transcripts/cleanup/restore', 'owner', { body: z.object({ version: z.number().int(), current: z.number().int() }) }, async ({ env, viewer, body }) => {
       await restoreCleanup(env, body.version, body.current, viewer.id);
+      await logAdmin(env, viewer, '還原逐字稿清理規則', `第 ${body.version} 版`);
       return cleanupSettings(env);
     }),
     /** 試試看規則的效果。要判斷語意才會用到 AI。 */
@@ -145,13 +151,14 @@ export const transcripts: Module = {
       return { text: replaceTypos(cleaned?.text ?? body.text, body.rules) };
     }),
     /** 重新轉錄會再付一次語音辨識費：要先同意，而且不能超過確認視窗上的金額（usd）。 */
-    route('POST', '/api/manage/transcripts/queue', 'owner', { body: consent.extend({ usd: z.number().default(0), trackIds: z.array(z.string().max(128)).min(1, '請選擇錄音').max(50, '一次最多 50 場'), language: language.shape.language.optional() }) }, async ({ env, body }) => {
+    route('POST', '/api/manage/transcripts/queue', 'owner', { body: consent.extend({ usd: z.number().default(0), trackIds: z.array(z.string().max(128)).min(1, '請選擇錄音').max(50, '一次最多 50 場'), language: language.shape.language.optional() }) }, async ({ env, viewer, body }) => {
       requireConsent(body);
-      const seconds = await env.DB.prepare('SELECT SUM(durationSeconds) AS n FROM tracks WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(body.trackIds)).first('n');
+      const { n: seconds, titles } = await env.DB.prepare("SELECT SUM(durationSeconds) AS n,group_concat(title,'、') AS titles FROM tracks WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(body.trackIds)).first();
       if (transcribeCostUsd(seconds || 0) > body.usd) throw new HttpError(409, '費用和剛才看到的不一樣，請重新整理後再確認一次', 'PRICE_CHANGED');
       if (body.language) await saveLanguage(env, body.trackIds, body.language);
       const queued = await queueTranscripts(env, body.trackIds);
       if (!queued.length) throw new HttpError(409, '這場已經在排隊或轉錄中了');
+      await logAdmin(env, viewer, '付費轉錄逐字稿', titles, `同意最高 US$${body.usd.toFixed(2)}`);
       await startNextTranscript(env);
       return { queued: queued.length };
     }),

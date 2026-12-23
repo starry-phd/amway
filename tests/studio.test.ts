@@ -173,7 +173,7 @@ test('換錄音檔：舊檔過期才刪、還有人用就不刪、逐字稿重�
   assert.equal((await app.call('GET', '/api/studio/tracks/of-ann', { as: 'ann' })).data.redoTranscript, true);
   const save = (as: string, change: object = {}) => app.call('PUT', '/api/studio/tracks/of-ann', { as, body: { input: input(), audio, ...change } });
   assert.equal((await save('ann')).status, 200);
-  assert.deepEqual(app.db.rows("SELECT status,r2Key FROM transcript_index WHERE trackId='of-ann'"), [{ status: 'failed', r2Key: null }], '貢獻者換檔不會自動花錢重做逐字稿');
+  assert.deepEqual(app.db.rows("SELECT status,r2Key FROM transcript_index WHERE trackId='of-ann'"), [{ status: 'waiting', r2Key: null }], '貢獻者換檔不會自動花錢重做逐字稿');
   const keyOf = (id: string) => app.db.rows('SELECT fileKey FROM audio_uploads WHERE id=?', id)[0].fileKey;
 
   await emptyTrash(app.env);
@@ -207,7 +207,22 @@ test('超級管理員換錄音檔：重做逐字稿要付費，看過金額並�
   app.db.sqlite.exec("UPDATE transcript_index SET status='ready'");
   const unknown = { ...await upload(app, 'owner'), duration: 0 };
   assert.equal((await save({ audio: unknown })).status, 200);
-  assert.equal(transcript()[0].status, 'failed', '讀不到長度就算不出金額，不自動付費');
+  assert.equal(transcript()[0].status, 'waiting', '讀不到長度就算不出金額，不自動付費');
+});
+
+test('新錄音要超級管理員同意付費才會轉錄逐字稿；別人上傳的會通知他決定', async () => {
+  const app = await setup();
+  const status = (id: string) => app.db.rows('SELECT status FROM transcript_index WHERE trackId=?', id)[0].status;
+  const usd = transcribeCostUsd(1830.4);
+  const publish = async (as: string, payment: object = {}) => app.call('POST', '/api/studio/tracks', { as, body: { operationId: crypto.randomUUID(), input: input(), audio: await upload(app, as), ...payment } });
+  assert.equal((await publish('owner', { pay: true, usd: usd - .01 })).data.code, 'PRICE_CHANGED');
+  assert.equal(status((await publish('owner', { pay: true, usd })).data.id), 'pending');
+  assert.equal(status((await publish('owner')).data.id), 'waiting');
+  assert.deepEqual(app.db.rows("SELECT detail FROM admin_logs WHERE action='付費轉錄逐字稿'"), [{ detail: `同意最高 US$${usd.toFixed(2)}` }], '同意過的金額查得到');
+  const { id } = (await publish('ann', { pay: true, usd: 999 })).data;
+  assert.equal(status(id), 'waiting', '貢獻者不能替擁有者同意付費');
+  assert.deepEqual(app.db.rows("SELECT userId,link FROM member_notifications WHERE type='transcript_waiting'"), [{ userId: 'owner', link: '/manage/transcripts' }]);
+  assert.equal((await app.call('GET', '/api/manage/overview', { as: 'owner' })).data.transcripts.waiting, 2);
 });
 
 test('刪除錄音要輸入確認，而且每一張表都清乾淨', async () => {

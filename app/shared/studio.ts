@@ -47,8 +47,8 @@ export type TrackInput = {
 };
 export type NewAudio = { uploadId: string; duration: number };
 export type EditableTrack = { id: string; input: TrackInput; duration: number; vipPaid: boolean; /** 換錄音檔要再付一次轉錄逐字稿的費用。 */ redoTranscript: boolean };
-/** 還在排隊的本來就要轉錄一次，不算重做。 */
-export const redoesTranscript = (status: string) => Boolean(status) && status !== 'pending';
+/** 已經同意過、正在做或做好的，換檔之後要照新的長度重新同意一次。 */
+export const redoesTranscript = (status: string) => Boolean(status) && status !== 'waiting';
 export type BatchChange = Partial<Pick<TrackInput, 'categories' | 'requiredRank' | 'unlockCost' | 'commentReward' | 'guestVisible' | 'isHidden' | 'hiddenShare'>>;
 export type StudioTrack = Track & { uploader: Person | null; transcript: string; vipExpiresAt: number; hiddenShare: boolean };
 export type StudioOptions = { /** 第 n 級獎銜以上有幾位會員。 */ audience: number[]; vipCost: number; /** 還能設幾場私密錄音；null 是沒有限制。 */ vipLeft: number | null };

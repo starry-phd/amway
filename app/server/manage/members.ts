@@ -178,10 +178,10 @@ export async function removeMember(env: Env, viewer: Viewer, id: string) {
   const db = env.DB;
   const personal = (await Promise.all(MEMBER_COLUMNS.map(async column => (await tablesWith(env, column)).map(table => ({ table, column }))))).flat().filter(({ table }) => !SHARED_TABLES.includes(table));
 
-  // 會員資料與電池帳本是所有繁星 App 共用的，所以留著；只停用回聲的會籍並解除對應，之後重新加入會是全新的開始。
+  // 會員資料與電池帳本是所有繁星 App 共用的，所以留著；只拿掉在回聲的權限並解除對應，之後重新加入會是全新的開始；刪除前就被停用的，會籍維持停用。
   // 先處理中央再刪站內：中途斷線時會員還在名單上，再按一次就能做完。
   await env.STARRY_ID_DB.batch([
-    env.STARRY_ID_DB.prepare(`UPDATE app_memberships SET status='blocked',role='',isAdminUser=0,isContributor=0,canUpload=0,updatedAt=? WHERE userId=? AND appId='${APP_ID}'`).bind(Date.now(), centralId),
+    env.STARRY_ID_DB.prepare(`UPDATE app_memberships SET role='',isAdminUser=0,isContributor=0,canUpload=0,updatedAt=? WHERE userId=? AND appId='${APP_ID}'`).bind(Date.now(), centralId),
     env.STARRY_ID_DB.prepare(`DELETE FROM legacy_links WHERE sourceApp='${APP_ID}' AND sourceUserId=?`).bind(id)
   ]);
   await db.batch([

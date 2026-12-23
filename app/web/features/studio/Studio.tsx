@@ -37,7 +37,7 @@ const SORTS: { value: string; label: string; compare?: (a: StudioTrack, b: Studi
 const Badge = ({ icon: Icon, children }: { icon: typeof Lock; children: ReactNode }) => <span className="inline-flex items-center gap-1 text-brand-ink"><Icon className="size-4" aria-hidden />{children}</span>;
 
 function Row({ track, picked, onPick, onDelete, showUploader }: { track: StudioTrack; picked: boolean | null; onPick: () => void; onDelete: () => void; showUploader: boolean }) {
-  const text = track.transcript === 'ready' ? null : track.transcript === 'failed' ? '逐字稿沒有成功' : track.transcript ? '逐字稿處理中' : '沒有逐字稿';
+  const text = track.transcript === 'ready' ? null : track.transcript === 'failed' ? '逐字稿沒有成功' : track.transcript && track.transcript !== 'waiting' ? '逐字稿處理中' : '沒有逐字稿';
   const title = <span className="line-clamp-2 text-lg font-bold leading-snug text-pretty">{track.title}</span>;
   return (
     <li className={cx('card relative flex items-center gap-3.5 p-3 transition hover:border-brand/60 has-[a:focus-visible]:border-brand', picked && 'border-brand bg-tint')} style={{ contentVisibility: 'auto', containIntrinsicHeight: 'auto 100px' }}>

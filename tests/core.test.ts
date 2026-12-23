@@ -57,6 +57,11 @@ test('錄音只能用通過權限檢查的期限網址下載', async () => {
   assert.equal((await app.call('GET', ticket.url.replace('/open/', '/gold/'))).status, 403);
   assert.equal((await app.call('GET', '/api/r2/file/uploads%2Fgold.mp3')).status, 404);
   assert.equal(app.db.rows("SELECT playCount FROM tracks WHERE id='open'")[0].playCount, 1);
+  await app.files.put('uploads/open-2.mp3', 'new-audio');
+  app.db.sqlite.exec("UPDATE tracks SET audioUrl='/api/r2/file/uploads%2Fopen-2.mp3' WHERE id='open'");
+  const { data: next } = await app.call('POST', '/api/tracks/open/play', { body: {} });
+  assert.notEqual(next.url, ticket.url, '換過錄音檔，網址就要不同，瀏覽器才不會播到舊的');
+  assert.equal((await app.call('GET', next.url)).data, 'new-audio');
 });
 
 test('每條 API 都登記了權限；沒登入、別的網站冒用都會被擋', async () => {

@@ -266,12 +266,17 @@ function fakeCloud(app: TestApp, options: { failAt?: string } = {}) {
   return { started, calls, step, memory, restartContainer: () => { loaded = false; } };
 }
 
-test('排程一次只轉錄一場，失敗的不會自動重試', async () => {
+/** 擁有者已經同意付費，等著轉錄。 */
+const approve = (app: TestApp, ...ids: string[]) => { for (const trackId of ids) app.db.insert('transcript_index', { trackId, status: 'pending', createdAt: 1, updatedAt: 1 }); };
+
+test('排程一次只轉錄一場，沒有同意付費的不會轉錄，失敗的不會自動重試', async () => {
   const app = await setup();
   app.track({ id: 'old', uploadDate: '2026-01-01' });
   app.track({ id: 'new', uploadDate: '2026-09-01' });
   app.track({ id: 'bad', uploadDate: '2026-10-01' });
+  app.track({ id: 'silent', uploadDate: '2026-11-01' });
   app.db.insert('transcript_index', { trackId: 'bad', status: 'failed', error: '音檔壞了', createdAt: 1, updatedAt: 1 });
+  approve(app, 'old', 'new');
   await migrate(app.env);
   assert.equal(await startNextTranscript(app.env), null);
   const { started } = fakeCloud(app);
@@ -285,6 +290,7 @@ test('排程一次只轉錄一場，失敗的不會自動重試', async () => {
 test('自動轉錄每天最多 50 場，額滿就留到明天', async () => {
   const app = await setup();
   app.track({ id: 'new' });
+  approve(app, 'new');
   await migrate(app.env);
   const { started } = fakeCloud(app);
   app.db.insert('qa_daily', { identity: '__transcripts__', day: taiwanDay(), used: 50 });
@@ -297,6 +303,7 @@ test('自動轉錄每天最多 50 場，額滿就留到明天', async () => {
 test('啟動不了會放回去等下次；卡住時，還沒開始的自動重排，做到一半的不會自動再付一次錢', async () => {
   const app = await setup();
   app.track({ id: 'new' });
+  approve(app, 'new');
   await migrate(app.env);
   fakeCloud(app);
   app.env.TRANSCRIPT_WORKFLOW.create = async () => { throw new Error('busy'); };
@@ -318,6 +325,7 @@ test('整場轉錄：切段、轉繁體、清理、三種檔案；做完自動�
   app.track({ id: 'long', durationSeconds: 400 });
   app.track({ id: 'next', uploadDate: '2026-01-01' });
   await app.files.put('uploads/long.mp3', 'audio');
+  approve(app, 'long', 'next');
   await migrate(app.env);
   const { step, calls, started, memory } = fakeCloud(app);
   await startNextTranscript(app.env);

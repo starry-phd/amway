@@ -14,21 +14,24 @@ const IMAGE_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jp
 const extension = (name: string) => name.split('.').pop()?.toLowerCase() || '';
 const missing = () => new Response('找不到檔案', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
+/** 錄音檔的版本：換過檔案，網址就不同，瀏覽器才不會繼續播舊的。 */
+const versionOf = async (key: string) => (await sha256(key)).slice(0, 8);
+
 /** 同一個時段內拿到的網址相同，瀏覽器續播和重新整理才吃得到快取。 */
-export async function audioTicket(env: Env, trackId: string, now = Date.now()) {
+export async function audioTicket(env: Env, { id: trackId, audioUrl }: { id: string; audioUrl: string }, now = Date.now()) {
   const slot = TICKET_HOURS * 3600_000 / 2;
   const expiresAt = (Math.floor(now / slot) + 2) * slot;
   const id = encodeURIComponent(trackId);
-  return { url: `/media/audio/${id}/${expiresAt.toString(36)}.${await sign(env, `audio:${trackId}:${expiresAt}`)}`, expiresAt };
+  return { url: `/media/audio/${id}/${expiresAt.toString(36)}.${await sign(env, `audio:${trackId}:${expiresAt}`)}?v=${await versionOf(fileKey(audioUrl))}`, expiresAt };
 }
 
-const audioKeys = new Map<string, { key: string; at: number }>();
-async function audioKey(env: Env, trackId: string) {
+const audioKeys = new Map<string, { key: string; version: string; at: number }>();
+async function audioKey(env: Env, trackId: string, version: string) {
   const known = audioKeys.get(trackId);
-  if (known && Date.now() - known.at < 60_000) return known.key;
+  if (known && Date.now() - known.at < 60_000 && (!version || known.version === version)) return known.key;
   const key = fileKey(await env.DB.prepare('SELECT audioUrl FROM tracks WHERE id=?').bind(trackId).first('audioUrl'));
   if (audioKeys.size > 500) audioKeys.clear();
-  audioKeys.set(trackId, { key, at: Date.now() });
+  audioKeys.set(trackId, { key, version: await versionOf(key), at: Date.now() });
   return key;
 }
 
@@ -38,7 +41,7 @@ async function audio(request: Request, env: Env, trackId: string, ticket: string
   if (!(expiresAt > Date.now()) || !await verify(env, `audio:${trackId}:${expiresAt}`, signature)) {
     return new Response('播放連結已過期，請重新整理', { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
-  const key = await audioKey(env, trackId);
+  const key = await audioKey(env, trackId, new URL(request.url).searchParams.get('v') || '');
   const type = AUDIO_TYPES[extension(key)];
   if (!key.startsWith('uploads/') || !type) return missing();
   const ranged = request.headers.has('Range');

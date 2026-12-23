@@ -24,7 +24,7 @@ export async function overview(env: Env, viewer: Viewer): Promise<Overview> {
         FROM users u WHERE COALESCE(u.isBlocked,0)=0`).bind(week, taiwanDay(week)),
       env.DB.prepare('SELECT COUNT(*) AS n,SUM(durationSeconds) AS seconds FROM tracks'),
       env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE createdAt>=?').bind(week),
-      env.DB.prepare("SELECT /* 整表：一場錄音一列，只有後台總覽會看 */ SUM(status='ready') AS ready,SUM(status IN ('pending','queued','processing')) AS working,SUM(status='failed') AS failed FROM transcript_index")
+      env.DB.prepare("SELECT /* 整表：一場錄音一列，只有後台總覽會看 */ SUM(status='ready') AS ready,SUM(status IN ('pending','queued','processing')) AS working,SUM(status='failed') AS failed,SUM(status='waiting') AS waiting FROM transcript_index")
     ]).then((results: any[]) => results.map(result => result.results[0])),
     env.STARRY_ID_DB.prepare(`SELECT l.sourceUserId AS id FROM legacy_links l JOIN profiles p ON p.userId=l.userId JOIN users u ON u.id=l.userId WHERE l.sourceApp='${APP_ID}' AND u.status='active' AND COALESCE(p.rankApproved,0)=0`).all(),
     viewer.role === 'owner' ? backupStatus(env) : undefined
@@ -32,7 +32,7 @@ export async function overview(env: Env, viewer: Viewer): Promise<Overview> {
   const waiting = await env.DB.prepare('SELECT COUNT(*) AS n FROM users WHERE COALESCE(isBlocked,0)=0 AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(pending.results.map((row: any) => row.id))).first('n');
   return {
     members: members.n, active: listened.active || 0, newcomers: members.fresh || 0, pendingRanks: Number(waiting), tracks: tracks.n, hours: Math.round((tracks.seconds || 0) / 3600),
-    weekHours: hours(listened.seconds), weekComments: comments.n, transcripts: { ready: transcripts.ready || 0, working: transcripts.working || 0, failed: transcripts.failed || 0 }, backup
+    weekHours: hours(listened.seconds), weekComments: comments.n, transcripts: { ready: transcripts.ready || 0, working: transcripts.working || 0, failed: transcripts.failed || 0, waiting: transcripts.waiting || 0 }, backup
   };
 }
 

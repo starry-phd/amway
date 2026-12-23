@@ -11,6 +11,7 @@ import { rewriteBiography, saveSummarySettings, speakerAdmin, speakerBio, writeN
 import { consent, openAiReady, QA_MODELS, requireAi, requireConsent } from '../ai/models';
 import { ask, closeStuckQuestions, previewAnswer, previewsLeft, qaAvailable, qaView } from '../ai/qa';
 import { loadQaConfig, qaConfig, qaModel, qaRules, restoreQaConfig, saveQaConfig, TIERS } from '../ai/qaSettings';
+import { logAdmin } from '../manage/log';
 import { analyzeNextStory, assignStory, controlStory, listStories, storyDetail } from '../ai/stories';
 
 async function qaAdmin(env: Env, viewer: Viewer): Promise<QaAdminData> {
@@ -37,8 +38,16 @@ export const ai: Module = {
     route('GET', '/api/speakers/:name/bio', 'public', {}, context => speakerBio(context, cleanName(context.params.name))),
 
     route('GET', '/api/manage/qa', 'owner', {}, ({ env, viewer }) => qaAdmin(env, viewer)),
-    route('PUT', '/api/manage/qa', 'owner', { body: qaConfig.extend(consent.shape) }, async ({ env, viewer, body: { pay, ...config } }) => { await saveQaConfig(env, config, viewer.id, { pay }); return qaAdmin(env, viewer); }),
-    route('POST', '/api/manage/qa/restore', 'owner', { body: consent.extend({ id: z.string().max(100) }) }, async ({ env, viewer, body }) => { await restoreQaConfig(env, body.id, viewer.id, body); return qaAdmin(env, viewer); }),
+    route('PUT', '/api/manage/qa', 'owner', { body: qaConfig.extend(consent.shape) }, async ({ env, viewer, body: { pay, ...config } }) => {
+      await saveQaConfig(env, config, viewer.id, { pay });
+      await logAdmin(env, viewer, '修改問答設定', config.enabled ? `每天最多 ${config.globalDaily} 題` : '關閉問答', `每天最高 US$${qaDailyUsd(config).toFixed(2)}`);
+      return qaAdmin(env, viewer);
+    }),
+    route('POST', '/api/manage/qa/restore', 'owner', { body: consent.extend({ id: z.string().max(100) }) }, async ({ env, viewer, body }) => {
+      await restoreQaConfig(env, body.id, viewer.id, body);
+      await logAdmin(env, viewer, '還原問答設定', '');
+      return qaAdmin(env, viewer);
+    }),
     route('POST', '/api/manage/qa/preview', 'owner', { body: consent.extend({ trackId: z.string().min(1, '請選擇錄音').max(128), question, speaker, model: qaModel, rules: qaRules }) }, context => {
       requireConsent(context.body);
       return previewAnswer(context, context.body);
@@ -46,18 +55,21 @@ export const ai: Module = {
 
     route('GET', '/api/manage/speaker-bios', 'owner', {}, ({ env }) => speakerAdmin(env)),
     route('PUT', '/api/manage/speaker-bios', 'owner', { body: z.object({ keywords: z.string().trim().max(800, '關鍵字最多 800 字'), direction: z.string().trim().max(1200, '方向最多 1200 字'), maxChars: z.number().int().min(50, '字數要在 50 到 3000 之間').max(3000, '字數要在 50 到 3000 之間') }) },
-      ({ env, body }) => saveSummarySettings(env, body)),
-    route('POST', '/api/manage/speaker-bios/rewrite', 'owner', { body: consent.extend({ name: z.string().min(1).max(100) }) }, async ({ env, body }) => {
+      async ({ env, viewer, body }) => { await saveSummarySettings(env, body); await logAdmin(env, viewer, '修改講師介紹的寫作方向', '', body.direction); }),
+    route('POST', '/api/manage/speaker-bios/rewrite', 'owner', { body: consent.extend({ name: z.string().min(1).max(100) }) }, async ({ env, viewer, body }) => {
       requireConsent(body); requireAi(env);
       await rewriteBiography(env, cleanName(body.name));
+      await logAdmin(env, viewer, '付費重寫講師介紹', cleanName(body.name));
     }),
 
     route('GET', '/api/manage/stories', 'owner', {}, async ({ env }) => ({ stories: await listStories(env) })),
     route('GET', '/api/manage/stories/:id', 'owner', {}, ({ env, params }) => storyDetail(env, params.id)),
-    route('POST', '/api/manage/stories/:id', 'owner', { body: consent.extend({ action: z.enum(['start', 'pause', 'reset']), usd: z.number().default(0) }) }, async ({ env, params, body }) => {
+    route('POST', '/api/manage/stories/:id', 'owner', { body: consent.extend({ action: z.enum(['start', 'pause', 'reset']), usd: z.number().default(0) }) }, async ({ env, viewer, params, body }) => {
       if (body.action === 'start') { requireConsent(body); requireAi(env); }
       await controlStory(env, params.id, body.action, body.usd);
-      return storyDetail(env, params.id);
+      const story = await storyDetail(env, params.id);
+      await logAdmin(env, viewer, { start: '付費分析多人故事', pause: '暫停分析多人故事', reset: '清除多人故事的分析' }[body.action], story.title, body.action === 'start' ? `同意最高 US$${body.usd.toFixed(2)}` : '');
+      return story;
     }),
     route('PUT', '/api/manage/stories/:id/claims/:claim', 'owner', { body: z.object({ owner: z.string().min(1).max(100) }) }, async ({ env, viewer, params, body }) => {
       await assignStory(env, params.id, params.claim, body.owner, viewer.id);

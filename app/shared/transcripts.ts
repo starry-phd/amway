@@ -100,7 +100,8 @@ export type CleanupSettings = { version: number; rules: CleanupRules; history: {
 
 // ── 後台 ────────────────────────────────────────────────────────────────────
 
-export type TranscriptStatus = 'pending' | 'queued' | 'processing' | 'ready' | 'failed';
+/** waiting：還沒有人同意付費；pending 以後都是同意過的。 */
+export type TranscriptStatus = 'waiting' | 'pending' | 'queued' | 'processing' | 'ready' | 'failed';
 export type TranscriptRow = {
   trackId: string; title: string; speaker: string; status: TranscriptStatus; error: string; updatedAt: number;
   segments: number; words: number; duration: number; language: LanguageHint; hasDraft: boolean;

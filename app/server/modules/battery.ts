@@ -10,6 +10,7 @@ import { people } from '../core/members';
 import { getSettings, saveSettings, type Settings } from '../core/settings';
 import { accessOf, openTrack, trackLabel } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
+import { logAdmin } from '../manage/log';
 import { canGift, giftTargets, sendGift } from '../members/gifts';
 import { adjustments, batteryHistory } from '../members/history';
 import { RANK_REWARDS } from '../members/rank-reward';
@@ -83,6 +84,8 @@ export const battery: Module = {
       if (body.lucky_daily_limit_units !== undefined && !Number.isInteger(body.lucky_daily_limit_units)) throw new HttpError(400, '一天最多幾次要填整數');
       if (body.platinum_rank_multiplier_tenths !== undefined && body.platinum_rank_multiplier_tenths < 1) throw new HttpError(400, '加成至少是 1 倍');
       await saveSettings(env, Object.fromEntries(Object.entries(body).map(([key, value]) => [key, toUnits(value)])), viewer.id);
+      const labels = new Map<string, string>(BATTERY_SETTINGS.flatMap(group => group.items.map((item): [string, string] => [item.key, item.label])));
+      await logAdmin(env, viewer, '修改電池規則', Object.entries(body).map(([key, value]) => `${labels.get(key) || key}：${value}`).join('、'));
     }),
 
     route('GET', '/api/batteries/adjustments', 'owner', { query: page }, ({ env, query }) => adjustments(env, query.before)),

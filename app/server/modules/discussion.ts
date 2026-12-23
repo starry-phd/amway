@@ -143,7 +143,8 @@ async function notificationFeed(env: Env, viewer: Viewer): Promise<NotificationF
   ]);
   const [faces, pendingAudits] = await Promise.all([
     people(env, notices.results.map(actorId)),
-    isStaff(viewer) ? env.STARRY_ID_DB.prepare(`SELECT COUNT(*) AS n FROM legacy_links l JOIN profiles p ON p.userId=l.userId WHERE l.sourceApp='echostars' AND COALESCE(p.rankApproved,0)=0`).first('n') : 0
+    isStaff(viewer) ? env.STARRY_ID_DB.prepare(`SELECT COUNT(*) AS n FROM legacy_links l JOIN profiles p ON p.userId=l.userId JOIN users u ON u.id=l.userId AND u.status='active'
+      LEFT JOIN app_memberships m ON m.userId=l.userId AND m.appId=l.sourceApp WHERE l.sourceApp='echostars' AND COALESCE(p.rankApproved,0)=0 AND COALESCE(m.status,'active')='active'`).first('n') : 0
   ]);
   return {
     items: notices.results.map((row: any): NoticeItem => ({

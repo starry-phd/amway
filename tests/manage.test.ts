@@ -129,7 +129,7 @@ test('刪除會員：站內資料清空、心得匿名、錄音轉移、中央�
   assert.deepEqual(app.db.rows('SELECT authorName,replyToAuthor,content FROM comments ORDER BY id'), [{ authorName: '已離開的會員', replyToAuthor: null, content: '很好' }, { authorName: '新同學', replyToAuthor: '已離開的會員', content: '對啊' }]);
   assert.equal(app.db.rows("SELECT uploaderId FROM tracks WHERE id='c'")[0].uploaderId, 'owner');
   assert.equal(app.db.rows('SELECT COUNT(*) AS n FROM track_likes')[0].n, 1);
-  assert.deepEqual(app.central.rows("SELECT status,canUpload FROM app_memberships WHERE userId='mia'"), [{ status: 'blocked', canUpload: 0 }]);
+  assert.deepEqual(app.central.rows("SELECT status,canUpload FROM app_memberships WHERE userId='mia'"), [{ status: 'active', canUpload: 0 }]);
   assert.deepEqual([app.central.rows("SELECT 1 FROM legacy_links WHERE sourceUserId='mia'").length, app.central.rows("SELECT name FROM profiles WHERE userId='mia'").length, app.central.rows("SELECT balanceUnits AS n FROM battery_accounts WHERE userId='mia'")[0].n], [0, 1, 50]);
   assert.equal((await app.call('DELETE', '/api/manage/members/mia', { as: 'owner', body: { confirm: '刪除' } })).status, 404);
 });
