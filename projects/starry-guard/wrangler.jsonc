@@ -18,6 +18,6 @@
   // 手機通知由繁星捕手代送；信件自己寄，所以繁星捕手壞掉時仍然通知得到。
   "services": [{"binding": "APP", "service": "amway-download", "entrypoint": "Alerts"}],
   "send_email": [{"name": "EMAIL", "allowed_sender_addresses": ["notifications@starry.phd"]}],
-  // 另有兩個 secret：SECRET（加密用量金鑰）、ALERT_EMAIL（收通知的信箱，必須在 Cloudflare 驗證過）。
+  // 另有三個 secret：SECRET（加密用量金鑰）、ACCOUNT_NAME（帳號名稱，顯示用）、ALERT_EMAIL（收通知的信箱，必須在 Cloudflare 驗證過）。
   "observability": {"enabled": true, "logs": {"enabled": true, "invocation_logs": false}, "traces": {"enabled": true}}
 }

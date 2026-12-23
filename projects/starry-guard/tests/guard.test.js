@@ -29,7 +29,7 @@ async function setup(first = {}) {
     if (use.now === 'denied' || headers.Authorization !== `Bearer ${TOKEN}`) return Response.json({data: null, errors: [{message: 'Authentication error'}]}, {status: 403});
     return Response.json({data: {viewer: {accounts: [answer(use.now)]}}});
   };
-  const env = {DB: d1(), SECRET: 's'.repeat(40), ACCOUNT_ID: 'account', ALERT_EMAIL: 'me@example.com',
+  const env = {DB: d1(), SECRET: 's'.repeat(40), ACCOUNT_ID: 'account', ACCOUNT_NAME: 'mine@example.com', ALERT_EMAIL: 'me@example.com',
     APP: {alert: async message => { if (use.pushFails) throw new Error('old version'); told.push(message); return 1; }}, EMAIL: {send: async mail => { if (use.mailFails) throw new Error('no'); mails.push(mail); }}};
   const at = async (minutes, now) => { if (now !== undefined) use.now = now; await check(env, NOW + minutes * MINUTE); };
   await check(env, NOW); // 還沒有金鑰，什麼都不做
@@ -57,7 +57,8 @@ test('the numbers match the bill worked out by hand', async () => {
   assert.equal(item('r2Read').used, 15401);
   assert.equal(item('ai').used, 30);
   assert.deepEqual(told.map(({title}) => title), ['用量保全已啟動']); // 已經超過的項目不會一口氣全部通知
-  assert.match(told[0].body, /US\$0\.26（約 NT\$8）/);
+  assert.equal((await overview(env)).accountName, 'mine@example.com');
+  assert.match(told[0].body, /^Cloudflare 帳號：mine@example\.com\n.*US\$0\.26（約 NT\$8）/);
   assert.match(mails[0].text, /settings#cloudflare/);
 });
 

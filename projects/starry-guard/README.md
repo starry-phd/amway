@@ -32,6 +32,7 @@
 
 - 用量金鑰：擁有者在繁星捕手設定頁貼上，權限只有 Account Analytics：Read，用 `SECRET` 加密後存進 D1。
 - Secret `SECRET`：加密用，32 字以上的亂數。換掉之後要重新貼一次用量金鑰。
+- Secret `ACCOUNT_NAME`：這個 Cloudflare 帳號的名稱，顯示在設定頁與每一則通知。名稱是信箱，不要寫進版本庫。
 - Secret `ALERT_EMAIL`：收通知的信箱，必須是 Cloudflare Email Routing 驗證過的地址。不要寫進版本庫。
 - 帳單日：Cloudflare 的額度從訂閱那一天重新計算，預設每月 1 號，在設定頁修改。
 

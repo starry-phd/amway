@@ -8,8 +8,9 @@ const BLIND = 3; // 連續幾次查不到才通知
 const SETTLE = 15 * 60000; // 暫停後，進行中的那一輪最多還要這麼久才會結束
 const LINK = 'https://download.starry.phd/settings#cloudflare';
 
-/** 手機通知和信件都送，有一個送到就算通知到了。 */
-async function tell(env, title, body) {
+/** 手機通知和信件都送，有一個送到就算通知到了。擁有者有好幾個 Cloudflare 帳號，所以每次都寫明是哪一個。 */
+async function tell(env, title, text) {
+  const body = env.ACCOUNT_NAME ? `Cloudflare 帳號：${env.ACCOUNT_NAME}\n${text}` : text;
   const [push, mail] = await Promise.allSettled([
     env.APP.alert({title, body}),
     env.ALERT_EMAIL ? env.EMAIL.send({from: {email: 'notifications@starry.phd', name: '用量保全'}, to: env.ALERT_EMAIL, subject: title, text: `${body}\n\n看用量、恢復使用：${LINK}`}).then(() => 1) : 0,
@@ -54,7 +55,7 @@ export async function overview(env) {
   const {key, status = {}, settings = {}, ...rest} = await load(env.DB), pause = rest['pause:download'] || {};
   return {
     ready: Boolean(key), problem: status.problem || '', checkedAt: status.checkedAt || 0, since: status.cycle || '', cycleDay: settings.cycleDay || 1,
-    extra: status.extra || 0, items: status.items || [], paused: pause.at ? {at: pause.at, reason: pause.reason} : null, account: env.ACCOUNT_ID,
+    extra: status.extra || 0, items: status.items || [], paused: pause.at ? {at: pause.at, reason: pause.reason} : null, account: env.ACCOUNT_ID, accountName: env.ACCOUNT_NAME || '',
   };
 }
 

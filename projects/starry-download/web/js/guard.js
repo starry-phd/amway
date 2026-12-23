@@ -25,7 +25,7 @@ export function guardSection() {
     const key = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上金鑰', 'aria-label': 'Cloudflare 用量金鑰'});
     const submit = h('button', {className: 'btn sun', type: 'submit'}, '啟用');
     return [h('ol', {className: 'steps'},
-      h('li', {}, '打開 ', h('a', {href: state.keyUrl, target: '_blank', rel: 'noopener'}, 'Cloudflare 建立金鑰'), '，內容都已經填好。'),
+      h('li', {}, '打開 ', h('a', {href: state.keyUrl, target: '_blank', rel: 'noopener'}, 'Cloudflare 建立金鑰'), '，內容都已經填好。', ...(state.accountName ? ['登入的帳號要能看到 ', h('strong', {}, state.accountName), '。'] : [])),
       h('li', {}, '到最下面按「Continue to summary（繼續顯示摘要）」，再按「Create Token（建立權杖）」。'),
       h('li', {}, '按「Copy（複製）」，貼到下面。這把金鑰只能看用量，不能改任何東西。')),
     h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void change(submit, {key: key.value}, '用量保全已啟用'); }}, key, submit)];
@@ -48,12 +48,14 @@ export function guardSection() {
     return h('div', {className: 'warn halted', role: 'alert'}, h('strong', {}, '繁星捕手已自動暫停'), h('p', {}, `${state.paused.reason}。`), button);
   };
 
+  const account = () => state.accountName && h('p', {className: 'whose'}, h('span', {}, '帳號'), h('strong', {}, state.accountName));
+
   function render() {
-    if (!state.ready) return body.replaceChildren(h('p', {}, '每 5 分鐘檢查一次用量。異常就通知你，並自動暫停繁星捕手。先貼上一把金鑰就能啟用：'), ...keyForm());
+    if (!state.ready) return body.replaceChildren(...[account(), h('p', {}, '每 5 分鐘檢查一次用量。異常就通知你，並自動暫停繁星捕手。先貼上一把金鑰就能啟用：'), ...keyForm()].filter(Boolean));
     const opened = [...body.querySelectorAll('details[open]')].map(node => node.id), more = (id, title, ...children) => h('details', {id, open: opened.includes(id)}, h('summary', {}, title), ...children);
     const items = [...state.items].sort((a, b) => b.share - a.share), problem = state.stale ? '用量保全超過一小時沒有檢查了，請找 Claude 處理。' : PROBLEMS[state.problem];
     body.replaceChildren(...[
-      state.paused && pausedBox(), problem && h('p', {className: 'warn'}, problem),
+      account(), state.paused && pausedBox(), problem && h('p', {className: 'warn'}, problem),
       h('div', {className: 'sum'}, h('span', {}, '這期月費以外的費用（估計）'), h('strong', {}, `${money(state.extra)}（${twd(state.extra).replace(/^NT/, '約 NT')}）`),
         h('span', {}, `${state.paused ? '已暫停' : problem ? '需要處理' : '正常'}・${ago(state.checkedAt)}檢查`)),
       h('ul', {className: 'quota'}, items.slice(0, 5).map(row)),

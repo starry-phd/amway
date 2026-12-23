@@ -243,7 +243,7 @@ GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, a
     kind：lists 讀合集｜videos 讀影片清單｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
 
 ## Cloudflare 用量
-GET    /api/guard            → {ready, checkedAt, stale, since, cycleDay, extra, items: [{id, name, used, included, share, extra}], paused, problem}，每 5 分鐘更新，不收費
+GET    /api/guard            → {ready, accountName, checkedAt, stale, since, cycleDay, extra, items: [{id, name, used, included, share, extra}], paused, problem}，每 5 分鐘更新，不收費
     extra 是這期月費以外的費用（美元，估計值），share 是額度用掉的比例；paused 是 {at, reason} 或 null。金鑰、帳單日與恢復使用只能由本人在設定頁操作
 
 ## 紀錄、收藏與回報
