@@ -28,7 +28,7 @@ function refresh() {
 async function look(url, signal) {
   const ask = original => api('/api/info', {url, original}, 'POST', signal);
   const confirmPrice = (reason, web) => agree({
-    title: '抓最高畫質', low: PRICE, notes: [`${reason}，要向 TikHub 查一次。`, '之後再貼同一支影片，不會再扣錢。'], yes: '同意，抓最高畫質',
+    title: '抓最高畫質', low: PRICE, notes: [`${reason}，要向 TikHub 查一次。`, '會自動存到你的 Google 雲端硬碟，同一支影片以後不會再扣錢。'], yes: '同意，抓最高畫質',
     free: web && `免費的網頁版${web.resolution ? `（${web.resolution.split('・')[0]}）` : ''}`,
   });
   let web;
@@ -69,7 +69,8 @@ async function grab(text) {
       return mood('happy');
     }
     showResult(url, info);
-    if (info.original_charged === false) toast('用之前查到的結果，沒有再扣 TikHub 費用');
+    if (info.original_saved) toast('用雲端硬碟裡的檔案，不用再付費');
+    else if (info.original_charged === false) toast('用之前查到的結果，沒有再扣 TikHub 費用');
     mood('happy');
   } catch (error) {
     if (current !== lookup) return;

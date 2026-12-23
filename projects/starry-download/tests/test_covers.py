@@ -28,7 +28,7 @@ def test_the_largest_real_image_is_kept_untouched(monkeypatch, tmp_path):
     out = tmp_path / 'out'
     out.mkdir()
 
-    def get(url):
+    def get(url, _headers=None):
         if url == 'gone':
             raise OSError
         return files[url]
@@ -61,7 +61,7 @@ def test_cover_job(monkeypatch, tmp_path):
     media._resolved.clear()
     monkeypatch.setattr(media.wechat, 'resolve', lambda _: {'title': '土地', 'url': 'x', 'thumbnail': 'a', '_covers': ['a']})
     data = picture(tmp_path / 'a.jpg', '810x1080').read_bytes()
-    monkeypatch.setattr(covers, '_get', lambda _: data)
+    monkeypatch.setattr(covers, '_get', lambda *_: data)
     fetcher = media.Fetcher(JobStore(workers=1, max_active=4, ttl=60, idle_timeout=60), 1024)
     path, name = fetcher.cover(Job(('t',)), url)
     assert path.read_bytes() == data and name.endswith('_微信_土地_封面_download.starry.phd.jpg')

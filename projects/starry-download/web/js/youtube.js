@@ -264,7 +264,7 @@ function form(url, info, channel, list, platforms, onUploaded) {
     const done = await upload(url, names, coverField && useCover.checked, {
       playlist: chosen && {title: chosen.title, privacy: chosen.privacy},
       title: title.value, description: description.value, tags: tags.value, playlistId: chosen?.id || '', recordingDate: recordingDate.value, channelId: target.id,
-      privacy: new FormData(node).get('privacy'),
+      privacy: new FormData(node).get('privacy'), key: info.original_key || '',
     });
     submit.disabled = false;
     if (done.length) onUploaded(done.map(name => name === 'youtube' ? youtubeLabel(target) : PLATFORMS[name]).join('、'));
@@ -316,11 +316,12 @@ async function upload(url, names, withCover, metadata) {
   return names.filter((name, index) => results[index]);
 }
 
-async function send(name, {channelId, ...body}, row) {
+/** key 是影片在雲端硬碟裡的編號：已經存過的不會再存一份。 */
+async function send(name, {channelId, key, ...body}, row) {
   const label = PLATFORMS[name];
   let last;
   row.update(50, `正在連線到 ${label}`);
-  await apiStream(name === 'youtube' ? '/api/youtube' : `/api/publish/${name}`, name === 'youtube' ? {...body, channelId} : body, event => {
+  await apiStream(name === 'youtube' ? '/api/youtube' : `/api/publish/${name}`, name === 'youtube' ? {...body, channelId} : name === 'gdrive' ? {...body, key} : body, event => {
     last = event;
     if (event.type === 'progress') row.update(50 + event.sent / event.total * 49, `傳到 ${label}：${size(event.sent)} / ${size(event.total)}`);
     if (event.type === 'stage') row.update(99, event.message);

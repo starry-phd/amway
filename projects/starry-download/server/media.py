@@ -15,7 +15,7 @@ from typing import Callable
 from yt_dlp import YoutubeDL
 from yt_dlp.utils import DownloadCancelled, DownloadError, YoutubeDLError
 
-from . import covers, facebook_gallery, wechat, wechat_capture, youtube_draft
+from . import covers, drive_copy, facebook_gallery, wechat, wechat_capture, youtube_draft
 from .jobs import Job, JobCancelled, JobError, JobStore
 from .platforms import ORIGINAL_ONLY, platform_for, youtube_playlist_id
 from .titles import TAIPEI, clean_caption, clean_title, download_filename
@@ -113,6 +113,8 @@ def _reason(detail: str) -> str:
 
 
 def _wechat_info(url: str) -> dict:
+    if drive_copy.parse(url):
+        return drive_copy.resolve(url)
     return wechat.resolve(url) if wechat.share_id(url) else wechat_capture.resolve(url)
 
 
@@ -517,7 +519,7 @@ class Fetcher:
             # 多張內容不會被記住，改用解析結果裡的封面。
             shown = probe(url)
             info = _recall(url) or shown
-        path = covers.largest(_cover_urls(info), job.dir)
+        path = covers.largest(_cover_urls(info), job.dir, info.get('_cover_headers'))
         self.store.check(job)
         if path and youtube:
             video = self.store.finished((url, 'video', 'best', ''))

@@ -235,7 +235,7 @@ async function toDrive({env, video, metadata, playlists, folder, key, send}) {
   if (free !== null && free < video.size) throw new Refused(FULL, 'space');
   const [first, ...rest] = playlists;
   const file = await saveToDrive(env, {video, metadata, published: publishedIn(metadata.description), folders: first ? [first.title] : [], home: folder, key, onProgress: progress(send, video.size)});
-  const filed = await fileInto(rest, ' Google 雲端硬碟', playlist => fileInDrive(env, file.id, playlist.title, folder));
+  const filed = await fileInto(rest, ' Google 雲端硬碟', playlist => fileInDrive(env, file.id, playlist, folder));
   return {id: file.id, url: file.webViewLink, note: '只有你自己看得到', ...(first && {playlist: true}), ...filed};
 }
 
@@ -269,7 +269,7 @@ function codeOf(error) {
 /** 影片上傳之後才被放進合集時補加。Odysee 的清單只收公開影片，其餘略過。 */
 export async function addToPlaylist(env, platform, id, playlist, privacy, {channelId, folder}) {
   if (platform === 'gjw') return addToGjwPlaylist(env, id, playlist);
-  if (platform === 'gdrive') return fileInDrive(env, id, playlist.title, folder);
+  if (platform === 'gdrive') return fileInDrive(env, id, playlist, folder);
   if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await odyseeAccount(env, channelId), claimId: id, playlist, privacy});
 }
 

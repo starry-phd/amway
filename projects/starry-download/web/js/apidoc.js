@@ -87,6 +87,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
+- /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
 - 【要改程式】/api/info 的 original: true 不再付費。要付費時回傳網頁版，並附上 original_price；擁有者同意後改帶 original: "pay"。original: "again" 與 original_expired 已取消
 - 【要改程式】自動同步改成兩個階段：第一階段（settings.backup，預設打開）把全部影片存到 Google 雲端硬碟；第二階段（settings.publish，預設關閉）才傳到 YouTube、乾淨世界、Odysee
@@ -130,11 +132,13 @@ Cloudflare Workers 用 env.${KEY_NAME} 讀取；Node.js 用 process.env.${KEY_NA
 POST /api/info            {"url", "original"} → {title, caption, channel, platform, thumbnail, published_at, fields, youtube, media, duration, qualities, subtitles, has_playlist}
     published_at：原發布時間（台灣時間，ISO 8601；部分平台只有日期 YYYY-MM-DD，沒有提供時是 null）
     fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
-    original：true 時，視頻號分享連結會改用微信 App 的原始畫質，但只用不花錢的來源：同一支影片之前查過、或自動同步讀過清單的。永遠不會扣款
+    original：true 時，視頻號分享連結會改用微信 App 的最高畫質，但只用不花錢的來源：擁有者雲端硬碟裡已經有的、同一支影片之前查過的，或自動同步讀過清單的。永遠不會扣款
         沒有免費來源時照常回傳網頁版，並附上 original_price（美元）與 original_error（原因）。擁有者看過金額並同意，再用同一個網址帶 original: "pay"，才會向 TikHub 查一次
         連網頁版也讀不到時，回 402、code: PAYMENT，同樣附上 original_price
         回應的 source 是下載時要用的網址，把它當成 /api/jobs 的 url；它會過期，請不要儲存。同意付費後還是拿不到時，回傳網頁版並附上 original_error（沒有 original_price）
-        original_charged：這次有沒有付費
+        original_charged：這次有沒有付費。付費抓過的影片，大約 10 分鐘後會自動存進擁有者的雲端硬碟（資料夾「繁星捕手」）
+        original_saved：true 表示用的是雲端硬碟裡的檔案。這時 source 是 ${origin}/backup/… ，只能交給 /api/info 與 /api/jobs，而且要帶金鑰
+        original_key：這支影片在雲端硬碟裡的編號。傳到 gdrive 時當成 key 帶上，就不會存兩份
     resolution：微信實際提供的最高畫質，例如「1024×576・H.264・621 kbps・53.9 MB」；其他平台是 null 或沒有這一欄
     youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）
@@ -200,7 +204,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 
     start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。都不收費
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
-        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名
+        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名。裡面照視頻號的合集分資料夾
         checkHours：幾小時自動檢查一次新影片（1～720），0 是不自動檢查，預設 0。打開要付費，帶 "pay": true
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
         batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部

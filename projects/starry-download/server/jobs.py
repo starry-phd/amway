@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import tempfile
 import time
@@ -139,7 +140,8 @@ class JobStore:
             if isinstance(exc, JobError) and self._postpone(job, work, exc):
                 return
             if not isinstance(exc, JobError):
-                log.exception('job %s failed: %s', job.id, job.key)
+                # 網址後半可能帶有授權，只記前半。
+                log.exception('job %s failed: %s', job.id, [re.split('[?#]', str(part))[0] for part in job.key])
             message = str(exc) if isinstance(exc, JobError) else '下載失敗。請確認內容可公開瀏覽且不需要登入，或稍後再試'
             shutil.rmtree(job.dir, ignore_errors=True)
             job.update(status='error', message=message, error=message, code=getattr(exc, 'code', '') if isinstance(exc, JobError) else 'INTERNAL',

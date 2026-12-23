@@ -240,7 +240,7 @@ test('a video collected later is moved out of the top folder, then linked from t
   const drive = fakeDrive();
   const {id} = (await toDrive(t, drive, {folder: '微信安利君'})).at(-1);
   const env = {PLATFORMS: drive.platform};
-  for (const title of ['微信安利君 健康', '微信安利君 健康', '微信安利君 紐崔萊', '微信安利君 紐崔萊']) await fileInDrive(env, id, title, '微信安利君');
+  for (const title of ['微信安利君 健康', '微信安利君 健康', '微信安利君 紐崔萊', '微信安利君 紐崔萊']) await fileInDrive(env, id, {title}, '微信安利君');
   assert.equal(drive.path(drive.files.find(file => file.id === id)), '微信安利君/微信安利君 健康/2026-08-13 《安利》 農場.mp4');
   assert.deepEqual([drive.files.length, drive.tree().filter(path => path.endsWith('→')).length], [5, 1]);
 });

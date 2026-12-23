@@ -333,7 +333,7 @@ export function sourceCard(source, onremove, redraw) {
   const news = h('div', {className: 'problems'});
   const folder = h('input', {type: 'text', maxLength: 60, onchange: () => save({driveFolder: folder.value})}); // 沒有取名時跟著播放清單的開頭
   const first = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '1'), h('h4', {}, '存到 Google 雲端硬碟'), drive.node),
-    h('p', {}, '全部影片都存，不篩選。之後傳到其他平台都用這裡的檔案。'), drivePanel.node, driveLanes, checks, news,
+    h('p', {}, '全部影片都存，不篩選，並照視頻號的分類放進資料夾。之後傳到其他平台都用這裡的檔案。'), drivePanel.node, driveLanes, checks, news,
     h('details', {}, h('summary', {}, '資料夾名稱'), h('div', {className: 'sync-settings'}, h('label', {className: 'field'}, h('span', {}, '全部影片都存在這個資料夾'), folder))));
 
   // 第二階段

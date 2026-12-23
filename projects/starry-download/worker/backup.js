@@ -9,7 +9,13 @@ import {openDriveVideo, readDriveCover, saveCover} from './drive.js';
 
 export const TRIES = 3;
 
-/** 沒有備份或暫時讀不到時回傳 null。video 與 cover 的格式見 stream.js。 */
+/** 擁有者自己從硬碟刪掉的：不再自動存一次，等他重貼連結或按重試。 */
+export const forgetBackup = (env, sourceId, videoId) => env.STARRY_ID_DB.batch([
+  env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_files SET fileId = '', tries = ? WHERE sourceId = ? AND videoId = ?").bind(TRIES, sourceId, videoId),
+  env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.gdrive') WHERE sourceId = ? AND videoId = ?").bind(sourceId, videoId),
+]);
+
+/** 沒有備份或暫時讀不到時回傳 null，擁有者刪掉了則是 false。video 與 cover 的格式見 stream.js。 */
 export async function openBackup(env, sourceId, videoId) {
   const row = await withDb(env, db => db.prepare("SELECT * FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ? AND fileId != ''").bind(sourceId, videoId).first());
   if (!row) return null;
@@ -18,9 +24,9 @@ export async function openBackup(env, sourceId, videoId) {
     return {draft: JSON.parse(row.draft), video, cover};
   } catch (error) {
     console.error('backup unavailable', videoId, error);
-    // 擁有者自己從硬碟刪掉的，不再存一次。
-    if (error.status === 404) await env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_files SET fileId = '', tries = ? WHERE sourceId = ? AND videoId = ?").bind(TRIES, sourceId, videoId).run();
-    return null;
+    if (error.status !== 404) return null;
+    await forgetBackup(env, sourceId, videoId);
+    return false;
   }
 }
 

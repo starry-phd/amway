@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from urllib.parse import parse_qs, urlparse
 
-from . import wechat, wechat_capture
+from . import drive_copy, wechat, wechat_capture
 
 HOSTS = {
     'YouTube': ('youtube.com', 'youtu.be'),
@@ -45,7 +45,7 @@ def _matches(host: str, domains: tuple[str, ...]) -> bool:
 
 
 def platform_for(url: str) -> str | None:
-    if wechat.share_id(url) or wechat_capture.parse(url):
+    if wechat.share_id(url) or wechat_capture.parse(url) or drive_copy.parse(url):
         return 'WeChat'
     host = _host(url)
     if not host:

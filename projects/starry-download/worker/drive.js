@@ -47,19 +47,19 @@ const known = new WeakMap();
 const REMEMBER = 10 * 60000;
 
 /** 同時備份好幾支影片時，同一個資料夾只找一次，才不會各自建立一個。 */
-function folder(env, title, parent) {
+function folder(env, title, parent, name = title) {
   if (!known.has(env)) known.set(env, new Map());
-  const folders = known.get(env), saved = folders.get(title);
+  const folders = known.get(env), saved = folders.get(name);
   if (saved?.at > Date.now() - REMEMBER) return saved.id;
-  const id = findFolder(env, title, parent);
-  folders.set(title, {id, at: Date.now()});
-  id.catch(() => folders.delete(title));
+  const id = findFolder(env, title, parent, name);
+  folders.set(name, {id, at: Date.now()});
+  id.catch(() => folders.delete(name));
   return id;
 }
 
-/** 用建立時的名稱找資料夾，沒有就建立。之後改名或搬到別處也找得到。 */
-async function findFolder(env, title, parent) {
-  const {mark, id} = await lookUp(env, title);
+/** 用記號（name，通常是建立時的名稱）找資料夾，沒有就建立。之後改名或搬到別處也找得到。 */
+async function findFolder(env, title, parent, name) {
+  const {mark, id} = await lookUp(env, name);
   return id || (await call(env, '', {method: 'POST', fields: 'id', body: {name: title, mimeType: FOLDER, appProperties: {folder: mark}, ...(parent && {parents: [parent]})}})).id;
 }
 
@@ -78,9 +78,9 @@ export async function renameHome(env, from, to) {
   known.delete(env);
 }
 
-/** 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑。 */
-export async function fileInDrive(env, id, title, home) {
-  const top = await folder(env, home || HOME), target = await folder(env, title, top);
+/** 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑。同步的合集用 listId 認，不怕對方改名或兩個帳號有同名的合集。 */
+export async function fileInDrive(env, id, {title, listId}, home) {
+  const top = await folder(env, home || HOME), target = await folder(env, title, top, listId && `${top}/${listId}`);
   const {name, parents = []} = await call(env, `/${id}`, {fields: 'name,parents'});
   if (parents.includes(target)) return;
   if (parents.includes(top)) {
@@ -164,6 +164,13 @@ export async function saveCover(env, {cover, title, home, key}) {
 }
 
 const content = async (env, id, headers) => fetch(`${API}/${id}?alt=media`, {headers: {...await authorization(env), ...headers}});
+
+/** 影片的大小與畫質。剛上傳的檔案 Google 還沒分析完，videoMediaMetadata 可能是空的。在垃圾桶裡的當作已經刪除。 */
+export async function describeFile(env, id) {
+  const file = await call(env, `/${id}`, {fields: 'trashed,size,videoMediaMetadata(width,height,durationMillis)'});
+  if (file.trashed) throw new RemoteError(404, 'trashed');
+  return file;
+}
 
 /** 開啟硬碟裡的影片以便分段讀取，格式和 stream.js 的 openVideo 相同。檔案已經刪除時丟出 404 的 RemoteError。 */
 export async function openDriveVideo(env, id) {

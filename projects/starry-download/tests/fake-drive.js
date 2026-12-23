@@ -8,7 +8,7 @@ export function fakeDrive({fail = {}} = {}) {
     if (text.startsWith('value=')) return true;
     const mark = text.match(/^appProperties has { key='(.+)'$/);
     if (mark) return file.appProperties?.[mark[1]] === parts[index + 1].match(/^value='(.+)' }$/)[1];
-    if (text === 'trashed = false') return !file.trashed;
+    if (text === 'trashed = false') return !file.trashed && !file.deleted;
     const [, value, operator] = text.match(/'(.+)' (in parents)$/) || [];
     if (operator) return file.parents?.includes(value);
     const [, field, wanted] = text.match(/^(mimeType|shortcutDetails\.targetId) = '(.+)'$/);
@@ -66,7 +66,7 @@ export function fakeDrive({fail = {}} = {}) {
       return Response.json({id});
     }
     const file = drive.files.find(item => item.id === id);
-    if (id && (!file || file.trashed)) return refuse(404, 'notFound');
+    if (id && (!file || file.deleted)) return refuse(404, 'notFound'); // 在垃圾桶裡的還讀得到
     if (url.searchParams.get('alt') === 'media') {
       const [, from, to] = new Headers(init.headers).get('Range')?.match(/^bytes=(\d+)-(\d+)$/) || [];
       drive.calls.push('read');

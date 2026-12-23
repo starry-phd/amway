@@ -3,6 +3,7 @@
  */
 import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
 import {callContainer, containerRoute} from './container.js';
+import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
@@ -94,7 +95,8 @@ async function api(request, env, ctx, path) {
     const {success} = await env.LIMITER.limit({key: request.headers.get('CF-Connecting-IP') || 'unknown'});
     if (!success) throw new HttpError(429, '操作太快了，請休息一分鐘再試');
   }
-  if (path !== '/api/info') return callContainer(request, env);
+  const copy = ['/api/info', '/api/jobs'].includes(path) && request.method === 'POST' && await openCopy(request, env);
+  if (copy || path !== '/api/info') return callContainer(copy || request, env);
 
   const asked = request.clone();
   const input = await request.clone().json().catch(() => null);

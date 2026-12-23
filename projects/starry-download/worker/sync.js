@@ -10,10 +10,11 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {missBackup, openBackup, saveBackup, TRIES} from './backup.js';
+import {forgetBackup, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
-import {HOME, homeFolder} from './drive.js';
+import {nextPaste} from './copies.js';
+import {fileInDrive, HOME, homeFolder} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -33,6 +34,7 @@ const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdriv
 const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const LANES = 3; // 同時備份幾支
+const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再付費重新查詢）';
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
@@ -112,11 +114,28 @@ export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, 
     db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare('SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY s.createdAt'),
   ]));
+  if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
   for (const {id, changing} of results) {
     const row = (!only || id === only) && await claim(env, id, lease);
     if (!row) continue;
     if (changing) await applyPrivacy(env, ctx, row, deadline, nextQuotaReset).catch(error => console.error('privacy change failed', error));
     await new Run(env, ctx, row, deadline).start(upload);
+  }
+}
+
+/** 貼連結付費抓過的影片也存進雲端硬碟（資料夾「繁星捕手」）：以後再貼同一支，或要傳到其他平台，都不必再付費。 */
+async function savePastes(env, ctx, deadline) {
+  for (let paste; Date.now() < deadline && (paste = await nextPaste(env));) {
+    const {sourceId, videoId, link, draft} = paste, run = new Run(env, ctx, {id: sourceId, settings: '{}', state: '{"pauses": {}}'}, deadline);
+    if (!await run.driveReady()) return;
+    try {
+      const source = await run.download(await run.look(link)), result = await run.send('gdrive', {...run.request({}, draft, []), key: videoId}, source);
+      if (result.type !== 'done') throw failure(result.error, {restarting: Boolean(result.code)}); // 空間、授權或額度的問題，不算這支影片失敗
+      await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft, home: HOME});
+    } catch (error) {
+      if (!error.expected) console.error('pasted video not saved', videoId, error);
+      if (!error.restarting) await missBackup(env, sourceId, videoId);
+    }
   }
 }
 
@@ -256,7 +275,7 @@ class Run {
   async readCollectionPage() {
     const item = this.state.queue[0];
     if (!item) {
-      Object.assign(this.state, {phase: this.state.indexed ? '' : 'all', buffer: '', pages: 0, queue: undefined});
+      Object.assign(this.state, {phase: this.state.indexed ? '' : 'all', buffer: '', pages: 0, queue: undefined, arranged: undefined});
       return;
     }
     let page;
@@ -451,8 +470,47 @@ class Run {
     return (await withDb(this.env, db => db.prepare(`SELECT v.* ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC, v.publishedAt DESC, v.videoId LIMIT ?`).bind(this.id, now - HOUR, limit).all())).results;
   }
 
+  /** 雲端硬碟照視頻號的合集分資料夾；沒有合集的留在最外層，和微信一樣。搬動不必重新上傳。 */
+  async shelve(video, done) {
+    const {results} = await this.sql(`
+      SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
+      WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
+    `, this.id, video.videoId).all();
+    const left = results.filter(({listId}) => !done.gdrive.lists?.includes(listId));
+    for (const list of left) {
+      await fileInDrive(this.env, done.gdrive.id, list, homeOf(this.settings));
+      done.gdrive.lists = [...done.gdrive.lists || [], list.listId];
+    }
+    if (left.length) await this.update(video, {done: JSON.stringify(done)});
+  }
+
+  /** 還沒照合集放好的檔案：以前存在最外層的，或後來才加進合集的。全部放好後，下次讀完合集才再看一次。 */
+  async arrange() {
+    const {results: videos} = await this.sql(`
+      SELECT v.* FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
+      WHERE v.sourceId = ? AND json_extract(v.done, '$.gdrive.id') IS NOT NULL AND EXISTS (
+        SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
+          AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.gdrive.lists') WHERE value = m.listId))
+      ORDER BY v.publishedAt DESC LIMIT ${SHELF}
+    `, this.id).all();
+    if (!videos.length) this.state.arranged = true;
+    const lane = async () => {
+      for (let video; !this.late && (video = videos.shift());) {
+        try { await this.shelve(video, JSON.parse(video.done)); } catch (error) {
+          if (error.status === 404) await forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
+          else {
+            console.error('not filed in its folder', video.videoId, error);
+            videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({length: LANES}, lane));
+  }
+
   /** 趁下載網址還能用，把全部影片存進雲端硬碟。不算在每天的上傳數量裡，也不影響影片的狀態。 */
   async backUp() {
+    if (!this.state.arranged && await this.driveReady()) await this.arrange();
     const home = homeOf(this.settings), taken = new Set();
     let videos = await this.unsaved(200), fails = 0;
     if ((!videos.length && this.state.folder?.home === home) || !await this.driveReady()) return;
@@ -501,6 +559,10 @@ class Run {
       await this.update(video, {title: draft.title || video.title, done: JSON.stringify(done)});
     }
     await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, home: homeOf(this.settings)});
+    await this.shelve(video, done).catch(error => {
+      console.error('not filed in its folder', video.videoId, error);
+      this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾
+    });
   }
 
   // ---------- 共用 ----------
@@ -594,11 +656,16 @@ class Run {
   /** 影片資料與下載網址，來自讀清單時附上的網址。失效了就是失效了，不再付費查詢。 */
   async readLink(video) {
     const {link} = await this.sql('SELECT link FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first() || {};
+    const {duration, ...found} = await this.look(link);
+    if (!video.duration && duration) await this.update(video, {duration: Math.round(duration)});
+    return found;
+  }
+
+  async look(link) {
     if (!link) throw failure(GONE, {gone: true});
     const response = await this.container('/api/info', {url: link}), info = await response.json();
     if (!response.ok) throw /過期/.test(info.error) ? failure(GONE, {gone: true}) : failure(info.error || '無法解析影片', {restarting: info.code === 'STARTING'});
-    if (!video.duration && info.duration) await this.update(video, {duration: Math.round(info.duration)});
-    return {link, draft: info.youtube, thumbnail: info.thumbnail};
+    return {link, draft: info.youtube, thumbnail: info.thumbnail, duration: info.duration};
   }
 
   /** 清單沒有寫長度的影片，下載前才量得到。 */
@@ -661,8 +728,9 @@ class Run {
     if (!wanted.length) return;
 
     const source = copy || await this.download(found), body = this.request(video, draft, lists);
+    if (copy === false) delete done.gdrive; // 擁有者從硬碟刪掉了，不再存一次
     // 還沒存到雲端硬碟的，趁這次下載先存。存不成不影響上傳，第一階段之後會再試。
-    if (!copy && await this.driveReady()) await this.store(video, draft, source, done).catch(error => console.error('backup failed', video.videoId, error));
+    else if (!copy && await this.driveReady()) await this.store(video, draft, source, done).catch(error => console.error('backup failed', video.videoId, error));
     const tries = Object.fromEntries(wanted.map(name => [name, done[name]?.tries || 0]));
     for (const name of wanted) done[name] = {sending: Date.now(), tries: tries[name]};
     await this.update(video, {done: JSON.stringify(done)});

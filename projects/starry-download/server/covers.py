@@ -33,17 +33,17 @@ def dimensions(path: Path) -> tuple[int, int]:
         return 0, 0
 
 
-def _get(url: str) -> bytes:
-    with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=20) as response:
+def _get(url: str, headers: dict | None = None) -> bytes:
+    with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0', **(headers or {})}), timeout=20) as response:
         return response.read(MAX_SOURCE + 1)
 
 
-def largest(urls: list[str], folder: Path) -> Path | None:
+def largest(urls: list[str], folder: Path, headers: dict | None = None) -> Path | None:
     """全部抓下來比較實際畫素，原檔保留、不重新壓縮；一樣大時取較前面的。"""
     best, best_pixels = None, 0
     for index, url in enumerate(urls):
         try:
-            data = _get(url)
+            data = _get(url, headers)
         except Exception as exc:
             log.warning('cover source failed: %s', type(exc).__name__)
             continue

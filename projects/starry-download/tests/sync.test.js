@@ -414,8 +414,8 @@ test('by default an account goes to every platform, unlisted and in prefixed pla
   await w.tick();
   const {settings, count, recent} = await read();
   assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw', 'odysee'], 'unlisted', '微信安利君', 1]);
-  assert.ok(w.drive.tree().includes(`微信安利君/${stamp(at(1)).slice(0, 10)} 《影片1》.mp4`));
-  assert.equal(w.drive.tree().at(-1), '微信安利君/微信安利君 封面/《影片1》.jpg');
+  assert.ok(w.drive.tree().includes(`微信安利君/健康說/${stamp(at(1)).slice(0, 10)} 《影片1》.mp4`));
+  assert.ok(w.drive.tree().includes('微信安利君/微信安利君 封面/《影片1》.jpg'));
   assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy, w.uploads.odysee[0].tags.at(-1)], ['unlisted', 'unlisted', 'c:unlisted']);
   assert.deepEqual(w.filed, [['gj1', '微信安利君 健康說', 'unlisted']]);
   // 指定的頻道同時用在發布與分享連結；不公開的影片不碰清單，也不囉嗦。
@@ -753,7 +753,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
-  assert.equal(w.drive.tree().filter(path => /^微信安利君\/[^/]+mp4$/.test(path)).length, 5); // 全部都在同一個資料夾
+  assert.deepEqual([/^微信安利君\/健康說\/[^/]+mp4$/, /^微信安利君\/[^/]+mp4$/].map(where => w.drive.tree().filter(path => where.test(path)).length), [4, 1]); // 照合集分類，沒有合集的在最外層
 
   // 網址過期後才打開第二階段：從雲端硬碟讀，不再下載或付費。
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: true}]});
@@ -894,11 +894,52 @@ test('a video saved without its cover is not saved twice, and a deleted one is l
   assert.deepEqual((await w.rows('SELECT fileId, coverId FROM downloadstarry_sync_files ORDER BY videoId')).map(row => Boolean(row.fileId && row.coverId)), [true, true]);
 
   // 擁有者從硬碟刪掉的：網址還能用就用網址，但不會再存一次。
-  for (const video of w.drive.videos()) video.trashed = true;
+  for (const video of w.drive.videos()) video.deleted = true;
   await start(id);
   await w.tick();
   await w.tick();
   assert.deepEqual([w.uploads.youtube.length, w.drive.videos().length], [1, 2]);
+});
+
+test('files saved before are moved into the folders of their collections, without uploading again', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.collection('健康说'); w.collection('纽崔莱');
+  for (let number = 1; number <= 4; number++) w.add(number, number === 1 ? [] : number === 2 ? ['纽崔莱'] : ['健康说']);
+  const id = await add();
+  const where = () => w.drive.videos().map(file => w.drive.path(file).replace(/[^/]+$/, '')).sort();
+  await w.tick();
+  const sorted = ['微信安利君/', '微信安利君/健康說/', '微信安利君/健康說/', '微信安利君/紐崔萊/'];
+  assert.deepEqual([where(), (await read()).backup.done], [sorted, 4]);
+
+  // 以前的版本全部放在最外層；其中一支被擁有者刪掉，一個資料夾被改了名字。
+  const home = w.drive.files.find(({name}) => name === '微信安利君'), {puts} = w.drive;
+  for (const file of w.drive.videos()) file.parents = [home.id];
+  w.drive.files.find(({name}) => name === '健康說').name = '健康';
+  w.drive.videos().find(({appProperties}) => appProperties.video === idOf(4)).deleted = true;
+  await w.rows("UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.gdrive.lists', json('[]')) RETURNING 1");
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.arranged') RETURNING 1");
+  const {handle} = w.drive;
+  let busy = true;
+  w.drive.handle = async (url, init) => init?.method === 'PATCH' && busy ? Response.json({error: {errors: [{reason: 'userRateLimitExceeded'}]}}, {status: 403}) : handle(url, init);
+  await w.tick();
+  assert.deepEqual(where(), Array(4).fill('微信安利君/')); // Google 忙不過來：下一輪再搬
+  busy = false;
+  await w.tick();
+  assert.deepEqual([where(), w.drive.puts], [['微信安利君/', '微信安利君/', '微信安利君/健康/', '微信安利君/紐崔萊/'], puts]);
+  assert.deepEqual((await w.rows("SELECT videoId FROM downloadstarry_sync_files WHERE fileId = ''")).map(({videoId}) => videoId), [idOf(4)]);
+
+  // 全部放好以後，不再每一輪都查。
+  await w.tick();
+  const before = w.drive.calls.length;
+  await w.tick();
+  assert.deepEqual([w.drive.calls.length, (await w.rows("SELECT json_extract(state, '$.arranged') AS a FROM downloadstarry_sync_sources"))[0].a], [before, 1]);
+
+  // 對方後來才把影片放進合集：下次讀完合集就搬過去。
+  w.collections[0].videos.push(w.videos.find(video => video.id === idOf(1)));
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.listedAt', 1) RETURNING 1");
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick(); await w.tick();
+  assert.equal(w.drive.path(w.drive.videos().find(({appProperties}) => appProperties.video === idOf(1))).split('/')[1], '健康');
 });
 
 test('failed backups never hold back the uploads, and are given up after three tries', async () => {
