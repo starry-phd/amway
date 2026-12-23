@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {addToPlaylist, MissingScope} from '../worker/gjwPlaylist.ts';
+import {addToPlaylist, canUsePlaylists, MissingScope} from '../worker/gjwPlaylist.ts';
 
 const ok = data => Response.json({result: {result_code: 201000, message: 'Ok'}, data});
 const server = replies => {
@@ -31,4 +31,12 @@ test('a missing playlist is created once with the same visibility', async () => 
 test('a missing permission and an error hidden in HTTP 200 are both noticed', async () => {
   await assert.rejects(add(server([Response.json({message: 'Insufficient Scope'}, {status: 403})]).fetcher), MissingScope);
   await assert.rejects(add(server([Response.json({result: {result_code: 205005, message: 'Server internal error'}})]).fetcher), /Server internal error/);
+});
+
+test('only a clear refusal counts as a missing playlist permission', async t => {
+  t.mock.method(console, 'error', () => {});
+  const check = reply => canUsePlaylists('ACCESS', 'pid', server([reply]).fetcher);
+  assert.equal(await check(ok({list: []})), true);
+  assert.equal(await check(Response.json({message: 'Insufficient Scope'}, {status: 403})), false);
+  assert.equal(await check(new Response('down', {status: 503})), true);
 });

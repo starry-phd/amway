@@ -1,4 +1,4 @@
-/** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Facebook 粉專。 */
+/** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界與 Odysee。 */
 import {api, apiStream} from './api.js';
 import {h, icon, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
@@ -6,7 +6,7 @@ import {run, track} from './jobs.js';
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const SAVED = 'youtube';
 const PINS = 'youtube-pins';
-const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
+const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 let status;
 let others;
 let showPins = () => {};
@@ -196,9 +196,7 @@ function form(url, info, channel, platforms, onUploaded) {
     field('拍攝日期（選填）', recordingDate));
 
   const refresh = () => {
-    const names = targets.chosen();
-    playlistField.hidden = !names.some(name => name !== 'facebook');
-    submit.disabled = !names.length;
+    submit.disabled = !targets.chosen().length;
   };
   node.onchange = refresh;
   refresh();

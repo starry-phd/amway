@@ -56,23 +56,23 @@ function platformSection() {
   const load = async () => {
     const [youtube, others] = await Promise.all([api('/api/youtube'), api('/api/platforms')]);
     const row = (label, state, action) => h('li', {}, h('div', {}, h('strong', {}, label),
-      h('span', {}, state.connected ? `已連接${state.name ? `・${state.name}` : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接')), action);
+      h('span', {}, state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接')), action);
     list.replaceChildren(
       row('YouTube', {connected: youtube.connected, name: youtube.channelName}, !youtube.connected && link('https://sync.starry.phd/', '去連接')),
-      row('乾淨世界', others.gjw, !others.gjw.connected && link('https://sync.starry.phd/', '去連接')),
+      row('乾淨世界', others.gjw, (!others.gjw.connected || others.gjw.playlists === false) && link('https://sync.starry.phd/', '去連接')),
       row('Odysee', others.odysee, others.odysee.connected
         ? h('button', {className: 'btn small', type: 'button', onclick: async () => {
           if (!confirm('中斷 Odysee 連接？之後上傳就不會包含 Odysee。')) return;
           try { await api('/api/platforms/odysee', {}, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
         }}, '中斷')
-        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
-      row('Facebook 粉專', others.facebook, !others.facebook.connected && link('https://sync.starry.phd/?page=short', '去連接')));
+        : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')));
+    document.dispatchEvent(new CustomEvent('platforms', {detail: {youtube, ...others}})); // 「微信自動同步」也要知道
     if (others.odysee.connected) login.hidden = true;
   };
   const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
-    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。乾淨世界和 Facebook 要到繁星共振授權，Facebook 授權後記得選擇粉絲專頁（官方不開放程式發文到社團）。'),
+    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。YouTube 和乾淨世界要到繁星共振授權。'),
     list, login, picker, message, h('div', {className: 'row'}, refresh),
     h('details', {}, h('summary', {}, '乾淨世界顯示「Invalid Request」怎麼辦？'),
       h('p', {}, '這代表乾淨世界不接受這個應用程式。請用建立它的帳號登入 ', h('a', {href: 'https://www.ganjingworld.com/developers/apps', target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台'), '，打開應用程式，確認：'),
@@ -80,13 +80,7 @@ function platformSection() {
         h('li', {}, '狀態是 Approved 或 Active。如果是 Draft 或 Rejected，按「Submit for review」送審，通過後才能連接。'),
         h('li', {}, 'Redirect URL：', h('code', {}, 'https://sync.starry.phd/api/auth/gjw/callback')),
         h('li', {}, 'Redirect Domain Allow List：', h('code', {}, 'https://sync.starry.phd')),
-        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write；要自動放進播放清單，再加勾 playlist.read、playlist.write。'))),
-    h('details', {}, h('summary', {}, 'Facebook 顯示「Invalid Scopes」怎麼辦？'),
-      h('p', {}, '這代表 Meta 應用程式還沒開通粉絲專頁的權限。到 ', h('a', {href: 'https://developers.facebook.com/apps/', target: '_blank', rel: 'noopener'}, 'Meta 開發者平台'), ' 打開你的應用程式：'),
-      h('ul', {},
-        h('li', {}, '選左邊的「使用案例」（Use cases），找到「管理粉絲專頁上的所有內容」（Manage everything on your Page），按「自訂」（Customize）。沒有的話先按「新增使用案例」。'),
-        h('li', {}, '在 ', h('code', {}, 'pages_manage_posts'), ' 和 ', h('code', {}, 'pages_read_engagement'), ' 旁邊各按一次「新增」（Add）。'),
-        h('li', {}, '回來重新連接，同意時勾選要上傳的粉絲專頁。'))));
+        h('li', {}, 'Scopes 至少勾 user.read、content.write、media.write；要自動放進播放清單，再加勾 playlist.read、playlist.write，然後重新連接一次。'))));
 }
 
 /** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
@@ -172,10 +166,9 @@ function apiSection() {
 const PROVIDERS = [
   ['TikHub', '讀取微信影片清單、高畫質（付費，儲值與金鑰在這裡）', TIKHUB],
   ['Google Cloud', 'YouTube 上傳授權與每日額度', 'https://console.cloud.google.com/apis/dashboard'],
-  ['Meta 開發者平台', 'Facebook 粉專上傳', 'https://developers.facebook.com/apps/'],
   ['乾淨世界開發者平台', '乾淨世界上傳', 'https://www.ganjingworld.com/developers/apps'],
   ['Odysee', 'Odysee 上傳', 'https://odysee.com/'],
-  ['繁星共振', '連接 YouTube、乾淨世界、Facebook 帳號', 'https://sync.starry.phd/'],
+  ['繁星共振', '連接 YouTube、乾淨世界帳號', 'https://sync.starry.phd/'],
   ['Cloudflare', '網站主機與帳單', 'https://dash.cloudflare.com/'],
 ];
 

@@ -1,10 +1,9 @@
 /** 設定頁「微信自動同步」的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
-import {DEFAULTS, included, listTitle, short, tick} from './sync.js';
+import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
 
-const TARGETS = new Set(DEFAULTS.targets);
 const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
 const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
 
@@ -12,13 +11,18 @@ export function cleanSettings(input, current = DEFAULTS) {
   const next = {...DEFAULTS, ...current};
   if (input.prefix !== undefined) next.prefix = text(input.prefix, 60);
   if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
-  if (Array.isArray(input.targets)) next.targets = DEFAULTS.targets.filter(name => input.targets.includes(name) && TARGETS.has(name));
+  if (Array.isArray(input.targets)) next.targets = ALL.filter(name => input.targets.includes(name));
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   next.perDay = within(input.perDay ?? next.perDay, 1, 80, next.perDay); // YouTube 每天最多接受 100 支，留一些給手動上傳
   next.hours = within(input.hours ?? next.hours, 1, 48, next.hours);
   next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
   return next;
+}
+
+function checked(settings) {
+  if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
+  return settings;
 }
 
 const explain = error => { throw error instanceof tikhub.TikhubError ? new HttpError(error.status === 401 ? 400 : 502, error.message) : error; };
@@ -136,6 +140,7 @@ export async function addSource(request, env, ctx, member) {
   const input = await readJson(request);
   const channelId = String(input.channelId ?? '').trim();
   if (!/^sph[A-Za-z0-9_-]{6,40}$/.test(channelId)) throw new HttpError(400, '影音號 ID 是 sph 開頭的一串英文和數字，在微信的帳號詳情裡可以複製');
+  const settings = checked(cleanSettings(input));
   const key = await tikhubKey(env);
   const {results} = await withDb(env, db => db.prepare('SELECT id FROM downloadstarry_sync_sources WHERE userId = ? AND channelId = ?').bind(member.id, channelId).all());
   if (results.length) throw new HttpError(409, '這個帳號已經加入了');
@@ -143,7 +148,7 @@ export async function addSource(request, env, ctx, member) {
   if (!found) throw new HttpError(404, '找不到這個影音號，請確認 ID 是否正確');
   const id = crypto.randomUUID();
   await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, member.id, channelId, found.username, text(found.name, 100), 'new', JSON.stringify(cleanSettings(input)), Date.now()).run();
+    .bind(id, member.id, channelId, found.username, text(found.name, 100), 'new', JSON.stringify(settings), Date.now()).run();
   kick(env, ctx, id);
   return answer(env, member, id);
 }
@@ -159,8 +164,7 @@ export async function changeSource(request, env, ctx, member, id) {
   const input = await readJson(request);
   const db = env.STARRY_ID_DB;
   if (input.settings) {
-    const settings = cleanSettings(input.settings, JSON.parse(row.settings));
-    if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
+    const settings = checked(cleanSettings(input.settings, JSON.parse(row.settings)));
     await db.prepare('UPDATE downloadstarry_sync_sources SET settings = ? WHERE id = ?').bind(JSON.stringify(settings), id).run();
   }
   if (input.action === 'retry') {

@@ -21,6 +21,17 @@ async function call(access: string, path: string, body: unknown, fetcher: typeof
   return data.data;
 }
 
+/** 只有明確被拒絕才算沒有權限；一時連不上不影響判斷。 */
+export async function canUsePlaylists(access: string, channelId: string, fetcher: typeof fetch = fetch) {
+  try {
+    await call(access, `list?${new URLSearchParams({ owner_id: channelId, type: 'Created', visibility: 'all', page_size: '1' })}`, null, fetcher);
+  } catch (error) {
+    if (error instanceof MissingScope) return false;
+    console.error('Gan Jing World playlists unavailable', error);
+  }
+  return true;
+}
+
 /** 把影片放進同名的播放清單，沒有就先建立一份。channelId 是頻道編號（pid），不是帳號編號。 */
 export async function addToPlaylist(access: string, channelId: string, contentId: string, playlist: Playlist, fetcher: typeof fetch = fetch) {
   const name = Array.from(playlist.title).slice(0, 100).join('').trim();

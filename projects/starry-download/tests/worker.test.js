@@ -126,7 +126,7 @@ test('other platforms are managed by the owner, and connecting needs a real logi
   for (const user of [undefined, MEMBER]) {
     const status = user ? 403 : 401;
     assert.equal((await call('/api/platforms', {user})).status, status);
-    for (const path of ['/api/platforms/odysee', '/api/publish/gjw', '/api/publish/facebook', '/api/publish/odysee']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
+    for (const path of ['/api/platforms/odysee', '/api/publish/gjw', '/api/publish/odysee']) assert.equal((await call(path, {method: 'POST', body: {jobId: JOB, title: 'a'}, user})).status, status, path);
   }
   const {key} = await (await call('/api/keys', {method: 'POST', body: {name: 'app'}, user: OWNER})).json();
   const headers = {Authorization: `Bearer ${key}`};
@@ -136,6 +136,7 @@ test('other platforms are managed by the owner, and connecting needs a real logi
   assert.equal((await call('/api/platforms/odysee', {method: 'POST', body: {token: `bad${'a'.repeat(32)}`}, user: OWNER})).status, 422);
   for (const body of [{}, {email: 'a@b.c', password: 'x'}, {token: 'short'}]) assert.equal((await call('/api/platforms/odysee', {method: 'POST', body, user: OWNER})).status, 400);
   assert.equal((await call('/api/platforms/odysee', {method: 'DELETE', user: OWNER})).status, 200);
+  assert.equal((await call('/api/publish/facebook', {method: 'POST', body: {jobId: JOB, title: 'a'}, user: OWNER})).status, 404); // 已移除
   assert.deepEqual(seen, [{token: 'a'.repeat(32)}, {token: `bad${'a'.repeat(32)}`}, 'gone']);
   for (const [path, body] of [['/api/publish/gjw', {title: 'a'}], ['/api/publish/gjw', {jobId: JOB}], ['/api/publish/odysee', {jobId: JOB, title: 'a', publishAt: '2099-01-01T00:00:00Z'}]]) {
     assert.equal((await call(path, {method: 'POST', body, user: OWNER})).status, 400);

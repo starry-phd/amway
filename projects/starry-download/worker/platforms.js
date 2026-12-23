@@ -1,12 +1,11 @@
-/** 把同一支影片上傳到乾淨世界、Facebook 粉絲專頁與 Odysee。授權由繁星共振保管，不會送到瀏覽器。 */
+/** 把同一支影片上傳到乾淨世界與 Odysee。授權由繁星共振保管，不會送到瀏覽器。 */
 import {HttpError, json, readJson} from './http.js';
-import {countedBody, eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
+import {eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata} from './youtube.js';
-import {hashtag} from './hashtag.js';
 
 const MB = 1024 * 1024;
-const NAMES = {gjw: '乾淨世界', facebook: 'Facebook 粉專', odysee: 'Odysee'};
+const NAMES = {gjw: '乾淨世界', odysee: 'Odysee'};
 const ODYSEE = 'https://api.na-backend.odysee.com/api/v1';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -69,86 +68,6 @@ async function toGjw({env, video, metadata, cover, playlists, send}) {
   }
   const filed = await fileInto(playlists, '乾淨世界', playlist => addToGjwPlaylist(env, made.contentId, playlist));
   return {id: made.contentId, url: `https://www.ganjingworld.com/video/${made.contentId}`, note: GJW_NOTES[metadata.privacy], ...filed};
-}
-
-// ---------- Facebook 粉絲專頁 ----------
-
-function multipart(fields, file) {
-  const boundary = `catcher${crypto.randomUUID().replace(/-/g, '')}`;
-  const encoder = new TextEncoder();
-  const parts = Object.entries(fields).map(([name, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('');
-  const head = encoder.encode(`${parts}--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.filename}"\r\nContent-Type: ${file.type}\r\n\r\n`);
-  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
-  return {type: `multipart/form-data; boundary=${boundary}`, head, tail, size: head.length + file.size + tail.length};
-}
-
-/** 在影片片段的前後接上表單的頭尾，片段本身維持串流。 */
-function wrap(source, head, tail) {
-  return source.pipeThrough(new TransformStream({
-    start(controller) { controller.enqueue(head); },
-    flush(controller) { controller.enqueue(tail); },
-  }));
-}
-
-async function toFacebook({env, video, metadata, cover, playlists, send}) {
-  const target = await env.PLATFORMS.facebookTarget();
-  if (!target) throw new Refused('還沒連接 Facebook 粉絲專頁', 'auth');
-  const endpoint = `https://graph-video.facebook.com/${target.version}/${target.pageId}/videos`;
-  const headers = {Authorization: `Bearer ${target.token}`};
-  const reply = async response => {
-    const text = await response.text();
-    if (!response.ok) throw new RemoteError(response.status, text);
-    return JSON.parse(text);
-  };
-  const form = fields => ({method: 'POST', headers, body: new URLSearchParams(fields)});
-  const session = await reply(await fetch(endpoint, form({upload_phase: 'start', file_size: String(video.size)})));
-  const report = progress(send, video.size);
-
-  let start = Number(session.start_offset);
-  let end = Number(session.end_offset);
-  let failures = 0;
-  while (start < end) {
-    const from = start;
-    const size = end - from;
-    try {
-      const parts = multipart({upload_phase: 'transfer', upload_session_id: session.upload_session_id, start_offset: String(from)},
-        {name: 'video_file_chunk', filename: 'chunk.mp4', type: 'application/octet-stream', size});
-      let sent = 0;
-      const body = countedBody(wrap(await video.read(from, end), parts.head, parts.tail), parts.size, bytes => {
-        sent += bytes;
-        report(from + Math.min(size, sent));
-      });
-      const next = await reply(await fetch(endpoint, {method: 'POST', headers: {...headers, 'Content-Type': parts.type}, body, duplex: 'half'}));
-      start = Number(next.start_offset);
-      end = Number(next.end_offset);
-      failures = 0;
-    } catch (error) {
-      // 同一段重送是安全的：Facebook 以 start_offset 判斷位置。
-      if (++failures > 4 || (error instanceof RemoteError && error.status < 500)) throw error;
-      await pause(1000 * 2 ** (failures - 1));
-    }
-  }
-
-  // Graph API 的 video_lists 只能讀取，不能加入影片；改在貼文最後加上標籤分類。
-  const tags = [...new Set(playlists.map(({title}) => hashtag(title)).filter(Boolean))];
-  const words = metadata.description.split(/\s+/);
-  const description = [metadata.description, tags.filter(tag => !words.includes(tag)).join(' ')].filter(Boolean).join('\n\n');
-  const live = metadata.privacy === 'public';
-  const finish = new FormData();
-  for (const [name, value] of Object.entries({
-    upload_phase: 'finish', upload_session_id: session.upload_session_id, title: metadata.title, description,
-    published: String(live), ...(!live && {unpublished_content_type: 'DRAFT'}),
-  })) finish.set(name, value);
-  if (cover) finish.set('thumb', new Blob([cover.image], {type: cover.mimeType}), cover.mimeType === 'image/png' ? 'cover.png' : 'cover.jpg');
-  const finished = await reply(await fetch(endpoint, {method: 'POST', headers, body: finish}));
-  if (finished.success === false) throw new RemoteError(502, 'finish refused');
-
-  const info = await fetch(`https://graph.facebook.com/${target.version}/${session.video_id}?fields=permalink_url`, {headers}).then(response => response.json()).catch(() => ({}));
-  return {
-    id: String(session.video_id), url: info.permalink_url ? new URL(info.permalink_url, 'https://www.facebook.com').href : `https://www.facebook.com/${target.pageId}`,
-    note: live ? 'Facebook 處理完就會公開' : '已存成草稿，可到粉專的 Meta Business Suite 發布',
-    ...(playlists.length && {playlist: false, playlistNote: tags.length ? `已在貼文加上標籤 ${tags.join(' ')}` : 'Facebook 不開放程式加入播放清單，需要的話請到粉專手動加入'}),
-  };
 }
 
 // ---------- Odysee ----------
@@ -276,10 +195,10 @@ export function explain(platform, error) {
   if (!(error instanceof RemoteError)) return /過期/.test(error?.message) ? error.message : `傳到${name}時中斷了，請先到${name}確認影片是否已出現，再決定是否重傳`;
   const {status, detail} = error;
   if (/not enough funds|insufficient/i.test(detail)) return 'Odysee 帳號的 LBC 餘額不足，無法發布。請先到 Odysee 領取或儲值少量 LBC';
-  if (/email.*verif|auth_error/i.test(detail) || status === 401 || /"code":\s*190\b/.test(detail)) return `${name}授權已失效，請到設定頁重新連接`;
-  if (/"code":\s*(200|10)\b/.test(detail) || status === 403) return `${name}沒有給足夠的發布權限，請到設定頁重新連接並同意所有權限`;
+  if (/email.*verif|auth_error/i.test(detail) || status === 401) return `${name}授權已失效，請到設定頁重新連接`;
+  if (status === 403) return `${name}沒有給足夠的發布權限，請到設定頁重新連接並同意所有權限`;
   if (status === 413) return `影片超過${name}的大小上限`;
-  if (status === 429 || /"code":\s*(4|17|32|368)\b/.test(detail)) return `${name}暫時限制上傳次數，請晚點再試`;
+  if (status === 429) return `${name}暫時限制上傳次數，請晚點再試`;
   return `${name}上傳失敗（${status}），請稍後再試`;
 }
 
@@ -289,18 +208,18 @@ function codeOf(error) {
   return error instanceof RemoteError ? failureCode(error.status, error.detail) : /過期/.test(error?.message) ? '' : 'check';
 }
 
-/** 影片上傳之後才被放進合集時補加。Facebook 不開放，直接略過。 */
+/** 影片上傳之後才被放進合集時補加。Odysee 的清單只收公開影片，其餘略過。 */
 export async function addToPlaylist(env, platform, id, playlist, privacy) {
   if (platform === 'gjw') return addToGjwPlaylist(env, id, playlist);
   if (platform === 'odysee' && privacy === 'public') return addToOdyseePlaylist({account: await env.PLATFORMS.odyseeTarget(), claimId: id, playlist, privacy});
 }
 
-const UPLOADERS = {gjw: toGjw, facebook: toFacebook, odysee: toOdysee};
+const UPLOADERS = {gjw: toGjw, odysee: toOdysee};
 export const isPlatform = name => Object.hasOwn(UPLOADERS, name);
 
 export async function platformStatus(env) {
   const none = {connected: false, name: ''};
-  if (!env.PLATFORMS) return json({gjw: none, facebook: none, odysee: none});
+  if (!env.PLATFORMS) return json({gjw: none, odysee: none});
   return json(await env.PLATFORMS.status());
 }
 

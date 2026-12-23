@@ -54,24 +54,20 @@
 
 ## 其他上傳平台
 
-同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界、Facebook 粉專與 Odysee。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
+同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界與 Odysee。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
 
 | 平台 | 傳輸方式 | 選「不公開」時 | 怎麼連接 |
 |---|---|---|---|
 | 乾淨世界 | TUS 續傳，每段 10 MB | 不公開是 `unlisted`，私人存成草稿；封面必填 | 繁星共振首頁授權 |
-| Facebook 粉專 | Graph API `/{page}/videos` 分段上傳 | 草稿 | 繁星共振「短影音」頁授權並選粉專 |
 | Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 貼上 auth_token |
 
 - 除了明確選「公開」，任何平台都不會公開。
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
-- Facebook 社團的發文接口在 2024 年 4 月由官方全面關閉，只能傳到粉絲專頁。
 - 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
-  - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制）。
-  - Facebook：Graph API 的 `video_lists` 只能讀取，改在貼文最後加上標籤（`worker/hashtag.js`，去掉名稱裡的符號）。
+  - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制，見 odysee-frontend 的 `isClaimAllowedForCollection`）；上傳本身不限，不公開和私人都可以。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
-- Facebook 授權只要求 `pages_show_list`、`pages_read_engagement`、`pages_manage_posts`；Meta 應用程式沒有加上其中任何一個就會顯示「Invalid Scopes」。
 - Odysee 沒有公開的上傳 API 文件，流程依官方技術參考（https://odysee.com/$/llms.txt ）與官網前端。它改版時最可能先壞的是這一段。發布需要帳號裡有少量 LBC。
 
 ## 微信視頻號
@@ -106,6 +102,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 - 流程：合集 → 每個合集的影片 → 帳號的所有影片 → 比對 YouTube 頻道已有的 → 等使用者按「開始同步」→ 上傳。每讀一頁就存進度，中斷了從同一頁接著讀。
 - 下載網址：清單查詢每一頁都附上約 15 支影片的網址與解密金鑰（兩者必須來自同一次回應），存在 `downloadstarry_sync_links`。微信沒有公布網址能用多久，所以先試舊的，失效了只重讀那一頁；翻頁位置找不到時才單獨查那一支。滿 30 天一定清空。組成 `網址#key=…&time=…&author=…` 交給 `server/wechat_capture.py`，之後和「一鍵上傳」用同一套程式。
 - 之後每 12 小時檢查一次，平常只查詢一次（帳號最新的影片）；有新影片或滿一週才讀合集，而且只重讀數量有變的。新影片優先上傳，不受「每天最多」限制。
+- 平台：預設 YouTube 與乾淨世界，加入帳號時就能選，之後也能改。後來才選或才連接的平台會補傳。乾淨世界沒有 `playlist.read`／`playlist.write` 權限時先不上傳，免得影片進不了清單；開通後自動補傳。
 - 避免重複上傳：
   - 說明裡的「原發布時間：」（精確到秒）用來認出頻道上已有的影片；沒有這一行的用標題比對，每個標題只對應一次。**不要更改這一行的格式。**
   - 其他平台比對使用者自己的上傳紀錄。

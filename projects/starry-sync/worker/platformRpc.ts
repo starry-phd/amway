@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { uploadGjwPoster } from '../src/upload/gjwPoster';
-import { addToPlaylist, MissingScope, type Playlist } from './gjwPlaylist';
+import { addToPlaylist, canUsePlaylists, MissingScope, type Playlist } from './gjwPlaylist';
 import { createGjwVideo, decrypt, finishGjwVideo, gjwAccess, gjwUploadToken, tokenRow, upsertToken, type Env } from './index';
 import { channels, NotSignedIn } from './odysee';
 
@@ -9,7 +9,7 @@ const GJW_GENERAL = 'cat13';
 type PlatformState = { connected: boolean; name: string };
 
 /**
- * 乾淨世界、Facebook 粉專與 Odysee 的授權保管處。只給綁定了這個 entrypoint 的 Worker（繁星捕手）呼叫，
+ * 乾淨世界與 Odysee 的授權保管處。只給綁定了這個 entrypoint 的 Worker（繁星捕手）呼叫，
  * 沒有公開網址；呼叫端負責先確認操作者是管理員，也不得把權杖交給瀏覽器。
  */
 export class PlatformUpload extends WorkerEntrypoint<Env> {
@@ -21,19 +21,16 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
       const connected = await verify(row).catch((error) => { console.error(`${provider} authorization unavailable`, error); return false; });
       return { connected, name: String(row.channel_name || '') };
     };
-    const [gjw, facebook, odysee] = await Promise.all([
-      check('gjw', async () => Boolean(await gjwAccess(this.env))),
-      check('facebook', async (row) => {
-        const token = await decrypt(this.env, row.access_token_enc);
-        const response = await fetch(`https://graph.facebook.com/${this.graphVersion()}/${row.channel_id}?fields=id`, { headers: { Authorization: `Bearer ${token}` } });
-        return response.ok;
+    let playlists = true;
+    const [gjw, odysee] = await Promise.all([
+      check('gjw', async (row) => {
+        playlists = await canUsePlaylists(await gjwAccess(this.env), String(row.channel_id || ''));
+        return true;
       }),
       check('odysee', async (row) => (await channels(await decrypt(this.env, row.access_token_enc))).length > 0),
     ]);
-    return { gjw, facebook, odysee };
+    return { gjw: { ...gjw, playlists }, odysee };
   }
-
-  private graphVersion() { return String((this.env as any).META_GRAPH_VERSION || 'v26.0'); }
 
   // ---------- 乾淨世界 ----------
 
@@ -65,14 +62,6 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
       console.error('Gan Jing World playlist failed', error);
       return { ok: false as const, missingScope: error instanceof MissingScope };
     }
-  }
-
-  // ---------- Facebook 粉絲專頁 ----------
-
-  async facebookTarget() {
-    const row: any = await tokenRow(this.env, 'facebook');
-    if (!row?.channel_id) return null;
-    return { pageId: String(row.channel_id), token: await decrypt(this.env, row.access_token_enc), version: this.graphVersion() };
   }
 
   // ---------- Odysee ----------

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {explain, odyseeName, publish} from '../worker/platforms.js';
 import {RemoteError, tusUpload} from '../worker/tus.js';
-import {hashtag} from '../worker/hashtag.js';
 
 const JOB = 'a'.repeat(32);
 const COVER = 'b'.repeat(32);
@@ -81,37 +80,6 @@ test('Gan Jing World is not started without the required cover', async t => {
   assert.match(events.at(-1).error, /一定要有封面/);
 });
 
-for (const [privacy, published] of [['public', true], ['unlisted', false], ['private', false]]) {
-  test(`a ${privacy} video is ${published ? 'published' : 'a draft'} on the Facebook page`, async t => {
-    let received = Buffer.alloc(0);
-    let finish;
-    let attempts = 0;
-    const step = 9 * 1024 * 1024;
-    const events = await run(t, 'facebook', {input: {privacy}, platforms: {facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'})}, fetcher: async (url, init) => {
-      assert.equal(init.headers.Authorization, 'Bearer PAGE');
-      if (url.hostname === 'graph.facebook.com') return Response.json({permalink_url: '/77/videos/9/'});
-      assert.equal(url.href, 'https://graph-video.facebook.com/v26.0/77/videos');
-      const form = await new Response(init.body, {headers: init.headers['Content-Type'] ? {'Content-Type': init.headers['Content-Type']} : {}}).formData();
-      const phase = form.get('upload_phase');
-      if (phase === 'start') return Response.json({video_id: '9', upload_session_id: 's', start_offset: '0', end_offset: String(step), size: assert.equal(form.get('file_size'), String(FILE.length))});
-      if (phase === 'transfer') {
-        if (++attempts === 2) return new Response('busy', {status: 503});
-        assert.equal(Number(form.get('start_offset')), received.length);
-        received = Buffer.concat([received, Buffer.from(await form.get('video_file_chunk').arrayBuffer())]);
-        return Response.json({start_offset: String(received.length), end_offset: String(Math.min(received.length + step, FILE.length))});
-      }
-      finish = form;
-      return Response.json({success: true});
-    }});
-    assert.ok(same(received, FILE));
-    assert.equal(finish.get('published'), String(published));
-    assert.equal(finish.get('unpublished_content_type'), published ? null : 'DRAFT');
-    assert.equal(finish.get('title'), '《安利》 農場');
-    assert.equal(finish.get('thumb').size, 3);
-    assert.equal(events.at(-1).url, 'https://www.facebook.com/77/videos/9/');
-  });
-}
-
 test('Odysee publishes to the chosen channel and shares a signed unlisted link', async t => {
   const tus = tusServer('https://uploads-v4.na-backend.odysee.com/v1/uploads', {1: {kept: 0, status: 500}});
   let publishBody;
@@ -175,28 +143,6 @@ test('a missing Odysee playlist is created on the channel', async t => {
   assert.equal(done.playlist, true);
 });
 
-test('a Facebook post gets the playlist as one hashtag at the end', async t => {
-  const post = async input => {
-    let description;
-    const events = await run(t, 'facebook', {input, platforms: {facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'})}, fetcher: async (url, init) => {
-      if (url.hostname === 'graph.facebook.com') return Response.json({});
-      const form = await new Response(init.body).formData();
-      if (form.get('upload_phase') === 'start') return Response.json({video_id: '9', upload_session_id: 's', start_offset: '1', end_offset: '1'});
-      description = form.get('description').replace(/\r\n/g, '\n'); // 表單編碼會把換行統一成 CRLF
-      return Response.json({success: true});
-    }});
-    return {description, done: events.at(-1)};
-  };
-  const tagged = await post({playlist: PLAYLIST});
-  assert.equal(tagged.description, '說明\n\n#微信安利君紐崔萊');
-  assert.deepEqual([tagged.done.type, tagged.done.playlistNote], ['done', '已在貼文加上標籤 #微信安利君紐崔萊']);
-  assert.equal((await post({playlist: PLAYLIST, description: ''})).description, '#微信安利君紐崔萊');
-  assert.equal((await post({playlist: PLAYLIST, description: '看 #微信安利君紐崔萊'})).description, '看 #微信安利君紐崔萊');
-  assert.equal((await post({})).description, '說明');
-  assert.match((await post({playlist: {title: '2026'}})).done.playlistNote, /手動加入/);
-  assert.deepEqual([hashtag('事業 OPP！'), hashtag('--'), hashtag(undefined)], ['#事業OPP', '', '']);
-});
-
 test('hidden Odysee videos never reach a public playlist', async t => {
   for (const privacy of ['unlisted', 'private']) {
     const {calls, done} = await odysee(t, {privacy});
@@ -234,12 +180,12 @@ test('Gan Jing World files the video by playlist name after the upload', async t
 
 test('a refused upload stops at once and is explained', async t => {
   let posts = 0;
-  const events = await run(t, 'facebook', {platforms: {facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'})}, fetcher: async () => {
+  const events = await run(t, 'odysee', {platforms: {odyseeTarget: async () => ({token: 'OD', channelId: 'chan'})}, fetcher: async () => {
     posts += 1;
-    return Response.json({error: {message: 'expired', code: 190}}, {status: 400});
+    return Response.json({error: 'auth_error'}, {status: 401});
   }});
   assert.equal(posts, 1);
-  assert.deepEqual(events, [{type: 'error', error: 'Facebook 粉專授權已失效，請到設定頁重新連接', code: 'auth'}]);
+  assert.deepEqual(events, [{type: 'error', error: 'Odysee授權已失效，請到設定頁重新連接', code: 'auth'}]);
 });
 
 test('a chunk that is never accepted gives up instead of looping', async t => {
@@ -258,7 +204,7 @@ test('a chunk that is never accepted gives up instead of looping', async t => {
 
 test('reasons are written for people', () => {
   assert.match(explain('odysee', new RemoteError(200, 'Not enough funds to cover this transaction.')), /LBC 餘額不足/);
-  assert.match(explain('facebook', new RemoteError(403, '{"error":{"code":200}}')), /權限/);
+  assert.match(explain('gjw', new RemoteError(403, 'no')), /權限/);
   assert.match(explain('gjw', new TypeError('reset')), /乾淨世界.*是否已出現/);
   assert.match(explain('gjw', new RemoteError(500)), /乾淨世界上傳失敗（500）/);
 });

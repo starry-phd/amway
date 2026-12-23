@@ -43,7 +43,7 @@ async function upload(platform, body) {
 
 // 一鍵：貼上連結 → 用最高畫質下載 → 連同封面同時上傳到選好的平台
 // playlist 是播放清單名稱，沒有就自動建立；不需要就留空
-async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee', 'facebook'], privacy = 'unlisted', playlist = '', title} = {}) {
+async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee'], privacy = 'unlisted', playlist = '', title} = {}) {
   const info = await call('/api/info', {url, original: true});
   const media = info.source || url;
   const video = await runJob({url: media, kind: 'video'});
@@ -84,6 +84,11 @@ export function guide(origin, key) {
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
+最近更新：
+- 已移除 Facebook：/api/platforms 沒有 facebook，/api/publish/facebook 已關閉。程式裡的平台清單請拿掉 facebook
+- POST /api/sync 加入帳號時就能用 targets 選平台，預設改成 youtube 和 gjw（不公開）
+- /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
+- 新增 GET /api/sync/{id}/videos（每支影片在各平台的網址）與 skipSeconds（略過短影片）
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
 格式：請求與回應都是 JSON（Content-Type: application/json）。失敗時回傳 {"error": "原因"}，狀態碼 4xx／5xx。
 權限：這把金鑰等於頻道擁有者本人，可以使用全部功能，沒有每分鐘次數限制。瀏覽器跨網域呼叫（CORS）已開放。
@@ -138,13 +143,13 @@ POST /api/youtube            {"jobId", "coverJobId", "title", "description", "ta
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。
 
-## 乾淨世界、Odysee、Facebook 粉專
-GET  /api/platforms          → {gjw, odysee, facebook}，每個都是 {connected, name}。要連接請用網站的設定頁
-POST /api/publish/{gjw｜odysee｜facebook}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
-    playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入；Facebook 改在貼文最後加上標籤（#清單名稱）
+## 乾淨世界、Odysee
+GET  /api/platforms          → {gjw, odysee}，每個都是 {connected, name}；gjw 另有 playlists，false 表示沒有播放清單權限。要連接請用網站的設定頁
+POST /api/publish/{gjw｜odysee}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
+    playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
-    unlisted：乾淨世界與 Odysee 是有連結才看得到，Facebook 存成草稿；private：乾淨世界與 Facebook 存成草稿，Odysee 是私人。不支援 publishAt
-    乾淨世界一定要有 coverJobId。Facebook 只能傳到粉絲專頁（官方已關閉社團的發文接口）
+    unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
+    乾淨世界一定要有 coverJobId
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note","playlist","playlistNote"} 或 {"type":"error","error"}
     其中一個平台失敗不影響其他平台，只需要重送失敗的那一個
 
@@ -154,7 +159,7 @@ GET    /api/sync             → {connected, sources: [{id, name, status, settin
 POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
 POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"settings": {prefix, privacy, targets, perDay（1～80）, order: new｜old, loose, hours（1～48）, skipSeconds（0～3600）}}
-    targets：youtube、gjw、odysee、facebook；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
+    targets：youtube、gjw、odysee，預設 ["youtube", "gjw"]；privacy 預設 unlisted；prefix 是播放清單名稱的開頭，預設「微信安利君」，後面接一個空格和合集名稱；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title

@@ -2,14 +2,14 @@
 import {api} from './api.js';
 import {h, icon, toast} from './dom.js';
 
-const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
+const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const PER_DAY = [5, 10, 20, 30, 50, 80];
 export const TIKHUB = 'https://user.tikhub.io/';
 const PRICE = 0.01; // TikHub 每查一次的美元價格
-/** 查一次清單大約有 15 支影片的下載網址，每天要上傳的影片可能跨到下一頁。 */
-const queries = (waiting, perDay) => Math.min(waiting, Math.ceil(waiting / perDay) * Math.ceil(perDay / 15 + 0.5));
+/** 上傳前要重讀影片所在的那一頁清單（一頁約 15 支，略過的短影片也佔位置），每天的進度可能停在一頁中間。 */
+const queries = ({waiting, total, short}, days) => Math.min(waiting, Math.ceil(waiting * (1 + short / total) / 15) + days);
 const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 const money = value => `US$${value.toFixed(2)}`;
 const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
@@ -18,6 +18,31 @@ const button = (label, onclick, className = 'btn') => h('button', {className, ty
 async function busy(target, run) {
   target.disabled = true;
   try { return await run(); } catch (error) { toast(error.message, 'bad'); } finally { target.disabled = false; }
+}
+
+/** 各平台的連接狀況，由「上傳平台」讀到後通知；還不知道時是 null。 */
+let linked = null;
+
+/** 選好的平台有什麼還沒辦好，或有什麼限制。 */
+function advice({targets, privacy}) {
+  const link = h('a', {href: '#platforms'}, '去處理');
+  return [
+    ...targets.filter(name => linked && !linked[name]?.connected).map(name => [`${PLATFORMS[name]}還沒連接，連接後會自動補傳。`, link.cloneNode(true)]),
+    targets.includes('gjw') && linked?.gjw?.connected && linked.gjw.playlists === false && ['乾淨世界沒有播放清單權限，開通後會自動補傳。', link],
+    targets.includes('odysee') && privacy !== 'public' && ['Odysee 的播放清單只收公開影片，其他影片只會上傳，不會放進清單。'],
+  ].filter(Boolean).map(text => h('p', {className: 'warn'}, ...text));
+}
+
+/** 要同步到哪些平台，至少留一個。 */
+function targetPicker(picked, onpick) {
+  const inputs = Object.keys(PLATFORMS).map(name => h('input', {type: 'checkbox', value: name, checked: picked.includes(name), onchange: event => {
+    if (chosen().length) return onpick(chosen());
+    event.target.checked = true;
+    toast('至少要選一個平台', 'bad');
+  }}));
+  const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
+  return h('fieldset', {className: 'chips'}, h('legend', {}, '同步到哪些平台'),
+    inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PLATFORMS[input.value]))));
 }
 
 let count = 0;
@@ -51,13 +76,6 @@ function sourceCard(source, onremove) {
   const check = button('立即檢查', event => act(event, {action: 'check'}).then(() => toast('幾分鐘內就會開始')));
   const retry = button('', event => act(event, {action: 'retry'}));
 
-  const targets = Object.entries(PLATFORMS).map(([name, label]) => h('label', {className: 'chip tick'},
-    h('input', {type: 'checkbox', value: name, checked: source.settings.targets.includes(name), onchange: event => {
-      const picked = [...targets.map(node => node.firstChild)].filter(input => input.checked).map(input => input.value);
-      if (picked.length) return save({targets: picked});
-      event.target.checked = true;
-      toast('至少要選一個平台', 'bad');
-    }}), h('span', {}, icon('check'), label)));
   const prefix = h('input', {type: 'text', maxLength: 60, value: source.settings.prefix, onchange: () => save({prefix: prefix.value}).then(() => { drawn = ''; draw(); })});
   const perDay = h('select', {onchange: () => save({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => a - b).map(value => h('option', {value}, `${value} 支`)));
@@ -112,9 +130,9 @@ function sourceCard(source, onremove) {
     meter.hidden = !total;
     const days = Math.ceil(waiting / source.settings.perDay);
     plan.textContent = source.reading ? '影片很多時需要一個小時左右，可以先離開這個頁面。'
-      : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(waiting, source.settings.perDay) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
+      : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(source.count, days) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
     problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]
-      .filter(Boolean).map(text => h('p', {className: 'bad'}, text)));
+      .filter(Boolean).map(text => h('p', {className: 'bad'}, text)), ...advice(source.settings));
     caution.hidden = source.status === 'active';
     start.hidden = source.status === 'active';
     start.textContent = source.status === 'paused' ? '繼續同步' : '開始同步';
@@ -136,7 +154,7 @@ function sourceCard(source, onremove) {
     h('div', {className: 'row'}, start, pause, check, retry),
     h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
       h('div', {className: 'sync-settings'},
-        h('fieldset', {className: 'chips'}, h('legend', {}, '上傳到'), targets),
+        targetPicker(source.settings.targets, targets => save({targets})),
         choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
         choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
@@ -148,7 +166,7 @@ function sourceCard(source, onremove) {
       if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;
       try { await api(path, {}, 'DELETE'); toast('已移除'); onremove(); } catch (error) { toast(error.message, 'bad'); }
     }, 'link'));
-  return {node, update, id: source.id};
+  return {node, update, refresh: () => update(source), id: source.id};
 }
 
 export function syncSection() {
@@ -183,22 +201,41 @@ export function syncSection() {
 
   const channel = h('input', {type: 'text', required: true, autocomplete: 'off', spellcheck: false, placeholder: '影音號 ID（sph 開頭）', 'aria-label': '影音號 ID'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, '加入帳號');
-  const add = h('form', {className: 'row', onsubmit: event => {
+  // 加入前就能決定的設定，加入後在帳號卡片裡都還能改。
+  const picked = {targets: ['youtube', 'gjw'], privacy: 'unlisted', prefix: '微信安利君'};
+  const hints = h('div', {className: 'problems'});
+  const example = h('span');
+  const prefix = h('input', {type: 'text', maxLength: 60, value: picked.prefix, oninput: () => { picked.prefix = prefix.value; remind(); }});
+  const remind = () => {
+    hints.replaceChildren(...advice(picked));
+    example.textContent = `播放清單名稱的開頭，例如「${`${picked.prefix.trim()} 紐崔萊`.trim()}」`;
+  };
+  const add = h('form', {className: 'sync-settings', onsubmit: event => {
     event.preventDefault();
     void busy(submit, async () => {
-      await api('/api/sync', {channelId: channel.value});
+      await api('/api/sync', {channelId: channel.value, ...picked});
       channel.value = '';
+      adder.open = false;
       toast('已加入，正在讀取影片清單');
       await load();
     });
-  }}, channel, submit);
-  const where = h('p', {}, '在微信打開對方的視頻號，點名字進「帳號詳情」，就能複製影音號 ID。');
+  }}, h('p', {}, '在微信打開對方的視頻號，點名字進「帳號詳情」，就能複製影音號 ID。'), channel,
+  targetPicker(picked.targets, targets => { picked.targets = targets; remind(); }),
+  choices('誰看得到', PRIVACY, picked.privacy, privacy => { picked.privacy = privacy; remind(); }),
+  h('label', {className: 'field'}, example, prefix), hints, h('div', {className: 'row'}, submit));
+  const adder = h('details', {className: 'sync'}, h('summary', {}, '加入帳號'), add);
+  remind();
+  document.addEventListener('platforms', ({detail}) => {
+    linked = detail;
+    remind();
+    shown.forEach(card => card.refresh());
+  });
 
   const show = data => {
     setup.hidden = data.connected;
     service.hidden = !data.connected;
-    add.hidden = !data.connected;
-    where.hidden = !data.connected || data.sources.length > 0;
+    adder.hidden = !data.connected;
+    if (!data.sources.length) adder.open = true;
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
       shown = data.sources.map(source => sourceCard(source, load));
       cards.replaceChildren(...shown.map(({node}) => node));
@@ -207,7 +244,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(service, setup, cards, where, add);
+    if (!body.contains(cards)) body.replaceChildren(service, setup, cards, adder);
     if (data.connected) {
       api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }

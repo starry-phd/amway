@@ -64,9 +64,9 @@ export async function openVideo(request, env, jobId) {
  * check 可能已經傳上去（不能自動重傳）、空字串是可以再試的一般錯誤。
  */
 export function failureCode(status, detail = '') {
-  if (/(uploadLimit|quota|rateLimit|dailyLimit)Exceeded/.test(detail) || status === 429 || /"code":\s*(4|17|32|368)\b/.test(detail)) return 'limit';
+  if (/(uploadLimit|quota|rateLimit|dailyLimit)Exceeded/.test(detail) || status === 429) return 'limit';
   if (/not enough funds/i.test(detail)) return 'funds';
-  if (status === 401 || status === 403 || /"code":\s*(10|190|200)\b|insufficientPermissions|SCOPE_INSUFFICIENT|auth_error/i.test(detail)) return 'auth';
+  if (status === 401 || status === 403 || /insufficientPermissions|SCOPE_INSUFFICIENT|auth_error/i.test(detail)) return 'auth';
   return '';
 }
 

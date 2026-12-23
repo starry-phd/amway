@@ -17,7 +17,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 /** 一個假的世界：TikHub、影音容器、YouTube 與其他平台，都會記住收到什麼。 */
 function world() {
   const w = {
-    videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], facebook: [], odysee: []}, playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
+    videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: []}, filed: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
     items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2,
   };
   w.add = (number, lists = [], more = {}) => {
@@ -90,9 +90,11 @@ function world() {
       setThumbnail: async () => ({ok: true}),
     },
     PLATFORMS: {
-      status: async () => Object.fromEntries(['gjw', 'facebook', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name}])),
+      status: async () => Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, ...(name === 'gjw' && {playlists: !w.noLists})}])),
       tikhubKey: async () => w.key, saveTikhub: async ({key}) => { w.key = key; }, removeTikhub: async () => { w.key = ''; },
-      facebookTarget: async () => ({pageId: '77', token: 'PAGE', version: 'v26.0'}),
+      createGjw: async video => w.refuse.gjw ? {ok: false, ...w.refuse.gjw} : {ok: true, contentId: `gj${w.uploads.gjw.push(video)}`, channelId: 'ch', uploadId: 'u'},
+      gjwToken: async () => 'up', finishGjw: async () => ({ok: true}),
+      addGjwPlaylist: async item => { if (w.refuse.filing) return {ok: false}; w.filed.push([item.contentId, item.playlist.title, item.playlist.privacy]); return {ok: true}; },
     },
   };
   w.fetch = async (url, init = {}) => {
@@ -110,12 +112,10 @@ function world() {
       if (w.lost) throw new TypeError('reset');
       return Response.json({id});
     }
-    if (url.hostname.endsWith('facebook.com')) {
-      if (w.refuse.facebook) return Response.json(w.refuse.facebook, {status: 400});
-      if (init.method !== 'POST') return Response.json({permalink_url: '/reel/555'});
-      const sent = await new Response(init.body, {headers: init.headers?.['Content-Type'] ? {'Content-Type': init.headers['Content-Type']} : {}}).text();
-      if (sent.includes('finish')) w.uploads.facebook.push(sent);
-      return Response.json(sent.includes('finish') ? {success: true} : {upload_session_id: '1', video_id: '555', start_offset: sent.includes('transfer') ? '40' : '0', end_offset: '40'});
+    if (url.hostname === 'vodapi.cloudokyo.cloud') {
+      if (init.method === 'POST') return new Response(null, {status: 201, headers: {Location: '/file'}});
+      await new Response(init.body).arrayBuffer();
+      return new Response(null, {status: 204, headers: {'Upload-Offset': '40'}});
     }
     throw new Error(`unexpected ${url}`);
   };
@@ -221,32 +221,32 @@ test('videos already on the channel are not uploaded again', async () => {
 
 test('videos published at the same second are told apart by their title', async () => {
   const time = at(1), about = `原發布時間：${stamp(time)}`;
-  w.connected = ['youtube', 'facebook'];
+  w.connected = ['youtube', 'gjw'];
   w.add(1, [], {time, title: '农场第一天'}); w.add(2, [], {time, title: '农场第二天'}); w.add(3);
   w.channel = [{id: 'before', title: '《农场第一天》', description: about}];
-  const id = await add({targets: ['youtube', 'facebook']});
+  const id = await add({targets: ['youtube', 'gjw']});
   const [{userId}] = await w.rows('SELECT userId FROM downloadstarry_sync_sources');
   const db = w.env.STARRY_ID_DB;
-  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', 'FB 粉專', 1)").bind(userId).run();
+  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', '乾淨世界', 1)").bind(userId).run();
   await db.prepare("INSERT INTO downloadstarry_video_details (userId, url, title, publishedAt, data, createdAt, updatedAt) VALUES (?, 'u', '《农场第一天》#健康', ?, '[]', 1, 1)").bind(userId, `${stamp(time).replace(' ', 'T')}+08:00`).run();
   await start(id);
   await w.tick();
   assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片3》', '《农场第二天》']);
-  assert.equal(w.uploads.facebook.length, 2);
+  assert.equal(w.uploads.gjw.length, 2);
   assert.equal((await read()).count.done, 3);
 });
 
 test('a video uploaded by hand to another platform is skipped there', async () => {
-  w.connected = ['youtube', 'facebook'];
+  w.connected = ['youtube', 'gjw'];
   const video = w.add(1);
-  const id = await add({targets: ['youtube', 'facebook']});
+  const id = await add({targets: ['youtube', 'gjw']});
   const [{userId}] = await w.rows('SELECT userId FROM downloadstarry_sync_sources');
   const db = w.env.STARRY_ID_DB;
-  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', 'YouTube、FB 粉專', 1)").bind(userId).run();
+  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', 'YouTube、乾淨世界', 1)").bind(userId).run();
   await db.prepare("INSERT INTO downloadstarry_video_details (userId, url, title, publishedAt, data, createdAt, updatedAt) VALUES (?, 'u', 't', ?, '[]', 1, 1)").bind(userId, `${stamp(video.time).replace(' ', 'T')}+08:00`).run();
   await start(id);
   await w.tick();
-  assert.deepEqual([w.uploads.youtube.length, w.uploads.facebook.length, w.jobs.length], [0, 0, 0]);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length, w.jobs.length], [0, 0, 0]);
   assert.equal((await read()).count.done, 1);
 });
 
@@ -315,45 +315,103 @@ test('an upload that never arrives is tried three times, then reported', async (
 });
 
 test('a run that was cut off never repeats an upload it cannot check', async () => {
-  w.connected = ['youtube', 'facebook'];
+  w.connected = ['youtube', 'gjw'];
   w.add(1);
-  const id = await add({targets: ['youtube', 'facebook']});
+  const id = await add({targets: ['youtube', 'gjw']});
   await start(id);
-  await w.env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET status = 'working', done = ?").bind(JSON.stringify({youtube: {sending: 1}, facebook: {sending: 1}})).run();
+  await w.env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET status = 'working', done = ?").bind(JSON.stringify({youtube: {sending: 1}, gjw: {sending: 1}})).run();
   await w.tick();
-  assert.deepEqual([w.uploads.youtube.length, w.uploads.facebook.length], [1, 0]);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length], [1, 0]);
   const source = await read();
   assert.equal(source.count.failed, 1);
-  assert.match(source.recent[0].error, /FB 粉專：.*中斷/);
+  assert.match(source.recent[0].error, /乾淨世界：.*中斷/);
 });
 
 test('one platform failing does not hold back the others', async () => {
-  w.connected = ['youtube', 'facebook'];
+  w.connected = ['youtube', 'gjw'];
   w.collection('健康说');
   w.add(1, ['健康说']);
-  await start(await add({targets: ['youtube', 'facebook']}));
-  w.refuse.facebook = {error: {message: 'expired', code: 190}};
+  await start(await add({targets: ['youtube', 'gjw']}));
+  w.refuse.gjw = {error: '乾淨世界授權已過期，請到設定頁重新連接'};
   await w.tick();
   let source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.count.waiting, source.pauses.map(({platform}) => platform)], [1, 1, ['facebook']]);
+  assert.deepEqual([w.uploads.youtube.length, source.count.waiting, source.pauses.map(({platform}) => platform)], [1, 1, ['gjw']]);
   assert.match(source.pauses[0].reason, /重新連接/);
   w.refuse = {};
   await w.api('POST', `/api/sync/${source.id}`, {action: 'check'});
   await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.count.done, source.recent[0].links.map(({platform}) => platform)], [1, 1, ['youtube', 'facebook']]);
+  assert.deepEqual([w.uploads.youtube.length, source.count.done, source.recent[0].links.map(({platform}) => platform)], [1, 1, ['youtube', 'gjw']]);
 });
 
 test('a platform connected later catches up', async () => {
   w.add(1);
-  await start(await add({targets: ['youtube', 'facebook']}));
+  await start(await add({targets: ['youtube', 'gjw']}));
   await w.tick();
   assert.equal((await read()).count.done, 1);
-  w.connected.push('facebook');
+  w.connected.push('gjw');
   await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt') RETURNING 1");
   await w.tick();
-  assert.deepEqual([w.uploads.youtube.length, w.uploads.facebook.length > 0], [1, true]);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length > 0], [1, true]);
+});
+
+test('by default an account goes to YouTube and Gan Jing World, unlisted and in prefixed playlists', async () => {
+  w.connected = ['youtube', 'gjw', 'odysee'];
+  w.collection('健康说');
+  w.add(1, ['健康说']);
+  for (const targets of [[], ['facebook']]) assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', targets})).code, 400);
+  const id = await add({targets: undefined});
+  await start(id);
+  await w.tick();
+  const {settings, count, recent} = await read();
+  assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw'], 'unlisted', '微信安利君', 1]);
+  assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy], ['unlisted', 'unlisted']);
+  assert.deepEqual(w.filed, [['gj1', '微信安利君 健康說', 'unlisted']]);
+  assert.deepEqual([w.playlists.at(-1).title, w.playlists.at(-1).privacy, recent[0].notes], ['微信安利君 健康說', 'unlisted', []]);
+  const changed = await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['odysee', 'youtube', 'facebook']}});
+  assert.deepEqual(changed.settings.targets, ['youtube', 'odysee']);
+});
+
+test('Gan Jing World waits until its app may use playlists, then catches up', async () => {
+  w.connected = ['youtube', 'gjw'];
+  w.noLists = true;
+  w.collection('健康说');
+  w.add(1, ['健康说']);
+  await start(await add({targets: ['youtube', 'gjw']}));
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length, (await read()).count.done], [1, 0, 1]);
+  w.noLists = false;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt') RETURNING 1");
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length, w.filed.length], [1, 1, 1]);
+});
+
+test('a playlist Gan Jing World could not update is tried again without a new upload', async () => {
+  w.connected = ['gjw'];
+  w.collection('健康说');
+  w.add(1, ['健康说']); w.add(2, ['健康说']);
+  await start(await add({targets: ['gjw']}));
+  w.refuse.filing = true;
+  await w.tick();
+  let source = await read();
+  assert.deepEqual([w.uploads.gjw.length, source.count.waiting], [2, 2]);
+  assert.match(source.recent[0].notes[0], /沒有加入播放清單「微信安利君 健康說」/);
+  w.refuse = {};
+  await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+  await w.tick();
+  source = await read();
+  assert.deepEqual([w.uploads.gjw.length, w.filed.length, source.count.done, source.recent[0].notes], [2, 2, 2, []]);
+
+  // 一直放不進去也不會永遠重試。
+  w.add(3, ['健康说']);
+  w.refuse.filing = true;
+  await w.api('POST', `/api/sync/${source.id}`, {action: 'check'});
+  for (let round = 0; round < 5; round++) {
+    await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+    await w.tick();
+  }
+  assert.deepEqual([w.uploads.gjw.length, (await read()).count.done], [3, 3]);
 });
 
 test('broken videos are retried a few times without blocking the rest', async () => {

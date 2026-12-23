@@ -15,10 +15,11 @@ import {uploadToYouTube} from './youtube.js';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，不會真的連出去
-const ALL = ['youtube', 'gjw', 'odysee', 'facebook'];
-const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
+export const ALL = ['youtube', 'gjw', 'odysee'];
+const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
+const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
 const TRIES = 3;
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ['youtube', 'gjw'], perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
@@ -286,14 +287,15 @@ class Run {
     const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(), this.env.PLATFORMS.status()]);
     if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
     this.playlists = youtube.playlists;
-    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected);
+    // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
+    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected && others[name].playlists !== false);
     // 之後才連接的平台，補傳已經處理過的影片。
     const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
     for (const name of added) {
       await this.sql(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`, this.id).run();
     }
     Object.assign(this.state, {connected: this.targets, connectedAt: Date.now()});
-    if (!this.targets.length) throw new tikhub.TikhubError(0, '還沒有連接任何平台，請先在「上傳平台」連接');
+    if (!this.targets.length) throw new tikhub.TikhubError(0, '選擇的平台都還不能上傳，請先在「上傳平台」連接');
   }
 
   /** 新發布的影片優先，而且不受每天上限限制。 */
@@ -353,11 +355,11 @@ class Run {
 
     const left = this.targets.filter(open);
     const problems = Object.entries(done).filter(([, state]) => state.error).map(([name, state]) => `${LABELS[name]}：${state.error}`);
-    // 影片傳好了，但 YouTube 額度剛好用完或暫時出錯，還沒放進清單。
-    const unfiled = this.targets.includes('youtube') && done.youtube?.id && (this.state.pauses.youtube || (done.youtube.filing || 0) < TRIES)
-      && lists.some(({listId}) => !done.youtube.lists?.includes(listId));
-    const until = Math.max(...[...left, ...(unfiled ? ['youtube'] : [])].map(name => this.state.pauses[name]?.until || 0), 0);
-    const again = left.length || unfiled;
+    // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單。
+    const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
+      && lists.some(({listId}) => !done[name].lists?.includes(listId)));
+    const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), 0);
+    const again = left.length || unfiled.length;
     await this.update(video, {
       status: again ? 'waiting' : problems.length ? 'failed' : 'done', error: problems.join('；'), done: JSON.stringify(done),
       nextAt: again ? until || Date.now() + (done.youtube?.sending ? 10 : 30) * MINUTE : 0,
@@ -452,7 +454,7 @@ class Run {
       const result = await this.send(name, body);
       if (result.type === 'done') {
         done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-          lists: result.playlist || name === 'facebook' ? lists.map(({listId}) => listId) : [], ...(result.playlistNote && {note: result.playlistNote})};
+          lists: result.playlist ? lists.map(({listId}) => listId) : [], ...(result.playlistNote && {note: result.playlistNote})};
       } else if (result.code === 'check') {
         // YouTube 可以自己查有沒有傳上去；其他平台不能，交給使用者確認。
         if (name !== 'youtube') done[name] = {error: result.error, final: true};
@@ -522,16 +524,16 @@ class Run {
       const playlist = {title: listTitle(this.settings, list), privacy: this.settings.privacy};
       for (const name of this.targets) {
         const state = done[name];
-        if (!state?.id || state.lists?.includes(list.listId) || (name === 'youtube' && this.state.pauses.youtube)) continue;
+        if (!state?.id || state.lists?.includes(list.listId) || this.state.pauses[name]) continue;
         try {
           if (name === 'youtube') await this.fileYouTube(list, playlist, state, video);
-          else if (state.note) continue; // 上傳時已經試過，平台不接受
+          else if (state.note && !REFILE.includes(name)) continue; // 上傳時已經試過，平台不接受
           else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy);
           state.lists = [...state.lists || [], list.listId];
-          if (name === 'youtube') delete state.note;
+          if (REFILE.includes(name)) delete state.note;
         } catch (error) {
           console.error('sync playlist failed', name, error);
-          if (name === 'youtube' && !this.state.pauses.youtube) state.filing = (state.filing || 0) + 1;
+          if (REFILE.includes(name) && !this.state.pauses[name]) state.filing = (state.filing || 0) + 1;
           state.note = `沒有加入播放清單「${playlist.title}」`;
         }
       }
