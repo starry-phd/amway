@@ -1,0 +1,151 @@
+/** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
+import {enablePush, pushSupported} from './account.js';
+import {api} from './api.js';
+import {h, keepFresh, toast} from './dom.js';
+import {agree, firstRead, money, paid, PRICE} from './pay.js';
+import {busy, button, known, sourceCard, summaryOf} from './sync-card.js';
+
+export const TIKHUB = 'https://user.tikhub.io/';
+
+const MOST = 10; // 一次最多加入幾個帳號
+
+/** 剛連接好的 YouTube 頻道，直接用在還沒開始上傳的帳號，不必再找一次設定。 */
+export async function adoptChannel(joined) {
+  const {sources} = await api('/api/sync');
+  for (const {id, name, settings, platforms} of sources) {
+    if (settings.publish || platforms.youtube?.done || settings.youtubeChannel === joined) continue;
+    await api(`/api/sync/${id}`, {settings: {youtubeChannel: joined}});
+    toast(`「${name}」會同步到新的 YouTube 頻道`);
+  }
+}
+
+export function syncSection() {
+  const body = h('div', {className: 'sync-body'}, h('p', {}, '讀取中…'));
+  const cards = h('div', {className: 'members'}), rows = new Map();
+  let shown = [], sources = [];
+
+  const key = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 TikHub 金鑰', 'aria-label': 'TikHub 金鑰'});
+  const connect = h('button', {className: 'btn sun', type: 'submit'}, '連接');
+  const setup = h('div', {className: 'sync-body'},
+    h('p', {}, '微信不讓外部程式列出帳號的影片，所以要透過付費服務 TikHub 讀取，每查一次約 US$0.01。'),
+    h('ol', {className: 'steps'},
+      h('li', {}, '到 ', h('a', {href: TIKHUB, target: '_blank', rel: 'noopener'}, 'TikHub 後台（user.tikhub.io）'), ' 註冊並登入。'),
+      h('li', {}, '儲值。贈送的試用額度不能查視頻號；第一次讀 1,000 支影片的清單，大約需要 US$1.3。'),
+      h('li', {}, '在後台建立 API 金鑰，複製後貼到這裡。')),
+    h('form', {className: 'row', onsubmit: event => {
+      event.preventDefault();
+      void busy(connect, async () => {
+        await api('/api/sync/key', {key: key.value});
+        key.value = '';
+        toast('TikHub 已連接');
+        await load();
+      });
+    }}, key, connect));
+
+  const balance = h('span', {});
+  const service = h('div', {className: 'sync-key'}, h('strong', {}, 'TikHub'), balance, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
+    button('中斷', async event => {
+      if (!confirm('中斷 TikHub？所有帳號都會停止同步，進度會保留。')) return;
+      await busy(event.target, async () => { await api('/api/sync/key', {}, 'DELETE'); await load(); });
+    }, 'btn small'));
+
+  const channel = h('textarea', {rows: 3, required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
+  const submit = h('button', {className: 'btn sun', type: 'submit'}, paid('加入帳號'));
+  const prefix = h('input', {type: 'text', maxLength: 60, placeholder: '留空就用帳號名稱'});
+  const useLists = h('input', {type: 'checkbox', checked: true}), results = h('ul', {className: 'added', role: 'status'});
+  const linksIn = () => [...new Set(channel.value.match(/https?:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+|\bsph[A-Za-z0-9_-]{6,40}\b/g) || [])];
+  const naming = h('label', {className: 'field'}, h('span', {}, '資料夾與播放清單的名稱開頭'), prefix);
+  channel.addEventListener('input', () => { naming.hidden = linksIn().length > 1; }); // 一次加好幾個時，各用自己的帳號名稱
+  const add = h('form', {className: 'sync-settings', onsubmit: event => {
+    event.preventDefault();
+    void busy(submit, async () => {
+      const links = linksIn(), several = links.length > 1;
+      if (!links.length) throw new Error('請貼上影片的分享連結，開頭是 https://weixin.qq.com/sph/');
+      if (links.length > MOST) throw new Error(`一次最多加入 ${MOST} 個帳號`);
+      const answer = await agree({title: several ? `加入 ${links.length} 個帳號` : '加入帳號', every: several ? '每個帳號，每 1,000 支影片' : '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '讀取清單', notes: [
+        several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${balance.textContent}。`, '讀好後，影片會自動存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
+      ]});
+      if (answer !== 'pay') return;
+      const left = [];
+      results.replaceChildren();
+      for (const link of links) {
+        const line = h('li', {}, `${link}：加入中…`);
+        results.append(line);
+        try {
+          const {name} = await api('/api/sync', {channelId: link, prefix: several ? '' : prefix.value, lists: useLists.checked, youtubeChannel: known.linked?.defaultChannel, pay: true});
+          line.textContent = `「${name}」已加入，正在讀取影片清單`;
+        } catch (error) {
+          left.push(link);
+          line.className = 'bad';
+          line.textContent = `${link}：${error.message}`;
+        }
+      }
+      channel.value = left.join('\n');
+      naming.hidden = left.length > 1;
+      if (!left.length) prefix.value = '';
+      await load();
+    });
+  }}, h('p', {}, `每個帳號貼一支影片的分享連結，一行一個，一次最多 ${MOST} 個。`), channel, naming,
+  h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
+  const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入微信視頻號'), add);
+  const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
+  /** 每個帳號那一列的狀況。 */
+  const label = () => {
+    for (const source of sources) {
+      const {text, tone, share} = summaryOf(source), row = rows.get(source.id), summary = row.firstChild;
+      summary.querySelector('strong').textContent = source.name;
+      row.dataset.tone = tone;
+      summary.querySelector('span').textContent = text;
+      summary.querySelector('b').style.width = `${share * 100}%`;
+    }
+  };
+  const redraw = () => { shown.forEach(card => card.refresh()); label(); };
+  const readChannels = async () => {
+    if (!known.linked?.odysee?.connected) return;
+    known.channels = (await api('/api/platforms/odysee')).channels;
+    redraw();
+  };
+  document.addEventListener('platforms', ({detail}) => {
+    known.linked = detail;
+    redraw();
+    readChannels().catch(error => toast(error.message, 'bad'));
+  });
+  // 到 Odysee 開好新頻道再切回來，就看得到新的頻道。
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) readChannels().catch(() => {}); });
+
+  let running = false;
+  const show = data => {
+    running = data.sources.some(source => source.running);
+    setup.hidden = data.connected;
+    service.hidden = !data.connected;
+    adder.hidden = !data.connected;
+    if (!data.sources.length) adder.open = true;
+    if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
+      const open = new Set([...rows].filter(([, row]) => row.open).map(([id]) => id));
+      if (!shown.length && data.sources.length === 1) open.add(data.sources[0].id); // 只有一個帳號時直接展開
+      for (const card of shown) card.close();
+      shown = data.sources.map(source => sourceCard(source, load, async () => { shown.forEach(card => card.close()); shown = []; await load(); }));
+      rows.clear();
+      cards.replaceChildren(...shown.map(({id, node}, index) => {
+        const row = h('details', {className: 'member', open: open.has(id)}, h('summary', {}, h('strong', {}, data.sources[index].name), h('span', {}), h('i', {'aria-hidden': 'true'}, h('b'))), node);
+        rows.set(id, row);
+        return row;
+      }));
+    } else data.sources.forEach((source, index) => shown[index].update(source));
+    ({sources} = data);
+    label();
+  };
+  const load = async () => {
+    const data = await api('/api/sync');
+    show(data);
+    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, cards, bell].filter(Boolean));
+    if (data.connected) {
+      api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
+    }
+  };
+  load().catch(error => body.replaceChildren(h('p', {}, error.message)));
+  // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
+  keepFresh(() => running ? 15 : 60, () => { if (shown.length) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
+
+  return h('section', {className: 'box', id: 'sync'}, body);
+}

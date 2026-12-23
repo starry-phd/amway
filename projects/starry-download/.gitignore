@@ -1,0 +1,23 @@
+# 執行時產生的檔案與憑證都不進版本庫
+logs/
+*.zip
+*.mp4
+*.mp3
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+cookies*.txt
+.env
+.env.*
+!.env.example
+.dev.vars*
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+.wrangler/
+dist/
+.DS_Store

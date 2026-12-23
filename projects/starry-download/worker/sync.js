@@ -1,0 +1,892 @@
+/**
+ * 把一個視頻號帳號的影片同步到擁有者的平台，分兩個階段，各有自己的開關：
+ *   第一階段（backup，預設打開）：全部影片存進 Google 雲端硬碟，不篩選；也負責檢查有沒有新影片。
+ *   第二階段（publish，預設關閉）：把雲端硬碟裡的影片傳到 YouTube 等平台。要傳哪些、先傳哪些都由條件決定，每支影片在每個平台的結果記在 done。
+ *
+ * 由排程（wrangler.jsonc 的 crons）每 5 分鐘呼叫 tick 一次：先讀清單（合集 → 每個合集裡的影片 → 帳號的所有影片），再做第二階段，剩下的時間做第一階段。
+ * 每讀一頁、每做完一支就存進度。兩個階段出問題時各自停下來，不影響另一個。
+ *
+ * TikHub 依查詢次數收費，只有擁有者看過金額並同意才查詢：加入帳號時讀完整份清單，之後是按下檢查，或開啟自動檢查（checkHours）。
+ * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
+ * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
+ */
+import {forgetBackup, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
+import {callContainer} from './container.js';
+import {withDb} from './db.js';
+import {nextPaste} from './copies.js';
+import {fileInDrive, HOME, openHome, tidyHome} from './drive.js';
+import {addToPlaylist, publishFrom} from './platforms.js';
+import {applyPrivacy} from './privacy.js';
+import {notify} from './push.js';
+import {simplify} from './simplified.js';
+import {openVideo, readCover} from './stream.js';
+import * as tikhub from './tikhub.js';
+import {payer, reconcile} from './usage.js';
+import {channelLabel, publishedIn, sendToYouTube} from './youtube.js';
+
+const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，不會真的連出去
+/** 第二階段可以選的平台。雲端硬碟是第一階段，不在裡面。 */
+/** 一次檢查最多付費查詢幾次。確認視窗的最高金額（web/js/pay.js 的 CHECK_LIMIT）照這個算，兩邊要一起改。 */
+export const CHECK_LIMIT = 5;
+export const ALL = ['youtube', 'gjw', 'odysee'];
+const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
+const REFILE = ['youtube', 'gjw']; // 沒放進播放清單時可以再試的平台；Odysee 是規定不收
+const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
+const LANES = 3; // 同時備份幾支
+const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
+const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再付費重新查詢）';
+export const DEFAULTS = {
+  backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
+  publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
+  skipSeconds: 40, maxSeconds: 0, without: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
+  listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
+};
+/** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
+export function settingsOf(saved) {
+  const known = JSON.parse(saved);
+  const settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, known[name] ?? value]));
+  return {...settings, targets: settings.targets.filter(name => ALL.includes(name))};
+}
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** 可以直接顯示給使用者的失敗原因。gone 是網址過期，restarting 是影音服務剛好重新啟動，和影片無關。 */
+const failure = (message, kind = {}) => Object.assign(new Error(message), {expected: true, ...kind});
+/** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
+export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
+/** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就用播放清單的開頭。 */
+export const homeOf = settings => settings.driveFolder || settings.prefix || HOME;
+export const listTitle = (settings, list) => (list.title || `${settings.prefix} ${list.name}`).trim().slice(0, 150);
+
+/** YouTube 的額度在美國太平洋時間午夜重新計算。 */
+export function nextQuotaReset(now = Date.now()) {
+  const [hour, minute, second] = new Intl.DateTimeFormat('en-US', {timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit'})
+    .format(now).split(':').map(Number);
+  return now + DAY - (hour * 3600 + minute * 60 + second) * 1000 + 5 * MINUTE;
+}
+
+/** 下次自動檢查新影片的時間。沒有開自動檢查時不會用到。 */
+export const nextCheck = ({checkHours}, checkedAt) => checkedAt + (checkHours || 1) * HOUR;
+
+const quoted = value => `'${String(value).replaceAll("'", "''")}'`;
+/** 標題有這個字的條件。標題可能是繁體或簡體，兩種都找。 */
+const titled = words => (words || '').toLowerCase().split(' ').filter(Boolean).map(word => `(instr(lower(v.title), ${quoted(word)}) OR instr(lower(v.title), ${quoted(simplify(word))}))`);
+/** 太短、太長（剛好等於設定值也算）與標題有不要的字。不知道長度的先留著，下載前量到了再決定。 */
+export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Number(skipSeconds) || 0})`;
+export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
+export const unwanted = ({without}) => `(${titled(without).join(' OR ') || '0'})`;
+const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)}`;
+/**
+ * 一支影片屬於哪些合集。一定要指定索引與順序：資料庫自己選時，會為每一支影片把整個帳號的合集資料讀一遍，
+ * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
+ */
+export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video';
+/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集（on 是試算時改勾的合集）；沒有合集的影片依設定。不分播放清單時就是全部。 */
+export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
+    SELECT 1 FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND ${settings.on ? `l.listId IN (${settings.on.map(quoted).join()})` : 'l.enabled = 1'})${settings.loose
+    ? ` OR NOT EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)` : ''})`;
+
+/** 台灣時間那一天開始的秒數。 */
+const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
+/** 一批影片的條件，空的不限。內容由 cleanSettings 檢查過。 */
+const matches = ({list, seconds, most, from, to, words}) => [
+  seconds && `v.duration >= ${Number(seconds)}`,
+  most && `(v.duration > 0 AND v.duration < ${Number(most)})`,
+  from && `v.publishedAt >= ${dayStart(from)}`,
+  to && `v.publishedAt < ${dayStart(to) + 86400}`,
+  list && `EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ${quoted(list)})`,
+  ...titled(words),
+].filter(Boolean).join(' AND ') || '1';
+/** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
+export const batchOf = ({batches}) => `CASE ${batches.map((batch, index) => `WHEN ${matches(batch)} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
+const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
+/** 第二階段要傳的影片。沒有分批就是全部；有分批時，都不符合的要不要傳看 rest。 */
+const batched = settings => settings.batches.length && !settings.rest ? ` AND ${batchOf(settings)} < ${settings.batches.length}` : '';
+export const chosen = settings => `(${included(settings)}${batched(settings)})`;
+/** 和 chosen 相同，但不管合集有沒有勾選，用來算每個合集勾選後會傳幾支。 */
+export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
+
+/** 第一階段還沒存、下載網址也還在的影片，不篩選；試太多次的不算。 */
+export const unsaved = `FROM downloadstarry_sync_videos v
+    JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId AND l.link != ''
+    LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
+  WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND COALESCE(f.fileId, '') = '' AND COALESCE(f.tries, 0) < ${TRIES}`;
+
+/** 同一時間只有一個執行在處理這個帳號。 */
+async function claim(env, id, lease, now = Date.now()) {
+  const {results} = await withDb(env, db => db.prepare('UPDATE downloadstarry_sync_sources SET leaseUntil = ? WHERE id = ? AND leaseUntil < ? RETURNING *').bind(now + lease, id, now).all());
+  return results[0];
+}
+
+/** budget 是開始處理下一步的期限；正在上傳的那一支會做完。upload 為 false 時只讀清單。 */
+export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, only = '', upload = true} = {}) {
+  const deadline = Date.now() + budget;
+  const [,, {results}] = await withDb(env, db => db.batch([
+    db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
+    db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
+    db.prepare('SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY s.createdAt'),
+  ]));
+  if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
+  // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
+  let round = results.filter(({id}) => !only || id === only);
+  do {
+    const again = [];
+    for (const [index, {id, changing}] of round.entries()) {
+      const now = Date.now(), share = now + (deadline - now) / (round.length - index);
+      const row = await claim(env, id, lease);
+      if (!row) continue;
+      if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
+      const run = new Run(env, ctx, row, share);
+      await run.start(upload);
+      if (run.late) again.push({id, changing});
+    }
+    round = again;
+  } while (round.length && deadline - Date.now() > MINUTE / 2);
+}
+
+/** 名稱轉成繁體；影音服務暫時連不上時先用原名。 */
+export async function toTraditional(env, texts) {
+  try {
+    const response = await callContainer(new Request(`${ORIGIN}/api/convert`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({texts})}), env);
+    const {texts: converted} = await response.json();
+    if (response.ok && converted.length === texts.length) return converted;
+  } catch (error) { console.error('names not converted', error); }
+  return texts;
+}
+
+/** 貼連結付費抓過的影片也存進雲端硬碟（資料夾「繁星捕手」）：以後再貼同一支，或要傳到其他平台，都不必再付費。 */
+async function savePastes(env, ctx, deadline) {
+  for (let paste; Date.now() < deadline && (paste = await nextPaste(env));) {
+    const {sourceId, videoId, link, draft} = paste, run = new Run(env, ctx, {id: sourceId, settings: '{}', state: '{"pauses": {}}'}, deadline);
+    if (!await run.driveReady()) return;
+    try {
+      const source = await run.download(await run.look(link)), result = await run.send('gdrive', {...run.request({}, draft, []), key: videoId}, source);
+      if (result.type !== 'done') throw failure(result.error, {restarting: Boolean(result.code)}); // 空間、授權或額度的問題，不算這支影片失敗
+      await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft, home: HOME});
+    } catch (error) {
+      if (!error.expected) console.error('pasted video not saved', videoId, error);
+      if (!error.restarting) await missBackup(env, sourceId, videoId);
+    }
+  }
+}
+
+class Run {
+  constructor(env, ctx, row, deadline) {
+    Object.assign(this, {env, ctx, row, deadline, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
+  }
+
+  sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
+  /** 整個帳號讀完以後，再讀清單都算是檢查有沒有新影片。 */
+  pay(kind) {
+    this.paid = true;
+    this.state.spent = (this.state.spent || 0) + 1;
+    return payer(this.env, this.key, this.state.listed ? 'check' : kind, this.id);
+  }
+  /** 目前選的 YouTube 頻道已經比對過有哪些影片。matched 是比對過的頻道；true 是主要頻道。 */
+  get matched() { return this.state.matched === (this.settings.youtubeChannel || true); }
+  /** 同步要用的 YouTube 頻道，沒有指定就是主要頻道。 */
+  get channel() { return {channel: this.settings.youtubeChannel}; }
+  /** 記下影片傳到哪個頻道：以後換了頻道，還是找得到原本的影片。主要頻道不記。 */
+  get where() { return this.settings.youtubeChannel ? this.channel : {}; }
+  get late() { return Date.now() >= this.deadline; }
+  /** 出問題而停下來的階段：read 讀清單、backup 第一階段、upload 第二階段，互不影響。 */
+  stuck(stage) { return this.state.stuck?.[stage]?.until > Date.now(); }
+  stop(stage, wait, reason) { (this.state.stuck ||= {})[stage] = {until: Date.now() + wait, reason}; }
+
+  /** 做一個階段。失敗時記下原因，過一陣子自動再試。 */
+  async attempt(stage, run) {
+    if (this.stuck(stage)) return;
+    try { await run(); } catch (error) {
+      const known = error instanceof tikhub.TikhubError || error.expected;
+      if (!known) console.error('sync failed', stage, error);
+      this.stop(stage, error.wait || (known && [401, 402, 403].includes(error.status) ? 6 * HOUR : 20 * MINUTE), known ? error.message : '同步時發生問題，稍後會自動再試');
+    }
+  }
+
+  /** 使用者可能在途中改設定、關掉這個階段，或刪除帳號。 */
+  async refresh(stage) {
+    const row = await this.sql('SELECT settings FROM downloadstarry_sync_sources WHERE id = ?', this.id).first();
+    if (row) this.settings = settingsOf(row.settings);
+    return Boolean(row && this.settings[stage]);
+  }
+
+  async start(upload) {
+    const {backup, publish} = this.settings;
+    if (backup || publish) await this.attempt('read', () => this.readLists());
+    // 讀清單出問題時（例如 TikHub 餘額不足），已經讀到的影片照樣處理。
+    if (upload && this.state.indexed && (!this.state.phase || this.stuck('read'))) {
+      this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
+      await this.attempt('upload', async () => {
+        await this.recover();
+        if (publish) await this.publishAll();
+      });
+      if (backup) await this.attempt('backup', () => this.backUp());
+    }
+    delete this.state.now;
+    await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), this.id).run();
+    if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
+  }
+
+  saveState() { return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
+
+  /** 設定頁顯示的「現在在做什麼」。 */
+  show(now) {
+    this.state.now = now;
+    return this.sql("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.now', json(?)) WHERE id = ?", JSON.stringify(now), this.id).run();
+  }
+
+  // ---------- 1. 讀清單 ----------
+
+  /** 讀清單要付費：第一次在加入帳號時同意過，之後要擁有者按下檢查（nextAt 是 0）或開啟自動檢查。 */
+  async readLists() {
+    const {state, settings, row} = this;
+    if (!state.phase) {
+      const unlisted = settings.lists && (!state.indexed || settings.listsAgreed > (state.listedAt || 0)); // 剛加入，或後來才同意付費讀合集
+      const unfinished = !state.indexed || !state.listed || unlisted; // 還沒有從頭到尾讀過一次
+      if (!unfinished && row.nextAt && !(settings.backup && settings.checkHours && row.nextAt <= Date.now())) return;
+      // 之後的檢查先看帳號最新的影片：先讀合集的話，會分不出帳號裡還有哪些是新的。上次查到上限的，從那裡接著讀。
+      Object.assign(state, state.rest || {phase: unlisted ? 'collections' : 'all', buffer: '', pages: 0}, {spent: 0, limit: unfinished ? 0 : CHECK_LIMIT});
+    }
+    this.key = await this.env.PLATFORMS.tikhubKey();
+    if (!this.key) throw new tikhub.TikhubError(401, '還沒有設定 TikHub 金鑰');
+    const steps = {collections: this.readCollections, walk: this.readCollectionPage, all: this.readAccountPage};
+    // 每一頁都要付費，所以兩個階段都關掉時馬上停。
+    while (state.phase && !this.late && (await this.refresh('backup') || this.settings.publish)) {
+      if (state.limit && state.spent >= state.limit) { // 擁有者同意的金額到這裡為止，其餘的下次檢查再讀
+        const {phase, buffer, pages, queue, pass, found} = state;
+        Object.assign(state, {rest: {phase, buffer, pages, queue, pass, found}, phase: '', buffer: '', pages: 0, queue: undefined, pass: undefined, found: undefined});
+        break;
+      }
+      await steps[state.phase].call(this);
+      if (!state.phase && state.rest) Object.assign(state, {rest: undefined, phase: 'all', buffer: '', pages: 0}); // 接著讀完了，再看有沒有更新的影片
+      await this.saveState();
+    }
+    if (state.phase) return;
+    state.indexed = true;
+    const now = Date.now();
+    await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, checkedAt = ?, nextAt = ? WHERE id = ?', JSON.stringify(state), now, nextCheck(this.settings, now), this.id).run();
+  }
+
+  async readCollections() {
+    Object.assign(this.state, {listedAt: Date.now(), relist: undefined});
+    const found = await tikhub.collections(this.pay('lists'), this.row.username);
+    const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
+    const known = new Map(results.map(list => [list.listId, list]));
+    if (found.length) {
+      const names = await toTraditional(this.env, found.map(({topic}) => topic)); // 暫時轉不了的，下次檢查會更新
+      await this.env.STARRY_ID_DB.batch(found.map(({id, topic, type, total}, position) => this.sql(`
+        INSERT INTO downloadstarry_sync_lists (sourceId, listId, topic, topicType, name, total, position) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(sourceId, listId) DO UPDATE SET topic = excluded.topic, name = excluded.name, total = excluded.total, position = excluded.position
+      `, this.id, id, topic, type, names[position], total, position)));
+      // 第一次讀清單不算新的；之後對方多開了合集就通知使用者。
+      const added = known.size ? names.filter((_name, position) => !known.has(found[position].id)).map(name => listTitle(this.settings, {name})) : [];
+      if (added.length) {
+        this.state.news = [...this.state.news || [], ...added.map(title => ({title, at: Date.now()}))].slice(-10);
+        this.ctx.waitUntil(notify(this.env, 's.userId = ?', this.row.userId, {
+          title: `繁星捕手｜「${this.row.name}」有新的播放清單`, body: `${added.join('、')}。影片會自動放進去，不必設定。`.slice(0, 700), url: '/accounts',
+        }).catch(error => console.error('new list not announced', error)));
+      }
+    }
+    // 只重讀數量有變的合集；seen 是上次讀完時的數量。
+    this.state.queue = found.filter(({id, total}) => total !== (known.get(id)?.seen || 0))
+      .map(list => ({...list, buffer: '', tail: known.get(list.id)?.cursor || '', mode: known.get(list.id)?.seen ? 'check' : 'full', pages: 0}));
+    this.state.phase = 'walk';
+  }
+
+  async readCollectionPage() {
+    const item = this.state.queue[0];
+    if (!item) {
+      Object.assign(this.state, {phase: this.state.indexed ? '' : 'all', buffer: '', pages: 0, queue: undefined, arranged: undefined});
+      return;
+    }
+    let page;
+    try { page = await tikhub.collectionPage(this.pay('lists'), this.row, item, item.buffer); } catch (error) {
+      item.fails = (item.fails || 0) + 1;
+      if (tikhub.isAccountError(error) || item.fails < TRIES) throw error;
+      this.state.queue.shift(); // 這個合集一直讀不到，先讀其他的，下次檢查再試
+      return;
+    }
+    const {videos, next} = page;
+    await this.keepLinks(videos);
+    const added = (await this.addVideos(videos, item.id)).length;
+    const last = item.buffer;
+    let more = next && next !== last && ++item.pages < 200 ? next : '';
+    if (item.mode === 'check') {
+      // 新影片排在最前面：讀到沒有新的為止。排在最後面：從上次讀到的地方接著讀。
+      if (added) item.mode = 'head';
+      else {
+        item.mode = 'full';
+        more = item.tail || more;
+      }
+    }
+    if (item.mode === 'head' && added < videos.length) more = '';
+    if (more) {
+      item.buffer = more;
+      return;
+    }
+    await this.sql('UPDATE downloadstarry_sync_lists SET seen = ?, cursor = CASE WHEN ? THEN ? ELSE cursor END WHERE sourceId = ? AND listId = ?',
+      item.total, Number(item.mode === 'full'), last, this.id, item.id).run();
+    this.state.queue.shift();
+  }
+
+  async readAccountPage() {
+    const {state} = this, buffer = state.buffer || '', whole = !state.listed;
+    const {videos, next, total} = await tikhub.accountPage(this.pay('videos'), this.row, buffer);
+    if (!videos.length && !buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
+    if (!buffer) state.pass = {read: 0, total, empty: 0, top: videos.map(({id}) => id), last: []};
+    const pass = state.pass ||= {read: 0, total, empty: 0, top: [], last: []};
+    // 讀到一半偶爾會拿到空的回應，再試幾次才當作讀完。
+    if (!videos.length && whole && !(pass.total && pass.read >= pass.total) && ++pass.empty < TRIES) return;
+    await this.keepLinks(videos);
+    const added = await this.addVideos(videos);
+    if (added.length) this.state.found = true;
+    // 每一頁都要付費：整頁都是上一頁或第一頁的影片，表示翻頁在原地打轉。
+    const again = buffer && videos.every(({id}) => pass.last.includes(id) || pass.top.includes(id));
+    // 置頂的舊影片會排在新影片前面，所以看最後一支：它已經認得，後面就都是舊的。
+    if (videos.length && next && next !== buffer && !again && ++state.pages < 1000 && (whole || added.includes(videos.at(-1).id))) {
+      Object.assign(pass, {read: pass.read + videos.length, empty: 0, last: videos.map(({id}) => id)});
+      state.buffer = next;
+      return;
+    }
+    state.listed = true;
+    // 沒有新影片時不重讀合集，省下查詢費；舊影片改放合集的情況很少，每週看一次就好。
+    const lists = this.settings.lists && (this.state.found || this.state.relist || !(this.state.listedAt > Date.now() - 7 * DAY));
+    Object.assign(state, {phase: !whole && lists ? 'collections' : '', buffer: '', pages: 0, found: undefined, pass: undefined});
+  }
+
+  /** 回傳這一頁第一次看到的影片編號（listId 有值時，指第一次出現在這個合集）。 */
+  async addVideos(videos, listId = '') {
+    if (!videos.length) return [];
+    const db = this.env.STARRY_ID_DB, now = Date.now();
+    const added = await db.batch(videos.map(video => this.sql(`
+      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
+    `, this.id, video.id, video.nonce, video.title, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)));
+    // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
+    const named = videos.filter(video => video.name);
+    if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
+    if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
+    const joined = await db.batch(videos.map(video => this.sql(`
+      INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
+    `, this.id, listId, video.id)));
+    const fresh = joined.flatMap(({results}) => results.map(row => row.videoId));
+    // 已經上傳的影片後來才放進合集：重新排入，只補播放清單。
+    if (fresh.length && this.state.indexed) {
+      await db.batch(fresh.map(id => this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND videoId = ? AND status = 'done'", this.id, id)));
+    }
+    return fresh;
+  }
+
+  /** 排程在同一秒發布的影片不只一支：這些時間不能單獨用來認影片，還要比對標題。 */
+  async sharedTimes() {
+    this.shared ||= new Set((await this.sql('SELECT publishedAt FROM downloadstarry_sync_videos WHERE sourceId = ? GROUP BY publishedAt HAVING COUNT(*) > 1', this.id).all()).results.map(row => row.publishedAt));
+    return this.shared;
+  }
+
+  // ---------- 2. 第二階段：傳到各平台 ----------
+
+  /** 認出之前手動上傳過的影片，避免重複上傳。換了頻道就重新比對，中途換也一樣。 */
+  async matchYouTube() {
+    const channel = this.settings.youtubeChannel;
+    if (!this.matched && this.state.matching?.channel !== channel) {
+      // 在原本的頻道認出來的影片，新頻道不一定有。
+      await this.sql(`UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.youtube'), nextAt = 0, status = CASE status WHEN 'done' THEN 'waiting' ELSE status END
+        WHERE sourceId = ? AND json_extract(done, '$.youtube.before')`, this.id).run();
+      Object.assign(this.state, {matching: {channel, page: '', pages: 0}, titles: {}, matched: undefined});
+    }
+    while (!this.matched && !this.late) {
+      const {matching} = this.state;
+      const {items, next} = await this.env.YOUTUBE.listUploads({pageToken: matching.page, channel});
+      const found = items.map(item => ({...item, time: publishedIn(item.description)}));
+      const shared = await this.sharedTimes();
+      const timed = found.filter(({time}) => time && !shared.has(time));
+      if (timed.length) {
+        await this.env.STARRY_ID_DB.batch(timed.map(({id, time}) => this.sql(`
+          UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.youtube', json(?)) WHERE sourceId = ? AND publishedAt = ? AND json_extract(done, '$.youtube') IS NULL
+        `, JSON.stringify({id, lists: [], before: true, ...(channel && {channel})}), this.id, time)));
+      }
+      // 更早以前上傳的說明裡沒有發布時間，處理到同名影片時再比對。
+      Object.assign(this.state.titles, Object.fromEntries(found.filter(({time, title}) => (!time || shared.has(time)) && plain(title).length > 3).map(({id, title}) => [plain(title), id])));
+      Object.assign(matching, {page: next, pages: matching.pages + 1});
+      if (!next || matching.pages >= 100 || Object.keys(this.state.titles).length > 1000) Object.assign(this.state, {matched: channel || true, matching: undefined});
+      await this.saveState();
+    }
+  }
+
+  async publishAll() {
+    if (this.state.connectedAt > Date.now() - HOUR && !await this.next()) return;
+    await this.connect();
+    const youtube = this.targets.includes('youtube');
+    if (youtube) await this.matchYouTube();
+    while (!this.late && !this.stuck('upload') && await this.refresh('publish') && (this.matched || !youtube)) {
+      const video = await this.next();
+      if (!video) break;
+      await this.process(video);
+      await this.saveState();
+    }
+  }
+
+  /** 上一次執行到一半被中斷的影片。 */
+  async recover() {
+    const {results} = await this.sql("SELECT videoId, done FROM downloadstarry_sync_videos WHERE sourceId = ? AND status = 'working'", this.id).all();
+    for (const {videoId, done} of results) {
+      const states = JSON.parse(done);
+      for (const [name, state] of Object.entries(states)) {
+        if (state.sending && name !== 'youtube') states[name] = {error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現，沒有再按重試`, final: true};
+      }
+      await this.sql("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0, done = ? WHERE sourceId = ? AND videoId = ?", JSON.stringify(states), this.id, videoId).run();
+    }
+  }
+
+  async connect() {
+    const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(this.channel), this.env.PLATFORMS.status()]);
+    if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
+    this.playlists = youtube.playlists;
+    this.channelName = youtube.channelName;
+    this.mainChannel = others.odysee?.channel;
+    // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
+    // Odysee 一定要先指定頻道：發布會寫進區塊鏈，傳到別的頻道很難收拾。
+    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected
+      : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || this.settings.odyseeChannel));
+    // 之後才連接的平台，補傳已經處理過的影片。
+    const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
+    for (const name of added) {
+      await this.sql(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`, this.id).run();
+    }
+    Object.assign(this.state, {connected: this.targets, connectedAt: Date.now()});
+    if (!this.targets.length) throw failure('選擇的平台都還不能上傳，請先連接平台、選好 Odysee 頻道');
+  }
+
+  /** 新發布的影片優先，而且不受每天上限限制。已經傳過的影片只是補傳到其他平台，也不受限制，YouTube 停下來時照樣補。 */
+  async next(now = Date.now()) {
+    const {perDay, targets} = this.settings, youtube = targets.includes('youtube');
+    const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
+    const again = `(v.uploadedAt > 0${youtube ? " AND json_extract(v.done, '$.youtube.id') IS NOT NULL" : ''})`;
+    // 沒有備份、網址也可能過期的排最後，才不會一直擋住其他影片。
+    return withDb(this.env, db => db.prepare(`
+      SELECT v.* FROM downloadstarry_sync_videos v
+        LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
+        LEFT JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId
+      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${chosen(this.settings)}
+        ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND ${again}` : ''}
+      ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, ${queue(this.settings)} LIMIT 1
+    `).bind(this.id, now, now - DAY).first());
+  }
+
+  // ---------- 3. 第一階段：存到雲端硬碟 ----------
+
+  /** 雲端硬碟現在能不能存。空間太少時先停下來，免得每支影片都白白下載一次。 */
+  async driveReady() {
+    if (!this.settings.backup || this.state.pauses.gdrive) return false;
+    this.drive ||= await this.env.PLATFORMS.driveStatus();
+    if (this.drive.connected && this.drive.free !== null && this.drive.free < ROOM) {
+      this.state.pauses.gdrive = {until: Date.now() + 6 * HOUR, reason: '空間不夠了，請清出空間或升級容量'};
+      return false;
+    }
+    return this.drive.connected;
+  }
+
+  /** 剛失敗的隔一小時再試。 */
+  async unsaved(limit, now = Date.now()) {
+    return (await withDb(this.env, db => db.prepare(`SELECT v.* ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC, v.publishedAt DESC, v.videoId LIMIT ?`).bind(this.id, now - HOUR, limit).all())).results;
+  }
+
+  /** 雲端硬碟照視頻號的合集分資料夾；沒有合集的留在最外層，和微信一樣。搬動不必重新上傳。 */
+  get home() { return {title: homeOf(this.settings), key: `source/${this.id}`}; }
+  /** 用到雲端硬碟之前先準備好這個帳號的資料夾；換了名稱就跟著改。好幾支同時存時一個一個來。 */
+  openHome() {
+    const open = async () => {
+      const {home} = this, saved = this.state.folder;
+      if (saved?.key === home.key && saved.home === home.title) return;
+      const {folder, old} = await openHome(this.env, home, saved);
+      this.state.folder = folder;
+      if (old) this.state.untidy = true; // 以前用名稱認資料夾，可能散在好幾個地方
+    };
+    this.opening = (this.opening || Promise.resolve()).catch(() => {}).then(open);
+    return this.opening;
+  }
+  /** 散在別的資料夾裡的影片與封面搬回來。 */
+  async tidy() {
+    const [{results: files}, {results: lists}] = await this.env.STARRY_ID_DB.batch([
+      this.sql("SELECT videoId, fileId, coverId FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != ''", this.id),
+      this.sql(`SELECT m.videoId, l.listId, l.name AS title FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+        WHERE m.sourceId = ? ORDER BY l.position`, this.id),
+    ]);
+    const belongs = Map.groupBy(lists, ({videoId}) => videoId);
+    const moved = ({videoId}, list) => this.sql("UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.gdrive.lists', json(?)) WHERE sourceId = ? AND videoId = ? AND json_extract(done, '$.gdrive.id') IS NOT NULL",
+      JSON.stringify(list ? [list.listId] : []), this.id, videoId).run();
+    if (await tidyHome(this.env, this.home, files.map(file => ({...file, lists: belongs.get(file.videoId) || []})), moved, () => this.late)) delete this.state.untidy;
+  }
+
+  async shelve(video, done) {
+    const {results} = await this.sql(`
+      SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
+      WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
+    `, this.id, video.videoId).all();
+    const left = results.filter(({listId}) => !done.gdrive.lists?.includes(listId));
+    if (left.length) await this.openHome();
+    for (const list of left) {
+      await fileInDrive(this.env, done.gdrive.id, list, this.home);
+      done.gdrive.lists = [...done.gdrive.lists || [], list.listId];
+    }
+    if (left.length) await this.update(video, {done: JSON.stringify(done)});
+  }
+
+  /** 還沒照合集放好的檔案：以前存在最外層的，或後來才加進合集的。全部放好後，下次讀完合集才再看一次。 */
+  async arrange() {
+    const {results: videos} = await this.sql(`
+      SELECT v.* FROM downloadstarry_sync_videos v JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId AND f.fileId != ''
+      WHERE v.sourceId = ? AND json_extract(v.done, '$.gdrive.id') IS NOT NULL AND EXISTS (
+        SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId
+          AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.gdrive.lists') WHERE value = m.listId))
+      ORDER BY v.publishedAt DESC LIMIT ${SHELF}
+    `, this.id).all();
+    if (!videos.length) this.state.arranged = true;
+    const lane = async () => {
+      for (let video; !this.late && (video = videos.shift());) {
+        try { await this.shelve(video, JSON.parse(video.done)); } catch (error) {
+          if (error.status === 404) await forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
+          else {
+            console.error('not filed in its folder', video.videoId, error.message);
+            videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({length: LANES}, lane));
+  }
+
+  /** 趁下載網址還能用，把全部影片存進雲端硬碟。不算在每天的上傳數量裡，也不影響影片的狀態。 */
+  async backUp() {
+    const taken = new Set();
+    if (this.state.folder && await this.driveReady()) {
+      await this.openHome();
+      if (this.state.untidy) await this.tidy().catch(error => console.error('folders not tidied', error.message)); // 下一輪再繼續
+    }
+    if (!this.state.arranged && await this.driveReady()) await this.arrange();
+    let videos = await this.unsaved(200), fails = 0;
+    if (!videos.length || !await this.driveReady()) return;
+    await this.openHome();
+    const pick = async () => {
+      if (!videos.length) videos = (await this.unsaved(200)).filter(({videoId}) => !taken.has(videoId)); // 另一邊可能正在處理
+      const video = videos.shift();
+      if (video) taken.add(video.videoId);
+      return video;
+    };
+    const lane = async () => {
+      while (!this.late && !this.stuck('backup') && !this.state.pauses.gdrive && await this.refresh('backup')) {
+        const video = await pick();
+        if (!video) return;
+        try {
+          await this.backUpOne(video);
+          fails = 0;
+        } catch (error) {
+          if (error.restarting) return this.stop('backup', MINUTE, error.message);
+          if (!error.expected) console.error('backup failed', video.videoId, error);
+          await missBackup(this.env, this.id, video.videoId);
+          if (error.gone) continue; // 網址過期是那支影片自己的問題，不必停下來
+          fails += 1;
+          if (fails >= TRIES) this.stop('backup', 30 * MINUTE, `連續 ${TRIES} 支影片失敗，先停下來等一下：${error.expected ? error.message : '儲存時發生問題'}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({length: LANES}, lane));
+  }
+
+  async backUpOne(video) {
+    const found = await this.readLink(video), done = JSON.parse(video.done);
+    await this.show({kind: 'backup', title: found.draft.title || video.title});
+    await this.store(video, found.draft, await this.download(found, Boolean(done.gdrive?.id)), done);
+  }
+
+  /** 把下載好的影片與封面存進雲端硬碟，並記下上傳到其他平台時要用的資料。空間、授權或額度的問題會暫停第一階段，不算這支影片失敗。 */
+  async store(video, draft, source, done) {
+    await this.openHome();
+    if (!done.gdrive?.id) {
+      const body = {...this.request(video, draft, []), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
+      this.settle('gdrive', result, done, body, []);
+      if (!done.gdrive) return;
+      if (!done.gdrive.id) throw failure(result.error);
+      await this.update(video, {title: draft.title || video.title, done: JSON.stringify(done)});
+    }
+    await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, home: this.home});
+    await this.shelve(video, done).catch(error => {
+      console.error('not filed in its folder', video.videoId, error.message);
+      this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾
+    });
+  }
+
+  // ---------- 共用 ----------
+
+  container(path, body, method = 'POST') {
+    return callContainer(new Request(ORIGIN + path, method === 'GET' ? {} : {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}), this.env);
+  }
+
+  update(video, fields) {
+    Object.assign(video, fields);
+    const names = Object.keys(fields);
+    return this.sql(`UPDATE downloadstarry_sync_videos SET ${names.map(name => `${name} = ?`).join(', ')}, updatedAt = ? WHERE sourceId = ? AND videoId = ?`,
+      ...names.map(name => fields[name]), Date.now(), this.id, video.videoId).run();
+  }
+
+  /** 這支影片要放進哪些播放清單。 */
+  async listsOf(video) {
+    if (!this.settings.lists) return [];
+    return (await this.sql(`
+      SELECT l.* FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
+      WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position
+    `, this.id, video.videoId).all()).results;
+  }
+
+  async process(video) {
+    const done = JSON.parse(video.done), lists = await this.listsOf(video);
+
+    if (done.youtube?.sending) {
+      const id = await this.findUpload(video), tries = (done.youtube.tries || 0) + 1;
+      done.youtube = id ? {id, url: `https://youtu.be/${id}`, lists: [], ...this.where} : {error: '上傳一直中斷', tries, final: tries >= TRIES};
+    }
+    const open = name => !done[name] || done[name].sending || (done[name].error && !done[name].final);
+    const wanted = this.targets.filter(name => open(name) && !this.state.pauses[name]);
+    try {
+      if (wanted.length) {
+        await this.upload(video, done, wanted, lists);
+        if (wanted.some(name => done[name] && !done[name].error && !done[name].sending)) this.stumbles = 0;
+      }
+      if (this.unfit(video)) return;
+      await this.file(video, done, lists);
+    } catch (error) {
+      if (error.restarting) {
+        await this.update(video, {status: 'waiting', done: JSON.stringify(done)});
+        return this.stop('upload', MINUTE, error.message);
+      }
+      const tries = video.tries + 1;
+      if (!error.expected) console.error('sync video failed', video.videoId, error);
+      await this.update(video, {
+        status: tries >= TRIES ? 'failed' : 'waiting', tries, error: error.expected ? error.message : '處理時發生問題', done: JSON.stringify(done), nextAt: Date.now() + 30 * MINUTE * 2 ** tries,
+      });
+      return this.stumble(video.error);
+    }
+
+    const left = this.targets.filter(open);
+    const problems = Object.entries(done).filter(([name, state]) => state.error && this.targets.includes(name)).map(([name, state]) => `${LABELS[name]}：${state.error}`);
+    // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單。
+    const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
+      && lists.some(({listId}) => !done[name].lists?.includes(listId)));
+    const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), 0);
+    const again = left.length || unfiled.length;
+    await this.update(video, {
+      status: again ? 'waiting' : problems.length ? 'failed' : 'done', error: problems.join('；'), done: JSON.stringify(done),
+      nextAt: again ? until || Date.now() + (done.youtube?.sending ? 10 : 30) * MINUTE : 0,
+    });
+    // 每個平台都失敗，而且不是額度或授權的問題（那些會另外暫停）。
+    if (wanted.length && wanted.every(name => done[name]?.error || done[name]?.sending)) this.stumble(video.error || '上傳中斷');
+  }
+
+  /** 連續失敗通常是哪裡壞了，不是影片的問題：停下來等。 */
+  stumble(message) {
+    this.stumbles = (this.stumbles || 0) + 1;
+    if (this.stumbles >= TRIES) this.stop('upload', 3 * HOUR, `連續 ${TRIES} 支影片失敗，先停下來等一下：${message}`);
+  }
+
+  async keepLinks(videos) {
+    const kept = videos.map(({id, raw}) => ({id, data: JSON.stringify(raw)})).filter(({data}) => data.length < 500000);
+    if (kept.length) {
+      await withDb(this.env, db => db.batch(kept.map(({id, data}) => db.prepare(`
+        INSERT INTO downloadstarry_sync_raw (sourceId, videoId, data, savedAt) VALUES (?, ?, ?, ?)
+        ON CONFLICT(sourceId, videoId) DO UPDATE SET data = excluded.data, savedAt = excluded.savedAt
+      `).bind(this.id, id, data, Date.now()))));
+    }
+    const found = videos.filter(({link}) => link);
+    if (!found.length) return;
+    await this.env.STARRY_ID_DB.batch(found.map(({id, link}) => this.sql(`
+      INSERT INTO downloadstarry_sync_links (sourceId, videoId, link, linkAt) VALUES (?, ?, ?, ?)
+      ON CONFLICT(sourceId, videoId) DO UPDATE SET link = excluded.link, linkAt = excluded.linkAt
+    `, this.id, id, link, Date.now())));
+  }
+
+  /** 影片資料與下載網址，來自讀清單時附上的網址。失效了就是失效了，不再付費查詢。 */
+  async readLink(video) {
+    const {link} = await this.sql('SELECT link FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first() || {};
+    const {duration, ...found} = await this.look(link);
+    if (!video.duration && duration) await this.update(video, {duration: Math.round(duration)});
+    return found;
+  }
+
+  async look(link) {
+    if (!link) throw failure(GONE, {gone: true});
+    const response = await this.container('/api/info', {url: link}), info = await response.json();
+    if (!response.ok) throw /過期/.test(info.error) ? failure(GONE, {gone: true}) : failure(info.error || '無法解析影片', {restarting: info.code === 'STARTING'});
+    return {link, draft: info.youtube, thumbnail: info.thumbnail, duration: info.duration};
+  }
+
+  /** 清單沒有寫長度的影片，下載前才量得到。 */
+  unfit({duration}) { return duration > 0 && (duration <= this.settings.skipSeconds || this.settings.maxSeconds > 0 && duration >= this.settings.maxSeconds); }
+
+  /** 從微信下載到容器，再由各平台分段讀取。coverOnly 是硬碟裡已經有影片，只差封面。 */
+  async download({link, thumbnail}, coverOnly = false) {
+    let video = null;
+    if (!coverOnly) {
+      const job = await this.job({url: link, kind: 'video', wait_minutes: 3});
+      if (job.status !== 'finished') throw failure(job.error || '下載失敗', {restarting: job.restarting});
+      video = await openVideo(this.env, job.id);
+      if (video.response) throw failure('下載的影片不見了，稍後會自動再試', {restarting: true});
+    }
+    const image = thumbnail && await this.job({url: link, kind: 'youtube-cover'}).catch(() => null);
+    return {video, cover: image?.status === 'finished' ? await readCover(this.env, image.id) : null};
+  }
+
+  /** 上傳時要填的資料，欄位和 POST /api/publish 相同。 */
+  request(video, draft, lists) {
+    const {privacy} = this.settings;
+    return {
+      title: draft.title, description: [draft.caption, draft.notes].filter(Boolean).join('\n\n'), tags: draft.tags, recordingDate: draft.recording_date,
+      privacy, patience: 5 * MINUTE, playlists: lists.map(list => ({title: listTitle(this.settings, list), privacy})),
+    };
+  }
+
+  /** 把一個平台的結果記進 done；額度或授權的問題改成暫停那個平台。 */
+  settle(name, result, done, {privacy}, lists, tries = 0) {
+    if (result.type === 'done') {
+      done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name === 'youtube' && this.where), ...(result.playlistNote && {note: result.playlistNote})};
+    } else if (result.code === 'check') {
+      // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。
+      done[name] = name === 'youtube' ? {sending: Date.now(), tries} : {error: result.error, final: true};
+    } else if (result.code) {
+      const until = result.code === 'limit' ? name === 'youtube' ? nextQuotaReset() : Date.now() + 3 * HOUR : Date.now() + 6 * HOUR;
+      this.state.pauses[name] = {until, reason: result.error};
+      delete done[name];
+    } else {
+      done[name] = {error: result.error, tries: tries + 1, ...(tries + 1 >= TRIES && {final: true})};
+    }
+  }
+
+  async upload(video, done, wanted, lists) {
+    const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
+    if (this.unfit(video)) return;
+    const {draft} = found;
+    await this.update(video, {title: draft.title || video.title, status: 'working'});
+    // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。
+    const names = [draft.title, draft.guessed_title].filter(Boolean);
+    const same = wanted.includes('youtube') && names.map(plain).find(name => this.state.titles?.[name]);
+    if (same) {
+      const id = this.state.titles[same];
+      done.youtube = {id, url: `https://youtu.be/${id}`, lists: [], before: true, ...this.where};
+      delete this.state.titles[same]; // 同名的影片可能有好幾支，一個只對應一次
+    }
+    for (const name of await this.uploadedByHand(video.publishedAt, names)) done[name] ||= {before: true};
+    wanted = wanted.filter(name => !done[name] || done[name].error);
+    if (!wanted.length) return;
+
+    const source = copy || await this.download(found), body = this.request(video, draft, lists);
+    if (copy === false) delete done.gdrive; // 擁有者從硬碟刪掉了，不再存一次
+    // 還沒存到雲端硬碟的，趁這次下載先存。存不成不影響上傳，第一階段之後會再試。
+    else if (!copy && await this.driveReady()) await this.store(video, draft, source, done).catch(error => console.error('backup failed', video.videoId, error));
+    const tries = Object.fromEntries(wanted.map(name => [name, done[name]?.tries || 0]));
+    for (const name of wanted) done[name] = {sending: Date.now(), tries: tries[name]};
+    await this.update(video, {done: JSON.stringify(done)});
+    const now = {kind: 'upload', title: video.title, platforms: Object.fromEntries(wanted.map(name => [name, 'working']))};
+    await this.show(now);
+    await Promise.all(wanted.map(async name => {
+      // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
+      const result = await this.send(name, {...body, ...(name === 'youtube' && {channelId: this.settings.youtubeChannel}), ...(name === 'odysee' && {channelId: this.settings.odyseeChannel, ...(body.privacy !== 'public' && {playlists: []})})}, source);
+      this.settle(name, result, done, body, lists, tries[name]);
+      now.platforms[name] = result.type === 'done' ? 'done' : 'failed';
+      await this.show(now);
+    }));
+    if (wanted.some(name => done[name]?.id)) await this.update(video, {uploadedAt: video.uploadedAt || Date.now(), done: JSON.stringify(done)});
+  }
+
+  async job(request) {
+    let response = await this.container('/api/jobs', request);
+    let job = await response.json();
+    for (const until = Date.now() + 6 * MINUTE; response.ok && !['finished', 'error', 'cancelled'].includes(job.status); job = await response.json()) {
+      if (Date.now() > until) return {status: 'error', error: '下載太久，稍後會自動再試'};
+      await pause(this.env.POLL_MS || 2000);
+      response = await this.container(`/api/jobs/${job.id}`, null, 'GET');
+    }
+    // 找不到剛剛的工作，也是因為重新啟動。
+    return response.ok ? job : {status: 'error', error: job.error, restarting: job.code === 'STARTING' || response.status === 404};
+  }
+
+  /** 使用和網頁「一鍵上傳」相同的上傳程式，讀到最後一行就是結果。source 是 {video, cover}。 */
+  async send(name, body, source) {
+    try {
+      const response = name === 'youtube' ? await sendToYouTube(this.env, this.ctx, body, source) : await publishFrom(this.env, this.ctx, name, body, source);
+      const text = await response.text();
+      const last = JSON.parse(text.trim().split('\n').at(-1));
+      return last.type ? last : {type: 'error', error: last.error || `${LABELS[name]}上傳失敗`};
+    } catch (error) {
+      if (error.status) return {type: 'error', error: error.message, code: error.code};
+      console.error('sync upload failed', name, error);
+      return {type: 'error', error: `上傳到${LABELS[name]}時中斷了，請先確認影片是否已出現`, code: 'check'};
+    }
+  }
+
+  async findUpload({publishedAt, title}) {
+    const shared = (await this.sharedTimes()).has(publishedAt);
+    for (let page = 0, pageToken = ''; page < 2; page++) {
+      const {items, next} = await this.env.YOUTUBE.listUploads({pageToken, ...this.channel});
+      const found = items.find(item => publishedIn(item.description) === publishedAt && (!shared || plain(item.title) === plain(title)));
+      if (found || !next) return found?.id;
+      pageToken = next;
+    }
+  }
+
+  /** 使用者用「一鍵上傳」傳過同一支影片的平台。同名的影片不少，所以用發布時間比對。 */
+  async uploadedByHand(publishedAt, titles) {
+    if (!publishedAt) return [];
+    this.byHand ||= (await this.sql(`
+      SELECT h.quality, d.publishedAt, d.title FROM downloadstarry_history h JOIN downloadstarry_video_details d ON d.userId = h.userId AND d.url = h.url
+      WHERE h.userId = ? AND h.type = 'upload'
+    `, this.row.userId).all()).results;
+    const shared = (await this.sharedTimes()).has(publishedAt);
+    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || titles.some(title => plain(item.title).includes(plain(title))))).flatMap(({quality}) => quality.split('、'));
+    // 一鍵上傳用的是另一個頻道時，同步專用的頻道還是要有這支影片。
+    const labels = {...LABELS, youtube: channelLabel(this.settings.youtubeChannel, this.channelName)};
+    return ALL.filter(name => names.includes(labels[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
+  }
+
+  // ---------- 播放清單 ----------
+
+  async file(video, done, lists) {
+    for (const list of lists) {
+      const playlist = {title: listTitle(this.settings, list), privacy: this.settings.privacy};
+      for (const name of this.targets) {
+        const state = done[name];
+        if (!state?.id || state.lists?.includes(list.listId) || this.state.pauses[name]) continue;
+        try {
+          if (name === 'youtube') await this.fileYouTube(list, playlist, state, video);
+          else if (state.note && !REFILE.includes(name)) continue; // 上傳時已經試過，平台不接受
+          else await addToPlaylist(this.env, name, state.id, playlist, this.settings.privacy, {channelId: this.settings.odyseeChannel});
+          state.lists = [...state.lists || [], list.listId];
+          if (REFILE.includes(name)) delete state.note;
+        } catch (error) {
+          console.error('sync playlist failed', name, error);
+          if (REFILE.includes(name) && !this.state.pauses[name]) state.filing = (state.filing || 0) + 1;
+          state.note = `沒有加入播放清單「${playlist.title}」`;
+        }
+      }
+    }
+  }
+
+  async fileYouTube(list, playlist, state, video) {
+    let id = this.playlists.some(item => item.id === list.youtubeId) ? list.youtubeId : this.playlists.find(item => plain(item.title) === plain(playlist.title))?.id;
+    const refuse = result => {
+      if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
+      throw new Error(result.error);
+    };
+    if (!id) {
+      const made = await this.env.YOUTUBE.createPlaylist({...playlist, ...this.channel});
+      if (!made.ok) refuse(made);
+      id = made.playlist.id;
+      this.playlists.push(made.playlist);
+    }
+    // 名稱在建立後固定下來：之後改前綴，不會再多建一份。
+    if (id !== list.youtubeId) await this.sql('UPDATE downloadstarry_sync_lists SET youtubeId = ?, title = ? WHERE sourceId = ? AND listId = ?', id, playlist.title, this.id, list.listId).run();
+    // 從新到舊補傳時放到最前面，清單裡就會是由舊到新，和微信的合集一樣。
+    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: this.settings.order === 'new' && !video.fresh, once: Boolean(state.before || state.filing), ...this.channel});
+    if (!result.ok) refuse(result);
+  }
+}

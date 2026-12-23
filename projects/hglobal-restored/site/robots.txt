@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /_chunks/
+Sitemap: https://hglobal1985.com/sitemap.xml

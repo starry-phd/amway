@@ -1,0 +1,362 @@
+/** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
+import {TRIES} from './backup.js';
+import {withDb} from './db.js';
+import {renameFolder} from './drive.js';
+import {HttpError, json, readJson} from './http.js';
+import {odyseeChannels} from './platforms.js';
+import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
+import {ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, nextCheck, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import * as tikhub from './tikhub.js';
+import {cleanChannel} from './youtube.js';
+import {payer, PRICE} from './usage.js';
+import {linksOf} from './videos.js';
+
+/** 估計雲端硬碟要多少空間：安利 1,906 支影片實際提供的檔案，平均每秒約 150 KB。 */
+const BYTES_PER_SECOND = 150000;
+
+/**
+ * 會花錢的操作都要先讓擁有者看過金額並同意，請求才會帶 pay: true。網頁由 pay.js 的確認視窗負責，其他 App 也一樣。
+ * 沒有同意就不查詢，回應 402 與 code: PAYMENT。
+ */
+export function requireConsent({pay}, message) {
+  if (pay !== true) throw new HttpError(402, `${message}請先讓擁有者確認，同意後再帶 pay: true。`, 'PAYMENT');
+}
+/** 自動檢查新影片每個月至少查幾次。有新影片時會再多查幾次。 */
+const checksPerMonth = ({backup, checkHours}) => backup && checkHours ? 720 / checkHours : 0;
+function requireCheckConsent(input, before, next) {
+  const count = checksPerMonth(next);
+  if (count > checksPerMonth(before)) requireConsent(input, `自動檢查新影片每 ${next.checkHours} 小時付費查詢一次，每個月約 US$${(count * PRICE).toFixed(2)}～${(count * PRICE * CHECK_LIMIT).toFixed(2)}。`);
+}
+
+const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') && !Number.isNaN(Date.parse(value)) ? value : '';
+const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
+const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
+
+const SWITCHES = ['backup', 'publish', 'rest', 'lists', 'loose'];
+const cleanBatch = batch => ({
+  list: /^[\w-]{1,64}$/.test(batch?.list ?? '') ? String(batch.list) : '', seconds: within(batch?.seconds ?? 0, 0, 36000, 0), most: within(batch?.most ?? 0, 0, 36000, 0),
+  from: day(batch?.from), to: day(batch?.to), words: text(batch?.words, 60),
+});
+
+export function cleanSettings(input, current = DEFAULTS) {
+  const next = {...current};
+  for (const name of SWITCHES) if (typeof input[name] === 'boolean') next[name] = input[name];
+  if (input.prefix !== undefined) next.prefix = text(input.prefix, 60);
+  if (input.driveFolder !== undefined) next.driveFolder = text(input.driveFolder, 60);
+  if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
+  if (Array.isArray(input.targets)) next.targets = ALL.filter(name => input.targets.includes(name));
+  if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
+  if (input.youtubeChannel !== undefined) next.youtubeChannel = cleanChannel(input.youtubeChannel);
+  if (['new', 'old'].includes(input.order)) next.order = input.order;
+  if (Array.isArray(input.batches)) next.batches = input.batches.slice(0, 20).map(cleanBatch);
+  const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
+  next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
+  next.checkHours = within(input.checkHours ?? next.checkHours, 0, 720, next.checkHours);
+  next.skipSeconds = within(input.skipSeconds ?? next.skipSeconds, 0, 3600, next.skipSeconds);
+  next.maxSeconds = within(input.maxSeconds ?? next.maxSeconds, 0, 36000, next.maxSeconds);
+  if (input.without !== undefined) next.without = text(String(input.without ?? '').replace(/[,，、]/g, ' '), 100);
+  return next;
+}
+
+function requireRange({skipSeconds, maxSeconds}) {
+  if (maxSeconds && maxSeconds <= skipSeconds + 1) throw new HttpError(400, '最長要大於最短，不然沒有影片符合');
+}
+
+async function checked(env, settings, before = DEFAULTS) {
+  requireRange(settings);
+  if (!settings.targets.length) throw new HttpError(400, '至少要選一個平台');
+  if (settings.odyseeChannel && settings.odyseeChannel !== before.odyseeChannel) {
+    const {channels} = await (await odyseeChannels(env)).json();
+    if (!channels.some(({id}) => id === settings.odyseeChannel)) throw new HttpError(400, '找不到這個 Odysee 頻道');
+  }
+  if (settings.youtubeChannel && settings.youtubeChannel !== before.youtubeChannel && !(await env.YOUTUBE.channels()).some(({id}) => id === settings.youtubeChannel)) {
+    throw new HttpError(400, '找不到這個 YouTube 頻道，請先加入');
+  }
+  return settings;
+}
+
+const explain = error => { throw error instanceof tikhub.TikhubError ? new HttpError(error.status === 401 ? 400 : 502, error.message) : error; };
+
+async function tikhubKey(env) {
+  const key = await env.PLATFORMS?.tikhubKey();
+  if (!key) throw new HttpError(400, '請先貼上 TikHub 金鑰');
+  return key;
+}
+
+export async function readKey(env) {
+  const key = await env.PLATFORMS?.tikhubKey();
+  if (!key) return json({connected: false, balance: null});
+  return json({connected: true, balance: await tikhub.balance(key).catch(explain)});
+}
+
+export async function saveKey(request, env) {
+  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
+  const key = String((await readJson(request)).key ?? '').trim().replace(/^Bearer\s+/i, '');
+  if (!/^[\x21-\x7e]{16,300}$/.test(key)) throw new HttpError(400, '這不像 TikHub 金鑰，請到 TikHub 後台重新複製');
+  const balance = await tikhub.balance(key).catch(explain);
+  await env.PLATFORMS.saveTikhub({key});
+  await withDb(env, db => db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.stuck.read')").run());
+  return json({connected: true, balance});
+}
+
+export async function removeKey(env) {
+  await env.PLATFORMS?.removeTikhub();
+  return json({connected: false, balance: null});
+}
+
+const owned = async (env, member, id) => {
+  const row = await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE id = ? AND userId = ?').bind(id, member.id).first());
+  if (!row) throw new HttpError(404, '找不到這個同步帳號');
+  return row;
+};
+
+/** 不傳的原因，照這個順序只算第一個。 */
+const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+/** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
+const LENGTHS = [0, 60, 180, 600, 1e9];
+
+async function describe(env, row, settings = settingsOf(row.settings), now = Date.now()) {
+  const state = JSON.parse(row.state), {targets} = settings;
+  const has = (name, field) => `json_extract(v.done, '$.${name}.${field}') IS NOT NULL`;
+  const uploaded = name => `SUM(${has(name, 'id')} OR ${has(name, 'before')}) AS ${name}_done`;
+  const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, batches] = await withDb(env, db => db.batch([
+    db.prepare(`
+      SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed, SUM(v.uploadedAt > ?) AS today,
+        ${targets.map(name => `${uploaded(name)}, SUM(${has(name, 'final')}) AS ${name}_failed`).join(', ') || '0'}
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${chosen(settings)}
+    `).bind(now - 86400000, row.id),
+    db.prepare(`
+      WITH found AS (
+        SELECT c.listId, COUNT(*) AS everything, SUM(${eligible(settings)}) AS total, SUM(${eligible(settings)} AND v.status = 'done') AS done
+        FROM downloadstarry_sync_members c JOIN downloadstarry_sync_videos v ON v.sourceId = c.sourceId AND v.videoId = c.videoId
+        WHERE c.sourceId = ?1 AND v.status != 'skipped' GROUP BY c.listId)
+      SELECT l.*, f.everything, f.total AS found, f.done FROM downloadstarry_sync_lists l LEFT JOIN found f ON f.listId = l.listId WHERE l.sourceId = ?1 ORDER BY l.position, l.name
+    `).bind(row.id),
+    db.prepare(`
+      SELECT videoId, title, status, error, done, publishedAt, updatedAt FROM downloadstarry_sync_videos v
+      WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
+    `).bind(row.id),
+    db.prepare(`SELECT ${reasonOf(settings)} AS reason, COUNT(*) AS total, SUM(v.duration) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' GROUP BY 1`).bind(row.id),
+    db.prepare(`SELECT ${LENGTHS.slice(1).map((end, index) => `SUM(v.duration > 0 AND v.duration >= ${LENGTHS[index]} AND v.duration < ${end}) AS n${index}`).join()} FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'`).bind(row.id),
+    // 一天的數量傳滿時，最早那一支滿 24 小時後才會繼續。
+    db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
+    // 剛開始還不到一小時，要照實際花的時間換算，否則估計的時間會長好幾倍。
+    db.prepare(`
+      SELECT SUM(fileId != '' AND savedAt > ?1) * 3600000 / MAX(600000, ?2 - MIN(CASE WHEN fileId != '' AND savedAt > ?1 THEN savedAt END)) AS hourly
+      FROM downloadstarry_sync_files WHERE sourceId = ?3
+    `).bind(now - 3600000, now, row.id),
+    db.prepare(`SELECT COUNT(*) AS rest ${unsaved}`).bind(row.id),
+    db.prepare(`
+      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost,
+        SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
+      FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
+    `).bind(TRIES, row.id),
+    ...settings.batches.length ? [db.prepare(`
+      SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(v.status = 'done') AS done${targets.map(name => `, ${uploaded(name)}`).join('')}
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)} GROUP BY 1
+    `).bind(row.id)] : [],
+  ]));
+  const numbers = found => Object.fromEntries(Object.entries(found || {}).map(([name, value]) => [name, Number(value) || 0]));
+  const [number, saved] = [{...counts.results[0], ...speed.results[0], ...rest.results[0]}, drive.results[0]].map(numbers);
+  const because = Object.fromEntries(reasons.results.map(({reason, total}) => [reason, total])), left = name => because[name] || 0;
+  const running = row.leaseUntil > now, problem = stage => state.stuck?.[stage]?.until > now ? state.stuck[stage] : null;
+  return {
+    id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
+    checkedAt: row.checkedAt, nextAt: settings.backup && settings.checkHours ? row.nextAt : 0, news: (state.news || []).filter(({at}) => at > now - 30 * 86400000),
+    running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
+    pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
+    // 第一階段
+    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
+    // 第二階段
+    count: {...Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
+    excluded: Object.fromEntries(['short', 'long', 'words', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
+    platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
+    batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
+      const found = numbers(batches.results.find(({batch}) => batch === index));
+      return {total: found.total || 0, done: found.done || 0, platforms: Object.fromEntries(targets.map(name => [name, found[`${name}_done`] || 0]))};
+    }) : [],
+    resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
+    privacy: await describePrivacy(env, row.id, now),
+    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: state.indexed ? list.found || 0 : list.total, all: state.indexed ? list.everything || 0 : list.total, done: list.done || 0, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
+    recent: recent.results.map(video => ({
+      id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
+      links: linksOf(video.done), notes: Object.values(JSON.parse(video.done)).filter(item => item.note).map(item => item.note),
+    })),
+  };
+}
+
+export async function readSources(env, member) {
+  const [{results}, key] = await Promise.all([
+    withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE userId = ? ORDER BY createdAt').bind(member.id).all()),
+    env.PLATFORMS?.tikhubKey(),
+  ]);
+  return json({connected: Boolean(key), sources: await Promise.all(results.map(row => describe(env, row)))});
+}
+
+const answer = async (env, member, id) => json(await describe(env, await owned(env, member, id)));
+export const readSource = answer;
+
+/** 換成這些設定會傳哪些影片，只計算、不儲存。 */
+export async function previewSource(request, env, member, id) {
+  const row = await owned(env, member, id), input = await readJson(request), settings = cleanSettings(input.settings || {}, settingsOf(row.settings));
+  requireRange(settings);
+  const {results} = await env.STARRY_ID_DB.prepare('SELECT listId, enabled FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id).all();
+  const enabled = new Map(results.map(list => [list.listId, Boolean(list.enabled)]));
+  for (const change of Array.isArray(input.changes) ? input.changes : []) if (enabled.has(change?.id) && typeof change.enabled === 'boolean') enabled.set(change.id, change.enabled);
+  const on = [...enabled].filter(([, chosen]) => chosen).map(([list]) => list);
+  const {count, excluded, lists, batches, platforms} = await describe(env, row, {...settings, on});
+  return json({settings, count, excluded, lists: lists.map(list => ({...list, enabled: enabled.get(list.id)})), batches, platforms});
+}
+
+/** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
+const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
+
+export async function addSource(request, env, ctx, member) {
+  const input = await readJson(request);
+  const given = String(input.channelId ?? '').trim();
+  const share = given.match(/weixin\.qq\.com\/sph\/[A-Za-z0-9]+/)?.[0];
+  const channelId = share ? `https://${share}` : given;
+  if (!share && !/^sph[A-Za-z0-9_-]{6,40}$/.test(given)) throw new HttpError(400, '請貼上這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…）');
+  const settings = await checked(env, cleanSettings(input));
+  requireConsent(input, '加入帳號要付費讀取影片清單，每 1,000 支影片約 US$1.3。');
+  const key = await tikhubKey(env);
+  const {results} = await withDb(env, db => db.prepare('SELECT channelId, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
+  if (results.some(row => row.channelId === channelId)) throw new HttpError(409, '這個帳號已經加入了');
+  // 名稱開頭相同，兩個帳號的資料夾與播放清單會混在一起。付費之前就擋下。
+  const taken = new Set(results.map(row => settingsOf(row.settings).prefix)), folders = new Set(results.map(row => homeOf(settingsOf(row.settings))));
+  if (settings.driveFolder && folders.has(settings.driveFolder)) throw new HttpError(400, `已經有帳號用「${settings.driveFolder}」這個雲端硬碟資料夾，請換一個`);
+  if (settings.prefix && taken.has(settings.prefix)) {
+    if (input.prefix !== undefined) throw new HttpError(400, `已經有帳號用「${settings.prefix}」當名稱開頭，請換一個`);
+    settings.prefix = '';
+  }
+  const found = await tikhub.account(payer(env, key, 'add'), channelId).catch(explain);
+  if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
+  // 同一個帳號可能用不同的影片或 ID 加入。
+  if (await env.STARRY_ID_DB.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first()) throw new HttpError(409, '這個帳號已經加入了');
+  if (!settings.prefix) { // 沒有取名時用帳號名稱
+    const [name] = await toTraditional(env, [found.name]), base = text(`微信${name}`, 50);
+    settings.prefix = base;
+    for (let number = 2; taken.has(settings.prefix) || (!settings.driveFolder && folders.has(settings.prefix)); number++) settings.prefix = `${base} ${number}`;
+  }
+  const id = crypto.randomUUID();
+  await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, member.id, channelId, found.username, text(found.name, 100), 'active', JSON.stringify(settings), Date.now()).run();
+  kick(env, ctx, id);
+  return answer(env, member, id);
+}
+
+/** resume 只是馬上再試，不查詢 TikHub。 */
+const ACTIONS = {
+  resume: "state = json_remove(state, '$.pauses', '$.stuck', '$.connectedAt')",
+  check: "nextAt = 0, state = json_set(json_remove(state, '$.pauses', '$.stuck', '$.connectedAt'), '$.relist', 1)",
+};
+
+/** 換了雲端硬碟的資料夾名稱，就把現有的資料夾改名。別的帳號也在用的資料夾不改。 */
+/** 名稱不能和別的帳號相同，否則播放清單、資料夾分不出是誰的。 */
+async function requireOwnNames(env, member, id, before, next) {
+  const {results} = await withDb(env, db => db.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, id).all());
+  const others = results.map(row => ({name: row.name, prefix: settingsOf(row.settings).prefix, folder: homeOf(settingsOf(row.settings))}));
+  for (const [field, label] of Object.entries({name: '帳號名稱', prefix: '播放清單名稱的開頭', folder: '雲端硬碟資料夾'})) {
+    if (next[field] && next[field] !== before[field] && others.some(other => other[field] === next[field])) throw new HttpError(400, `${label}「${next[field]}」已經有別的帳號在用，請換一個`);
+  }
+}
+
+export async function changeSource(request, env, ctx, member, id) {
+  const row = await owned(env, member, id);
+  const input = await readJson(request), {action} = input;
+  const db = env.STARRY_ID_DB;
+  if (action && !['start', 'pause', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
+  // start 與 pause 是第二階段的開關。
+  const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
+  const name = input.name === undefined ? row.name : text(input.name, 60);
+  if (!name) throw new HttpError(400, '請填帳號名稱');
+  if (input.settings || Object.keys(wanted).length || name !== row.name) {
+    const before = settingsOf(row.settings), settings = await checked(env, cleanSettings(wanted, before), before);
+    // 資料夾已經建立以後，只換播放清單的開頭不會動到它。
+    if (settings.prefix !== before.prefix && wanted.driveFolder === undefined && !before.driveFolder && JSON.parse(row.state).folder) settings.driveFolder = homeOf(before);
+    await requireOwnNames(env, member, id, {name: row.name, prefix: before.prefix, folder: homeOf(before)}, {name, prefix: settings.prefix, folder: homeOf(settings)});
+    if (settings.publish && !before.publish) await requireSettled(env, id);
+    requireCheckConsent(input, before, settings);
+    if (settings.lists && !before.lists && !JSON.parse(row.state).listedAt) {
+      requireConsent(input, '讀取播放清單要付費，每 1,000 支影片約 US$0.6。');
+      settings.listsAgreed = Date.now();
+    }
+    const {folder} = JSON.parse(row.state);
+    if (folder?.key && homeOf(settings) !== homeOf(before)) {
+      try { await renameFolder(env, folder.id, homeOf(settings)); } catch (error) {
+        console.error('folder not renamed', error);
+        throw new HttpError(502, '暫時改不了 Google 雲端硬碟的資料夾名稱，請稍後再試');
+      }
+    }
+    const forget = [
+      '$.connectedAt', // 換了平台或頻道，下一輪就重新確認有哪些影片要補傳
+      settings.youtubeChannel !== before.youtubeChannel && '$.pauses.youtube', // 額度與授權是各頻道分開的
+      settings.publish && !before.publish && '$.stuck.upload', settings.backup && !before.backup && '$.stuck.backup',
+    ].filter(Boolean);
+    await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, name = ?, nextAt = CASE WHEN nextAt AND ? THEN ? ELSE nextAt END, state = json_remove(state, ${forget.map(path => `'${path}'`).join()}) WHERE id = ?`)
+      .bind(JSON.stringify(settings), name, Number(settings.checkHours !== before.checkHours), nextCheck(settings, row.checkedAt), id).run();
+  }
+  if (action === 'retry') {
+    // 只清掉失敗的平台，已經傳好的保留。
+    const {results} = await db.prepare("SELECT videoId, done FROM downloadstarry_sync_videos WHERE sourceId = ? AND status = 'failed'").bind(id).all();
+    for (let start = 0; start < results.length; start += 50) {
+      await db.batch(results.slice(start, start + 50).map(video => db.prepare("UPDATE downloadstarry_sync_videos SET status = 'waiting', tries = 0, nextAt = 0, error = '', done = ? WHERE sourceId = ? AND videoId = ?")
+        .bind(JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(video.done)).filter(([, state]) => !state.error))), id, video.videoId)));
+    }
+    await withDb(env, () => db.prepare("UPDATE downloadstarry_sync_files SET tries = 0, savedAt = 0 WHERE sourceId = ? AND fileId = ''").bind(id).run());
+  }
+  if (Object.hasOwn(ACTIONS, action || '')) {
+    if (action === 'check') {
+      if (!settingsOf(row.settings).backup) throw new HttpError(400, '請先打開「存到 Google 雲端硬碟」');
+      requireConsent(input, `檢查新影片要 US$${PRICE}～${PRICE * CHECK_LIMIT}。`);
+    }
+    await db.prepare(`UPDATE downloadstarry_sync_sources SET ${ACTIONS[action]} WHERE id = ?`).bind(id).run();
+    if (action === 'check') kick(env, ctx, id);
+  }
+  return answer(env, member, id);
+}
+
+/** 全部改成私人、恢復，或停止。規則見 privacy.js。 */
+export async function changeSourcePrivacy(request, env, ctx, member, id) {
+  await changePrivacy(request, env, member, id);
+  kick(env, ctx, id);
+  return answer(env, member, id);
+}
+
+export async function changeLists(request, env, member, id) {
+  const row = await owned(env, member, id);
+  const {changes} = await readJson(request);
+  if (!Array.isArray(changes) || !changes.length || changes.length > 200) throw new HttpError(400, '資料格式不正確');
+  const db = env.STARRY_ID_DB, settings = settingsOf(row.settings);
+  for (const change of changes) {
+    const list = await db.prepare('SELECT * FROM downloadstarry_sync_lists WHERE sourceId = ? AND listId = ?').bind(id, String(change.id)).first();
+    if (!list) throw new HttpError(404, '找不到這個合集');
+    if (typeof change.enabled === 'boolean') {
+      await db.batch([
+        db.prepare('UPDATE downloadstarry_sync_lists SET enabled = ? WHERE sourceId = ? AND listId = ?').bind(Number(change.enabled), id, list.listId),
+        // 重新勾選時，已經上傳過的影片也要補進這份清單。
+        ...(change.enabled && !list.enabled ? [db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done'
+          AND videoId IN (SELECT videoId FROM downloadstarry_sync_members WHERE sourceId = ? AND listId = ?)`).bind(id, id, list.listId)] : []),
+      ]);
+    }
+    if (typeof change.title === 'string') {
+      if (list.youtubeId) throw new HttpError(409, '這份播放清單已經建立，要改名請直接到 YouTube 改');
+      const title = text(change.title, 150);
+      await db.prepare('UPDATE downloadstarry_sync_lists SET title = ? WHERE sourceId = ? AND listId = ?')
+        .bind(title === listTitle(settings, {...list, title: ''}) ? '' : title, id, list.listId).run();
+    }
+  }
+  return answer(env, member, id);
+}
+
+/** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
+export async function removeSource(env, member, id) {
+  await owned(env, member, id);
+  await withDb(env, db => db.batch([
+    ...['videos', 'members', 'lists', 'links', 'files', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
+    db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
+  ]));
+  return json({ok: true});
+}

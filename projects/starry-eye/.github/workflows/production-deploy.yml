@@ -1,0 +1,150 @@
+name: Production Deploy
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/dependabot.yml'
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/dependabot.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: starry-eye-production-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Cache npm downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: starry-eye-npm-${{ runner.os }}-${{ hashFiles('package.json') }}
+          restore-keys: |
+            starry-eye-npm-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: npm install --prefer-offline --ignore-scripts
+
+      - name: Verify production build
+        run: npm run verify
+
+      - name: Apply production database migrations
+        if: github.event_name == 'push'
+        run: npx wrangler d1 migrations apply box-starry-db --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy to Cloudflare Workers
+        if: github.event_name == 'push'
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Ensure YouTube runtime secrets
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          secret_list="$(npx wrangler secret list 2>&1)"
+
+          if ! printf '%s' "$secret_list" | grep -q 'YOUTUBE_TOKEN_ENCRYPTION_KEY'; then
+            openssl rand -base64 48 | tr -d '\n' | npx wrangler secret put YOUTUBE_TOKEN_ENCRYPTION_KEY
+          fi
+
+          if ! printf '%s' "$secret_list" | grep -q 'YOUTUBE_CLIENT_SECRET'; then
+            if [ -z "${YOUTUBE_CLIENT_SECRET:-}" ]; then
+              echo 'Missing YOUTUBE_CLIENT_SECRET in Cloudflare and GitHub Secrets.'
+              exit 1
+            fi
+            printf '%s' "$YOUTUBE_CLIENT_SECRET" | npx wrangler secret put YOUTUBE_CLIENT_SECRET
+          fi
+
+      - name: Verify official website
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 10 https://box.starry.phd/ >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Official website did not become reachable in time."
+            exit 1
+          fi
+
+          echo '[verify] old domain homepage passed'
+          health="$(curl -fsS --max-time 10 https://box.starry.phd/api/health)"
+          printf '%s' "$health" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.ok||!j.environmentReady||!j.youtubeOAuthReady){console.error(j);process.exit(1)}})"
+
+          echo '[verify] old domain health passed'
+          curl -fsS --max-time 10 https://box.starry.phd/privacy >/dev/null
+          curl -fsS --max-time 10 https://box.starry.phd/terms >/dev/null
+
+          echo '[verify] old domain legal pages passed'
+          # 新正式網域為 OAuth 審核主要網址；舊網址繼續相容。
+          eye_ready=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 10 https://eye.starry.phd/ >/dev/null; then
+              eye_ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$eye_ready" -ne 1 ]; then
+            echo "Starry Eye production domain did not become reachable."
+            exit 1
+          fi
+          echo '[verify] eye homepage passed'
+          eye_health="$(curl -fsS --max-time 10 https://eye.starry.phd/api/health)"
+          printf '%s' "$eye_health" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.ok||!j.environmentReady||!j.youtubeOAuthReady){console.error(j);process.exit(1)}})"
+          echo '[verify] eye health passed'
+          eye_privacy="$(curl -fsS --max-time 10 https://eye.starry.phd/privacy)"
+          echo "[verify] eye privacy bytes: ${#eye_privacy}"
+          printf '%s' "$eye_privacy" | grep -q 'AES-GCM'
+          echo '[verify] AES-GCM privacy disclosure passed'
+          printf '%s' "$eye_privacy" | grep -q '繁星視界 Starry Eye'
+          echo '[verify] Starry Eye brand privacy text passed'
+          curl -fsS --max-time 10 https://eye.starry.phd/terms >/dev/null
+          curl -fsS --max-time 10 https://eye.starry.phd/about >/dev/null
+
+          echo '[verify] eye legal pages passed'
+          starry_redirect="$(curl -sS -o /dev/null -w '%{redirect_url}' --max-time 10 https://box.starry.phd/auth/starry)"
+          printf '%s' "$starry_redirect" | grep -q '^https://id.starry.phd/auth/boxstarry$'
+
+          echo '[verify] Starry ID redirect passed'
+          # Starry ID 的登入入口可能直接回傳 302，無 HTML 內文。
+          starry_entry_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 https://id.starry.phd/auth/boxstarry)"
+          case "$starry_entry_status" in
+            200|302|303|307|308) echo "[verify] Starry ID entry returned HTTP $starry_entry_status" ;;
+            *) echo "Starry ID login entry returned unexpected HTTP $starry_entry_status"; exit 1 ;;
+          esac
+          echo "Starry Eye production, legal pages and Starry ID entry are verified."

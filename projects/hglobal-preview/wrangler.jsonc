@@ -1,0 +1,20 @@
+{
+  // 寰宇新站測試環境（原 yukidu 帳號的 Cloudflare Pages 專案 hglobal-preview）。
+  // 2026-12-09 搬到 starry.phd 帳號，改以 Worker + 靜態資源部署，名稱為 amway-hglobal-preview。
+  // 內容取自 yukidu/hglobal1985 的 feat/test-environment-foundation 分支（918ef0c，舊 Pages 最後部署的版本）。
+  "name": "amway-hglobal-preview",
+  // functions/ 由 `npx wrangler pages functions build --outdir=./.worker` 編譯成單一 Worker。
+  "main": "./.worker/index.js",
+  "compatibility_date": "2026-10-20",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // 與 Pages 相同：所有請求先經過 functions/_middleware.js，沒有對應的 function 才回靜態檔。
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    { "binding": "HGLOBAL_DB", "database_name": "amway-hglobal-preview-db", "database_id": "9320729d-4426-42a0-a168-3b5bfa396fe2", "migrations_dir": "./migrations" }
+  ]
+}

@@ -1,0 +1,35 @@
+# Worker 內部名稱暫時保留 starsvideosync，避免既有 Secrets、D1 與各平台 OAuth 設定失效；公開品牌已統一為繁星共振。
+# 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+name = "amway-starsvideosync"
+main = "worker/starrySsoWrapper.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[[routes]]
+pattern = "sync.starry.phd"
+custom_domain = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/auth/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "amway-starsvideosync_db"
+database_id = "52d3dece-6c25-4479-aab4-2d211981359f"
+
+[[d1_databases]]
+binding = "STARRY_ID_DB"
+database_name = "starry_id_db"
+database_id = "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
+
+[ai]
+binding = "AI"
+
+[vars]
+APP_NAME = "繁星共振"
+ADMIN_EMAIL = "yukidu@gmail.com"
+META_GRAPH_VERSION = "v26.0"

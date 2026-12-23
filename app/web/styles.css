@@ -1,0 +1,99 @@
+@import "tailwindcss" source(none);
+@source "./**/*.{ts,tsx}";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * 設計語言：夜空裡的回聲。主色由使用者選的主題決定（--brand），其餘顏色都從它推出來，
+ * 所以 24 個主題和深色模式不需要各寫一套樣式。畫面只用這裡的色名，不直接寫色碼。
+ */
+:root {
+  --brand: #c13f6f;
+  --brand-strong: color-mix(in oklab, var(--brand) 86%, black);
+  --brand-ink: var(--brand-strong);
+  --page: color-mix(in oklab, var(--brand) 5%, #fffdfd);
+  --surface: #ffffff;
+  --sunken: color-mix(in oklab, var(--brand) 6%, #f8fafc);
+  --tint: color-mix(in oklab, var(--brand) 11%, white);
+  --line: color-mix(in oklab, var(--brand) 18%, #e8edf3);
+  --ink: #1b2233;
+  --muted: #586277;
+  --star: #e0a100;
+  --good: #14794f;
+  --bad: #b3261e;
+  --glow: color-mix(in oklab, var(--brand) 26%, transparent);
+  --bar: calc(env(safe-area-inset-bottom) + 64px);
+  color-scheme: light;
+}
+.dark {
+  --brand-strong: color-mix(in oklab, var(--brand) 82%, white);
+  --brand-ink: color-mix(in oklab, var(--brand) 45%, white);
+  --page: #0b0e18;
+  --surface: #151a28;
+  --sunken: #10141f;
+  --tint: color-mix(in oklab, var(--brand) 26%, #151a28);
+  --line: color-mix(in oklab, var(--brand) 18%, #262d40);
+  --ink: #f3f5fa;
+  --muted: #a3adc2;
+  --star: #ffcb47;
+  --good: #57c795;
+  --bad: #ff8d85;
+  --glow: color-mix(in oklab, var(--brand) 45%, transparent);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-ink: var(--brand-ink);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-tint: var(--tint);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-star: var(--star);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(16 20 40 / .05), 0 8px 24px -14px var(--glow);
+  --shadow-float: 0 12px 40px -12px rgb(10 12 30 / .38);
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --animate-rise: rise .32s var(--ease-out) both;
+  --animate-fade: fade .2s ease-out both;
+  --animate-twinkle: twinkle 3.6s ease-in-out infinite;
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } }
+@keyframes fade { from { opacity: 0 } }
+@keyframes twinkle { 0%, 100% { opacity: .25; transform: scale(.8) } 50% { opacity: 1; transform: scale(1) } }
+@keyframes sheet { from { transform: translateY(100%) } }
+@keyframes toast-bar { to { transform: scaleX(0) } }
+@keyframes playing { from { transform: scaleY(.25) } to { transform: scaleY(1) } }
+
+@layer base {
+  html { font-size: calc(16px * var(--font-zoom, 1)); -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+  body { margin: 0; min-height: 100dvh; background: var(--page); color: var(--ink); font-family: var(--font-sans); line-height: 1.65; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+  button, [role=button], a, label, select { touch-action: manipulation; }
+  button:not(:disabled), [role=button], select, label:has(input) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: .5rem; }
+  input, textarea, select { font-size: max(16px, 1rem); }
+  h1, h2, h3 { text-wrap: balance; line-height: 1.35; }
+  p { text-wrap: pretty; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(8 10 22 / .55); animation: fade .2s ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::backdrop { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+@utility scroll-row { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none; }
+@utility playing-bars {
+  display: flex; gap: 3px;
+  & i { width: 5px; border-radius: 3px; background: currentColor; transform: scaleY(.7); transform-origin: bottom; animation: playing .5s ease-in-out infinite alternate; }
+  & i:nth-child(2) { animation-duration: .38s; animation-delay: -.2s; }
+  & i:nth-child(3) { animation-duration: .62s; animation-delay: -.35s; }
+  & i:nth-child(4) { animation-duration: .44s; animation-delay: -.1s; }
+}

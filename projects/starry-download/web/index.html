@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>繁星捕手｜貼上連結，影片就到手</title>
+  <meta name="description" content="貼上連結就能存下微信視頻號、YouTube、Instagram、Facebook、TikTok 等 16 個平台的公開影片、音樂、照片與字幕。">
+  <meta name="theme-color" content="#cdeaff">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/app-icon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5.5-5 3.5 3 3-2.5 4.5 4"/></symbol>
+  <symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10.5 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/></symbol>
+  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8.2 8 20 17M8.2 16 20 7"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5 12 3.5l4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h7M17 14v7l4-3.5z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3.5 3.5h-11L10 10zM12 13.5V20"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="brand" href="/"><img src="/app-icon.svg" alt="" width="40" height="40">繁星捕手</a>
+  <button id="theme" class="round" type="button" aria-label="切換深色或淺色"><svg class="i"><use href="#i-moon"/></svg></button>
+  <button id="account" class="account" type="button" hidden></button>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>貼上連結，<br>影片就到手。</h1>
+    <svg id="mascot" class="mascot" data-mood="idle" viewBox="0 0 220 200" aria-hidden="true">
+      <g class="net">
+        <path class="pole" d="M150 128 188 58"/>
+        <path class="mesh" d="M160 40c-2 26 12 44 34 34 14-6 18-20 17-30"/>
+        <path class="weave" d="M168 44c2 14 10 24 24 28M182 40c0 14 4 24 14 30M198 38c-4 12-14 24-30 26M208 46c-8 10-18 20-30 24"/>
+        <ellipse class="rim" cx="186" cy="40" rx="27" ry="11" transform="rotate(8 186 40)"/>
+      </g>
+      <g class="body">
+        <path class="star" d="M88 34c5-10 19-10 24 0l13 27c2 4 6 7 11 8l29 4c11 2 15 15 7 23l-21 20c-3 3-5 8-4 13l5 29c2 11-9 19-19 14l-26-14c-4-2-10-2-14 0l-26 14c-10 5-21-3-19-14l5-29c1-5-1-10-4-13L28 96c-8-8-4-21 7-23l29-4c5-1 9-4 11-8z"/>
+        <g class="face">
+          <circle class="cheek" cx="72" cy="117" r="8"/><circle class="cheek" cx="128" cy="117" r="8"/>
+          <g class="eyes"><ellipse cx="83" cy="102" rx="6" ry="8.5"/><ellipse cx="117" cy="102" rx="6" ry="8.5"/></g>
+          <path class="eyes-happy" d="M76 104q7-10 14 0M110 104q7-10 14 0"/>
+          <path class="mouth" d="M91 117q9 10 18 0"/>
+          <path class="mouth-sad" d="M91 124q9-10 18 0"/>
+        </g>
+        <path class="arm" d="M153 112q8 14-3 20"/>
+      </g>
+      <g class="sparks"><path d="m30 40 3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/><path d="m148 12 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><circle cx="14" cy="92" r="4"/><circle cx="206" cy="110" r="4"/></g>
+    </svg>
+
+    <form id="grab" class="grab" novalidate>
+      <label class="sr" for="url">影片或照片的網址</label>
+      <input id="url" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="把連結貼在這裡">
+      <button id="clear" class="clear" type="button" aria-label="清除網址" hidden><svg class="i"><use href="#i-close"/></svg></button>
+      <button id="paste" class="btn" type="button">貼上</button>
+      <button id="go" class="btn sun" type="submit">抓取</button>
+    </form>
+    <p id="notice" class="notice" role="alert" hidden></p>
+    <ul id="platforms" class="platforms" aria-label="支援的平台"></ul>
+  </section>
+
+  <section id="result" class="result" aria-live="polite" hidden></section>
+  <section id="library" class="library" hidden></section>
+  <section id="intro" class="intro" hidden>
+    <h2>一個連結，看你想留下什麼</h2>
+    <ul>
+      <li><svg class="i"><use href="#i-video"/></svg><strong>影片</strong><span>最高畫質 MP4</span></li>
+      <li><svg class="i"><use href="#i-music"/></svg><strong>音樂</strong><span>192k MP3</span></li>
+      <li><svg class="i"><use href="#i-image"/></svg><strong>照片</strong><span>整組打包帶走</span></li>
+      <li><svg class="i"><use href="#i-cc"/></svg><strong>字幕</strong><span>各國語言 SRT</span></li>
+      <li><svg class="i"><use href="#i-scissors"/></svg><strong>片段</strong><span>只剪你要的那幾秒</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer class="foot">
+  <button id="report" type="button">回報抓不到的連結</button>
+  <button id="reports" type="button" hidden>處理回報</button>
+  <a id="settings-link" href="/settings" hidden>設定</a>
+  <button id="install" type="button" hidden>安裝到手機或電腦</button>
+</footer>
+
+<div id="dock" class="dock" aria-live="polite"></div>
+<noscript><p class="notice">請開啟 JavaScript 才能使用繁星捕手。</p></noscript>
+</body>
+</html>

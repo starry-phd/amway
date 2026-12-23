@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!server/
+!server/**
+!yt_dlp_plugins/
+!yt_dlp_plugins/**
+**/__pycache__

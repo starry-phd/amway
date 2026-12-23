@@ -1,0 +1,81 @@
+.studio-page{max-width:1180px}
+.studio-layout{display:grid;grid-template-columns:minmax(280px,.82fr) minmax(0,1.18fr);gap:18px}
+.studio-media{display:grid;gap:14px;align-content:start}
+.studio-drop{min-height:300px}
+.thumb-picker{display:grid;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:22px;padding:16px;font-size:13px;font-weight:850;cursor:pointer;box-shadow:var(--shadow)}
+.thumb-picker>input{display:none}
+.thumb-preview{min-height:150px;border:1px dashed var(--line);border-radius:16px;overflow:hidden;display:grid;place-items:center;background:var(--soft);color:var(--muted)}
+.thumb-preview img{width:100%;height:100%;max-height:220px;object-fit:cover;display:block}
+.studio-form{min-width:0}
+.studio-form select{width:100%;border:1px solid var(--line);background:var(--solid);color:var(--text);border-radius:13px;padding:12px 13px;outline:none}
+.studio-form select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(245,158,11,.10)}
+.studio-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.studio-two>label{display:grid;gap:7px;font-size:13px;font-weight:800;margin-bottom:14px}
+.playlist-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:3px 0 14px;align-items:start}
+.playlist-card{border:1px solid var(--line);border-radius:16px;padding:13px;background:color-mix(in srgb,var(--solid) 78%,transparent);min-width:0;overflow:hidden}
+.playlist-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.playlist-card-head h3{font-size:14px;margin:0;min-width:0}
+.playlist-card-head>span{font-size:10px;color:var(--muted);white-space:nowrap;background:var(--soft);border-radius:999px;padding:4px 7px}
+.playlist-search,.inline-playlist-create input{width:100%;min-width:0;border:1px solid var(--line);background:var(--solid);color:var(--text);border-radius:11px;padding:10px 11px;outline:none}
+.playlist-search{margin-bottom:8px}
+.playlist-search:focus,.inline-playlist-create input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(245,158,11,.10)}
+.playlist-options{display:grid;gap:6px;max-height:210px;overflow-y:auto;overflow-x:hidden;padding-right:3px;scrollbar-gutter:stable}
+.playlist-option{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:8px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);border-radius:11px;padding:8px 9px;cursor:pointer;background:color-mix(in srgb,var(--solid) 88%,transparent);min-width:0}
+.playlist-option:hover{background:var(--soft)}
+.playlist-option>input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--accent)}
+.playlist-copy{display:grid;gap:2px;min-width:0}
+.playlist-copy b{font-size:12px;line-height:1.35;font-weight:800;overflow-wrap:anywhere}
+.playlist-copy small{font-size:10px;color:var(--muted);font-weight:500}
+.box-playlist-options{margin-bottom:9px}
+.empty-playlist-copy{margin-bottom:10px}
+.inline-playlist-create{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;margin-top:9px}
+.inline-playlist-create .btn{white-space:nowrap;padding:10px 12px}
+.playlist-message{display:block;color:var(--muted);font-size:10px;line-height:1.45;margin-top:7px}
+.muted-mini,.field-help{font-size:11px;color:var(--muted);line-height:1.5;margin:0}
+.studio-warning{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.studio-warning .btn{white-space:nowrap}
+.advanced-toggle{width:100%;border:1px solid var(--line);background:var(--soft);color:var(--text);border-radius:14px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;font-weight:900;cursor:pointer;margin:8px 0 12px}
+.advanced-panel{display:grid;gap:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--solid) 68%,transparent);border-radius:18px;padding:14px;margin-bottom:12px}
+.advanced-panel fieldset{border:1px solid var(--line);border-radius:14px;padding:12px;margin:0;min-width:0}
+.advanced-panel legend{padding:0 5px}
+.language-fieldset{display:grid;gap:10px}
+.language-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+.language-title>div{display:grid;gap:2px}
+.language-title b{font-size:13px}
+.language-title small,.language-title>span{font-size:10px;color:var(--muted);font-weight:500}
+.language-title>span{white-space:nowrap;background:var(--soft);border-radius:999px;padding:5px 8px}
+.language-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+.language-option{display:grid!important;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:8px!important;border:1px solid var(--line);border-radius:11px;padding:9px 10px;margin:0!important;cursor:pointer;background:var(--solid);font-size:12px!important;font-weight:750!important;min-width:0}
+.language-option:hover{background:var(--soft)}
+.language-option input,.toggle-row input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.language-option span{min-width:0;line-height:1.35;white-space:nowrap}
+.locale-card{display:grid;gap:7px;border-top:1px solid var(--line);padding:12px 0}
+.locale-card:first-of-type{border-top:0;padding-top:4px}
+.locale-card b{font-size:12px}
+.locale-card textarea{min-height:70px}
+.toggle-row{display:flex!important;gap:9px!important;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:11px!important;margin:0!important}
+.toggle-row span{display:grid;gap:2px}
+.toggle-row small{color:var(--muted);font-weight:500;line-height:1.4}
+.position-list{display:grid;gap:8px;margin-top:8px}
+.position-list label{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:10px;align-items:center;font-size:12px;font-weight:700}
+.position-list input{margin:0}
+.studio-form a{color:var(--accent)}
+@media(max-width:860px){
+  .studio-layout{grid-template-columns:1fr}
+  .studio-media{grid-template-columns:1fr 1fr}
+  .studio-drop{min-height:230px}
+  .thumb-preview{min-height:120px}
+}
+@media(max-width:640px){
+  .studio-media,.studio-two,.playlist-pair,.language-grid{grid-template-columns:1fr}
+  .position-list label{grid-template-columns:1fr}
+  .studio-warning{align-items:flex-start;flex-direction:column}
+  .studio-page{padding-left:12px;padding-right:12px}
+  .studio-form{padding:18px}
+  .thumb-preview{min-height:150px}
+  .language-title{display:grid}
+  .language-title>span{justify-self:start;white-space:normal}
+  .language-option span{white-space:normal}
+  .inline-playlist-create{grid-template-columns:1fr}
+  .inline-playlist-create .btn{width:100%}
+}

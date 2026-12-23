@@ -1,0 +1,13 @@
+{
+  // 「改變生命未來式」金句頁。
+  // 原本在 yukidu 帳號的 quotes-starry-phd，2026-12-09 搬到 starry.phd 帳號。只有靜態檔，沒有 Worker 程式。
+  "name": "amway-quotes-starry-phd",
+  "compatibility_date": "2026-10-13",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "single-page-application"
+  }
+}

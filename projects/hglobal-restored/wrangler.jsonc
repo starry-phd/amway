@@ -1,0 +1,11 @@
+{
+  // 寰宇舊站靜態還原版。原本在 yukidu 帳號的 hglobal-restored，2026-12-09 搬到 starry.phd 帳號。
+  "name": "amway-hglobal-restored",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // 網站的所有檔案（頁面、圖片、影片分段）都放在這個 R2 bucket，key 即網址路徑。
+  "r2_buckets": [{ "binding": "SITE", "bucket_name": "amway-hglobal-restored" }]
+}

@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // 2026-12-09：已從 yukidu 帳號搬到 starry.phd Cloudflare 帳號，Worker 名稱加上 amway- 前綴；對照表見 projects/CLOUDFLARE_MIGRATION.md。
+  "name": "amway-download",
+  "main": "worker/index.js",
+  // 部署前一定先跑測試，沒過就不會上線。其中 tests/d1.js 會擋下讀取量過大的資料庫查詢（2026-12-23 一條查詢一天讀了 85 億列）。
+  "build": {"command": "node --test tests/*.test.js"},
+  // 網頁檔案由 Cloudflare 節點直接送出，不必等容器啟動；其餘路徑才進 Worker。
+  "assets": {"directory": "./web"},
+  "compatibility_date": "2026-10-10",
+  "routes": [{
+    "pattern": "download.starry.phd",
+    "custom_domain": true
+  }],
+  "d1_databases": [{
+    "binding": "STARRY_ID_DB",
+    "database_name": "starry_id_db",
+    "database_id": "85d09ab9-a3bc-4d03-ba44-ea111e7a8b01"
+  }],
+  // 新帳號的 Email Routing 尚未驗證原本的收件地址，先不限定 destination_address（否則無法部署）。
+  // 要恢復「無法下載回報」通知信：到 Cloudflare → Email Routing → Destination addresses 驗證收件信箱。
+  "send_email": [{
+    "name": "REPORT_EMAIL"
+  }],
+  // 一鍵上傳各平台：呼叫繁星共振的內部入口（無公開網址）。繁星共振必須先部署含這兩個 entrypoint 的版本。
+  "services": [{
+    "binding": "YOUTUBE",
+    "service": "amway-starsvideosync",
+    "entrypoint": "YouTubeUpload"
+  }, {
+    "binding": "PLATFORMS",
+    "service": "amway-starsvideosync",
+    "entrypoint": "PlatformUpload"
+  }, {
+    // 用量保全（projects/starry-guard）：設定頁看用量、存金鑰、恢復使用。
+    "binding": "GUARD",
+    "service": "amway-starry-guard",
+    "entrypoint": "Settings"
+  }],
+  // 下載不需要登入，以來源 IP 限制每分鐘的解析與下載次數，避免被濫用。
+  "ratelimits": [{
+    "name": "LIMITER",
+    "namespace_id": "5290",
+    "simple": {"limit": 40, "period": 60}
+  }],
+  // 視頻號帳號自動同步：每 5 分鐘接著處理下一批。
+  "triggers": {"crons": ["*/5 * * * *"]},
+  "containers": [{
+    "name": "amway-download-videodownloader",
+    "class_name": "VideoDownloader",
+    "image": "./Dockerfile",
+    "instance_type": "basic",
+    "max_instances": 1
+  }],
+  "durable_objects": {
+    "bindings": [{"name": "DOWNLOADER", "class_name": "VideoDownloader"}]
+  },
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["VideoDownloader"]}],
+  // 只留程式自己寫的錯誤訊息；不記錄每次請求的網址（登入回來的網址帶有一次性代碼）。
+  "observability": {"enabled": true, "logs": {"enabled": true, "invocation_logs": false}}
+}

@@ -1,0 +1,50 @@
+name: 檢查
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 型別、測試、建置
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build # 型別、測試、打包
+      - name: 確認 Worker 能打包（不部署）
+        run: npx wrangler deploy --dry-run
+
+  production:
+    name: 上線後檢查
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 等 Cloudflare 部署完再檢查正式網站（只讀公開內容）
+        run: |
+          for attempt in 1 2 3 4 5; do
+            sleep 90
+            node scripts/smoke.mjs && exit 0
+          done
+          exit 1

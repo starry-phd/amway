@@ -1,0 +1,1217 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+    <!-- Google tag (gtag.js) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-G1449Z6L35"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-G1449Z6L35');
+    </script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>改變生命未來式 Be A Better You</title>
+    <meta name="description" content="要因夢想而忙碌、勿因忙碌而忘記夢想">
+    <meta property="og:title" content="改變生命未來式 Be A Better You">
+    <meta property="og:description" content="要因夢想而忙碌、勿因忙碌而忘記夢想">
+    <meta property="og:type" content="website">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        :root {
+            --primary: #FFD700;
+            --dark: #000000;
+            --bg: #F9FAFB;
+            --card-border: 4px solid #000;
+            --card-shadow: 6px 6px 0px #000;
+            --card-radius: 0.5rem;
+            --card-rotate: 0deg;
+            --bg-pattern: radial-gradient(rgba(0,0,0,0.1) 1.5px, transparent 1.5px);
+            --bg-size: 20px 20px;
+        }
+
+        .loading-style-rainbow { 
+            background: linear-gradient(90deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8f00ff); 
+            -webkit-background-clip: text; 
+            -webkit-text-fill-color: transparent; 
+            animation: rainbowMove 2s infinite linear;
+            background-size: 200% auto;
+            z-index: 50;
+            position: relative;
+        }
+        @keyframes rainbowMove { 0% { background-position: 0% center; } 100% { background-position: 200% center; } }
+
+        /* 高速開場動畫 */
+        @keyframes earthRotate { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes planeFly { 0% { transform: translate(0, 0) rotate(15deg); } 50% { transform: translate(25vw, -10vh) rotate(25deg); } 100% { transform: translate(0, 0) rotate(15deg); } }
+        @keyframes cloudDrift { 0% { transform: translateX(5vw); opacity: 0.2; } 50% { opacity: 0.6; } 100% { transform: translateX(80vw); opacity: 0.2; } }
+        @keyframes shipSail { 0% { transform: translateX(5vw); } 100% { transform: translateX(75vw); } }
+        @keyframes dolphinJump { 0%, 100% { transform: translate(0,0) rotate(0deg); } 50% { transform: translate(15px, -35px) rotate(25deg); } }
+
+        .loading-overlay { position: fixed; inset: 0; background: #fff; z-index: 2000; display: none; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+        .palette-bg { position: absolute; width: 120vw; height: 120vh; opacity: 0.3; z-index: 1; animation: paletteFloat 5s infinite ease-in-out; }
+        .travel-box { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+        .item-earth { position: absolute; top: 35%; left: 50%; font-size: 5rem; margin-left: -2.5rem; animation: earthRotate 4s infinite linear; }
+        .item-plane { position: absolute; top: 20%; left: 15%; font-size: 3rem; animation: planeFly 3s infinite ease-in-out; }
+        .item-ship { position: absolute; bottom: 35%; left: 5%; font-size: 4rem; animation: shipSail 6s infinite alternate ease-in-out; }
+        .item-dolphin { position: absolute; bottom: 25%; left: 45%; font-size: 2.5rem; animation: dolphinJump 1.5s infinite ease-in-out; }
+        .item-cloud { position: absolute; font-size: 4rem; animation: cloudDrift 6s infinite alternate linear; }
+
+        body.theme-jelly { --card-radius: 40% 60% 70% 30% / 40% 50% 60% 40%; --card-border: 6px solid #fff; --card-shadow: 0 10px 25px rgba(255,100,200,0.3); }
+        body.theme-comic { --card-radius: 0; --card-rotate: -3deg; --card-border: 8px solid #000; --card-shadow: 15px 15px 0px #000; }
+        body.theme-sticker { --card-radius: 2rem; --card-border: 10px solid #fff; --card-shadow: 0 0 0 4px #000, 8px 8px 15px rgba(0,0,0,0.2); }
+        body.theme-cloud { --card-radius: 50px; --card-border: 8px solid #fff; --card-shadow: 0 20px 0px rgba(0,0,0,0.05); }
+        body.theme-star { --card-radius: 20% 80% 20% 80% / 80% 20% 80% 20%; --card-border: 4px double #000; --card-shadow: 10px -10px 0px #FFD700; }
+        body.theme-retro { --card-radius: 0; --card-border: 10px ridge #555; --card-shadow: inset 5px 5px 0 #fff; }
+        body.theme-blob { --card-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; --card-border: 5px solid #000; }
+        body.theme-pill { --card-radius: 999px; --card-border: 4px solid #000; --card-shadow: 0 10px 0px rgba(0,0,0,0.1); }
+        body.theme-leaf { --card-radius: 0% 100% 0% 100% / 0% 100% 0% 100%; --card-border: 6px solid #2D5A27; }
+        body.theme-bone { --card-radius: 20px 50px 20px 50px; --card-border: 12px double #000; }
+        body.theme-egg { --card-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; --card-border: 5px solid #000; }
+        body.theme-diamond { --card-radius: 10% 10% 10% 10%; --card-rotate: 5deg; --card-border: 2px solid #000; --card-shadow: 0 0 30px rgba(0,200,255,0.4); }
+        body.theme-marshmallow { --card-radius: 40px; --card-border: 12px solid #fff; --card-shadow: 0 15px 30px rgba(200,150,255,0.3); }
+        body.theme-jagged { --card-radius: 5px; --card-border: 6px dashed #000; --card-shadow: 10px 10px 0px #FF4444; }
+        body.theme-fluid { --card-radius: 65% 35% 38% 62% / 49% 41% 59% 51%; --card-border: 4px solid #000; }
+        body.theme-notebook { --card-radius: 0; --card-border: 2px solid #000; --card-shadow: 5px 5px 0px #4A90E2; }
+        body.theme-stamp { --card-radius: 8px; --card-border: 8px dotted #fff; --card-shadow: 0 0 0 4px #000; }
+        body.theme-bubble { --card-radius: 50%; --card-border: 10px solid rgba(255,255,255,0.8); --card-shadow: inset -10px -10px 20px rgba(0,0,0,0.05); }
+        body.theme-cyber { --card-radius: 20px 0 20px 0; --card-border: 4px solid #000; --card-shadow: 5px 5px 0 #00FF00; }
+        body.theme-love { --card-radius: 28px; --card-border: 4px solid #FF4F9A; --card-shadow: 6px 6px 0px #000; }
+        body.theme-love .card-front { background: linear-gradient(145deg, #FF9DCE 0%, #FF69B4 55%, #FF4F9A 100%); color: #000; }
+        body.theme-love .card-emoji-bg { opacity: 0.28; }
+
+        @keyframes themeLabelPop {
+            0% { transform: translate(-50%, -50%) scale(0) rotate(-20deg); opacity: 0; }
+            50% { transform: translate(-50%, -50%) scale(1.3) rotate(10deg); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5) rotate(0deg); opacity: 0; }
+        }
+        #giantThemeName {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 5000; font-size: 15vw; font-weight: 900; color: #FF1493;
+            text-shadow: 8px 8px 0px #fff, -4px -4px 0px #fff, 4px -4px 0px #fff, -4px 4px 0px #fff;
+            filter: drop-shadow(0 10px 20px rgba(0,0,0,0.3));
+            pointer-events: none; white-space: nowrap; display: none; font-style: italic;
+        }
+        #giantThemeName.active { display: block; animation: themeLabelPop 1.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+
+        body {
+            background-color: var(--bg); background-image: var(--bg-pattern); background-size: var(--bg-size);
+            color: var(--dark); margin: 0; padding: 0; transition: background 1.5s cubic-bezier(0.4, 0, 0.2, 1); overflow-x: hidden;
+        }
+
+        .sticky-nav { position: sticky; top: 0; z-index: 100; background: var(--bg); padding: 0.5rem 0; border-bottom: 3px solid #000; transition: all 0.5s ease; }
+        #cardsGrid { display: grid; gap: 1rem; width: 100%; grid-template-columns: repeat(3, 1fr); padding: 1rem; grid-auto-rows: min-content; }
+        @media (min-width: 768px) { #cardsGrid { grid-template-columns: repeat(6, 1fr); } }
+        @media (min-width: 1024px) { #cardsGrid { grid-template-columns: repeat(7, 1fr); } }
+
+        .card-container { perspective: 1000px; position: relative; width: 100%; aspect-ratio: 1; }
+        .card-inner { position: absolute; width: 100%; height: 100%; transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); transform-style: preserve-3d; cursor: pointer; transform: rotate(var(--card-rotate)); }
+        .card-inner.is-flipped { transform: rotateY(180deg) rotate(var(--card-rotate)); }
+
+        .card-face { position: absolute; width: 100%; height: 100%; top: 0; left: 0; backface-visibility: hidden; display: flex; align-items: center; justify-content: center; border-radius: var(--card-radius); border: var(--card-border); box-shadow: var(--card-shadow); overflow: hidden; transition: all 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .card-front { background-color: var(--primary); color: #000; font-weight: 900; }
+        .card-back { background-color: white !important; transform: rotateY(180deg); }
+        .card-emoji-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 3.8rem; opacity: 0.55; pointer-events: none; }
+        .card-completed .card-front { background-color: #eee !important; opacity: 0.6; filter: grayscale(1); }
+
+        .modal-close-btn { position: absolute; top: -15px; right: -15px; width: 42px; height: 42px; background: black; color: white; border: 3px solid white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; z-index: 1300; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+        
+        #duduPhotoContainer { width: 100%; display: none; flex-direction: column; align-items: center; margin-bottom: 15px; cursor: zoom-in; }
+        #duduRandomPhoto { max-width: 100%; max-height: 250px; border: 4px solid black; border-radius: 20px; box-shadow: 5px 5px 0px black; object-fit: contain; }
+        #duduTextLines { width: 95%; display: flex; flex-direction: column; gap: 4px; align-items: center; margin: 0 auto; }
+        .dudu-line { white-space: nowrap; font-weight: 900; line-height: 1.2; width: 100%; text-align: center; overflow: hidden; }
+
+        .custom-dropdown { position: relative; width: 110px; font-weight: 900; z-index: 50; }
+        .dropdown-trigger { background: #fff; border: 3px solid #000; padding: 0.45rem 0.6rem; border-radius: 10px; box-shadow: 3px 3px 0px #000; cursor: pointer; display: flex; align-items: center; justify-content: space-between; font-size: 0.9rem; height: 42px; white-space: nowrap; overflow: hidden; }
+        .dropdown-options { position: absolute; top: calc(100% + 5px); right: 0; width: 160px; background: #fff; border: 3px solid #000; box-shadow: 6px 6px 0px #000; border-radius: 12px; max-height: 300px; overflow-y: auto; display: none; padding: 5px 0; }
+        .dropdown-options.active { display: block; }
+        .dropdown-item { padding: 10px; cursor: pointer; border-bottom: 2px solid #f0f0f0; }
+        .dropdown-item:hover { background: #000; color: #fff; }
+
+        .tab-btn { padding: 0 0.6rem; font-weight: 900; border: 2px solid black; border-radius: 99px; font-size: 0.7rem; transition: all 0.2s; background: white; height: 34px; display: flex; align-items: center; }
+        .tab-btn.active { background: black !important; color: white !important; }
+        
+        .aesthetic-text { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        @keyframes phoneShake { 0% { transform: rotate(0deg); } 10% { transform: rotate(15deg); } 20% { transform: rotate(-15deg); } 50% { transform: rotate(0deg); } }
+        .animate-shake { animation: phoneShake 1s infinite ease-in-out; display: inline-block; font-size: 8rem; }
+
+        /* 首頁歡迎詞置中放大 */
+        #welcomeLine { display: none; width: 100%; max-width: 100%; padding: 0.5rem 1rem; align-items: center; justify-content: center; overflow: hidden; gap: 8px; position: relative; }
+        #welcomeMsg { flex: 1; font-weight: 900; font-size: clamp(1.25rem, 5vw, 3.2rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; text-align: center; margin: 0 auto; letter-spacing: -0.02em; }
+        .reset-name-btn { flex-shrink: 0; width: 42px; height: 42px; background: black; color: white; border-radius: 50%; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; box-shadow: 2px 2px 5px rgba(0,0,0,0.2); cursor: pointer; }
+
+        /* 文字絕對置中佈局徹底修正 */
+        #textFitContainer { 
+            width: 100%; 
+            height: 100%; 
+            flex-grow: 1; 
+            display: flex; 
+            flex-direction: column;
+            align-items: center; 
+            justify-content: center; 
+            text-align: center; 
+            overflow: hidden; 
+            padding: 0; 
+            position: relative; 
+            min-height: 200px;
+        }
+        #overlayText { 
+            width: 100%; 
+            max-width: 100%; 
+            text-align: center; 
+            margin: 0 auto; 
+            padding: 0; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            line-height: 1.35; 
+            word-wrap: break-word; 
+            overflow-wrap: break-word;
+            flex-grow: 1;
+        }
+
+        /* 照片全螢幕放大視窗 */
+        #photoZoomOverlay { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 5000; display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+        #photoZoomOverlay img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 0 50px rgba(0,0,0,0.5); }
+    </style>
+
+<style id="starry-modal-responsive">
+  :root{--starry-nav-height:72px}
+  #answerOverlay,
+  #recordModal,
+  #installModal,
+  #shakeTutorialModal,
+  #photoZoomOverlay,
+  #starryConfirmLayer{
+    inset:auto 0 0 0!important;
+    top:var(--starry-nav-height,72px)!important;
+    height:calc(100dvh - var(--starry-nav-height,72px))!important;
+    min-height:0!important;
+    box-sizing:border-box!important;
+    padding:12px!important;
+    align-items:center!important;
+    justify-content:center!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain;
+  }
+  #answerContent,
+  #recordModal>div:first-child,
+  #installModal>div:first-child,
+  #shakeTutorialModal>div:first-child,
+  #starryConfirmLayer .starry-confirm-card{
+    max-height:calc(100dvh - var(--starry-nav-height,72px) - 24px)!important;
+    min-height:0!important;
+    box-sizing:border-box!important;
+  }
+  #answerContent{
+    width:min(92vw,400px)!important;
+    padding:clamp(14px,3.2vh,32px)!important;
+    border-width:clamp(4px,.9vh,8px)!important;
+    border-radius:clamp(24px,5vh,50px)!important;
+    overflow:hidden!important;
+  }
+  #answerContent>.relative.z-20{
+    min-height:0!important;
+    max-height:100%!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    overscroll-behavior:contain;
+    scrollbar-width:none;
+    padding:2px 0;
+  }
+  #answerContent>.relative.z-20::-webkit-scrollbar{display:none}
+
+  /* record-modal-layout-v2 */
+  #recordModal{
+    padding:clamp(10px,2.2vw,16px)!important;
+    overflow:hidden!important;
+  }
+  #recordModal>div:first-child{
+    width:min(90vw,480px)!important;
+    height:min(100%,760px)!important;
+    border-width:6px!important;
+    border-radius:34px!important;
+    box-shadow:8px 8px 0 #fff!important;
+    overflow:hidden!important;
+  }
+  #recordModal>div:first-child>div:last-child{
+    min-height:0!important;
+    flex:1 1 auto!important;
+    border-radius:28px!important;
+    overflow:hidden!important;
+  }
+  #recordModal>div:first-child>div:last-child>div:first-child{
+    flex:0 0 auto!important;
+    min-height:76px!important;
+    padding:12px 66px 12px 16px!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+  }
+  #recordModal>div:first-child>div:last-child>div:first-child button{
+    min-height:48px!important;
+    padding:0 30px!important;
+    border-radius:14px!important;
+    font-size:1rem!important;
+    line-height:1!important;
+  }
+  #recordModal>div:first-child>div:last-child>div:nth-child(2){
+    flex:0 0 auto!important;
+    min-height:56px!important;
+    padding:10px 12px!important;
+    gap:8px!important;
+    align-items:center!important;
+    overflow-x:auto!important;
+    overflow-y:hidden!important;
+    scroll-padding-inline:12px;
+  }
+  #recordModal .tab-btn{
+    flex:0 0 auto!important;
+    height:36px!important;
+    padding:0 14px!important;
+    font-size:.8rem!important;
+    line-height:1!important;
+    justify-content:center!important;
+  }
+  #recordModal #favoriteList{
+    flex:1 1 auto!important;
+    min-height:0!important;
+    padding:12px!important;
+    overflow-y:auto!important;
+    overflow-x:hidden!important;
+    overscroll-behavior:contain;
+    scroll-padding-block:12px;
+  }
+  #recordModal #favoriteList>div{
+    margin-right:4px;
+  }
+  #recordModal .modal-close-btn{
+    width:46px!important;
+    height:46px!important;
+    top:10px!important;
+    right:10px!important;
+    border-width:3px!important;
+  }
+
+  #installModal>div:first-child{
+    width:min(92vw,500px)!important;
+    overflow:hidden!important;
+  }
+  #installModal>div:first-child>div:last-child{
+    min-height:0!important;
+  }
+  #shakeTutorialModal>div:first-child{
+    width:min(92vw,430px)!important;
+    padding:clamp(18px,4vh,40px)!important;
+    gap:clamp(12px,3vh,32px)!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain;
+  }
+  #photoZoomOverlay img{
+    max-width:calc(100vw - 24px)!important;
+    max-height:calc(100dvh - var(--starry-nav-height,72px) - 24px)!important;
+  }
+  #starryConfirmLayer{
+    padding-top:12px!important;
+  }
+  #starryConfirmLayer .starry-confirm-card{
+    overflow-y:auto!important;
+  }
+  #answerOverlay .modal-close-btn,
+  #installModal .modal-close-btn,
+  #shakeTutorialModal .modal-close-btn{
+    top:8px!important;
+    right:8px!important;
+  }
+  #answerCategoryTag{margin-bottom:clamp(6px,1.3vh,16px)!important;flex:0 0 auto}
+  #duduPhotoContainer{margin-bottom:clamp(6px,1.6vh,15px)!important;flex:0 0 auto}
+  #duduRandomPhoto{max-height:min(250px,28dvh)!important}
+  #textFitContainer{min-height:0!important}
+  #shareSingleCardBtn{
+    margin-top:clamp(8px,1.8vh,16px)!important;
+    padding:.75rem 1.5rem!important;
+    transform:none!important;
+    flex:0 0 auto;
+  }
+  @media(max-width:420px){
+    #recordModal{padding:10px!important}
+    #recordModal>div:first-child{width:calc(100vw - 20px)!important;border-radius:28px!important;border-width:5px!important;box-shadow:6px 6px 0 #fff!important}
+    #recordModal>div:first-child>div:last-child{border-radius:23px!important}
+    #recordModal>div:first-child>div:last-child>div:first-child{min-height:68px!important;padding:10px 58px 10px 12px!important}
+    #recordModal>div:first-child>div:last-child>div:first-child button{min-height:44px!important;padding:0 24px!important;font-size:.95rem!important}
+    #recordModal>div:first-child>div:last-child>div:nth-child(2){min-height:52px!important;padding:8px 10px!important;gap:7px!important}
+    #recordModal .tab-btn{height:34px!important;padding:0 12px!important;font-size:.75rem!important}
+    #recordModal #favoriteList{padding:10px!important}
+    #recordModal .modal-close-btn{width:42px!important;height:42px!important;top:8px!important;right:8px!important}
+  }
+  @media(max-height:700px){
+    #answerContent{width:min(94vw,390px)!important;padding:12px!important;border-radius:24px!important}
+    #recordModal>div:first-child,#installModal>div:first-child{border-width:5px!important;border-radius:30px!important}
+    #recordModal>div:first-child>div:last-child,#installModal>div:first-child>div:last-child{border-radius:24px!important}
+    #recordModal>div:first-child>div:last-child>div:first-child{min-height:62px!important;padding-top:8px!important;padding-bottom:8px!important}
+    #recordModal>div:first-child>div:last-child>div:first-child button{min-height:42px!important}
+    #recordModal>div:first-child>div:last-child>div:nth-child(2){min-height:48px!important;padding-top:6px!important;padding-bottom:6px!important}
+    #recordModal .tab-btn{height:32px!important}
+    #recordModal #favoriteList{padding:9px!important}
+    #shakeTutorialModal>div:first-child{padding:16px!important;gap:12px!important;border-width:5px!important;border-radius:28px!important}
+    #shakeTutorialModal .text-8xl{font-size:3.75rem!important}
+    #shakeTutorialModal .text-4xl{font-size:1.75rem!important;margin-bottom:8px!important}
+    #shakeTutorialModal .text-xl{font-size:1rem!important}
+    #duduRandomPhoto{max-height:min(190px,22dvh)!important}
+    #shareSingleCardBtn{padding:.6rem 1.25rem!important;font-size:.9rem!important}
+  }
+  @media(max-height:560px){
+    #answerOverlay,#recordModal,#installModal,#shakeTutorialModal,#photoZoomOverlay,#starryConfirmLayer{padding:8px!important}
+    #answerContent,#recordModal>div:first-child,#installModal>div:first-child,#shakeTutorialModal>div:first-child,#starryConfirmLayer .starry-confirm-card{
+      max-height:calc(100dvh - var(--starry-nav-height,72px) - 16px)!important;
+    }
+    #answerContent{padding:10px!important}
+    #duduRandomPhoto{max-height:16dvh!important}
+    #answerCategoryTag{margin-bottom:4px!important}
+    #shareSingleCardBtn{margin-top:6px!important;padding:.5rem 1rem!important;font-size:.82rem!important}
+    #recordModal>div:first-child>div:last-child>div:first-child{min-height:56px!important;padding:6px 52px 6px 10px!important}
+    #recordModal>div:first-child>div:last-child>div:first-child button{min-height:38px!important;padding:0 18px!important;font-size:.86rem!important}
+    #recordModal>div:first-child>div:last-child>div:nth-child(2){min-height:44px!important;padding:5px 8px!important}
+    #recordModal .tab-btn{height:30px!important;padding:0 10px!important;font-size:.7rem!important}
+    #installModal>div:first-child>div:first-child+div{padding:12px!important}
+    #shakeTutorialModal>div:first-child{padding:12px!important;gap:8px!important}
+  }
+</style>
+</head>
+<body class="theme-jelly" onclick="window.initInteraction()">
+    <div id="giantThemeName">風格</div>
+
+    <div id="aiLoading" class="loading-overlay">
+        <svg class="palette-bg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+            <path d="M90,50 C90,72.1 72.1,90 50,90 C27.9,90 10,72.1 10,50 C10,27.9 27.9,10 40,10 C45,10 48,13 52,15 C56,17 60,15 65,12 C75,7 90,27.9 90,50 Z" fill="#F3E5AB" stroke="#000" stroke-width="0.5"/>
+            <circle cx="30" cy="35" r="5" fill="#FF4444"/><circle cx="35" cy="65" r="5" fill="#4A90E2"/><circle cx="65" cy="75" r="5" fill="#FFD700"/><circle cx="80" cy="45" r="5" fill="#2ecc71"/><circle cx="60" cy="25" r="5" fill="#9b59b6"/><ellipse cx="25" cy="18" rx="8" ry="4" fill="#fff" opacity="0.6"/>
+        </svg>
+        <div class="travel-box">
+            <div class="item-earth">🌍</div><div class="item-plane">✈️</div><div class="item-ship">🚢</div><div class="item-dolphin">🐬</div><div class="item-cloud" style="top:15%; animation-delay: 0s;">☁️</div><div class="item-cloud" style="top:25%; animation-delay: 2s;">☁️</div>
+        </div>
+        <p class="font-black text-3xl mt-4 px-6 text-center loading-style-rainbow">正在彩繪你的美麗人生</p>
+    </div>
+
+    <nav class="sticky-nav">
+        <div class="max-w-6xl mx-auto px-4">
+            <div id="welcomeLine">
+                <p id="welcomeMsg">歡迎你</p>
+            </div>
+            <div class="flex items-center justify-between gap-2 py-1">
+                <div class="flex items-center gap-2">
+                    <div class="text-center min-w-[50px]"><p class="text-[8px] font-black opacity-50 uppercase">翻開</p><p id="statCompleted" class="text-base font-black">0</p></div>
+                    <div class="text-center min-w-[50px]"><p class="text-[8px] font-black opacity-50 uppercase">剩餘</p><p id="statRemaining" class="text-base font-black">0</p></div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="window.randomStyle()" class="w-[96px] bg-yellow-400 font-black rounded-[10px] border-[3px] border-black shadow-[3px_3px_0px_#000] active:translate-y-0.5 text-sm h-[42px]">變身！</button>
+                    <div class="custom-dropdown" id="categoryDropdownContainer">
+                        <div class="dropdown-trigger" onclick="window.toggleDropdown()"><span id="dropdownLabel">🌟 全部</span><span class="text-[8px]">▼</span></div>
+                        <div class="dropdown-options no-scrollbar" id="dropdownOptions"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-6xl mx-auto px-4 py-6">
+        <main id="cardsGrid"></main>
+        <footer class="mt-8 mb-24 flex flex-row flex-nowrap justify-center gap-2">
+            <button onclick="window.openRecordModal()" class="flex-1 bg-pink-400 text-white py-4 font-black border-4 border-black shadow-[4px_4px_0px_#000] rounded-2xl text-sm">紀錄</button>
+            <button onclick="window.shareApp()" class="flex-1 bg-cyan-400 text-white py-4 font-black border-4 border-black shadow-[4px_4px_0px_#000] rounded-2xl text-sm">分享</button>
+            <button onclick="window.openInstallModal()" class="flex-1 bg-emerald-400 text-white py-4 font-black border-4 border-black shadow-[4px_4px_0px_#000] rounded-2xl text-sm">安裝</button>
+            <button id="resetGameBtn" onclick="window.resetAllGame()" class="flex-1 bg-red-400 text-white py-4 font-black border-4 border-black shadow-[4px_4px_0px_#000] rounded-2xl text-sm">重置</button>
+        </footer>
+    </div>
+
+    <!-- 照片放大視窗 -->
+    <div id="photoZoomOverlay" onclick="this.style.display='none'">
+        <img id="zoomedImg" src="" alt="Full Screen Photo">
+    </div>
+
+    <!-- 答案 Overlay (點任意處關閉) -->
+    <div id="answerOverlay" onclick="window.closeAnswer()" class="fixed inset-0 bg-black/80 z-[1000] hidden items-center justify-center p-6 backdrop-blur-md">
+        <div id="answerContent" class="bg-white w-[92%] max-w-[400px] border-8 border-black flex flex-col items-center justify-center p-8 relative shadow-[15px_15px_0px_white] rounded-[50px]">
+            <div class="modal-close-btn" onclick="window.closeAnswer()">✕</div>
+            <div class="relative z-20 flex flex-col items-center w-full text-center flex-grow justify-center overflow-hidden">
+                <div id="answerCategoryTag" class="text-xs font-black uppercase mb-4 bg-black text-white px-3 py-1 rounded-full">分類</div>
+                <div id="duduPhotoContainer" onclick="event.stopPropagation(); window.openZoom(document.getElementById('duduRandomPhoto').src)"><img id="duduRandomPhoto" src="" alt="Photo"></div>
+                <div id="textFitContainer">
+                    <div id="overlayText" class="font-black text-black"></div>
+                    <div id="duduTextLines" class="hidden"></div>
+                </div>
+                <button id="shareSingleCardBtn" onclick="event.stopPropagation(); window.shareSingleCard()" class="bg-black text-white px-8 py-4 font-black text-base rounded-2xl mt-4 scale-110">這句Line給朋友 📸</button>
+            </div>
+            <div id="ratingSection" class="w-full flex flex-col items-center gap-2 mt-6" onclick="event.stopPropagation()"><div class="flex gap-2" id="starRatingContainer"><span class="cursor-pointer text-2xl opacity-20 grayscale" onclick="window.updateRatingFromUI(1)">❤️</span><span class="cursor-pointer text-2xl opacity-20 grayscale" onclick="window.updateRatingFromUI(2)">❤️</span><span class="cursor-pointer text-2xl opacity-20 grayscale" onclick="window.updateRatingFromUI(3)">❤️</span></div></div>
+        </div>
+    </div>
+
+    <!-- 匯出模板 -->
+    <div id="exportTemplate" style="position:fixed; top:0; left:-5000px; width:800px; background: #fff; border: 40px solid #000; visibility: hidden; z-index: -1;">
+        <div style="padding: 50px; display: flex; flex-direction: column; min-height: 700px; background: #fff;">
+            <h1 style="font-size: 42px; font-weight: 900; margin: 0; text-align:center; color: #000;">改變生命未來式 Be A Better You</h1>
+            <p id="exportSenderInfo" style="font-size: 20px; color: #333; text-align:center; font-weight: bold; margin-top: 10px;"></p>
+            <div style="height: 6px; background: #000; margin: 30px 0;"></div>
+            <div style="flex-grow: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 40px;">
+                <div id="exportCategory" style="font-size: 28px; color: #666; font-weight: 900; margin-bottom: 20px;"></div>
+                <div style="display: flex; align-items: stretch;">
+                    <div style="width: 12px; background: #000; margin-right: 25px;"></div>
+                    <div id="exportQuote" style="font-size: 52px; font-weight: 900; color: #000; line-height: 1.3; text-align: justify;"></div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; align-items: center; margin-top: 40px; border-top: 2px solid #eee; padding-top: 30px;">
+                <div style="text-align: center;"><img id="exportQR" src="" style="width: 140px; height: 140px; border: 2px solid #000; padding: 5px;"><p style="font-size: 20px; font-weight: 900; margin-top: 10px;">我也要抽卡</p></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 紀錄視窗 (點任意處關閉) -->
+    <div id="recordModal" class="fixed inset-0 bg-black/80 z-[1000] hidden items-center justify-center p-6 backdrop-blur-md" onclick="window.closeRecordModal()">
+        <div class="bg-white border-8 border-black w-[92%] max-w-[500px] max-h-[85vh] flex flex-col rounded-[50px] shadow-[15px_15px_0px_white] relative">
+            <div class="modal-close-btn" onclick="window.closeRecordModal()">✕</div>
+            <div class="flex flex-col w-full h-full overflow-hidden rounded-[42px]">
+                <div class="p-6 bg-pink-300 border-b-4 border-black flex justify-center pt-10"><button onclick="event.stopPropagation(); window.shareRecordAsImage()" class="bg-black text-white px-10 py-4 rounded-xl font-black">匯出圖片</button></div>
+                <div class="flex gap-1 p-3 bg-gray-50 border-b-4 border-black overflow-x-auto no-scrollbar" onclick="event.stopPropagation()"><button onclick="window.changeRecordTab('all')" class="tab-btn active" data-tab="all">全部</button><button onclick="window.changeRecordTab('unrated')" class="tab-btn" data-tab="unrated">未標記</button><button onclick="window.changeRecordTab('star3')" class="tab-btn" data-tab="star3">3 喜歡</button></div>
+                <div id="favoriteList" class="p-4 overflow-y-auto space-y-3 flex-grow no-scrollbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 安裝教學視窗 (點任意處關閉) -->
+    <div id="installModal" class="fixed inset-0 bg-black/80 z-[1000] hidden items-center justify-center p-6 backdrop-blur-md" onclick="window.closeInstallModal()">
+        <div class="bg-white border-8 border-black w-[92%] max-w-[500px] max-h-[85vh] flex flex-col rounded-[50px] shadow-[15px_15px_0px_white] relative">
+            <div class="modal-close-btn" onclick="window.closeInstallModal()">✕</div>
+            <div class="p-8 bg-emerald-300 border-b-4 border-black text-center pt-10 rounded-t-[42px] font-black text-3xl italic">安裝教學 📲</div>
+            <div class="p-8 space-y-8 overflow-y-auto bg-white flex-grow rounded-b-[42px] no-scrollbar">
+                <section><h3 class="text-xl font-black mb-4 flex items-center text-pink-600">📱 手機版：建立捷徑</h3><div class="bg-gray-100 p-4 rounded-3xl border-2 border-black space-y-2 font-black italic"><p class="text-emerald-700">iPhone (Safari) - 分享 ➔ 加入主畫面</p><p class="text-orange-700">Android (Chrome) - 選單 ➔ 安裝應用程式</p></div></section>
+            </div>
+        </div>
+    </div>
+
+    <!-- 搖一搖教學彈窗 (點任意處關閉) -->
+    <div id="shakeTutorialModal" class="fixed inset-0 bg-black/60 z-[3000] hidden items-center justify-center p-6 backdrop-blur-lg" onclick="window.closeShakeTutorial()">
+        <div class="bg-white border-8 border-black p-10 rounded-[40px] flex flex-col items-center text-center space-y-8 relative shadow-2xl">
+            <div class="modal-close-btn" onclick="window.closeShakeTutorial()">✕</div>
+            <div class="animate-shake text-8xl">📱</div>
+            <div>
+                <h2 class="text-4xl font-black mb-4">小撇步！💡</h2>
+                <p class="text-xl font-bold text-gray-700">用力「搖一搖」手機<br>也能隨機抽牌喔！</p>
+            </div>
+            <button onclick="window.closeShakeTutorial()" class="bg-black text-white px-12 py-4 rounded-full font-black text-xl shadow-2xl active:scale-95 transition-transform">我知道了！</button>
+        </div>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite" aria-atomic="true" class="fixed top-10 left-1/2 -translate-x-1/2 bg-black text-white px-6 py-3 font-black rounded-full shadow-2xl z-[3000] opacity-0 pointer-events-none transition-all"></div>
+
+    <script>
+(() => {
+  'use strict';
+
+  const config = {
+    environment: 'production',
+    productionUrl: 'https://quotes.starry.phd/',
+    starryIdOrigin: 'https://id.starry.phd',
+    googleSheetCsvUrl: 'https://docs.google.com/spreadsheets/d/1HufZqMwvvZh735nBMvKnDDI-BnZMUuYmFTA0_3B2lCE/export?format=csv',
+    qrCodeApiBaseUrl: 'https://api.qrserver.com/v1/create-qr-code/',
+    html2CanvasUrl: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    shareFileName: 'BetterYou.png',
+    shareTitle: '繁星語錄 Quotes Starry',
+    shareText: '分享金句'
+  };
+
+  window.StarryConfig = Object.freeze(config);
+})();
+
+(() => {
+  'use strict';
+
+  const userAgent = navigator.userAgent || '';
+  const runtime = Object.freeze({
+    kind: 'web',
+    isIOS: /iPad|iPhone|iPod/.test(userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    isAndroid: /Android/i.test(userAgent),
+    isStandalone: window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
+  });
+
+  let motionHandler = null;
+  let currentIdentity = null;
+  const scriptLoads = new Map();
+
+  function downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = fileName;
+    anchor.rel = 'noopener';
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function loadScriptOnce(src, globalName = '') {
+    if (globalName && window[globalName]) return Promise.resolve(window[globalName]);
+    if (scriptLoads.has(src)) return scriptLoads.get(src);
+
+    const pending = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = true;
+      script.dataset.starryRuntime = 'lazy';
+      script.addEventListener('load', () => {
+        const value = globalName ? window[globalName] : true;
+        if (globalName && !value) reject(new Error(`Loaded script did not expose ${globalName}`));
+        else resolve(value);
+      }, { once: true });
+      script.addEventListener('error', () => reject(new Error(`Unable to load ${src}`)), { once: true });
+      document.head.appendChild(script);
+    }).catch(error => {
+      scriptLoads.delete(src);
+      throw error;
+    });
+
+    scriptLoads.set(src, pending);
+    return pending;
+  }
+
+  async function shareBlob({ blob, fileName, text, title = '' }) {
+    const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
+    if (typeof navigator.share === 'function') {
+      const canShareFiles = typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] });
+      if (canShareFiles) {
+        try {
+          await navigator.share({ files: [file], text, title });
+          return { shared: true, downloaded: false, canceled: false };
+        } catch (error) {
+          if (error?.name === 'AbortError') return { shared: false, downloaded: false, canceled: true };
+        }
+      }
+    }
+    downloadBlob(blob, fileName);
+    return { shared: false, downloaded: true, canceled: false };
+  }
+
+  async function shareUrl({ title = '', text = '', url = window.location.href } = {}) {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text, url });
+        return { shared: true, copied: false, canceled: false };
+      } catch (error) {
+        if (error?.name === 'AbortError') return { shared: false, copied: false, canceled: true };
+      }
+    }
+
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        return { shared: false, copied: true, canceled: false };
+      } catch (error) {}
+    }
+
+    return { shared: false, copied: false, canceled: false };
+  }
+
+  async function enableMotion(handler) {
+    if (motionHandler === handler) return true;
+    if (motionHandler) window.removeEventListener('devicemotion', motionHandler, true);
+    if (typeof DeviceMotionEvent === 'undefined') return false;
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      try {
+        const permission = await DeviceMotionEvent.requestPermission();
+        if (permission !== 'granted') return false;
+      } catch (error) {
+        return false;
+      }
+    }
+    motionHandler = handler;
+    window.addEventListener('devicemotion', motionHandler, true);
+    return true;
+  }
+
+  function getDisplayName(identity = currentIdentity) {
+    if (!identity?.authenticated || !identity?.name) return '';
+    const rank = String(identity.approvedRank || identity.rank || '').trim();
+    return [String(identity.name).trim(), rank].filter(Boolean).join(' ');
+  }
+
+  function getIdentity() {
+    return currentIdentity ? { ...currentIdentity } : null;
+  }
+
+  function renderIdentity(identity) {
+    const welcome = document.getElementById('welcomeMsg');
+    const welcomeLine = document.getElementById('welcomeLine');
+    const displayName = getDisplayName(identity);
+
+    if (welcome && welcomeLine) {
+      welcome.textContent = displayName ? `歡迎你，${displayName}` : '歡迎你';
+      welcomeLine.style.display = 'flex';
+    }
+
+    window.StarryUI?.renderIdentity?.(identity, displayName);
+  }
+
+  async function refreshIdentity() {
+    const origin = window.StarryConfig.starryIdOrigin;
+    currentIdentity = null;
+    renderIdentity(null);
+
+    try {
+      const response = await fetch(origin + '/api/apps/quotes/identity', {
+        method: 'GET',
+        mode: 'cors',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      const identity = await response.json().catch(() => null);
+      if (response.ok && identity?.authenticated && identity?.name) {
+        currentIdentity = identity;
+        renderIdentity(currentIdentity);
+      } else {
+        currentIdentity = null;
+        renderIdentity(null);
+      }
+
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('starry') === 'login') {
+        url.searchParams.delete('starry');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+      return getIdentity();
+    } catch (error) {
+      currentIdentity = null;
+      renderIdentity(null);
+      return null;
+    }
+  }
+
+  function initIdentity() {
+    renderIdentity(null);
+    void refreshIdentity();
+  }
+
+  window.StarryPlatform = Object.freeze({
+    runtime,
+    assets: Object.freeze({ loadScriptOnce }),
+    files: Object.freeze({ downloadBlob }),
+    share: Object.freeze({ shareBlob, shareUrl }),
+    motion: Object.freeze({ enable: enableMotion }),
+    auth: Object.freeze({ refreshIdentity, getIdentity, getDisplayName })
+  });
+
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', initIdentity, { once: true });
+  else initIdentity();
+})();
+
+(() => {
+  'use strict';
+
+  const uiState = { menuOpen: false, confirmResolve: null };
+
+  const STYLE = `
+    .sticky-nav{position:sticky!important;top:0!important;z-index:1200!important;background:rgba(249,250,251,.72)!important;-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-bottom:1px solid rgba(15,23,42,.10)!important;box-shadow:0 8px 24px rgba(15,23,42,.08)!important;transition:background .28s ease,color .28s ease,border-color .28s ease,box-shadow .28s ease!important}
+    .sticky-nav>.max-w-6xl{position:relative}.starry-topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:4px 0 8px}.starry-brand{display:flex;align-items:center;gap:10px;min-width:0}.starry-app-icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;background:linear-gradient(145deg,#111827,#312e81 55%,#7c3aed);color:#fff;border:1px solid rgba(255,255,255,.45);box-shadow:0 6px 18px rgba(49,46,129,.25);font-size:20px}.starry-brand-copy{min-width:0}.starry-brand-name{font-weight:900;font-size:15px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.starry-brand-sub{font-size:10px;font-weight:800;opacity:.58;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.starry-wave{display:flex;align-items:center;gap:2px;height:18px;margin-left:2px}.starry-wave span{width:2px;height:8px;border-radius:999px;background:currentColor;opacity:.55;transform-origin:center;animation:starryWave 1.15s ease-in-out infinite}.starry-wave span:nth-child(2){animation-delay:.14s}.starry-wave span:nth-child(3){animation-delay:.28s}.starry-wave span:nth-child(4){animation-delay:.42s}@keyframes starryWave{0%,100%{transform:scaleY(.55)}50%{transform:scaleY(1.65)}}
+    .starry-nav-actions{display:flex;align-items:center;gap:8px;min-width:0}.starry-member-pill,.starry-login-btn,.starry-menu-btn{border:1px solid rgba(15,23,42,.14);background:rgba(255,255,255,.68);color:#111827;box-shadow:0 5px 16px rgba(15,23,42,.07);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .28s ease,color .28s ease}.starry-member-pill:hover,.starry-login-btn:hover,.starry-menu-btn:hover{transform:translateY(-1px);border-color:rgba(99,102,241,.42);box-shadow:0 8px 22px rgba(79,70,229,.12)}.starry-member-pill:active,.starry-login-btn:active,.starry-menu-btn:active{transform:scale(.95)}.starry-member-pill,.starry-login-btn{height:38px;border-radius:14px;padding:0 11px;font-size:11px;font-weight:900;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.starry-member-pill{display:none}.starry-menu-btn{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;font-size:20px;font-weight:900;flex:0 0 auto}
+    .starry-menu{position:absolute;right:0;top:52px;width:min(88vw,320px);padding:9px;border-radius:18px;border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);box-shadow:0 24px 50px rgba(15,23,42,.20);opacity:0;transform:translateY(-8px) scale(.97);pointer-events:none;transform-origin:top right;transition:opacity .19s ease-out,transform .19s ease-out;z-index:1300}.starry-menu.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}.starry-menu-row{width:100%;border:0;background:transparent;border-radius:13px;padding:11px 12px;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:850;text-align:left;color:#111827;transition:background .16s ease,color .16s ease,transform .16s ease}.starry-menu-row:hover{background:rgba(99,102,241,.10);color:#4f46e5;transform:translateX(2px)}.starry-menu-row .icon{width:24px;text-align:center;font-size:17px}.starry-menu-divider{height:1px;background:rgba(15,23,42,.08);margin:5px 4px}#welcomeLine{margin:0 0 5px!important;padding:0 2px!important;min-height:20px!important}#welcomeMsg{font-size:12px!important;font-weight:900!important;opacity:.72}
+    .starry-confirm-layer{position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.22);display:flex;align-items:flex-start;justify-content:center;padding-top:max(5rem,calc(env(safe-area-inset-top) + 4.5rem));opacity:0;pointer-events:none;transition:opacity .14s ease}.starry-confirm-layer.open{opacity:1;pointer-events:auto}.starry-confirm-card{position:relative;width:80vw;max-width:32rem;border-radius:16px;border:1px solid rgb(252,211,77);background:rgb(255,251,235);color:rgb(120,53,15);padding:1.15rem 1rem 1rem;box-shadow:0 20px 25px -5px rgba(15,23,42,.18),0 8px 10px -6px rgba(15,23,42,.12);opacity:0;transform:scale(.95);transition:opacity .16s ease,transform .16s ease}.starry-confirm-layer.open .starry-confirm-card{opacity:1;transform:scale(1)}.starry-confirm-icon{position:absolute;left:.8rem;top:.8rem;font-size:clamp(4rem,16vw,4.75rem);line-height:1;color:rgb(217,119,6)}.starry-confirm-icon::after{content:'!';position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);font-size:.42em;font-weight:1000;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.15)}.starry-confirm-copy{padding-left:4.75rem;text-align:center;min-height:4.6rem}.starry-confirm-title{font-size:1.05rem;font-weight:900;margin:.15rem 0 .45rem}.starry-confirm-message{font-size:.92rem;font-weight:750;line-height:1.55}.starry-confirm-actions{display:flex;justify-content:center;gap:.85rem;margin-top:1rem}.starry-confirm-actions button{width:7rem;min-height:42px;border-radius:12px;font-weight:900;font-size:.9rem;transition:transform .16s ease,box-shadow .16s ease}.starry-confirm-actions button:active{transform:scale(.95)}.starry-confirm-cancel{background:#fff;border:1px solid rgb(252,211,77);color:rgb(146,64,14)}.starry-confirm-ok{background:rgb(217,119,6);border:1px solid rgb(217,119,6);color:#fff}
+    html.starry-dark body{background-color:#0f172a!important;color:#f8fafc!important}html.starry-dark .sticky-nav{background:rgba(15,23,42,.78)!important;border-color:rgba(148,163,184,.18)!important;color:#f8fafc!important;box-shadow:0 8px 26px rgba(2,6,23,.26)!important}html.starry-dark .starry-member-pill,html.starry-dark .starry-login-btn,html.starry-dark .starry-menu-btn{background:rgba(30,41,59,.74);color:#f8fafc;border-color:rgba(148,163,184,.22)}html.starry-dark .starry-menu{background:rgba(15,23,42,.92);border-color:rgba(148,163,184,.18)}html.starry-dark .starry-menu-row{color:#f8fafc}html.starry-dark .starry-menu-row:hover{background:rgba(129,140,248,.14);color:#c7d2fe}html.starry-dark .starry-menu-divider{background:rgba(148,163,184,.16)}html.starry-dark .starry-confirm-layer{background:rgba(2,6,23,.48)}html.starry-dark .starry-confirm-card{background:rgb(69,26,3);border-color:rgb(146,64,14);color:rgb(253,230,138)}html.starry-dark .starry-confirm-icon{color:rgb(251,191,36)}html.starry-dark .starry-confirm-ok{background:rgb(245,158,11);border-color:rgb(245,158,11);color:#1c1917}html.starry-dark .starry-confirm-cancel{background:rgb(92,39,10);border-color:rgb(146,64,14);color:rgb(253,230,138)}
+    /* dark-mode-contrast-fix: keep light surfaces readable while the page chrome is dark */
+    html.starry-dark .custom-dropdown,html.starry-dark .dropdown-trigger,html.starry-dark .dropdown-options,html.starry-dark #answerContent,html.starry-dark #recordModal>div,html.starry-dark #installModal>div,html.starry-dark #shakeTutorialModal>div{color:#111827}
+    @media(max-width:640px){.starry-wave{display:none}.starry-brand-sub{max-width:120px}.starry-member-pill{max-width:132px}.starry-login-btn{padding:0 9px;font-size:10px}.starry-topbar{gap:6px}.starry-confirm-copy{padding-left:4.65rem}}
+  `;
+
+  function installStyles() {
+    if (document.getElementById('starryUiStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'starryUiStyles';
+    style.textContent = STYLE;
+    document.head.appendChild(style);
+  }
+
+  function toggleDark() {
+    document.documentElement.classList.toggle('starry-dark');
+    const dark = document.documentElement.classList.contains('starry-dark');
+    localStorage.setItem('starry_quotes_theme', dark ? 'dark' : 'light');
+    const label = document.getElementById('starryThemeLabel');
+    if (label) label.textContent = dark ? '開燈' : '關燈';
+  }
+
+  function closeMenu() {
+    uiState.menuOpen = false;
+    document.getElementById('starryMenu')?.classList.remove('open');
+  }
+
+  function toggleMenu() {
+    uiState.menuOpen = !uiState.menuOpen;
+    document.getElementById('starryMenu')?.classList.toggle('open', uiState.menuOpen);
+  }
+
+  function makeMenuRow(icon, label, onClick, id = '') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'starry-menu-row';
+    if (id) button.id = id;
+    button.innerHTML = `<span class="icon">${icon}</span><span>${label}</span>`;
+    button.addEventListener('click', () => { closeMenu(); onClick(); });
+    return button;
+  }
+
+  function ensureChrome() {
+    installStyles();
+    if (localStorage.getItem('starry_quotes_theme') === 'dark') document.documentElement.classList.add('starry-dark');
+    const host = document.querySelector('.sticky-nav .max-w-6xl');
+    if (!host || document.getElementById('starryTopbar')) return;
+
+    const bar = document.createElement('div');
+    bar.id = 'starryTopbar';
+    bar.className = 'starry-topbar';
+    bar.innerHTML = `<div class="starry-brand"><div class="starry-app-icon" aria-hidden="true">✦</div><div class="starry-brand-copy"><div class="starry-brand-name">繁星語錄</div><div class="starry-brand-sub">Quotes Starry</div></div><div class="starry-wave" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div><div class="starry-nav-actions"><button id="starryNavMember" type="button" class="starry-member-pill"></button><button id="starryNavLogin" type="button" class="starry-login-btn">按此註冊或登入</button><button id="starryMenuBtn" type="button" class="starry-menu-btn" aria-label="功能選單">☰</button></div><div id="starryMenu" class="starry-menu" role="menu"></div>`;
+    host.insertBefore(bar, host.firstChild);
+
+    const menu = bar.querySelector('#starryMenu');
+    menu.appendChild(makeMenuRow('👤', 'Starry ID 會員', () => { window.location.href = window.StarryConfig.starryIdOrigin + '/'; }, 'starryMenuIdentity'));
+    menu.appendChild(makeMenuRow('◐', document.documentElement.classList.contains('starry-dark') ? '開燈' : '關燈', toggleDark, 'starryThemeRow'));
+    menu.lastChild.querySelector('span:last-child').id = 'starryThemeLabel';
+    menu.appendChild(makeMenuRow('🧾', '抽卡紀錄', () => window.openRecordModal?.()));
+    menu.appendChild(makeMenuRow('🔗', '分享網站', () => window.shareApp?.()));
+    menu.appendChild(makeMenuRow('✨', '隨機變身', () => window.randomStyle?.()));
+    const divider = document.createElement('div'); divider.className = 'starry-menu-divider'; menu.appendChild(divider);
+    menu.appendChild(makeMenuRow('📲', '安裝到桌面', () => window.openInstallModal?.()));
+    menu.appendChild(makeMenuRow('🔐', '登入 Starry ID', () => { const signedIn = Boolean(window.StarryPlatform?.auth?.getDisplayName?.()); window.location.href = window.StarryConfig.starryIdOrigin + (signedIn ? '/' : '/auth/quotes'); }, 'starryMenuAuth'));
+
+    bar.querySelector('#starryMenuBtn').addEventListener('click', (event) => { event.stopPropagation(); toggleMenu(); });
+    bar.querySelector('#starryNavLogin').addEventListener('click', () => { window.location.href = window.StarryConfig.starryIdOrigin + '/auth/quotes'; });
+    bar.querySelector('#starryNavMember').addEventListener('click', () => { window.location.href = window.StarryConfig.starryIdOrigin + '/'; });
+    document.addEventListener('click', (event) => { if (!bar.contains(event.target)) closeMenu(); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenu(); });
+    renderIdentity(window.StarryPlatform?.auth?.getIdentity?.(), window.StarryPlatform?.auth?.getDisplayName?.() || '');
+  }
+
+  function renderIdentity(identity, displayName = '') {
+    const member = document.getElementById('starryNavMember');
+    const login = document.getElementById('starryNavLogin');
+    const identityRow = document.getElementById('starryMenuIdentity');
+    const authRow = document.getElementById('starryMenuAuth');
+    if (!member || !login || !identityRow || !authRow) return;
+    const authenticated = Boolean(identity?.authenticated && displayName);
+    member.style.display = authenticated ? 'inline-flex' : 'none';
+    member.textContent = authenticated ? `👤 ${displayName}` : '';
+    login.style.display = authenticated ? 'none' : 'inline-flex';
+    identityRow.querySelector('span:last-child').textContent = authenticated ? displayName : 'Starry ID 會員';
+    authRow.querySelector('.icon').textContent = authenticated ? '👤' : '🔐';
+    authRow.querySelector('span:last-child').textContent = authenticated ? '前往 Starry ID' : '登入 Starry ID';
+  }
+
+  function ensureConfirmLayer() {
+    let layer = document.getElementById('starryConfirmLayer');
+    if (layer) return layer;
+    layer = document.createElement('div');
+    layer.id = 'starryConfirmLayer';
+    layer.className = 'starry-confirm-layer';
+    layer.innerHTML = `<div class="starry-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="starryConfirmTitle"><div class="starry-confirm-icon" aria-hidden="true">🛡️</div><div class="starry-confirm-copy"><div id="starryConfirmTitle" class="starry-confirm-title">請確認</div><div id="starryConfirmMessage" class="starry-confirm-message"></div></div><div class="starry-confirm-actions"><button id="starryConfirmCancel" type="button" class="starry-confirm-cancel">取消</button><button id="starryConfirmOk" type="button" class="starry-confirm-ok">確定</button></div></div>`;
+    document.body.appendChild(layer);
+    layer.addEventListener('click', (event) => { if (event.target === layer) resolveConfirm(false); });
+    layer.querySelector('#starryConfirmCancel').addEventListener('click', () => resolveConfirm(false));
+    layer.querySelector('#starryConfirmOk').addEventListener('click', () => resolveConfirm(true));
+    return layer;
+  }
+
+  function resolveConfirm(value) {
+    const layer = document.getElementById('starryConfirmLayer');
+    layer?.classList.remove('open');
+    const resolve = uiState.confirmResolve;
+    uiState.confirmResolve = null;
+    window.setTimeout(() => resolve?.(value), 160);
+  }
+
+  function confirmDialog({ title = '請確認', message = '', confirmText = '確定', cancelText = '取消' } = {}) {
+    installStyles();
+    const layer = ensureConfirmLayer();
+    layer.querySelector('#starryConfirmTitle').textContent = title;
+    layer.querySelector('#starryConfirmMessage').textContent = message;
+    layer.querySelector('#starryConfirmOk').textContent = confirmText;
+    layer.querySelector('#starryConfirmCancel').textContent = cancelText;
+    layer.classList.add('open');
+    layer.querySelector('#starryConfirmCancel').focus();
+    return new Promise(resolve => { uiState.confirmResolve = resolve; });
+  }
+
+  window.StarryUI = Object.freeze({ ensureChrome, renderIdentity, confirm: confirmDialog, closeMenu });
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', ensureChrome, { once: true });
+  else ensureChrome();
+})();
+
+    </script>
+    <script>
+        const STORAGE_KEYS = { PROGRESS: 'better_you_progress_v3', METADATA: 'better_you_metadata_v3', SESSION_FLIP_COUNT: 'session_flip_count', DUDU_INDEX_QUEUE: 'dudu_photo_queue_v4' };
+        const MANDATORY_CARD = "程式與視覺設計 ver1.2\n寰宇杜杜龍 2026.2.27\n安麗獎勵海外旅遊照片";
+        const GOOGLE_SHEET_CSV_URL = window.StarryConfig.googleSheetCsvUrl;
+        const CATEGORY_EMOJI_POOL = ["🌈", "🎨", "🧩", "🏮", "💎", "🔋", "💡", "🔮", "🧸", "🎈", "🎀", "🎊", "🎐", "🎋", "🧿", "🍀", "🍎", "☀️", "🚀", "🌻", "💪", "🏆", "🔥", "🤝", "⚡"];
+        
+        let gameData = {}, categoryProgress = {}, cardMetadata = {}, duduPhotos = [];
+        let currentCategory = 'all', currentCardIndex = null, audioCtx = null, currentTab = 'all';
+        let lastShakeTime = 0, duduTemporaryHidden = false;
+
+        const THEMES = [
+            { id: "jelly", name: "Q彈果凍" }, { id: "comic", name: "熱血漫畫" }, { id: "sticker", name: "可愛貼紙" },
+            { id: "cloud", name: "鬆軟雲朵" }, { id: "star", name: "閃亮星星" }, { id: "retro", name: "復古方塊" },
+            { id: "blob", name: "變形蟲" }, { id: "pill", name: "治癒藥丸" }, { id: "leaf", name: "森林呼吸" },
+            { id: "bone", name: "頑皮骨頭" }, { id: "egg", name: "完美蛋形" }, { id: "diamond", name: "閃耀鑽石" },
+            { id: "marshmallow", name: "棉花糖" }, { id: "jagged", name: "動感鋸齒" }, { id: "fluid", name: "液態藝術" },
+            { id: "notebook", name: "手繪筆記" }, { id: "stamp", name: "冒險郵票" }, { id: "bubble", name: "夢幻泡泡" },
+            { id: "cyber", name: "未來科技" }, { id: "love", name: "粉紅愛心" }
+        ];
+
+        window.randomStyle = (skip) => {
+            const next = THEMES[Math.floor(Math.random() * THEMES.length)];
+            document.body.className = `theme-${next.id}`;
+            const h = Math.floor(Math.random() * 360);
+            document.documentElement.style.setProperty('--primary', `hsl(${h}, 95%, 75%)`);
+            document.documentElement.style.setProperty('--bg', `hsl(${h}, 50%, 98%)`);
+            if (!skip) { playSound(); const g = document.getElementById('giantThemeName'); if (g) { g.textContent = next.name; g.classList.remove('active'); void g.offsetWidth; g.classList.add('active'); } }
+        };
+
+        let interactionInitialized = false;
+        window.initInteraction = async () => {
+            if (interactionInitialized) return;
+            interactionInitialized = true;
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+            await window.StarryPlatform.motion.enable(handleShake);
+        };
+
+        function handleShake(e) {
+            const acc = e.accelerationIncludingGravity; if (!acc) return;
+            const threshold = 25; const curTime = Date.now();
+            if ((curTime - lastShakeTime) > 2000) { if (Math.abs(acc.x) > threshold || Math.abs(acc.y) > threshold || Math.abs(acc.z) > threshold) { lastShakeTime = curTime; window.shakeRandomCard(); } }
+        }
+
+        window.shakeRandomCard = () => {
+            const gridItems = document.querySelectorAll('.card-container:not(.opacity-0)');
+            if (gridItems.length > 0) { gridItems[Math.floor(Math.random() * gridItems.length)].click(); showToast("🌀 搖出好運勢！"); }
+        };
+
+        window.toggleDropdown = (e) => { if (e) e.stopPropagation(); document.getElementById('dropdownOptions').classList.toggle('active'); };
+        window.closeDropdown = () => document.getElementById('dropdownOptions').classList.remove('active');
+        window.addEventListener('click', (e) => { if (!document.getElementById('categoryDropdownContainer').contains(e.target)) window.closeDropdown(); });
+
+        function playSound(type = 'normal') {
+            if (!audioCtx) return; const n = audioCtx.currentTime; const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            if (type === 'dudu') { osc.type = 'sine'; osc.frequency.setValueAtTime(440, n); osc.frequency.exponentialRampToValueAtTime(1760, n + 1.2); gain.gain.setValueAtTime(0.2, n); gain.gain.linearRampToValueAtTime(0, n + 1.2); osc.start(n); osc.stop(n + 1.2); }
+            else { osc.type = 'sine'; osc.frequency.setValueAtTime(400, n); gain.gain.setValueAtTime(0.1, n); gain.gain.exponentialRampToValueAtTime(0.01, n + 0.1); osc.start(n); osc.stop(n + 0.1); }
+        }
+
+        function safeJsonParse(value, fallback) {
+            if (!value) return fallback;
+            try { return JSON.parse(value); } catch (error) { return fallback; }
+        }
+
+        function shuffleInPlace(items) {
+            for (let i = items.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [items[i], items[j]] = [items[j], items[i]];
+            }
+            return items;
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function fitElementFontSize(element, minSize, maxSize, fits) {
+            let low = minSize, high = maxSize, best = minSize;
+            while (low <= high) {
+                const size = Math.floor((low + high) / 2);
+                element.style.fontSize = size + 'px';
+                if (fits()) { best = size; low = size + 1; }
+                else high = size - 1;
+            }
+            element.style.fontSize = best + 'px';
+        }
+
+        function ensureHtml2Canvas() {
+            return window.StarryPlatform.assets.loadScriptOnce(window.StarryConfig.html2CanvasUrl, 'html2canvas');
+        }
+
+        window.initApp = async () => {
+            const loading = document.getElementById('aiLoading'); loading.style.display = 'flex';
+            sessionStorage.setItem(STORAGE_KEYS.SESSION_FLIP_COUNT, '0');
+            try {
+                const progressData = safeJsonParse(localStorage.getItem(STORAGE_KEYS.PROGRESS), {});
+                Object.keys(progressData).forEach(c => {
+                    const entries = Array.isArray(progressData[c]) ? progressData[c] : [];
+                    categoryProgress[c] = new Set(entries.filter(Number.isInteger));
+                });
+                const storedMetadata = safeJsonParse(localStorage.getItem(STORAGE_KEYS.METADATA), {});
+                cardMetadata = storedMetadata && typeof storedMetadata === 'object' && !Array.isArray(storedMetadata) ? storedMetadata : {};
+                await autoImport(); window.randomStyle(true);
+            } catch (err) {} finally { setTimeout(() => loading.style.display = 'none', 1000); }
+        };
+
+
+        async function autoImport() {
+            try {
+                const controller = new AbortController();
+                const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+                let res;
+                try {
+                    res = await fetch(GOOGLE_SHEET_CSV_URL, { signal: controller.signal, cache: 'no-store' });
+                } finally {
+                    window.clearTimeout(timeoutId);
+                }
+                if (!res.ok) throw new Error('Google Sheet HTTP ' + res.status);
+                const csv = await res.text(); const rows = parseCSV(csv), newData = {}, photoData = [];
+                if (rows.length > 0) {
+                    const headers = rows[0].map(h => h?.trim() || "");
+                    const options = document.getElementById('dropdownOptions'); options.innerHTML = '';
+                    options.appendChild(createCatItem('all', '全部', '🌟'));
+                    let shuffled = shuffleInPlace([...CATEGORY_EMOJI_POOL]);
+                    headers.forEach((h, col) => {
+                        if (col === 1) { for (let r = 1; r < rows.length; r++) { let val = rows[r][col] ? rows[r][col].trim() : ""; if (val) photoData.push(val); } }
+                        else if (col > 1 && h && h !== '未分類') { newData[h] = []; for (let r = 1; r < rows.length; r++) if (rows[r][col]) newData[h].push(rows[r][col].trim()); options.appendChild(createCatItem(h, h, shuffled.pop() || "✨")); }
+                    });
+                    gameData = newData; duduPhotos = photoData; window.switchCategory('all');
+                }
+            } catch (e) { showToast(e?.name === 'AbortError' ? "資料讀取逾時，請重新整理" : "資料連線異常，請稍後重試"); }
+        }
+
+        function createCatItem(val, label, emoji) {
+            const div = document.createElement('div'); div.className = `dropdown-item font-black ${currentCategory === val ? 'bg-gray-100' : ''}`;
+            div.textContent = `${emoji} ${label}`; div.onclick = (e) => { e.stopPropagation(); window.switchCategory(val); window.closeDropdown(); }; return div;
+        }
+
+        window.switchCategory = (cat) => { currentCategory = cat; document.getElementById('dropdownLabel').textContent = cat === 'all' ? '🌟 全部' : cat; renderCards(); updateStats(); };
+
+        function renderCards() {
+            const grid = document.getElementById('cardsGrid'); grid.innerHTML = ''; let items = [];
+            if (currentCategory === 'all') { Object.keys(gameData).forEach(cat => { gameData[cat].forEach((txt, idx) => items.push({ cat, idx, text: txt, isDudu: false })); }); shuffleInPlace(items); }
+            else { gameData[currentCategory].forEach((txt, idx) => items.push({ cat: currentCategory, idx, text: txt, isDudu: false })); }
+            if (!duduTemporaryHidden && Math.random() < 0.6) { items.splice(Math.floor(Math.random() * items.length), 0, { cat: '宇宙指引', idx: -1, text: MANDATORY_CARD, isDudu: true }); }
+            const fragment = document.createDocumentFragment();
+            items.forEach((item, i) => {
+                const done = !item.isDudu && categoryProgress[item.cat]?.has(item.idx);
+                const c = document.createElement('div'); c.className = `card-container ${done ? 'card-completed' : ''}`;
+                if (item.isDudu) c.id = 'dudu-card-container';
+                c.innerHTML = `<div class="card-inner" id="card-${i}"><div class="card-face card-front"><div class="card-emoji-bg">${item.isDudu ? '🐉' : (done ? '👑' : '💎')}</div><span class="text-xl font-black ${item.isDudu ? 'hidden' : ''}">${i + 1}</span></div><div class="card-face card-back"><div class="card-emoji-bg">👑</div></div></div>`;
+                c.onclick = () => handleCardClick(item, i); fragment.appendChild(c);
+            });
+            grid.appendChild(fragment);
+        }
+
+        function handleCardClick(item, displayIdx) {
+            const el = document.getElementById(`card-${displayIdx}`); if (el) el.classList.add('is-flipped');
+            setTimeout(() => {
+                const ot = document.getElementById('overlayText'), dt = document.getElementById('duduTextLines'), pc = document.getElementById('duduPhotoContainer'), dp = document.getElementById('duduRandomPhoto');
+                ot.textContent = ""; ot.classList.remove('hidden'); dt.innerHTML = ""; dt.classList.add('hidden'); pc.style.display = 'none';
+                document.getElementById('answerCategoryTag').textContent = item.cat;
+                if (item.isDudu) {
+                    ot.classList.add('hidden'); dt.classList.remove('hidden'); pc.style.display = 'flex';
+                    const lines = item.text.split('\n');
+                    dt.replaceChildren(...lines.map(line => {
+                        const el = document.createElement('div');
+                        el.className = 'dudu-line aesthetic-text';
+                        el.textContent = line;
+                        return el;
+                    }));
+                    let queue = []; try { queue = JSON.parse(localStorage.getItem(STORAGE_KEYS.DUDU_INDEX_QUEUE) || '[]'); } catch(e) { queue = []; }
+                    if (queue.length === 0 || queue.some(idx => idx >= duduPhotos.length)) {
+                        queue = duduPhotos.map((_, i) => i);
+                        for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+                    }
+                    const photoIdx = queue.shift(); localStorage.setItem(STORAGE_KEYS.DUDU_INDEX_QUEUE, JSON.stringify(queue));
+                    const rawVal = duduPhotos[photoIdx] || "";
+                    if (rawVal) {
+                        let finalUrl = rawVal;
+                        if (rawVal.includes('drive.google.com')) { const idMatch = rawVal.match(/[-\w]{25,}/); if (idMatch) finalUrl = `https://drive.google.com/thumbnail?id=${idMatch[0]}&sz=w1000`; }
+                        else if (!rawVal.includes('http')) { finalUrl = `https://drive.google.com/thumbnail?id=${rawVal}&sz=w1000`; }
+                        dp.src = finalUrl;
+                    } else { dp.src = "https://placehold.co/400x300?text=Check+Sheet+B"; }
+                    dp.onerror = () => { dp.src = "https://placehold.co/400x300?text=Photo+Unavailable"; };
+                    requestAnimationFrame(() => adjustDuduTextSize());
+                } else { ot.textContent = item.text; requestAnimationFrame(() => fitTextToContainer()); }
+                document.getElementById('ratingSection').style.display = item.isDudu ? 'none' : 'flex';
+                document.getElementById('shareSingleCardBtn').style.display = item.isDudu ? 'none' : 'block';
+                updateStarUI(cardMetadata[item.text]?.rating || 0);
+                currentCardIndex = { ...item, displayIdx };
+                document.getElementById('answerOverlay').classList.replace('hidden', 'flex');
+                playSound();
+            }, 350);
+        }
+
+        function adjustDuduTextSize() {
+            const lines = document.querySelectorAll('.dudu-line'), containerWidth = document.getElementById('duduTextLines').clientWidth;
+            lines.forEach(el => fitElementFontSize(el, 10, 32, () => el.scrollWidth <= containerWidth));
+        }
+
+        function fitTextToContainer() {
+            const t = document.getElementById('overlayText'), c = document.getElementById('textFitContainer');
+            if (!t || !c || t.classList.contains('hidden')) return;
+            const maxH = c.clientHeight, maxW = c.clientWidth;
+            fitElementFontSize(t, 8, 45, () => t.scrollHeight <= maxH && t.scrollWidth <= maxW);
+        }
+
+        window.openZoom = (src) => { const z = document.getElementById('photoZoomOverlay'), i = document.getElementById('zoomedImg'); i.src = src; z.style.display = 'flex'; };
+
+        window.closeAnswer = () => {
+            const info = currentCardIndex; if (!info) return; document.getElementById('answerOverlay').classList.replace('flex', 'hidden');
+            let count = Number(sessionStorage.getItem(STORAGE_KEYS.SESSION_FLIP_COUNT) || 0) + 1;
+            sessionStorage.setItem(STORAGE_KEYS.SESSION_FLIP_COUNT, count.toString());
+            if (info.isDudu) { duduTemporaryHidden = true; playSound('dudu'); const duduEl = document.getElementById('dudu-card-container'); if (duduEl) { duduEl.style.opacity = '0'; setTimeout(() => { duduTemporaryHidden = false; renderCards(); }, 1000); } }
+            else {
+                if (info.idx !== -1) {
+                    if (!categoryProgress[info.cat]) categoryProgress[info.cat] = new Set();
+                    categoryProgress[info.cat].add(info.idx);
+                    if (!cardMetadata[info.text]) cardMetadata[info.text] = { category: info.cat, flipTimestamp: Date.now(), rating: 0 };
+                    localStorage.setItem(STORAGE_KEYS.PROGRESS, JSON.stringify(Object.keys(categoryProgress).reduce((acc,k)=>{acc[k]=Array.from(categoryProgress[k]);return acc;},{})));
+                    localStorage.setItem(STORAGE_KEYS.METADATA, JSON.stringify(cardMetadata)); updateStats();
+                }
+                renderCards();
+            }
+            if (count === 1) setTimeout(() => document.getElementById('shakeTutorialModal').classList.remove('hidden'), 300);
+            currentCardIndex = null;
+        };
+
+        window.shareSingleCard = async () => {
+            const i = currentCardIndex; if (!i) return; showToast("生成圖片中..."); 
+            const temp = document.getElementById('exportTemplate'), now = new Date(), ts = `${now.getFullYear()}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getDate().toString().padStart(2,'0')} ${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+            const exportIdentity = window.StarryPlatform.auth.getDisplayName();
+            const senderInfo = document.getElementById('exportSenderInfo');
+            if (exportIdentity) {
+                senderInfo.textContent = `${exportIdentity} | ${ts}`;
+                senderInfo.style.display = 'block';
+            } else {
+                senderInfo.textContent = '';
+                senderInfo.style.display = 'none';
+            }
+            document.getElementById('exportCategory').textContent = `[ ${i.cat} ]`; document.getElementById('exportQuote').textContent = i.text;
+            document.getElementById('exportQR').src = `${window.StarryConfig.qrCodeApiBaseUrl}?size=150x150&data=${encodeURIComponent(window.location.href)}`;
+            temp.style.visibility = 'visible'; temp.style.left = '0';
+            let canvas;
+            try {
+                await new Promise(r => setTimeout(r, 300));
+                const html2canvas = await ensureHtml2Canvas();
+                canvas = await html2canvas(temp, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+            } catch (error) {
+                showToast("圖片產生失敗，請稍後再試");
+                return;
+            } finally {
+                temp.style.visibility = 'hidden'; temp.style.left = '-5000px';
+            }
+            const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+            if (!blob) { showToast("圖片產生失敗，請稍後再試"); return; } 
+            const shareResult = await window.StarryPlatform.share.shareBlob({
+                blob,
+                fileName: window.StarryConfig.shareFileName,
+                text: window.StarryConfig.shareText
+            });
+            if (shareResult.downloaded) showToast("圖片已下載到裝置 📥");
+        };
+
+        function triggerDownload(blob) { window.StarryPlatform.files.downloadBlob(blob, window.StarryConfig.shareFileName); showToast("圖片已下載到裝置 📥"); }
+
+        window.shareApp = async () => {
+            const result = await window.StarryPlatform.share.shareUrl({
+                title: window.StarryConfig.shareTitle,
+                text: '一起來抽一句今天需要的話 ✨',
+                url: window.StarryConfig.productionUrl
+            });
+            if (result.copied) showToast("網址已複製，可以貼給朋友 ✨");
+            else if (!result.shared && !result.canceled) showToast("請使用瀏覽器的分享功能");
+        };
+
+        window.shareRecordAsImage = async () => {
+            const modal = document.getElementById('recordModal');
+            const panel = modal?.firstElementChild;
+            if (!panel) return;
+            showToast("正在整理紀錄圖片...");
+            let clone = null;
+            try {
+                const html2canvas = await ensureHtml2Canvas();
+                clone = panel.cloneNode(true);
+                clone.querySelector('.modal-close-btn')?.remove();
+                const exportButton = [...clone.querySelectorAll('button')].find(button => button.textContent.includes('匯出圖片'));
+                exportButton?.parentElement?.remove();
+                Object.assign(clone.style, {
+                    position: 'fixed', left: '-10000px', top: '0', width: '500px', maxWidth: '500px',
+                    maxHeight: 'none', height: 'auto', overflow: 'visible', background: '#fff', color: '#111827'
+                });
+                const inner = clone.lastElementChild;
+                if (inner) { inner.style.height = 'auto'; inner.style.overflow = 'visible'; }
+                const list = clone.querySelector('#favoriteList');
+                if (list) { list.style.height = 'auto'; list.style.maxHeight = 'none'; list.style.overflow = 'visible'; }
+                document.body.appendChild(clone);
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const scale = clone.scrollHeight > 3200 ? 1.25 : 2;
+                const canvas = await html2canvas(clone, { scale, useCORS: true, backgroundColor: '#ffffff' });
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (!blob) throw new Error('record export blob failed');
+                const result = await window.StarryPlatform.share.shareBlob({
+                    blob, fileName: 'Quotes-Starry-Records.png', text: '我的繁星語錄抽卡紀錄', title: window.StarryConfig.shareTitle
+                });
+                if (result.downloaded) showToast("紀錄圖片已下載到裝置 📥");
+            } catch (error) {
+                showToast("紀錄圖片產生失敗，請稍後再試");
+            } finally {
+                clone?.remove();
+            }
+        };
+
+        window.closeShakeTutorial = () => document.getElementById('shakeTutorialModal').classList.add('hidden');
+        window.openRecordModal = () => { document.getElementById('recordModal').classList.replace('hidden', 'flex'); filterFavs('all'); };
+        window.closeRecordModal = () => document.getElementById('recordModal').classList.add('hidden');
+        window.openInstallModal = () => { document.getElementById('installModal').classList.replace('hidden', 'flex'); };
+        window.closeInstallModal = () => { document.getElementById('installModal').classList.add('hidden'); };
+        
+        window.resetAllGame = async () => { 
+            const confirmed = await window.StarryUI.confirm({ title: '重置抽卡進度？', message: '確定要重置進度並接收新的宇宙能量嗎？', confirmText: '確定重置', cancelText: '取消' });
+            if (!confirmed) return; 
+            [STORAGE_KEYS.PROGRESS, STORAGE_KEYS.METADATA, STORAGE_KEYS.DUDU_INDEX_QUEUE].forEach(key => localStorage.removeItem(key));
+            sessionStorage.removeItem(STORAGE_KEYS.SESSION_FLIP_COUNT); 
+            showToast("✨ 正在接收新的宇宙能量... 🫧", true); 
+            setTimeout(() => window.location.reload(), 1500); 
+        };
+
+        window.updateRatingFromUI = (s) => { const i = currentCardIndex; if (!i) return; cardMetadata[i.text] = { rating: s, category: i.cat, flipTimestamp: Date.now() }; localStorage.setItem(STORAGE_KEYS.METADATA, JSON.stringify(cardMetadata)); updateStarUI(s); showToast("標記完成！❤️", true); };
+        function updateStarUI(s) { document.querySelectorAll('#starRatingContainer span').forEach((el, i) => { el.style.opacity = i < s ? '1' : '0.2'; el.style.filter = i < s ? 'grayscale(0)' : 'grayscale(1)'; }); }
+        window.changeRecordTab = (t) => { currentTab = t; document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); filterFavs(t); };
+        function filterFavs(tab = 'all') {
+            const list = document.getElementById('favoriteList'); list.innerHTML = ''; let items = Object.keys(cardMetadata).map(t => ({ text: t, ...cardMetadata[t] })).filter(i => i.text !== MANDATORY_CARD);
+            if (tab === 'unrated') items = items.filter(i => !i.rating); else if (tab === 'star3') items = items.filter(i => i.rating === 3);
+            items.sort((a,b) => b.flipTimestamp - a.flipTimestamp).forEach(i => {
+                const d = document.createElement('div'); d.className = "bg-gray-100 p-4 rounded-3xl border-2 border-black shadow-[4px_4px_0_#000]";
+                const safeRating = Math.max(0, Math.min(3, Number(i.rating) || 0));
+                d.innerHTML = `<div class="flex justify-between items-center mb-2"><span class="text-[10px] font-black uppercase bg-white border border-black px-2 py-0.5 rounded-full">${escapeHtml(i.category || '未分類')}</span><div class="text-xs">❤️ ${safeRating}</div></div><p class="font-black text-black leading-tight text-center">${escapeHtml(i.text)}</p>`; list.appendChild(d);
+            });
+        }
+        function parseCSV(t) { let p='', row=[''], ret=[row], i=0, r=0, s=!0; for (let l of t) { if ('"'===l) { if (s&&l===p) row[i]+=l; s=!s; } else if (','===l&&s) l=row[++i]=''; else if ('\n'===l&&s) { if ('\r'===p) row[i]=row[i].slice(0,-1); row=ret[++r]=[l=row[i=0]='']; } else row[i]+=l; p=l; } return ret; }
+        function showToast(m, h=false) { const t=document.getElementById('toast'); t.textContent=m; t.className=`fixed top-10 left-1/2 -translate-x-1/2 bg-black text-white px-6 py-3 font-black rounded-full shadow-2xl z-[3000] transition-all ${h?'bg-yellow-400 text-black':''}`; t.style.opacity='1'; setTimeout(()=>t.style.opacity='0', 2500); }
+        function updateStats() { let t=0, d=0; Object.keys(gameData).forEach(c => t += gameData[c].length); Object.keys(categoryProgress).forEach(c => d += categoryProgress[c].size); document.getElementById('statCompleted').textContent = d; document.getElementById('statRemaining').textContent = Math.max(0, t - d); }
+        window.initApp();
+    </script>
+
+<script id="starry-modal-nav-sync">
+(() => {
+  'use strict';
+  const sync = () => {
+    const nav = document.querySelector('.sticky-nav');
+    const height = nav ? Math.max(0, Math.ceil(nav.getBoundingClientRect().height)) : 72;
+    document.documentElement.style.setProperty('--starry-nav-height', height + 'px');
+  };
+  const boot = () => {
+    sync();
+    requestAnimationFrame(sync);
+    window.setTimeout(sync, 120);
+    const nav = document.querySelector('.sticky-nav');
+    if (nav && 'ResizeObserver' in window) new ResizeObserver(sync).observe(nav);
+    window.addEventListener('resize', sync, { passive: true });
+    window.visualViewport?.addEventListener('resize', sync, { passive: true });
+    window.visualViewport?.addEventListener('scroll', sync, { passive: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+})();
+</script>
+</body>
+</html>

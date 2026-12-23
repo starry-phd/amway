@@ -1,0 +1,62 @@
+# 繁星回聲 v4 架構
+
+程式全部在 `app/`。3.x 舊版在 2026-12-24 切換時刪除，要查可以看 git 記錄。部署、還原、費用看 `docs/deploy.md`。
+
+```
+app/shared/            伺服器與網頁共用的純規則：獎銜、權限、電池單位、時間、資料型別
+app/server/index.ts    唯一入口：/media、/api、引導頁、網頁、排程
+app/server/core/       登入身分、權限登記、帳本、簽章、會員、錄音、檔案
+app/server/modules/    一個功能一個檔，匯出 Module（routes、jobs），在 modules/index.ts 登記
+app/server/db/         資料庫升級（只新增，不刪除不改名）
+app/web/core/          請求、快取、登入、主題、站內網址
+app/web/ui/            共用元件與提示、確認視窗
+app/web/player/        全站唯一的播放器
+app/web/features/      一個功能一個資料夾
+tests/support/app.ts   用正式資料庫結構跑整個伺服器的測試工具
+scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
+```
+
+## 規則
+
+**伺服器**
+- API 一律用 `route(方法, 路徑, 誰可以用, { body, query }, 處理函式)` 登記。輸入用 zod 驗證，中文錯誤訊息寫在 schema 裡。
+- 身分只看 `context.viewer`，絕不相信請求裡自稱的 Email、會員代碼。
+- 原始錄音檔不能輕易被用戶取得（擁有者的規定）：不做下載按鈕；`core/media.ts` 的播放網址只給播放器，直接打開或用程式抓都回 403；離線存檔要會員、每天有次數上限，存進裝置的切成小段放在 IndexedDB（`web/player/vault.ts`）。做到不容易找到就好，不加密。
+- 要碰某一場錄音，用 `openTrack`（看得到就行）或 `openPlayable`（要能聽）。不要自己寫權限判斷。
+- 電池增減只用 `record`（帳本）或 `reward`（互動獎勵，白金以上加倍）。`uniqueKey` 沿用舊格式，才不會重複發給已經領過的人。
+- 回傳的資料一律是明確挑過的欄位，不把資料表整列丟出去。別人的 Email、電話、生日、直銷商編號、裝置代碼不出伺服器；頭像用 `people()` 給的網址。
+- 出錯丟 `HttpError(狀態碼, 給人看的中文, 代碼)`。
+- 一次查完，不要在迴圈裡查資料庫。大量代碼用 `json_each(?)`，D1 一個查詢最多 100 個參數。
+- D1 照讀到的列數收費。測試執行過的每條 SQL，結束時都由 `tests/support/plans.ts` 看一次查詢計畫：子查詢與 JOIN 的內層一定要用到索引；會長大的表要整張讀，得在 SQL 裡寫 `/* 整表：原因 */`，而且只能用在後台、每天一次或有快取的查詢。沒過就不能建置，也就不能部署。
+- 會付費的動作：伺服器用 `requireConsent()`（沒有 `pay: true` 就回 402），並檢查費用沒有超過 `usd`（視窗上寫的最高金額），再用 `logAdmin` 留下紀錄；按鈕寫「（需付費）」，確認視窗寫金額，按鈕寫「同意付費，…」。背景會付費的工作用 `ai/quota.ts` 設每日上限。
+- 「今天」用 `taiwanDay`、`taiwanDayStart`。
+- 新資料表、新欄位寫成 `Migration`，欄位和用到它的資料搬移分成兩步。
+
+**網頁**
+- 伺服器資料用 react-query，跨頁狀態用 `createStore`。不寫直接改 DOM 的補丁。
+- 顏色只用 `styles.css` 的色名（brand、ink、muted、surface、tint、line…），深色模式和 24 個主題就會自動正確。
+- 先用 `ui/` 的元件；按鈕高度至少 44px，只有圖示的按鈕要有中文 label。
+- 手機優先：360px 寬不能左右捲動；`grid` 要寫 `grid-cols-1`，否則長標題會撐破版面。
+- 自動更新（`refetchInterval`）至少隔 15 秒，分頁在背景時停止；重試要有次數上限。
+- 每個畫面都要有載入中、沒有資料、出錯三種狀態。刪除、花電池這類動作先 `await confirm(...)`。
+- 文案用台灣繁體中文，說人話：按鈕寫出會發生什麼事，錯誤說明怎麼辦。
+
+**測試**
+- 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
+- `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build`
+
+## 和其他繁星 App 的約定
+
+`app/server/ecosystem/` 掛在 `id.starry.phd` 的部分路徑（Cloudflare 路由指定，其餘路徑是另一個專案），別的專案會直接呼叫，改之前要一起改對方：
+
+| 網址 | 誰在用 | 內容 |
+| --- | --- | --- |
+| `GET /auth/<app>` | 任意門、捕手、視界、共振、副官、感恩日記 | 登入頁，完成後帶一次性登入碼回到 `https://<app>/auth/callback?code=` |
+| `POST /api/google-sync` | 繁星主站、任意門、心鏡 | Google 憑證換 `starry_id_session`（30 天） |
+| `GET /api/ecosystem/session`、`POST /api/logout` | 全部 | 讀取、結束登入狀態 |
+| `POST /api/apps/<app>/ticket` | 全部 | 產生登入碼。各 App 的伺服器直接從中央資料庫 `starry_app_auth_codes`（SHA-256）兌換 |
+| `GET /starry-main-login`、`/api/starry-game/battery` | 繁星主站 | 登入小視窗、隕石遊戲 |
+| `GET /api/apps/starry-mirror/session` | 心鏡網頁 | 24 小時通行碼 |
+| `https://starry-id.internal/internal/starry-mirror/*` | 心鏡伺服器（service binding） | `verify`、`context`、`birthday`、`ai-activity`、`battery` |
+
+會員能不能用某個 App 一律由 `ecosystem/session.ts` 的 `mayUse` 判斷，後台在 `/manage/apps` 開關。

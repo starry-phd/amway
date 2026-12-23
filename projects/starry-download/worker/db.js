@@ -1,0 +1,96 @@
+/** 本站使用的資料表。沿用既有名稱與欄位，會員原有的紀錄、收藏與回報都還在。 */
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sessions (
+    tokenHash TEXT PRIMARY KEY, userId TEXT NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_video_details (
+    userId TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, publishedAt TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
+    createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_pinned_playlists (
+    userId TEXT NOT NULL, playlistId TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY (userId, playlistId))`,
+  // 視頻號帳號自動同步（worker/sync.js）：帳號、合集、合集裡有哪些影片、每支影片在各平台的結果。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_preferences (
+    userId TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (userId, name))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_sources (
+    id TEXT PRIMARY KEY, userId TEXT NOT NULL, channelId TEXT NOT NULL, username TEXT NOT NULL, name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'paused', settings TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '',
+    checkedAt INTEGER NOT NULL DEFAULT 0, nextAt INTEGER NOT NULL DEFAULT 0, holdUntil INTEGER NOT NULL DEFAULT 0, leaseUntil INTEGER NOT NULL DEFAULT 0,
+    createdAt INTEGER NOT NULL, UNIQUE (userId, channelId))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_lists (
+    sourceId TEXT NOT NULL, listId TEXT NOT NULL, topic TEXT NOT NULL, topicType INTEGER NOT NULL DEFAULT 16, name TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, cursor TEXT NOT NULL DEFAULT '', youtubeId TEXT NOT NULL DEFAULT '',
+    position INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, listId))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_members (
+    sourceId TEXT NOT NULL, listId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, listId, videoId))`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_members_video ON downloadstarry_sync_members(sourceId, videoId)',
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_videos (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, nonce TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', publishedAt INTEGER NOT NULL DEFAULT 0,
+    duration INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
+    nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
+  // 單支影片向 TikHub 查到的下載網址，重貼同一支時先試這個，就不必再付費。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_original_links (
+    userId TEXT NOT NULL, url TEXT NOT NULL, publishedAt TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  // 清單查詢附上的下載網址，太舊就清空。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+  // 雲端硬碟裡的備份（worker/backup.js）：影片與封面的檔案編號，以及上傳要用的標題與說明。fileId 空白是還沒存成。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_files (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, fileId TEXT NOT NULL DEFAULT '', coverId TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '{}',
+    tries INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+  // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,
+  // 把帳號的影片全部改成私人（hide）或恢復（restore）的進度，見 worker/privacy.js；doneAt 是 0 表示還在進行。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_changes (
+    sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,
+  // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
+  // TikHub 付費查詢的次數。kind 是用途，空白是只有 TikHub 官方記到的；day 是美國西岸的日期。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_tikhub_usage (
+    day TEXT NOT NULL, endpoint TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', sourceId TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, endpoint, kind, sourceId))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
+    id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
+    createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS starry_app_auth_codes (
+    codeHash TEXT PRIMARY KEY, appId TEXT NOT NULL, userId TEXT NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_history (
+    id TEXT PRIMARY KEY, userId TEXT NOT NULL, jobId TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL DEFAULT '', quality TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', createdAt INTEGER NOT NULL)`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_history_user_created ON downloadstarry_history(userId, createdAt DESC)',
+  `CREATE TABLE IF NOT EXISTS downloadstarry_url_metadata (
+    userId TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', thumbnail TEXT NOT NULL DEFAULT '',
+    updatedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_favorites (
+    userId TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', thumbnail TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '', duration INTEGER NOT NULL DEFAULT 0, createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_reports (
+    id TEXT PRIMARY KEY, userId TEXT NOT NULL, source TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
+    reportedAt TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new',
+    createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, resolvedBy TEXT, resolvedAt INTEGER)`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_reports_status_created ON downloadstarry_reports(status, createdAt DESC)',
+  `CREATE TABLE IF NOT EXISTS downloadstarry_report_rate (
+    reporterKey TEXT NOT NULL, windowStart INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (reporterKey, windowStart))`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_repair_push_subscriptions (
+    endpoint TEXT PRIMARY KEY, userId TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+    createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, revokedAt INTEGER)`,
+];
+
+/**
+ * 執行資料庫操作。平常不檢查資料表是否存在，省下每次的往返；
+ * 只有全新的資料庫回報「沒有這個資料表」時才建立一次並重試。
+ */
+export async function withDb(env, run) {
+  const db = env.STARRY_ID_DB;
+  try {
+    return await run(db);
+  } catch (error) {
+    if (!/no such table: (downloadstarry_|starry_app_auth_codes)/.test(String(error?.message))) throw error;
+    await db.batch(TABLES.map(sql => db.prepare(sql)));
+    return run(db);
+  }
+}
