@@ -21,8 +21,8 @@ const copyButton = (label, text, message, className = 'btn') => h('button', {cla
 /** 從 Google 登入回來時，網址上帶著的結果。 */
 const RETURNED = {
   drive: {new: '已連接 Google 雲端硬碟', ok: '已重新連接 Google 雲端硬碟', denied: '沒有完成 Google 雲端硬碟的授權，請再按一次「連接」並同意權限', failed: 'Google 雲端硬碟連接失敗，請再試一次'},
-  youtube: {main: '這是原本就連接的頻道。請再按一次「加入另一個頻道」，改選另一個 Google 帳號', none: '這個 Google 帳號還沒有 YouTube 頻道，請先到 YouTube 建立一個',
-    denied: '沒有完成授權：權限要全部打勾才能上傳，請再按一次「加入另一個頻道」', failed: 'YouTube 頻道連接失敗，請再試一次'},
+  youtube: {main: '這是原本就連接的頻道。請再按一次「加入另一個 YouTube 頻道」，改選另一個 Google 帳號', none: '這個 Google 帳號還沒有 YouTube 頻道，請先到 YouTube 建立一個',
+    denied: '沒有完成授權：權限要全部打勾才能上傳，請再按一次「加入另一個 YouTube 頻道」', failed: 'YouTube 頻道連接失敗，請再試一次'},
 };
 const outcome = returned => RETURNED.drive[returned.get('drive')] || RETURNED.youtube[returned.get('youtube')] || (/^UC/.test(returned.get('youtube')) ? '已加入新的 YouTube 頻道，之後預設傳到這裡' : '');
 
@@ -114,13 +114,18 @@ function platformSection(returned) {
       if (!confirm(warning)) return;
       try { await api(path, body, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
     }}, '中斷');
+    const leaving = ({id, name}) => {
+      const next = channels.find(channel => channel.id !== id);
+      return `中斷 YouTube 頻道「${name}」？影片都會保留，之後不會再傳過去。${id ? '' : `原本傳到這裡的，都會改傳到「${next.name}」。`}`;
+    };
+    another.hidden = !channels.length;
     const google = (label, path) => h('button', {className: 'btn small', type: 'button', value: path, onclick: event => googleLogin(event.currentTarget)}, label);
     const row = (label, state, action) => h('li', {}, h('div', {}, h('strong', {}, label),
       h('span', {}, state.note || (state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接'))), action);
     list.replaceChildren(
-      row('YouTube', {connected: youtube.connected, name: youtube.channelName}, youtube.connected ? google('加入另一個頻道', '/api/youtube/channels') : link('https://sync.starry.phd/', '去連接')),
-      ...channels.filter(({id}) => id).map(channel => row('YouTube', channel, h('div', {className: 'row'}, !channel.connected && google('重新連接', '/api/youtube/channels'),
-        remove(channel.name, `中斷 YouTube 頻道「${channel.name}」？影片都會保留，之後不會再傳過去。`, '/api/youtube/channels', {id: channel.id})))),
+      ...channels.length ? channels.map(channel => row('YouTube', channel, h('div', {className: 'row'},
+        !channel.connected && (channel.id ? google('重新連接', '/api/youtube/channels') : link('https://sync.starry.phd/', '重新連接')),
+        channels.length > 1 && remove(channel.name, leaving(channel), '/api/youtube/channels', {id: channel.id})))) : [row('YouTube', {}, link('https://sync.starry.phd/', '去連接'))],
       row('乾淨世界', {...others.gjw, note: app?.approved === false && '應用程式還沒通過審核，通過後才能連接'}, app?.approved === false
         ? h('button', {className: 'btn small', type: 'button', onclick: () => { gjwSetup.open = true; gjwSetup.scrollIntoView({behavior: 'smooth'}); }}, '怎麼做？')
         : link('https://sync.starry.phd/', others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : '去連接')),
@@ -139,11 +144,12 @@ function platformSection(returned) {
     if (others.odysee.connected) login.hidden = true;
   };
   const enable = h('a', {href: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', target: '_blank', rel: 'noopener'}, 'Google Drive API');
+  const another = h('button', {className: 'btn', type: 'button', value: '/api/youtube/channels', hidden: true, onclick: () => googleLogin(another)}, '加入另一個 YouTube 頻道');
   const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
     h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。YouTube 和乾淨世界要到繁星共振授權。'),
-    list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh),
+    list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh, another),
     h('details', {}, h('summary', {}, 'Google 雲端硬碟怎麼連接？'),
       h('ol', {},
         h('li', {}, '打開 ', enable, '，用建立 YouTube 授權的那個 Google 帳號登入，按「啟用」。只要做一次。'),
@@ -152,9 +158,10 @@ function platformSection(returned) {
       h('p', {}, '繁星捕手只看得到自己存進去的影片，看不到你原本的檔案。存進去的影片只有你自己看得到。')),
     h('details', {}, h('summary', {}, '怎麼傳到另一個 YouTube 頻道？'),
       h('ol', {},
-        h('li', {}, '在 YouTube 旁邊按「加入另一個頻道」。'),
+        h('li', {}, '按上面的「加入另一個 YouTube 頻道」。'),
         h('li', {}, '直接選那個頻道自己的 Google 帳號登入，權限全部打勾。只是被邀請來管理的帳號不行，YouTube 不讓它用 API 上傳。'),
-        h('li', {}, '加入後就會成為預設頻道。一鍵上傳時可以改選，自動同步在「微信自動同步」的「YouTube 頻道」選。')),
+        h('li', {}, '加入後就會成為預設頻道。一鍵上傳時可以改選，自動同步在「微信自動同步」的「YouTube 頻道」選。'),
+        h('li', {}, '不要用的頻道，按旁邊的「中斷」。至少要留一個。')),
       h('p', {}, '新頻道請先完成 ', h('a', {href: 'https://www.youtube.com/verify', target: '_blank', rel: 'noopener'}, '手機驗證'), '，才能換封面和上傳 15 分鐘以上的影片。如果 Google 顯示「已封鎖存取權」，代表授權設定還在測試中，要把這個帳號加進測試使用者，或改成正式版。')),
     gjwSetup);
 }

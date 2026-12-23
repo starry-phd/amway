@@ -173,11 +173,11 @@ test('the owner can create a playlist', async () => {
   assert.deepEqual(made, ['', '', 'UC0123456789abcdefghijkl']);
 });
 
-test('another YouTube channel is added by the owner in person, and never removes the main one', async () => {
+test('another YouTube channel is added by the owner in person, and one always stays', async () => {
   const id = 'UC0123456789abcdefghijkl', gone = [];
   const {call} = await setup({youtube: {
     channels: async () => [{id: '', name: '杜杜龍', connected: true}, ...(gone.length ? [] : [{id, name: '微信專用', connected: true}])],
-    login: async () => 'https://accounts.google.com/x', removeChannel: async item => { gone.push(item.id); },
+    login: async () => 'https://accounts.google.com/x', removeChannel: async item => { gone.push(item.id); return item.id; },
   }});
   const path = '/api/youtube/channels';
   for (const [user, status] of [[undefined, 401], [MEMBER, 403]]) for (const method of ['GET', 'POST', 'DELETE']) assert.equal((await call(path, {method, user, ...(method !== 'GET' && {body: {id}})})).status, status);
@@ -191,9 +191,9 @@ test('another YouTube channel is added by the owner in person, and never removes
   assert.equal((await call(path, {method: 'POST', body: {default: 'UCsomebodyelse'}, user: OWNER})).status, 400);
   await call(path, {method: 'POST', body: {default: id}, user: OWNER});
   assert.equal((await (await call(path, {headers})).json()).default, id);
-  assert.equal((await call(path, {method: 'DELETE', body: {id: ''}, user: OWNER})).status, 400);
   const left = await (await call(path, {method: 'DELETE', body: {id}, user: OWNER})).json();
   assert.deepEqual([left.channels.length, left.default], [1, '']);
+  assert.equal((await call(path, {method: 'DELETE', body: {id: ''}, user: OWNER})).status, 400); // 最後一個不能中斷
   assert.deepEqual(gone, [id]);
 });
 

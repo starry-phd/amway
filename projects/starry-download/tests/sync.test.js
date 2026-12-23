@@ -96,6 +96,7 @@ function world() {
     DOWNLOADER: {getByName: () => ({fetch: request => w.container(request)})},
     YOUTUBE: {
       channels: async () => w.channels,
+      removeChannel: async ({id}) => { w.channels = w.channels.filter(channel => channel.id !== id); return id || 'UCmain'; },
       status: async ({channel}) => ({connected: w.connected.includes('youtube') && w.channels.some(({id}) => id === channel), channelName: channel ? '微信專用' : '繁星', playlists: w.playlists.map(item => ({...item})), complete: !w.playlistsDown}),
       listUploads: async ({pageToken, channel}) => {
         const from = Number(pageToken || 0), all = channel ? w.other || [] : w.channel;
@@ -1053,4 +1054,24 @@ test('videos stay reachable on the channel they were sent to', async () => {
   await w.api('POST', `/api/sync/${id}`, {settings: {youtubeChannel: ''}});
   await privacy(id, {action: 'hide', confirm: CONFIRM});
   assert.deepEqual(w.changes, [['UC0123456789abcdefghijkl', 'yt1', 'private']]);
+});
+
+test('disconnecting the main channel moves the sync to the remaining one', async () => {
+  const other = 'UC0123456789abcdefghijkl';
+  const [first] = [w.add(1), w.add(2)];
+  w.channel = [{id: 'old1', title: 'x', description: `原發布時間：${stamp(first.time)}`}];
+  const id = await add();
+  await start(id);
+  await w.tick(); // 主要頻道已經有第 1 支，只傳第 2 支
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片2》']);
+  const remove = channel => w.api('DELETE', '/api/youtube/channels', {id: channel});
+  assert.equal((await remove('')).code, 400); // 只有一個頻道
+  w.channels.push({id: other, name: '微信專用'});
+  const left = await remove('');
+  assert.deepEqual([left.channels.map(channel => channel.id), left.default, (await read()).settings.youtubeChannel], [[other], other, other]);
+  const channels = await w.rows("SELECT json_extract(done, '$.youtube.channel') AS channel FROM downloadstarry_sync_videos ORDER BY videoId");
+  assert.deepEqual(channels.map(({channel}) => channel), ['UCmain', 'UCmain']);
+  await w.tick(); await w.tick();
+  // 使用者自己傳過的，新頻道沒有，所以補傳；同步傳過的不重傳。
+  assert.deepEqual(w.uploads.youtube.map(({title, channel}) => [title, channel]), [['《影片2》', ''], ['《影片1》', other]]);
 });

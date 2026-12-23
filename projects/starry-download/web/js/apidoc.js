@@ -143,7 +143,7 @@ YouTube 會不定時擋住雲端主機，和速度或同時幾支無關，而且
 
 ## YouTube
 GET  /api/youtube            → {connected, channelName, playlists: [{id, title, privacy}], pins: [播放清單 id]}，加上 ?channelId= 讀取另一個頻道
-GET  /api/youtube/channels   → {channels: [{id, name, connected}], default}，id 是空字串的是主要頻道；default 是擁有者選的預設頻道。加入頻道與更換預設請用網站的設定頁
+GET  /api/youtube/channels   → {channels: [{id, name, connected}], default}，id 是空字串的是主要頻道；default 是擁有者選的預設頻道。上傳時沒有帶 channelId 就用主要頻道，主要頻道中斷後用清單的第一個。加入、中斷頻道與更換預設請用網站的設定頁
 POST /api/youtube/pins       {"add": [id], "remove": [id]} → {pins}，釘選的播放清單，所有裝置同步
 POST /api/youtube/playlists  {"title", "privacy", "channelId"} → {id, title, privacy}
 POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "channelId"}

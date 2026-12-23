@@ -72,9 +72,12 @@ async function googleAccess(env:Env, provider:string, label:string) {
   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form}); const t:any=await r.json();
   if(!r.ok) throw new Error(t.error_description||`${label} token 更新失敗`); await upsertToken(env,provider,t,{email:row.account_email,name:row.account_name,channelId:row.channel_id,channelName:row.channel_name}); return String(t.access_token);
 }
-/** 主要頻道存在 youtube，另外加入的頻道各自一筆。沒有指定就是主要頻道。 */
+/** 主要頻道存在 youtube，另外加入的頻道各自一筆。 */
 export const youtubeProvider=(channel='')=>channel?`youtube:${channel}`:'youtube';
-export const youtubeAccess=(env:Env,channel='')=>googleAccess(env,youtubeProvider(channel),'YouTube');
+export const YOUTUBE_CHANNELS="SELECT * FROM platform_tokens WHERE provider='youtube' OR provider LIKE 'youtube:%' ORDER BY provider";
+/** 沒有指定就是主要頻道；主要頻道中斷以後，是另外加入的第一個。 */
+export const youtubeRow=(env:Env,channel='')=>channel?tokenRow(env,youtubeProvider(channel)):env.DB.prepare(`${YOUTUBE_CHANNELS} LIMIT 1`).first<any>();
+export const youtubeAccess=async(env:Env,channel='')=>googleAccess(env,(await youtubeRow(env,channel))?.provider||youtubeProvider(channel),'YouTube');
 export const driveAccess=(env:Env)=>googleAccess(env,'gdrive','Google 雲端硬碟');
 /** 乾淨世界的應用程式：以設定頁存的為準，沒有存過就用環境變數的那一組。 */
 export async function gjwApp(env:Env) {
@@ -167,7 +170,10 @@ async function youtubeCallback(request:Request,env:Env){
   if(url.searchParams.has('error') || !code)return redirect(`${context.returnTo}${context.returnTo.includes('?')?'&':'?'}login_error=1`);
   const redirectUri=`${url.origin}/api/auth/youtube/callback`;const form=new URLSearchParams({code,client_id:env.GOOGLE_CLIENT_ID,client_secret:env.GOOGLE_CLIENT_SECRET,redirect_uri:redirectUri,grant_type:'authorization_code'}); const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form}); const t:any=await r.json();if(!r.ok)return json({error:t.error_description||'Google OAuth 失敗'},400);
   const meR=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:`Bearer ${t.access_token}`}});const me:any=await meR.json();if(String(me.email||'').toLowerCase()!==String(env.ADMIN_EMAIL).toLowerCase())return json({error:'這個 Google 帳號不是 StarsVideoSync 指定管理員'},403);
-  const chR=await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{headers:{Authorization:`Bearer ${t.access_token}`}});const ch:any=await chR.json();const channel=ch.items?.[0];await upsertToken(env,'youtube',t,{email:me.email,name:me.name,channelId:channel?.id,channelName:channel?.snippet?.title});
+  const chR=await fetch('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true',{headers:{Authorization:`Bearer ${t.access_token}`}});const ch:any=await chR.json();const channel=ch.items?.[0];
+  // 主要頻道已經中斷、改用另外加入的頻道時，登入只確認身分，不把它接回來。
+  const current=await youtubeRow(env);
+  if(!current||current.provider==='youtube')await upsertToken(env,'youtube',t,{email:me.email,name:me.name,channelId:channel?.id,channelName:channel?.snippet?.title});
   const sid=randomToken();await env.DB.prepare('INSERT INTO admin_sessions(id,email,expires_at,created_at) VALUES(?,?,?,?)').bind(sid,me.email,Date.now()+30*DAY,Date.now()).run();
   return redirect(context.returnTo,{'set-cookie':`${SESSION}=${sid}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30*86400}`});
 }
@@ -211,7 +217,7 @@ async function youtubeCaption(request:Request,env:Env){
 
 async function route(request:Request,env:Env){const url=new URL(request.url),p=url.pathname,m=request.method.toUpperCase();
   if(p==='/api/auth/youtube/start')return youtubeStart(request,env);if(p==='/api/auth/youtube/callback')return youtubeCallback(request,env);if(p==='/api/auth/gjw/start')return gjwStart(request,env);if(p==='/api/auth/gjw/callback')return gjwCallback(request,env);
-  if(p==='/api/status'&&m==='GET'){const a=await admin(request,env);const yt:any=await tokenRow(env,'youtube');const gjw:any=await tokenRow(env,'gjw');const expired=!!a&&!!gjw&&await gjwAccess(env).then(()=>false,()=>true);return json({authenticated:!!a,email:a?.email,youtube:{connected:!!yt,channelTitle:yt?.channel_name},gjw:{connected:!!gjw,channelName:gjw?.channel_name,expired}});}
+  if(p==='/api/status'&&m==='GET'){const a=await admin(request,env);const yt:any=await youtubeRow(env);const gjw:any=await tokenRow(env,'gjw');const expired=!!a&&!!gjw&&await gjwAccess(env).then(()=>false,()=>true);return json({authenticated:!!a,email:a?.email,youtube:{connected:!!yt,channelTitle:yt?.channel_name},gjw:{connected:!!gjw,channelName:gjw?.channel_name,expired}});}
   await requireAdmin(request,env);
   if(p==='/api/youtube/access-token'&&m==='GET')return json({accessToken:await youtubeAccess(env)});
   if(p==='/api/youtube/options'&&m==='GET')return json(await youtubeOptions(env));

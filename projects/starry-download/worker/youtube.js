@@ -116,13 +116,13 @@ export async function youtubeStatus(request, env, member) {
 export const channelLabel = (id, name) => id ? `YouTube（${String(name).replaceAll('、', ' ')}）` : 'YouTube';
 
 /**
- * 可以上傳的頻道：主要頻道的 id 是空字串，另外加入的可以屬於不同的 Google 帳號。
+ * 可以上傳的頻道：主要頻道的 id 是空字串，另外加入的可以屬於不同的 Google 帳號。主要頻道也能中斷，之後就只剩另外加入的。
  * default 是網頁「一鍵上傳」預設的頻道，跟著帳號走。
  */
 export async function youtubeChannels(env, member) {
   const [channels, picked] = await Promise.all([env.YOUTUBE ? env.YOUTUBE.channels() : [],
     withDb(env, db => db.prepare("SELECT value FROM downloadstarry_preferences WHERE userId = ? AND name = 'youtubeChannel'").bind(member.id).first())]);
-  return json({channels, default: channels.some(({id}) => id === picked?.value) ? picked.value : ''});
+  return json({channels, default: channels.some(({id}) => id === picked?.value) ? picked.value : channels[0]?.id ?? ''});
 }
 
 /** 帶 default 是更換預設頻道；沒有帶就是要加入新的頻道，回傳 Google 登入網址。 */
@@ -136,10 +136,20 @@ export async function changeYoutubeChannels(request, env, member) {
   return youtubeChannels(env, member);
 }
 
+/** 自動同步沒有指定頻道的，都是傳到主要頻道：改成剩下的頻道，並記下以前的影片在哪個頻道。 */
+const leaveMain = (env, member, main, next) => withDb(env, db => db.batch([
+  db.prepare(`UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.youtube.channel', ?) WHERE sourceId IN (SELECT id FROM downloadstarry_sync_sources WHERE userId = ?)
+    AND json_extract(done, '$.youtube.id') IS NOT NULL AND json_extract(done, '$.youtube.channel') IS NULL`).bind(main, member.id),
+  db.prepare(`UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.youtubeChannel', ?), state = json_remove(state, '$.connectedAt', '$.pauses.youtube')
+    WHERE userId = ? AND IFNULL(json_extract(settings, '$.youtubeChannel'), '') = ''`).bind(next, member.id),
+]));
+
 export async function removeYoutubeChannel(request, env, member) {
   const id = cleanChannel((await readJson(request)).id);
-  if (!id) throw new HttpError(400, '主要頻道要到繁星共振管理');
-  await env.YOUTUBE.removeChannel({id});
+  const left = (await env.YOUTUBE.channels()).filter(channel => channel.id !== id);
+  if (!left.length) throw new HttpError(400, '請先加入另一個頻道，再中斷這個');
+  const removed = await env.YOUTUBE.removeChannel({id});
+  if (!id) await leaveMain(env, member, removed, left[0].id);
   return youtubeChannels(env, member);
 }
 
