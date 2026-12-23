@@ -90,6 +90,45 @@ function choices(title, options, value, onpick) {
     h('input', {type: 'radio', name, value: key, checked: key === String(value), onchange: () => onpick(key)}), h('span', {}, label))));
 }
 
+/** 先下載哪些影片：一批一批排，都不符合的最後做。只是排順序，不會重新讀清單，所以不花錢。 */
+function batchPicker(save) {
+  const rows = h('ol', {className: 'batches'}), rest = h('p', {className: 'batch-rest'});
+  let batches = [], drawn = '';
+  const change = next => save({batches: next});
+  const add = h('button', {className: 'btn', type: 'button', onclick: () => change([...batches, {list: '', seconds: [180, 60][batches.length] ?? 0}])}, '加一批');
+  const node = h('fieldset', {className: 'batch-box'}, h('legend', {}, '先下載哪些影片'), rows, rest, h('div', {className: 'row'}, add));
+  const row = (batch, index, lists) => {
+    const edit = fields => change(batches.map((item, place) => place === index ? {...item, ...fields} : item));
+    const list = h('select', {'aria-label': `第 ${index + 1} 批的清單`, onchange: () => edit({list: list.value})},
+      h('option', {value: ''}, '全部清單'), lists.map(({id, name}) => h('option', {value: id}, name)));
+    list.value = batch.list;
+    const length = batch.seconds ? Math.round(batch.seconds / 6) / 10 : '';
+    const minutes = h('input', {type: 'number', min: 0, max: 600, step: 'any', inputMode: 'decimal', 'aria-label': `第 ${index + 1} 批至少幾分鐘`, placeholder: '不限', value: length, onchange: () => {
+      if (!minutes.checkValidity()) {
+        minutes.value = length;
+        return toast('請填 0 到 600 的數字，空白是不限長度', 'bad');
+      }
+      return edit({seconds: Math.round(minutes.value * 60)});
+    }});
+    return h('li', {}, h('strong', {}, `第 ${index + 1} 批`), h('span', {className: 'batch-count'}),
+      list, h('label', {}, minutes, '分鐘以上'),
+      h('div', {className: 'row'},
+        index > 0 && h('button', {className: 'link', type: 'button', onclick: () => change(batches.map((item, place) => place === index - 1 ? batches[index] : place === index ? batches[index - 1] : item))}, '往前移'),
+        h('button', {className: 'link', type: 'button', onclick: () => change(batches.filter((_, place) => place !== index))}, '刪掉')));
+  };
+  const tally = ({total, done, saved}, drive) => `${total} 支${drive ? `・已存 ${saved}` : ''}・傳完 ${done}`;
+  return {node, update({settings, lists, batches: counts}) {
+    batches = settings.batches;
+    const known = settings.lists ? lists.filter(({enabled}) => enabled) : [], next = JSON.stringify([batches, known.map(({id, name}) => [id, name])]);
+    if (next !== drawn) rows.replaceChildren(...batches.map((batch, index) => row(batch, index, known)));
+    drawn = next;
+    const drive = settings.targets.includes('gdrive');
+    rows.querySelectorAll('.batch-count').forEach((item, index) => { item.textContent = tally(counts[index], drive); });
+    rest.textContent = counts.length ? `最後：剩下的 ${tally(counts.at(-1), drive)}` : '現在沒有分批，全部一起排。';
+    add.disabled = batches.length >= 20;
+  }};
+}
+
 /** 現在的狀況：[標題, 說明, 顏色]。work 會有動畫。 */
 function state(source) {
   const {now, count, settings} = source, quota = source.pauses.find(({platform}) => platform === 'youtube');
@@ -185,6 +224,7 @@ function sourceCard(source, onremove, redraw) {
   };
 
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, save));
+  const batches = batchPicker(save);
   const prefix = h('input', {type: 'text', maxLength: 60, value: source.settings.prefix, onchange: () => save({prefix: prefix.value}).then(() => { drawn = ''; draw(); })});
   const perDay = h('select', {onchange: () => save({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => (a || Infinity) - (b || Infinity)).map(value => h('option', {value}, value ? `${value} 支` : '不限')));
@@ -253,6 +293,7 @@ function sourceCard(source, onremove, redraw) {
     plan.hidden = !plan.textContent;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
     for (const picker of pickers) picker.update(source.settings);
+    batches.update(source);
     for (const node of [prefixField, looseField, listsBox]) node.hidden = !source.settings.lists;
     for (const node of [backupField, folderField, sortedField]) node.hidden = !source.settings.targets.includes('gdrive');
     if (document.activeElement !== folder) folder.value = source.settings.driveFolder || source.settings.prefix;
@@ -282,7 +323,7 @@ function sourceCard(source, onremove, redraw) {
       h('div', {className: 'sync-settings'},
         targetPicker(source.settings.targets, targets => save({targets})), pickers.map(({node}) => node),
         choices('誰看得到', PRIVACY, source.settings.privacy, privacy => save({privacy})),
-        choices('舊影片的順序', ORDER, source.settings.order, order => save({order})),
+        batches.node, choices(source.settings.batches.length ? '同一批裡的順序' : '舊影片的順序', ORDER, source.settings.order, order => save({order})),
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
         h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
         backupField, folderField, sortedField, h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),

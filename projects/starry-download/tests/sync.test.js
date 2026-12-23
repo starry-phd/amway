@@ -77,6 +77,7 @@ function world() {
     }
     if (url.pathname === '/api/jobs') {
       w.jobs.push(body.kind);
+      await w.onJob?.();
       return Response.json({id: (body.kind === 'video' ? 'a' : 'b').repeat(32), status: 'queued'});
     }
     if (!url.pathname.endsWith('/file')) return Response.json({id: url.pathname.split('/').at(-1), status: 'finished'});
@@ -783,6 +784,51 @@ test('everything is saved to Google Drive first, and other platforms are filled 
   await w.rows("UPDATE downloadstarry_sync_videos SET status = 'waiting', done = json_remove(done, '$.gjw'), uploadedAt = 1 WHERE json_extract(done, '$.gjw.id') IS NOT NULL RETURNING 1");
   await w.tick();
   assert.deepEqual([w.uploads.youtube.length, w.uploads.gjw.length, w.jobs.length], [2, 4, jobs]);
+});
+
+test('batches decide what comes first, without reading a list again or repeating a video', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.collection('紐崔萊');
+  w.add(1, [], {seconds: 200}); w.add(2, ['紐崔萊'], {seconds: 50}); w.add(3, [], {seconds: 90}); w.add(4, [], {seconds: 45}); w.add(5, ['紐崔萊'], {seconds: 300}); w.add(6, [], {seconds: 30});
+  const id = await add({targets: ['youtube', 'gdrive'], perDay: 1});
+  const nutrilite = (await read()).lists[0].id;
+  const batches = [{seconds: 180}, {list: nutrilite}, {seconds: 60}, {list: "x' OR 1=1 --", seconds: 'abc'}];
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {batches}})).code, 200);
+  let source = await read();
+  assert.deepEqual(source.settings.batches, [{list: '', seconds: 180}, {list: nutrilite, seconds: 0}, {list: '', seconds: 60}, {list: '', seconds: 0}]);
+  await w.api('POST', `/api/sync/${id}`, {settings: {batches: batches.slice(0, 3)}});
+  await start(id);
+  const calls = w.calls.length;
+  await w.tick();
+  source = await read();
+  assert.deepEqual(source.batches, [{total: 2, done: 1, saved: 2}, {total: 1, done: 0, saved: 1}, {total: 1, done: 0, saved: 1}, {total: 1, done: 0, saved: 1}]);
+  const saved = (await w.rows('SELECT videoId FROM downloadstarry_sync_files ORDER BY rowid')).map(({videoId}) => videoId);
+  assert.deepEqual([w.uploads.youtube[0].title, saved.length, new Set(saved).size], ['《影片5》', 5, 5]);
+  for (const title of ['《影片1》', '《影片2》', '《影片3》']) {
+    await tomorrow();
+    await w.tick();
+    assert.equal(w.uploads.youtube.at(-1).title, title);
+  }
+  // 換了順序：已經傳過的不重來，也不再查詢或下載。
+  const jobs = w.jobs.length;
+  await w.api('POST', `/api/sync/${id}`, {settings: {batches: [{list: nutrilite}]}});
+  await tomorrow();
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.map(({title}) => title), w.jobs.length, w.calls.length], [['《影片5》', '《影片1》', '《影片2》', '《影片3》', '《影片4》'], jobs, calls]);
+  assert.equal(w.drive.videos().length, 5);
+});
+
+test('changing the order while videos are being saved applies to the next one', async () => {
+  w.connected = ['gdrive'];
+  for (let number = 1; number <= 9; number++) w.add(number, [], {seconds: number === 1 ? 500 : 100});
+  const id = await add({targets: ['gdrive'], perDay: 1});
+  await start(id);
+  let changed;
+  w.onJob = () => { changed ||= w.api('POST', `/api/sync/${id}`, {settings: {batches: [{seconds: 180}]}}); return changed; };
+  await w.tick();
+  const names = w.drive.videos().map(({name}) => name.match(/《.+》/)[0]);
+  assert.deepEqual([names.length, new Set(names).size], [9, 9]);
+  assert.ok(names.indexOf('《影片1》') < 7, names.join());
 });
 
 test('the Google Drive folder can be named, renamed, and split into playlists', async () => {

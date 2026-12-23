@@ -29,7 +29,7 @@ const FINDABLE = ['youtube', 'gdrive']; // 上傳中斷時，可以自己查有�
 const ROOM = 300 * 1024 * 1024; // 雲端硬碟剩不到這麼多就先不傳，免得每支影片都白白下載一次
 const LANES = 3; // 同時備份幾支
 const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再付費重新查詢）';
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, backup: true, driveFolder: '', driveLists: false, youtubeChannel: '', odyseeChannel: '', perDay: 30, order: 'new', hours: 12, lists: true, loose: true, skipSeconds: 40};
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, backup: true, driveFolder: '', driveLists: false, youtubeChannel: '', odyseeChannel: '', perDay: 30, batches: [], order: 'new', hours: 12, lists: true, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 可以直接顯示給使用者的失敗原因。 */
@@ -54,6 +54,13 @@ export const included = settings => !settings.lists ? `NOT ${short(settings)}` :
     SELECT 1 FROM downloadstarry_sync_members m JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
     WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND l.enabled = 1)${settings.loose
     ? ' OR NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)' : ''})`;
+
+/** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。只是排隊的順序，不會多讀清單或多下載。內容由 cleanSettings 檢查過。 */
+export const batchOf = ({batches}) => `CASE ${batches.map(({list, seconds}, index) => `WHEN ${[
+  seconds && `v.duration >= ${Number(seconds)}`,
+  list && `EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = '${list}')`,
+].filter(Boolean).join(' AND ') || '1'} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
+const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
 
 /** 還沒有備份、下載網址也還在的影片；試太多次的不算。 */
 export const unsaved = settings => `FROM downloadstarry_sync_videos v
@@ -383,7 +390,7 @@ class Run {
 
   /** 新發布的影片優先，而且不受每天上限限制。已經傳過的影片只是補傳到其他平台，也不受限制，YouTube 停下來時照樣補。 */
   async next(now = Date.now()) {
-    const {perDay, targets, order} = this.settings, youtube = targets.includes('youtube');
+    const {perDay, targets} = this.settings, youtube = targets.includes('youtube');
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     const again = `(v.uploadedAt > 0${youtube ? " AND json_extract(v.done, '$.youtube.id') IS NOT NULL" : ''})`;
     // 沒有備份、網址也可能過期的排最後，才不會一直擋住其他影片。
@@ -393,7 +400,7 @@ class Run {
         LEFT JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId
       WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${included(this.settings)}
         ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND ${again}` : ''}
-      ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, v.publishedAt ${order === 'old' ? 'ASC' : 'DESC'}, v.videoId LIMIT 1
+      ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, ${queue(this.settings)} LIMIT 1
     `).bind(this.id, now, now - DAY).first());
   }
 
@@ -402,17 +409,30 @@ class Run {
     if (!this.settings.backup || !this.settings.targets.includes('gdrive') || this.state.pauses.gdrive || this.stuck('backup')) return [];
     return (await withDb(this.env, db => db.prepare(`
       SELECT v.* ${unsaved(this.settings)} AND COALESCE(f.savedAt, 0) < ?
-      ORDER BY v.fresh DESC, v.publishedAt ${this.settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId LIMIT ?
+      ORDER BY v.fresh DESC, ${queue(this.settings)} LIMIT ?
     `).bind(this.id, now - HOUR, limit).all())).results;
   }
 
   /** 趁下載網址還能用，先把影片存進雲端硬碟。不算在每天的上傳數量裡，也不影響影片的狀態。 */
   async backUp() {
-    const videos = this.targets.includes('gdrive') ? await this.unsaved(200) : [];
-    let fails = 0, reason = '';
+    const taken = new Set();
+    let videos = [], sorted, fails = 0, reason = '';
+    // 中途改了順序，下一支就照新的順序。
+    const pick = async () => {
+      const wanted = queue(this.settings);
+      if (!videos.length || sorted !== wanted) {
+        const found = await this.unsaved(200);
+        [videos, sorted] = [found, wanted];
+      }
+      for (let video; (video = videos.shift());) {
+        if (taken.has(video.videoId)) continue; // 另一邊正在處理
+        taken.add(video.videoId);
+        return video;
+      }
+    };
     const lane = async () => {
-      while (!this.late && fails < TRIES && !this.state.pauses.gdrive && videos.length && await this.refresh()) {
-        const video = videos.shift();
+      while (this.targets.includes('gdrive') && !this.late && fails < TRIES && !this.state.pauses.gdrive && await this.refresh()) {
+        const video = await pick();
         if (!video) return;
         try {
           await this.backUpOne(video);

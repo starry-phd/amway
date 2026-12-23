@@ -5,7 +5,7 @@ import {renameHome} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {ALL, DEFAULTS, homeOf, included, listTitle, short, tick, unsaved} from './sync.js';
+import {ALL, batchOf, DEFAULTS, homeOf, included, listTitle, short, tick, unsaved} from './sync.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer} from './usage.js';
@@ -25,6 +25,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (typeof input.odyseeChannel === 'string') next.odyseeChannel = input.odyseeChannel.trim().slice(0, 64);
   if (input.youtubeChannel !== undefined) next.youtubeChannel = cleanChannel(input.youtubeChannel);
   if (['new', 'old'].includes(input.order)) next.order = input.order;
+  if (Array.isArray(input.batches)) next.batches = input.batches.slice(0, 20).map(batch => ({list: /^[\w-]{1,64}$/.test(batch?.list ?? '') ? String(batch.list) : '', seconds: within(batch?.seconds ?? 0, 0, 36000, 0)}));
   if (typeof input.loose === 'boolean') next.loose = input.loose;
   if (typeof input.lists === 'boolean') next.lists = input.lists;
   if (typeof input.backup === 'boolean') next.backup = input.backup;
@@ -87,7 +88,7 @@ const owned = async (env, member, id) => {
 async function describe(env, row, now = Date.now()) {
   const settings = {...DEFAULTS, ...JSON.parse(row.settings)}, state = JSON.parse(row.state);
   const has = (name, field) => `SUM(json_extract(v.done, '$.${name}.${field}') IS NOT NULL)`;
-  const [counts, lists, recent, shorts, full, saved, rest] = await withDb(env, db => db.batch([
+  const [counts, lists, recent, shorts, full, saved, rest, batches] = await withDb(env, db => db.batch([
     db.prepare(`
       SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed,
         SUM(v.uploadedAt > ?) AS today, SUM(CASE WHEN v.status IN ('waiting', 'working') AND json_extract(v.done, '$.gdrive.id') IS NULL THEN v.duration ELSE 0 END) AS seconds,
@@ -110,6 +111,10 @@ async function describe(env, row, now = Date.now()) {
     db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
     db.prepare("SELECT SUM(fileId != '' AND savedAt > ?) AS hourly, SUM(fileId = '' AND tries >= ?) AS lost FROM downloadstarry_sync_files WHERE sourceId = ?").bind(now - 3600000, TRIES, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved(settings)}`).bind(row.id),
+    ...settings.batches.length ? [db.prepare(`
+      SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(json_extract(v.done, '$.gdrive.id') IS NOT NULL) AS saved
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)} GROUP BY 1
+    `).bind(row.id)] : [],
   ]));
   const number = Object.fromEntries(Object.entries({...counts.results[0], ...shorts.results[0], ...saved.results[0], ...rest.results[0]}).map(([name, value]) => [name, Number(value) || 0]));
   const count = Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today', 'short'].map(name => [name, number[name]]));
@@ -121,6 +126,10 @@ async function describe(env, row, now = Date.now()) {
     running, now: running && state.now || null, resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
     platforms: Object.fromEntries(settings.targets.map(name => [name, {done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
     folder: state.folder && settings.targets.includes('gdrive') ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
+    batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
+      const {total = 0, done = 0, saved = 0} = batches.results.find(({batch}) => batch === index) || {};
+      return {total, done, saved};
+    }) : [],
     backup: {left: saving && !stuck('backup') ? number.rest : 0, hourly: number.hourly, lost: number.lost},
     pauses: [...Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})), ...(stuck('backup') ? [{platform: 'gdrive', ...stuck('backup')}] : [])],
     privacy: await describePrivacy(env, row.id, now),

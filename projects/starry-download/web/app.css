@@ -388,6 +388,16 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .sync .btn { white-space: normal; }
 .sync .bad { color: var(--coral-text); font-weight: 700; }
 .sync .link { justify-self: start; color: var(--muted); }
+.batch-box { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+.batch-box legend { margin-bottom: 8px; font-weight: 800; }
+.batches { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.batches li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 10px; padding: 14px; border-radius: 18px; background: var(--well); }
+.batches label { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
+.batches input { width: 100%; min-width: 0; min-height: 50px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 15px; background: var(--card); font-weight: 700; text-align: center; }
+.batches .row { grid-column: 1 / -1; }
+.batch-count { justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.batch-rest { font-weight: 700; }
+@media (max-width: 420px) { .batches li { grid-template-columns: minmax(0, 1fr); } .batch-count { justify-self: start; text-align: left; } }
 .sync-settings { display: grid; gap: 18px; padding-top: 14px; }
 .sync-lists, .sync-recent { padding-top: 6px; }
 .sync-lists li { display: flex; align-items: center; gap: 10px; min-height: 54px; }
