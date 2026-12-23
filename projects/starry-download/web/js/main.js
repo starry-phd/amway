@@ -2,6 +2,7 @@ import {loadSession, session, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, h, mood, toast} from './dom.js';
 import {setupLibrary} from './library.js';
+import {agree, PRICE} from './pay.js';
 import {findUrl, isTemporary, platformOf, PLATFORMS} from './platforms.js';
 import {openReport, openReportList} from './reports.js';
 import {clearResult, showLoading, showResult} from './result.js';
@@ -23,6 +24,29 @@ function refresh() {
   return {url, platform};
 }
 
+/** 解析連結。最高畫質要付費時，看過金額並同意才付；不同意就用免費的網頁版。回傳空值表示取消。 */
+async function look(url, signal) {
+  const ask = original => api('/api/info', {url, original}, 'POST', signal);
+  const confirmPrice = (reason, web) => agree({
+    title: '抓最高畫質', low: PRICE, notes: [`${reason}，要向 TikHub 查一次。`, '之後再貼同一支影片，不會再扣錢。'], yes: '同意，抓最高畫質',
+    free: web && `免費的網頁版${web.resolution ? `（${web.resolution.split('・')[0]}）` : ''}`,
+  });
+  let web;
+  try {
+    web = await ask(true);
+  } catch (error) {
+    if (error.code !== 'PAYMENT') throw error;
+    return await confirmPrice('微信網頁版讀不到這支影片') ? ask('pay') : null;
+  }
+  const answer = web.original_price ? await confirmPrice(web.original_error, web) : web.original_error ? 'failed' : 'done';
+  if (!answer) return null;
+  const info = answer === 'pay' ? await ask('pay') : web;
+  // 不能悄悄給畫質較低的版本。
+  const refused = answer !== 'free' && info.original_error;
+  if (refused && !confirm(`這次拿不到最高畫質：${refused}。\n\n要改用畫質較低的網頁版（${info.resolution?.split('・')[0] || '畫質不明'}）嗎？`)) return null;
+  return info;
+}
+
 async function grab(text) {
   input.value = findUrl(text) || text.trim();
   const {url, platform} = refresh();
@@ -38,13 +62,11 @@ async function grab(text) {
   showLoading(platform);
   const current = lookup = new AbortController();
   try {
-    let info = await api('/api/info', {url, original: true}, 'POST', current.signal);
-    // 不能悄悄給畫質較低的版本：要再付費，或改用網頁版，都先問過。
-    if (info.original_expired && confirm(`${info.original_error}。\n\n按「確定」再花 US$0.01 抓最高畫質；\n按「取消」不花錢。`)) info = await api('/api/info', {url, original: 'again'}, 'POST', current.signal);
-    if (info.original_error && !confirm(`這次拿不到最高畫質：${info.original_error}。\n\n要改用畫質較低的網頁版（${info.resolution?.split('・')[0] || '畫質不明'}）嗎？`)) {
+    const info = await look(url, current.signal);
+    if (current !== lookup) return;
+    if (!info) {
       clearResult();
-      mood('sad');
-      return showNotice(`這次拿不到最高畫質：${info.original_error}`);
+      return mood('happy');
     }
     showResult(url, info);
     if (info.original_charged === false) toast('用之前查到的結果，沒有再扣 TikHub 費用');

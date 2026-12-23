@@ -388,16 +388,40 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .sync .btn { white-space: normal; }
 .sync .bad { color: var(--coral-text); font-weight: 700; }
 .sync .link { justify-self: start; color: var(--muted); }
+.sync > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0; }
+
+/* 兩個階段：打開的那一個有顏色，一眼就分得出來 */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; border-radius: 24px; box-shadow: inset 0 0 0 3px var(--line); }
+.stage:has(> header input:checked) { box-shadow: inset 0 0 0 3px var(--mint); }
+.stage > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 0; }
+.stage > header b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--ink); color: var(--page); font-size: 21px; font-weight: 900; }
+.stage h4 { margin: 0; font-size: 20px; font-weight: 900; line-height: 1.3; }
+.switch { position: relative; display: block; width: 72px; height: 42px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch i { display: block; height: 100%; border-radius: 21px; background: var(--line); transition: background .2s; }
+.switch i::after { content: ""; position: absolute; top: 5px; left: 5px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgb(10 13 45 / .35); transition: transform .2s; }
+.switch input:checked + i { background: #00a884; }
+.switch input:checked + i::after { transform: translateX(30px); }
+.switch input:focus-visible + i { outline: 3px solid var(--blue); outline-offset: 3px; }
+.switch input:disabled + i { opacity: .5; }
+.checks { display: grid; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--well); }
+.stack { display: flex; flex-direction: column-reverse; gap: 14px; }
+.price { font-weight: 700; }
+.price strong { font-size: 27px; font-weight: 900; }
+.price + .effects { margin-top: 12px; }
+
 .batch-box { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
-.batch-box legend { margin-bottom: 8px; font-weight: 800; }
-.batches { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.batches li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 10px; padding: 14px; border-radius: 18px; background: var(--well); }
-.batches label { display: flex; align-items: center; gap: 8px; font-weight: 700; white-space: nowrap; }
-.batches input { width: 100%; min-width: 0; min-height: 50px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 15px; background: var(--card); font-weight: 700; text-align: center; }
-.batches .row { grid-column: 1 / -1; }
-.batch-count { justify-self: end; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
-.batch-rest { font-weight: 700; }
-@media (max-width: 420px) { .batches li { grid-template-columns: minmax(0, 1fr); } .batch-count { justify-self: start; text-align: left; } }
+.batch-box legend { margin-bottom: 8px; font-size: 18px; font-weight: 900; }
+.batches { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.batches li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 12px; padding: 14px 16px; border-radius: 18px; background: var(--well); }
+.batches li > span { font-weight: 700; overflow-wrap: anywhere; }
+.batches :is(.row, .batch-count) { grid-column: 1 / -1; }
+.batches .row { gap: 4px 18px; }
+.batch-count { font-variant-numeric: tabular-nums; }
+.span { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+@media (max-width: 520px) { article.sync { padding: 0; box-shadow: none; } .span.dates { grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: center; } }
+.inline { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.inline input { width: 84px; min-height: 46px; padding: 8px 10px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); font-weight: 700; text-align: center; }
 .sync-settings { display: grid; gap: 18px; padding-top: 14px; }
 .sync-lists, .sync-recent { padding-top: 6px; }
 .sync-lists li { display: flex; align-items: center; gap: 10px; min-height: 54px; }

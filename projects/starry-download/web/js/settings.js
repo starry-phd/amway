@@ -3,7 +3,8 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, h, icon, size, toast} from './dom.js';
-import {googleLogin, syncSection, TIKHUB} from './sync.js';
+import {syncSection, TIKHUB} from './sync.js';
+import {googleLogin} from './sync-card.js';
 import {usageSection} from './usage.js';
 
 const root = $('#settings');

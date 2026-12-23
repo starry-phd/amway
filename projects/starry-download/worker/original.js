@@ -3,14 +3,14 @@
  *
  * 分享連結本身只拿得到微信網頁版的畫質。微信 App 的版本以往要在電腦上用 res-downloader 攔截；
  * TikHub 會回傳同一份資料（objectDesc.media 的網址、token 與解密金鑰），所以不必開電腦。
- * 每支影片查一次 0.01 美元，因此只在擁有者要求（original: true）而且接上 TikHub 時才用；
- * 查到的網址會記住，同一支影片重貼都不再查詢，就算是另一個分享連結也認得出來；
+ * original: true 只用不花錢的來源：查過的網址會記住，同一支影片的另一個分享連結也認得出來；
  * 自動同步的帳號讀清單時已經付過費，那些影片直接用清單附的網址。
+ * 都沒有時回報要多少錢（original_price），擁有者看過金額並同意（original: 'pay'）才向 TikHub 查一次。
  */
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {sharedVideo, TikhubError} from './tikhub.js';
-import {payer} from './usage.js';
+import {payer, PRICE} from './usage.js';
 
 export const SHARE = /^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+/;
 const pixels = info => { const [, width, height] = String(info.resolution || '').match(/(\d+)×(\d+)/) || []; return width * height || 0; };
@@ -40,13 +40,11 @@ const remember = (env, member, url, info, link, savedAt = Date.now()) => withDb(
   ON CONFLICT(userId, url) DO UPDATE SET publishedAt = excluded.publishedAt, channel = excluded.channel, title = excluded.title, link = excluded.link, savedAt = excluded.savedAt
 `).bind(member.id, url, info.published_at || '', info.channel || '', guessed(info), link, savedAt).run());
 
-/** 同一支影片付費查過了，但網址已經失效：要不要再付一次由擁有者決定。 */
-class PaidBefore extends Error {
-  constructor(saved) { super(saved ? '這支影片的最高畫質已經存在你的 Google 雲端硬碟，微信的下載網址則過期了' : '這支影片之前付費查過，下載網址已經過期'); }
-}
+/** 沒有不花錢的來源了：要不要付費由擁有者決定。 */
+class Unpaid extends Error {}
 
-/** 之前查過而且還能用的網址。web 是網頁版的資料，用來認出同一支影片的其他分享連結。again 是擁有者同意再付一次。 */
-async function recall(env, member, share, web, read, again) {
+/** 之前查過而且還能用的網址。web 是網頁版的資料，用來認出同一支影片的其他分享連結。pay 是擁有者已經同意付費。 */
+async function recall(env, member, share, web, read, pay) {
   const [exact, others, synced] = await withDb(env, db => db.batch([
     db.prepare('SELECT link, savedAt FROM downloadstarry_original_links WHERE userId = ? AND url = ?').bind(member.id, share),
     db.prepare('SELECT 1 FROM downloadstarry_original_links WHERE userId = ? AND url != ? LIMIT 1').bind(member.id, share),
@@ -56,7 +54,7 @@ async function recall(env, member, share, web, read, again) {
     const {response, info} = await read(link);
     if (response.ok) return {info, source: link, savedAt};
     if (!/過期/.test(info.error)) throw new TikhubError(0, info.error || '暫時讀不到最高畫質，請稍後再試'); // 網址可能還有效，不能當成要重新付費
-    if (!again) throw new PaidBefore(saved);
+    if (!pay) throw new Unpaid(saved ? '這支影片的最高畫質已經存在你的 Google 雲端硬碟，微信的下載網址則過期了' : '這支影片之前付費查過，下載網址已經過期');
   };
   const found = exact.results[0] && await attempt(exact.results[0]);
   if (found || !(others.results.length || synced.results.length)) return found;
@@ -95,11 +93,12 @@ export async function originalInfo(request, env, {url, original}, member) {
   };
   const web = read(url);
   const app = async () => {
-    const known = await recall(env, member, share, web, read, original === 'again');
+    const known = await recall(env, member, share, web, read, original === 'pay');
     if (known) {
       await remember(env, member, share, known.info, known.source, known.savedAt);
       return {...known, charged: false};
     }
+    if (original !== 'pay') throw new Unpaid('這支影片還沒抓過最高畫質');
     const video = await sharedVideo(payer(env, key, 'paste'), share);
     if (!video?.link || !video.isVideo) throw new TikhubError(404, '微信沒有提供這支影片的 App 版本');
     const {response, info} = await read(video.link);
@@ -108,10 +107,13 @@ export async function originalInfo(request, env, {url, original}, member) {
     return {info, source: video.link, charged: true};
   };
   const [page, better] = await Promise.all([web, app().catch(error => {
-    if (error instanceof PaidBefore) return {error: error.message, expired: true};
+    if (error instanceof Unpaid) return {error: error.message, price: PRICE};
     if (!(error instanceof TikhubError)) console.error('original quality failed', error);
     return {error: error instanceof TikhubError ? error.message : '暫時無法取得'};
   })]);
-  if (better.error) return page.response.ok ? Response.json({...page.info, original_error: better.error, ...(better.expired && {original_expired: true})}) : page.response;
+  const price = better.price && {original_price: better.price};
+  if (better.error && page.response.ok) return Response.json({...page.info, original_error: better.error, ...price});
+  if (price) return Response.json({error: `微信網頁版讀不到這支影片。${better.error}，要付費查詢才抓得到`, code: 'PAYMENT', ...price}, {status: 402});
+  if (better.error) return page.response;
   return Response.json({...combine(page.response.ok ? page.info : null, better.info, better.source), original_charged: better.charged});
 }

@@ -2,7 +2,7 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, clock, h, icon, toast} from './dom.js';
-import {PLATFORMS} from './sync.js';
+import {PLATFORMS} from './sync-card.js';
 
 const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};

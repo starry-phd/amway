@@ -1,7 +1,7 @@
 /**
  * 把一個同步帳號已經上傳的影片全部改成私人，之後也能恢復成原本的狀態。
  *
- * 影響很大，所以：只有擁有者本人登入網站才能開始，API 金鑰不行；開始時要附上確認文字；同步會先暫停，之後上傳的也是私人。
+ * 影響很大，所以：只有擁有者本人登入網站才能開始，API 金鑰不行；開始時要附上確認文字；第二階段會先關掉，之後上傳的也是私人。
  * YouTube 改一支要 50 點額度，一天大約 200 支，因此由排程（sync.js 的 tick）分批做。每支影片原本的狀態記在 done 的 was。
  * 雲端硬碟的檔案本來就只有本人看得到，不必改。
  */
@@ -66,9 +66,9 @@ export async function changePrivacy(request, env, member, id) {
   const settings = JSON.parse(row.settings);
   // 之後同步的影片原本要用什麼權限，恢復時一起還原。
   const before = action === 'hide' && settings.privacy !== 'private' ? settings.privacy : change?.state.before || settings.privacy;
-  settings.privacy = action === 'hide' ? 'private' : before;
+  Object.assign(settings, {privacy: action === 'hide' ? 'private' : before, publish: false});
   await db.batch([
-    db.prepare("UPDATE downloadstarry_sync_sources SET settings = ?, status = CASE status WHEN 'active' THEN 'paused' ELSE status END WHERE id = ?").bind(JSON.stringify(settings), id),
+    db.prepare("UPDATE downloadstarry_sync_sources SET settings = ? WHERE id = ?").bind(JSON.stringify(settings), id),
     db.prepare(`UPDATE downloadstarry_sync_videos AS v SET done = json_remove(done, ${PLATFORMS.map(name => `'$.${name}.refused'`).join()}) WHERE sourceId = ? AND (${PLATFORMS.map(name => `${at(name, 'refused')} IS NOT NULL`).join(' OR ')})`).bind(id),
     db.prepare(`INSERT INTO downloadstarry_sync_changes (sourceId, kind, state, createdAt, doneAt) VALUES (?, ?, ?, ?, 0)
       ON CONFLICT(sourceId) DO UPDATE SET kind = excluded.kind, state = excluded.state, createdAt = excluded.createdAt, doneAt = 0`).bind(id, action, JSON.stringify({before}), now),

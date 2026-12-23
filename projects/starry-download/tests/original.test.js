@@ -48,7 +48,7 @@ async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app
 }
 
 test('a share link gets the app version, with every field of the web version', async t => {
-  const {info, asked, calls, saved} = await ask(t, {url: `${SHARE}?from=x`, original: true});
+  const {info, asked, calls, saved} = await ask(t, {url: `${SHARE}?from=x`, original: 'pay'});
   assert.deepEqual(calls, [{share_url: SHARE, raw: true}]);
   assert.equal(info.resolution, APP.resolution);
   assert.equal(info.duration, 61);
@@ -63,9 +63,9 @@ test('a share link gets the app version, with every field of the web version', a
 
 test('the same video is not paid for twice while its link still works', async t => {
   const OTHER = {url: 'https://weixin.qq.com/sph/Another123', original: true};
-  const AGAIN = {...OTHER, original: 'again'}, old = [];
+  const AGAIN = {...OTHER, original: 'pay'}, old = [];
   let problem = '';
-  const {info, calls, next, db, saved} = await ask(t, {url: SHARE, original: true}, {
+  const {info, calls, next, saved} = await ask(t, {url: SHARE, original: 'pay'}, {
     app: () => problem && !old.length ? {error: problem} : APP,
     later: [{url: SHARE, original: true}, OTHER, () => { problem = '暫時讀不到最高畫質，請稍後再試'; return OTHER; }, () => { problem = '這支影片的下載網址已經過期，請重新抓取一次'; return OTHER; }, AGAIN,
       () => { old.push(1); return OTHER; }],
@@ -73,7 +73,7 @@ test('the same video is not paid for twice while its link still works', async t 
   assert.equal(info.original_charged, true);
   // 同一個連結、另一個分享連結、暫時連不上、失效、同意再付一次、之後又能用
   assert.deepEqual(next.map(item => item.original_charged), [false, false, undefined, undefined, undefined, false]);
-  assert.deepEqual(next.map(item => item.original_expired), [undefined, undefined, undefined, true, undefined, undefined]);
+  assert.deepEqual(next.map(item => item.original_price), [undefined, undefined, undefined, 0.01, undefined, undefined]);
   assert.deepEqual([next[0].source, next[1].source, next[1].resolution], [info.source, info.source, APP.resolution]);
   assert.match(next[2].original_error, /暫時讀不到/);
   assert.match(next[3].original_error, /過期/);
@@ -99,12 +99,12 @@ test('videos of a synced account use the link their list came with', async t => 
   });
   assert.equal(calls.length, 0);
   assert.deepEqual([next[0].source, next[0].original_charged], [link, false]);
-  assert.deepEqual([next[1].source, next[1].original_expired], [undefined, true]);
+  assert.deepEqual([next[1].source, next[1].original_price], [undefined, 0.01]);
 });
 
 test('a paid answer that could not be read is used again', async t => {
   let busy = true;
-  const {info, calls, next} = await ask(t, {url: SHARE, original: true}, {
+  const {info, calls, next} = await ask(t, {url: SHARE, original: 'pay'}, {
     app: () => busy ? {error: '暫時讀不到最高畫質，請稍後再試'} : APP, later: [() => { busy = false; return {url: SHARE, original: true}; }],
   });
   assert.match(info.original_error, /最高畫質/);
@@ -114,14 +114,23 @@ test('a paid answer that could not be read is used again', async t => {
 test('a different video published at the same second is not mixed up', async t => {
   const other = {...WEB, youtube: {...WEB.youtube, title: '另一支'}};
   const web = {...WEB};
-  const {calls, next} = await ask(t, {url: SHARE, original: true}, {web, later: [() => { Object.assign(web, other); return {url: 'https://weixin.qq.com/sph/Another123', original: true}; }]});
-  assert.equal(calls.length, 2);
-  assert.equal(next[0].original_charged, true);
+  const {calls, next} = await ask(t, {url: SHARE, original: 'pay'}, {web, later: [() => { Object.assign(web, other); return {url: 'https://weixin.qq.com/sph/Another123', original: true}; }]});
+  assert.equal(calls.length, 1);
+  assert.equal(next[0].original_price, 0.01);
+});
+
+test('nothing is paid for before the owner has seen the price and agreed', async t => {
+  for (const original of [true, 'again', 'yes', 1]) assert.equal((await ask(t, {url: SHARE, original})).calls.length, 0);
+  const {status, info} = await ask(t, {url: SHARE, original: true});
+  assert.deepEqual([status, info.resolution, info.original_price], [200, WEB.resolution, 0.01]);
+  assert.match(info.original_error, /還沒抓過最高畫質/);
+  const unread = await ask(t, {url: SHARE, original: true}, {web: {error: '騰訊元寶登入已過期'}});
+  assert.deepEqual([unread.status, unread.info.code, unread.info.original_price, unread.calls.length], [402, 'PAYMENT', 0.01, 0]);
 });
 
 test('TikHub is only paid for when the owner asks', async t => {
   for (const [body, options] of [
-    [{url: SHARE}, {}], [{url: SHARE, original: true}, {user: 'member'}], [{url: SHARE, original: true}, {key: ''}], [{url: 'https://x.com/a', original: true}, {}],
+    [{url: SHARE}, {}], [{url: SHARE, original: 'pay'}, {user: 'member'}], [{url: SHARE, original: 'pay'}, {key: ''}], [{url: 'https://x.com/a', original: 'pay'}, {}],
   ]) {
     const {info, calls} = await ask(t, body, options);
     assert.equal(calls.length, 0);
@@ -130,18 +139,18 @@ test('TikHub is only paid for when the owner asks', async t => {
 });
 
 test('the web version still works when TikHub does not', async t => {
-  const {info, status} = await ask(t, {url: SHARE, original: true}, {tikhub: () => new Response('{}', {status: 402})});
+  const {info, status} = await ask(t, {url: SHARE, original: 'pay'}, {tikhub: () => new Response('{}', {status: 402})});
   assert.equal(status, 200);
   assert.equal(info.resolution, WEB.resolution);
   assert.match(info.original_error, /餘額不足/);
-  const expired = await ask(t, {url: SHARE, original: true}, {app: {error: '這支影片的下載網址已經過期，請重新抓取一次'}});
+  const expired = await ask(t, {url: SHARE, original: 'pay'}, {app: {error: '這支影片的下載網址已經過期，請重新抓取一次'}});
   assert.match(expired.info.original_error, /過期/);
-  const both = await ask(t, {url: SHARE, original: true}, {web: {error: '騰訊元寶登入已過期'}, tikhub: () => new Response('{}', {status: 500})});
+  const both = await ask(t, {url: SHARE, original: 'pay'}, {web: {error: '騰訊元寶登入已過期'}, tikhub: () => new Response('{}', {status: 500})});
   assert.deepEqual([both.status, both.info.error], [502, '騰訊元寶登入已過期']);
 });
 
 test('the app version rescues a link the web version cannot read', async t => {
-  const {info, status} = await ask(t, {url: SHARE, original: true}, {web: {error: '騰訊元寶登入已過期'}});
+  const {info, status} = await ask(t, {url: SHARE, original: 'pay'}, {web: {error: '騰訊元寶登入已過期'}});
   assert.deepEqual([status, info.resolution, Boolean(info.source)], [200, APP.resolution, true]);
 });
 

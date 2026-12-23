@@ -78,12 +78,6 @@ export async function renameHome(env, from, to) {
   known.delete(env);
 }
 
-/** 不分子資料夾時，把已經存在別處的影片搬回最上層。 */
-export async function bringHome(env, id, home) {
-  const top = await homeFolder(env, home), {parents = []} = await call(env, `/${id}`, {fields: 'parents'});
-  if (!parents.includes(top)) await call(env, `/${id}`, {method: 'PATCH', addParents: top, ...(parents.length && {removeParents: parents.join(',')}), fields: 'id', body: {}});
-}
-
 /** 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑。 */
 export async function fileInDrive(env, id, title, home) {
   const top = await folder(env, home || HOME), target = await folder(env, title, top);
