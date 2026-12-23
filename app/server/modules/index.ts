@@ -14,6 +14,7 @@ import { battery } from './battery';
 import { rankings } from './rankings';
 import { studio } from './studio';
 import { manage } from './manage';
+import { changelog } from './changelog';
 
 /** 新功能在這裡登記；沒登記的 API 不存在。 */
-export const modules: Module[] = [session, tracks, access, catalog, discussion, share, listening, transcripts, ai, members, team, battery, rankings, studio, manage];
+export const modules: Module[] = [session, tracks, access, catalog, discussion, share, listening, transcripts, ai, members, team, battery, rankings, studio, manage, changelog];

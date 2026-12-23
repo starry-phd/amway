@@ -4,6 +4,7 @@ import { Link } from 'wouter';
 import { minutesLabel } from '../../../shared/time';
 import type { TrackDetail } from '../../../shared/types';
 import { to } from '../../core/links';
+import { SaveOffline } from '../../player/SaveOffline';
 import { Chip, Cover, cx, Stars } from '../../ui';
 import { homeLink } from '../home/filters';
 import { rate, toggleFavorite, toggleLike } from '../shared/actions';
@@ -51,6 +52,7 @@ export function Hero({ track }: { track: TrackDetail }) {
             </p>
           </div>
           {track.access === 'play' ? <Listen track={track} /> : <Locked track={track} />}
+          <SaveOffline track={track} size="sm" className="justify-self-center lg:justify-self-start" />
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-white/12 pt-4 lg:justify-start [&_.text-line]:text-white/45">
             {track.access === 'play' && <span className="font-semibold">{track.myRating ? '我的評分' : '給個評分'}</span>}
             <Stars value={track.rating} count={track.ratingCount} mine={track.myRating} size={28} onRate={track.access === 'play' ? score => void rate(track, score) : undefined} />

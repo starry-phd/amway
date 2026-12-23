@@ -1,5 +1,12 @@
 /** 「加入主畫面」圖解，依 iOS 26 Safari 的真實畫面簡化。做法沿用寰宇行動大學 App。 */
 export type Step = 'ipad-bar' | 'iphone-bar' | 'iphone-menu' | 'share' | 'add' | 'home';
+/** iPhone 與 iPad 的安裝步驟；安裝視窗和 /install 說明頁共用。 */
+export const iosSteps = (ipad: boolean, name: string): { mark: string; text: string; art: Step[] }[] => [
+  ipad ? { mark: '1', text: '點網址列右邊的<em>分享</em>', art: ['ipad-bar'] } : { mark: '1', text: '點右下角<em>⋯</em>再點<em>分享</em>', art: ['iphone-bar', 'iphone-menu'] },
+  { mark: '2', text: '往下滑，點<em>加入主畫面</em>', art: ['share'] },
+  { mark: '3', text: '按右上角<em>加入</em>', art: ['add'] },
+  { mark: '✓', text: `完成！主畫面出現<em>${name}</em>`, art: ['home'] }
+];
 const W = 330;
 const ring = (x: number, y: number, r = 19) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#ff3b30" stroke-width="3"/><circle cx="${x}" cy="${y}" r="${r + 7}" fill="none" stroke="#ff3b30" stroke-width="1.5" opacity=".45"/>`;
 const finger = (x: number, y: number) => `<path transform="translate(${x},${y})" d="M0 0c0-6 9-6 9 0v14c0-5 8-5 8 0v3c0-5 8-5 8 0v3c0-5 8-5 8 0v14c0 10-6 18-16 18h-6c-6 0-9-3-12-8l-9-14c-3-5 3-9 7-5l3 4z" fill="#fff" stroke="#333" stroke-width="1.6" stroke-linejoin="round"/>`;

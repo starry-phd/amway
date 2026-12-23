@@ -37,9 +37,9 @@ export function Listen({ track }: { track: TrackDetail }) {
           onChange={event => setDrag(Number(event.target.value))} className="h-11 w-full accent-star" />
         <div className="-mt-1 flex justify-between text-sm font-semibold text-muted tabular-nums"><span>{clock(shown)}</span><span>{clock(duration)}</span></div>
         <div className="-mt-4 flex items-center justify-center gap-1 text-sm font-semibold text-muted">
-          <IconButton label="倒退 15 秒" icon={RotateCcw} disabled={status === 'idle'} onClick={() => skip(-15)} />
+          <IconButton label="倒退 10 秒" icon={RotateCcw} disabled={status === 'idle'} onClick={() => skip(-10)} />
           <button type="button" aria-label={`播放速度 ${state.rate} 倍，點一下換下一種`} onClick={() => setRate(RATES[(RATES.indexOf(state.rate) + 1) % RATES.length])} className="min-h-11 rounded-full px-3 tabular-nums transition hover:bg-tint active:scale-95">{state.rate} 倍速</button>
-          <IconButton label="快轉 15 秒" icon={RotateCw} disabled={status === 'idle'} onClick={() => skip(15)} />
+          <IconButton label="快轉 10 秒" icon={RotateCw} disabled={status === 'idle'} onClick={() => skip(10)} />
         </div>
       </div>
     </div>

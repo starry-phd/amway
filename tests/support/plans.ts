@@ -13,6 +13,9 @@ const GROWING = new Set(`listens listen_days comments comment_likes track_likes 
   sticker_lucky_draws sticker_unlocks sticker_comment_rewards qa_claims qa_daily transcript_index transcript_correction_events transcript_corrections playback_memories
   battery_transactions battery_hundredth_transactions starry_notifications profile_audit_logs starry_app_auth_codes external_app_auth_codes app_access_tokens`.split(/\s+/));
 
+/** 只有少數幾種值的欄位；索引只用到這一欄，等於整張表都讀。 */
+const COARSE = new Set(['sourceApp', 'appId', 'status', 'provider']);
+
 type Step = { id: number; parent: number; detail: string };
 const seen = new Map<string, DatabaseSync>();
 
@@ -41,6 +44,8 @@ export function problemsIn(sqlite: DatabaseSync, sql: string): string[] {
   };
   return steps.flatMap(step => {
     if (/AUTOMATIC/.test(step.detail)) return [`缺索引，資料庫每次都要臨時建一個：${step.detail}`];
+    const wide = step.detail.match(/^SEARCH (\w+).*\((\w+)=\?\)/);
+    if (wide && COARSE.has(wide[2]) && perRow(step)) return [`索引條件太寬，外層每一列都讀到大半張表：${step.detail}`];
     const table = tables.get(step.detail.match(/^SCAN (\w+)/)?.[1].toLowerCase() || '');
     if (!table) return [];
     if (perRow(step)) return [`外層每一列都重讀整張 ${table}：${step.detail}`];

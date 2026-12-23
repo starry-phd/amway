@@ -4,11 +4,12 @@ import test from 'node:test';
 import { problemsIn } from './support/plans';
 
 const db = new DatabaseSync(':memory:');
-db.exec('CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE comments(id TEXT PRIMARY KEY,authorId TEXT,createdAt INTEGER); CREATE TABLE listens(trackId TEXT,listener TEXT,PRIMARY KEY(trackId,listener)); CREATE INDEX comments_new ON comments(createdAt)');
+db.exec('CREATE TABLE users(id TEXT PRIMARY KEY); CREATE TABLE comments(id TEXT PRIMARY KEY,authorId TEXT,createdAt INTEGER); CREATE TABLE listens(trackId TEXT,listener TEXT,PRIMARY KEY(trackId,listener)); CREATE INDEX comments_new ON comments(createdAt); CREATE TABLE links(sourceApp TEXT,name TEXT,userId TEXT); CREATE INDEX links_app ON links(sourceApp)');
 
 test('內層掃整張表會被擋下來', () => {
   assert.match(problemsIn(db, 'SELECT id,(SELECT COUNT(*) FROM comments c WHERE c.authorId=u.id) FROM users u')[0], /重讀整張 comments/);
   assert.match(problemsIn(db, 'SELECT 1 FROM users u CROSS JOIN comments c ON c.authorId=u.id||?')[0], /comments|缺索引/);
+  assert.match(problemsIn(db, "SELECT (SELECT name FROM links WHERE sourceApp='x' AND userId=u.id) FROM users u")[0], /條件太寬/);
   assert.match(problemsIn(db, 'SELECT 1 FROM users u WHERE EXISTS(SELECT 1 FROM listens WHERE listener=u.id)')[0], /重讀整張 listens|缺索引/);
 });
 

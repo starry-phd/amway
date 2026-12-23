@@ -1,3 +1,18 @@
 import type { Migration } from './migrate';
 
-export const transcripts: Migration[] = [];
+export const transcripts: Migration[] = [
+  { id: 'transcripts-001-tables', sql: [
+    // 舊版在第一次使用時才自己建立，正式資料庫不一定有
+    'CREATE TABLE IF NOT EXISTS transcript_language_hints(trackId TEXT PRIMARY KEY,languageHint TEXT NOT NULL,updatedAt INTEGER NOT NULL)',
+    "ALTER TABLE qa_claims ADD COLUMN citations TEXT NOT NULL DEFAULT '[]'"
+  ] },
+  // D1 照讀到的列數收費；這些表會一直變長，每一種查法都要有索引
+  { id: 'transcripts-002-indexes', sql: [
+    'CREATE INDEX IF NOT EXISTS qa_claims_status ON qa_claims(status,createdAt)',
+    'CREATE INDEX IF NOT EXISTS qa_claims_recent ON qa_claims(createdAt)',
+    'CREATE INDEX IF NOT EXISTS qa_claims_track ON qa_claims(trackId,identity)',
+    'CREATE INDEX IF NOT EXISTS transcript_correction_events_recent ON transcript_correction_events(createdAt)',
+    'CREATE INDEX IF NOT EXISTS transcript_corrections_user ON transcript_corrections(userId)',
+    'CREATE INDEX IF NOT EXISTS transcript_unlocks_track ON transcript_unlocks(trackId)'
+  ] }
+];

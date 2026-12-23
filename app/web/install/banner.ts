@@ -1,5 +1,5 @@
 import './install.css';
-import { illustration, type Step } from './illustrations';
+import { illustration, iosSteps } from './illustrations';
 import { canSuggestInstall, installNow, isIos, isIpad, markInstalled, onInstallChange, watchInstall } from './state';
 
 /**
@@ -69,12 +69,7 @@ export async function install(): Promise<void> {
 
 function showSteps() {
   const ios = isIos();
-  const pages: { mark: string; text: string; art: Step[] }[] = ios ? [
-    isIpad() ? { mark: '1', text: '點網址列右邊的<em>分享</em>', art: ['ipad-bar'] } : { mark: '1', text: '點右下角<em>⋯</em>再點<em>分享</em>', art: ['iphone-bar', 'iphone-menu'] },
-    { mark: '2', text: '往下滑，點<em>加入主畫面</em>', art: ['share'] },
-    { mark: '3', text: '按右上角<em>加入</em>', art: ['add'] },
-    { mark: '✓', text: `完成！主畫面出現<em>${NAME}</em>`, art: ['home'] }
-  ] : [];
+  const pages = ios ? iosSteps(isIpad(), NAME) : [];
   const body = ios
     ? `<ol class="install-line">${pages.map((p, i) => `<li><button type="button" data-go="${i}" aria-label="第 ${i + 1} 步">${p.mark}</button></li>`).join('')}</ol>
        <div class="install-pages">${pages.map(p => `<section><p>${p.text}</p>${p.art.map(step => illustration(step, NAME)).join('')}</section>`).join('')}</div>

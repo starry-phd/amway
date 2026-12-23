@@ -14,12 +14,13 @@ export const avatarColumn = (table: string) =>
 export const avatarUrl = (id: string, avatar: string, updatedAt: number) =>
   avatar === 'data' ? `/media/avatar/${encodeURIComponent(id)}?v=${updatedAt || 0}` : avatar || '';
 
+/** CROSS JOIN 是固定先讀名單、再逐一查會員；用一般的 JOIN，資料庫會改成把全部會員讀一遍。 */
 export async function people(env: Env, ids: Iterable<string>): Promise<Map<string, Person>> {
   const list = [...new Set([...ids].filter(Boolean))];
   if (!list.length) return new Map();
   const { results } = await env.STARRY_ID_DB.prepare(`SELECT l.sourceUserId AS id,p.name,p.updatedAt,${avatarColumn('p')} AS avatar,
       CASE WHEN p.rankApproved=1 THEN COALESCE(NULLIF(p.approvedRank,''),p.rank,'無') ELSE '無' END AS rank
-    FROM json_each(?) j JOIN legacy_links l ON l.sourceApp='${APP_ID}' AND l.sourceUserId=j.value JOIN profiles p ON p.userId=l.userId`)
+    FROM json_each(?) j CROSS JOIN legacy_links l ON l.sourceApp='${APP_ID}' AND l.sourceUserId=j.value JOIN profiles p ON p.userId=l.userId`)
     .bind(JSON.stringify(list)).all();
   return new Map(results.map((row: any) => [row.id, { id: row.id, name: row.name || '會員', avatar: avatarUrl(row.id, row.avatar, row.updatedAt), rank: row.rank || '無' }]));
 }

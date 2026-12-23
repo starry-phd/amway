@@ -1,8 +1,10 @@
 import { Eye, EyeOff, Mic } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'wouter';
+import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { useTracks } from '../../core/query';
+import { usePlaylist } from '../../player/engine';
 import { Button, ButtonLink, Card, Cover, Empty, ErrorNote, Page, Spinner, Stars } from '../../ui';
 import { SpeakerBio } from '../ai/SpeakerBio';
 import { hideSpeaker, isHiddenBy, showSpeaker, useHiddenSpeakers } from '../shared/hidden';
@@ -49,11 +51,14 @@ function Partners({ speakers }: { speakers: SpeakerInfo[] }) {
   );
 }
 
+const NONE: Track[] = [];
+
 export default function Speaker({ params }: { params: { name: string } }) {
   const name = decode(params.name);
   const { data: tracks, error, refetch } = useTracks();
   const speakers = useMemo(() => groupSpeakers(tracks || []), [tracks]);
   const speaker = speakers.find(item => item.name === name);
+  usePlaylist(speaker?.tracks || NONE);
   return (
     <Page title={name} hideTitle wide>
       {error && !tracks ? <ErrorNote error={error} onRetry={refetch} />
