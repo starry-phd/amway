@@ -1,6 +1,6 @@
 import { CloudUpload, FileAudio, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { AUDIO_EXTENSIONS, fileExtension, HEAD_BYTES, MAX_AUDIO_BYTES, sniffAudio } from '../../../shared/studio';
+import { AUDIO_EXTENSIONS, AUDIO_TYPES, fileExtension, HEAD_BYTES, MAX_AUDIO_BYTES, sniffAudio } from '../../../shared/studio';
 import { minutesLabel } from '../../../shared/time';
 import { Button, Card, IconButton, cx } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
@@ -20,7 +20,7 @@ function Preview({ file }: { file: File }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [source, setSource] = useState('');
   const [playing, setPlaying] = useState(false);
-  useEffect(() => { const address = URL.createObjectURL(file); setSource(address); return () => URL.revokeObjectURL(address); }, [file]);
+  useEffect(() => { const address = URL.createObjectURL(new Blob([file], { type: AUDIO_TYPES[fileExtension(file.name)] })); setSource(address); return () => URL.revokeObjectURL(address); }, [file]);
   return <>
     <audio ref={audio} src={source || undefined} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
     <IconButton label={playing ? '停止試聽' : '試聽'} icon={playing ? Pause : Play} className="bg-tint" onClick={() => playing ? audio.current?.pause() : void audio.current?.play().catch(() => toast.error('這支手機不能試聽這種格式，上傳不受影響'))} />
@@ -75,7 +75,7 @@ export function AudioCard({ form, current, file, onFile, onResume, error }: { fo
           <button type="button" onClick={() => input.current?.click()} className={cx('grid w-full justify-items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition hover:border-brand', error ? 'border-bad' : 'border-line')}>
             <CloudUpload className="mb-1 size-10 text-brand-ink" aria-hidden />
             <span className="text-lg font-bold">選擇錄音檔</span>
-            <span className="text-muted">會自動帶入檔案裡的標題、講師和封面</span>
+            <span className="text-muted">自動帶入標題、講師和封面</span>
           </button>
         )}
       </div>

@@ -2,6 +2,7 @@ import { pinyin } from 'pinyin-pro';
 import { z } from 'zod';
 import { canEditTrack } from '../../shared/access';
 import { VIP_DAYS, type ShareLink, type VipShare } from '../../shared/discussion';
+import { randomDigits } from '../../shared/random';
 import { DAY, minutesLabel } from '../../shared/time';
 import { route, type Context, type Module } from '../core/api';
 import type { Env } from '../core/env';
@@ -79,7 +80,6 @@ const vipShare = (origin: string, row: any, password: string): VipShare => ({
   url: password && isVipSlug(row.shareSlug || '') ? `${origin}/share/${row.shareSlug}?${password}` : '', password, days: Number(row.vipDurationDays) || 0, expiresAt: Number(row.vipExpiresAt) || null
 });
 
-const randomPassword = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
 const digits = z.string().trim().regex(/^\d{4,12}$/, '密碼要是 4 到 12 個數字');
 
 export const share: Module = {
@@ -105,7 +105,7 @@ export const share: Module = {
       const { env, body, url } = context;
       const row = await openVip(context);
       const shareCode = await shareSlug(env, row);
-      const password = body.password || randomPassword();
+      const password = body.password || randomDigits(6);
       const days = body.days ?? (Number(row.vipDurationDays) || 0);
       const expiresAt = body.days === undefined ? row.vipExpiresAt ?? null : days ? Date.now() + days * DAY : null;
       await env.DB.batch([

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Copy, Dices, KeyRound, Settings2, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { VIP_DAYS, type VipShare } from '../../../shared/discussion';
+import { randomDigits } from '../../../shared/random';
 import { relativeTime, taiwanDay } from '../../../shared/time';
 import type { TrackDetail } from '../../../shared/types';
 import { api, url } from '../../core/api';
@@ -11,7 +12,6 @@ import { toast } from '../../ui/feedback';
 import { copy, shareTrack } from './share';
 
 const dayLabel = (at: number) => { const [year, month, day] = taiwanDay(at).split('-').map(Number); return `${year} 年 ${month} 月 ${day} 日`; };
-const randomPassword = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
 
 /** 私密錄音的分享設定，只有上傳者和超級管理員看得到。 */
 export function VipManager({ track }: { track: TrackDetail }) {
@@ -49,7 +49,7 @@ export function VipManager({ track }: { track: TrackDetail }) {
 }
 
 function Editor({ current, expired, save, onClose }: { current: VipShare; expired: boolean; save: (body: { password: string; days?: number }) => Promise<void>; onClose: () => void }) {
-  const [password, setPassword] = useState(() => current.password || randomPassword());
+  const [password, setPassword] = useState(() => current.password || randomDigits(6));
   const keepable = Boolean(current.url) && !expired;
   const [days, setDays] = useState(keepable ? 'keep' : '7');
   const [busy, setBusy] = useState(false);
@@ -65,7 +65,7 @@ function Editor({ current, expired, save, onClose }: { current: VipShare; expire
         <Field label="密碼" error={valid ? '' : '密碼要是 4 到 12 個數字'} hint={changed ? '換密碼後，之前發出去的連結會立刻失效。' : ''}>
           {props => <div className="flex gap-2">
             <Input {...props} inputMode="numeric" autoComplete="off" maxLength={12} value={password} className="text-xl font-bold tracking-widest" onChange={event => setPassword(event.target.value.replace(/\D/g, ''))} />
-            <Button variant="soft" icon={Dices} className="shrink-0" onClick={() => setPassword(randomPassword())}>換一組</Button>
+            <Button variant="soft" icon={Dices} className="shrink-0" onClick={() => setPassword(randomDigits(6))}>換一組</Button>
           </div>}
         </Field>
         <Field label="有效期限">

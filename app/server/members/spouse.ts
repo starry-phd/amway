@@ -5,6 +5,7 @@ import { people } from '../core/members';
 import { notify } from '../core/notify';
 import type { Viewer } from '../core/viewer';
 import type { Spouse } from '../../shared/members';
+import { randomDigits } from '../../shared/random';
 import { DAY } from '../../shared/time';
 import { audit } from './audit';
 
@@ -103,7 +104,7 @@ export async function cancelSpouse(env: Env, viewer: Viewer) {
 /** 沒有直銷商編號的人用 n 開頭的代號，其他繁星網站的名片也靠它。 */
 async function freeNumber(env: Env): Promise<string> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const number = `n${String(crypto.getRandomValues(new Uint32Array(1))[0] % 10_000_000).padStart(7, '0')}`;
+    const number = `n${randomDigits(7)}`;
     const taken = await env.STARRY_ID_DB.prepare(`SELECT 1 AS ok FROM profiles WHERE amwayId=?1 UNION SELECT 1 FROM non_distributor_ids WHERE number=?1
       UNION SELECT 1 FROM public_cards WHERE slug=?1 OR cardNumber=?1`).bind(number).first();
     if (!taken) return number;

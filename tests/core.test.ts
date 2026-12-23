@@ -3,6 +3,7 @@ import test from 'node:test';
 import { modules } from '../app/server/modules';
 import { balanceOf, record } from '../app/server/core/ledger';
 import { rateLimit } from '../app/server/core/guest';
+import { randomDigits } from '../app/shared/random';
 import { testApp } from './support/app';
 
 const setup = async () => {
@@ -124,4 +125,13 @@ test('次數限制到了就擋，時間過了重新計算', async () => {
   await assert.rejects(rateLimit(app.env, 'k', 2, 60), /太頻繁/);
   app.db.sqlite.exec("UPDATE rate_limits SET resetAt=0 WHERE key='k'");
   await rateLimit(app.env, 'k', 2, 60);
+});
+
+test('隨機數字：位數固定、保留開頭的 0，超出整數倍的值會重抽', context => {
+  const draws = [4_294_967_295, 4_294_000_000, 42];
+  const fake = context.mock.method(crypto, 'getRandomValues', (array: Uint32Array) => { array[0] = draws.shift()!; return array; });
+  assert.equal(randomDigits(6), '000042');
+  assert.equal(fake.mock.callCount(), 3);
+  fake.mock.restore();
+  assert.match(randomDigits(7), /^\d{7}$/);
 });

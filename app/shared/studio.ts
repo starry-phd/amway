@@ -13,6 +13,9 @@ export const PART_BYTES = 8 * 1024 * 1024;
 export const HEAD_BYTES = 64;
 export const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'webm'] as const;
 export type AudioKind = (typeof AUDIO_EXTENSIONS)[number];
+export const AUDIO_TYPES: Record<string, string> = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/opus', webm: 'audio/webm'
+};
 export const REQUIRED_RANKS = ['無', '3%', '9%', '15%', '銀章', '白金', '翡翠', '鑽石級以上'];
 export const DELETE_WORD = '刪除';
 

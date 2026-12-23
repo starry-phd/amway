@@ -1,6 +1,7 @@
 import { fileKey } from './tracks';
 import type { Env } from './env';
 import { sha256 } from './http';
+import { AUDIO_TYPES } from '../../shared/studio';
 import { sign, verify } from './config';
 
 /**
@@ -9,9 +10,6 @@ import { sign, verify } from './config';
  * - 封面、縮圖、獎章、頭像：公開，長時間快取。
  */
 const TICKET_HOURS = 12;
-const AUDIO_TYPES: Record<string, string> = {
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/opus', webm: 'audio/webm'
-};
 const IMAGE_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const extension = (name: string) => name.split('.').pop()?.toLowerCase() || '';
 const missing = () => new Response('找不到檔案', { status: 404, headers: { 'Cache-Control': 'no-store' } });

@@ -1,4 +1,4 @@
-import { AUDIO_EXTENSIONS, fileExtension, MAX_AUDIO_BYTES, PART_BYTES, sniffAudio, type CoverItem } from '../../shared/studio';
+import { AUDIO_EXTENSIONS, AUDIO_TYPES, fileExtension, MAX_AUDIO_BYTES, PART_BYTES, sniffAudio, type CoverItem } from '../../shared/studio';
 import { DAY } from '../../shared/time';
 import type { Env } from '../core/env';
 import { HttpError, notFound } from '../core/http';
@@ -6,8 +6,7 @@ import { fileKey } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 
 const MIME: Record<string, string> = {
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/opus', webm: 'audio/webm',
-  jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp'
+  ...AUDIO_TYPES, jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp'
 };
 /** 資料庫裡的檔案網址沿用舊格式，退回舊版也讀得到。 */
 export const storedUrl = (key: string) => `/api/r2/file/${encodeURIComponent(key)}`;
@@ -139,7 +138,7 @@ export async function listCovers(env: Env): Promise<CoverItem[]> {
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   const covers = objects.map(({ key }) => key.slice(6)).filter(file => /^[^/]+\.(jpe?g|png|webp)$/i.test(file)).map(coverItem).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
-  await env.KV?.put(COVER_LIST, JSON.stringify(covers), { expirationTtl: DAY / 1000 }).catch(() => undefined);
+  if (covers.length) await env.KV?.put(COVER_LIST, JSON.stringify(covers), { expirationTtl: DAY / 1000 }).catch(() => undefined);
   return covers;
 }
 
