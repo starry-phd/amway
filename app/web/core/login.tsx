@@ -13,8 +13,26 @@ const RETURN_KEY = 'echo_login_return';
 /** 需要登入的動作：`if (!me) return askLogin('登入後就能留言')`。 */
 export const askLogin = (reason = '登入後，收聽進度和收藏會跟著你到每一台裝置。') => dialog.set({ open: true, reason });
 
+const SKIP_SSO = 'echo_skip_sso';
+const CENTRAL = 'https://id.starry.phd/api';
+
+/** 已經在別的繁星 App 登入過，就直接帶進來。每次開啟網站試一次；失敗就當作沒這回事，使用者照常自己登入。 */
+export async function silentLogin() {
+  try {
+    if (location.hostname !== 'echo.starry.phd' || localStorage.getItem(SKIP_SSO) || sessionStorage.getItem(SKIP_SSO)) return;
+    sessionStorage.setItem(SKIP_SSO, '1');
+    const central = await fetch(`${CENTRAL}/ecosystem/session`, { credentials: 'include' }).then(response => response.json());
+    if (!central.authenticated) return;
+    const { code } = await fetch(`${CENTRAL}/apps/echostars/ticket`, { method: 'POST', credentials: 'include' }).then(response => response.json());
+    if (!code) return;
+    await api.post('/api/session/ticket', { code });
+    await refreshAll();
+  } catch { /* 之後再自己登入 */ }
+}
+
 export async function logout() {
   await api.delete('/api/session');
+  try { localStorage.setItem(SKIP_SSO, '1'); } catch { /* 沒有儲存空間時，下次開啟會再自動帶入 */ }
   await refreshAll();
   toast.ok('已經登出');
 }
@@ -35,6 +53,7 @@ function loadGoogle(): Promise<any> {
 }
 
 async function finish(isNew: boolean, name?: string) {
+  try { localStorage.removeItem(SKIP_SSO); } catch { /* 沒有儲存空間就算了 */ }
   dialog.set({ open: false });
   await refreshAll();
   toast.ok(isNew ? '歡迎加入繁星回聲！到「我的」填寫基本資料可以拿到電池' : `歡迎回來${name ? `，${name}` : ''}`);

@@ -1,4 +1,4 @@
-import { ALargeSmall, BarChart3, BatteryCharging, Bell, BookOpen, Download, Heart, History, House, LogIn, LogOut, Menu, Mic, Moon, Palette, ScrollText, Settings, Sparkles, Sun, UploadCloud, User, Users, type LucideIcon } from 'lucide-react';
+import { ALargeSmall, BarChart3, BatteryCharging, Bell, BookOpen, Crown, Download, Heart, History, House, LogIn, LogOut, Menu, Mic, Moon, Palette, ScrollText, Settings, Sparkles, Sun, UploadCloud, User, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { askLogin, logout } from '../core/login';
@@ -65,6 +65,7 @@ function MainMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         <MenuLink href={to.home} icon={House} onGo={onClose}>首頁</MenuLink>
         <MenuLink href={to.speakers} icon={Mic} onGo={onClose}>講師</MenuLink>
         <MenuLink href={to.rankings} icon={BarChart3} onGo={onClose}>排行榜</MenuLink>
+        <MenuLink href={to.crowns} icon={Crown} onGo={onClose}>臺灣皇冠大使</MenuLink>
         {me && <>
           <MenuLink href={to.history} icon={History} onGo={onClose}>收聽紀錄</MenuLink>
           <MenuLink href={to.favorites} icon={Heart} onGo={onClose}>我的收藏</MenuLink>

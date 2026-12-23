@@ -25,12 +25,16 @@ export type LedgerEntry = {
   related?: string;
   /** 同一場錄音、這些類型合計最多給多少；超過只補到上限。 */
   cap?: { units: number; types: string[] };
+  /** 其他繁星 App 代為記帳時填它的代碼；鑰匙就不加回聲的前綴。 */
+  app?: string;
   /** 同類型一天最多幾筆。 */
   daily?: { count: number; since: number };
+  /** 收回已經發出去的獎勵時用：就算花掉了也要扣，餘額會變成負的。 */
+  overdraw?: boolean;
 };
 export type LedgerResult = { status: 'applied' | 'duplicate' | 'insufficient' | 'capped'; units: number; balance: number; id: string };
 
-const fullKey = (key: string) => key.startsWith('global:') ? key : `${APP_ID}:${key}`;
+const fullKey = ({ key, app }: LedgerEntry) => app || key.startsWith('global:') ? key : `${APP_ID}:${key}`;
 
 const refresh = (db: any, account: string) => db.prepare(`INSERT INTO battery_accounts(userId,balanceUnits,updatedAt)
   SELECT ?1,COALESCE(SUM(deltaUnits),0),?2 FROM battery_transactions WHERE userId=?1
@@ -51,21 +55,21 @@ export async function record(env: Env, ...entries: LedgerEntry[]): Promise<Ledge
   entries.forEach((entry, index) => {
     const capTypes = JSON.stringify(entry.cap?.types || []);
     statements.push(db.prepare(`INSERT INTO battery_transactions(id,userId,deltaUnits,balanceAfterUnits,type,sourceApp,sourceId,description,actorUserId,uniqueKey,createdAt,trackId,commentId,relatedUserId,sourceLabel)
-      SELECT ?1,?2,q.amount,q.balance+q.amount,?3,'${APP_ID}',?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM (SELECT
+      SELECT ?1,?2,q.amount,q.balance+q.amount,?3,?20,?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM (SELECT
         COALESCE((SELECT SUM(deltaUnits) FROM battery_transactions WHERE userId=?2),0) AS balance,
         CASE WHEN ?14<0 THEN ?13 ELSE MIN(?13,?14-COALESCE((SELECT SUM(deltaUnits) FROM battery_transactions
           WHERE userId=?2 AND trackId=?9 AND deltaUnits>0 AND type IN (SELECT value FROM json_each(?15))),0)) END AS amount) q
-      WHERE (?13<0 OR q.amount>0) AND q.balance+q.amount>=0
+      WHERE (?13<0 OR q.amount>0) AND (?13>0 OR ?19 OR q.balance+q.amount>=0)
         AND (?16<0 OR (SELECT COUNT(*) FROM battery_transactions WHERE userId=?2 AND type=?3 AND createdAt>=?17)<?16)
         AND (?18='' OR EXISTS(SELECT 1 FROM battery_transactions WHERE id=?18))
       ON CONFLICT(uniqueKey) DO NOTHING`).bind(
       index ? `battery-${crypto.randomUUID()}` : firstId, entry.account, entry.type, entry.sourceId ?? entry.trackId ?? null, entry.description,
-      entry.actor ?? null, fullKey(entry.key), now + index, entry.trackId ?? null, entry.commentId ?? null, entry.related ?? null, entry.label ?? null,
-      Math.round(entry.units), entry.cap ? Math.max(0, entry.cap.units) : -1, capTypes, entry.daily?.count ?? -1, entry.daily?.since ?? 0, index ? firstId : ''));
+      entry.actor ?? null, fullKey(entry), now + index, entry.trackId ?? null, entry.commentId ?? null, entry.related ?? null, entry.label ?? null,
+      Math.round(entry.units), entry.cap ? Math.max(0, entry.cap.units) : -1, capTypes, entry.daily?.count ?? -1, entry.daily?.since ?? 0, index ? firstId : '', entry.overdraw ? 1 : 0, entry.app || APP_ID));
   });
   accounts.forEach(account => statements.push(refresh(db, account)));
   statements.push(
-    db.prepare('SELECT id,deltaUnits FROM battery_transactions WHERE uniqueKey=?').bind(fullKey(first.key)),
+    db.prepare('SELECT id,deltaUnits FROM battery_transactions WHERE uniqueKey=?').bind(fullKey(first)),
     db.prepare('SELECT balanceUnits FROM battery_accounts WHERE userId=?').bind(first.account)
   );
   const results = await db.batch(statements);

@@ -4,7 +4,7 @@ import type { Me, SessionInfo, SiteSettings } from '../../shared/types';
 import { toBatteries } from '../../shared/battery';
 import { route, type Module } from '../core/api';
 import { GOOGLE_CLIENT_IDS, type Env } from '../core/env';
-import { HttpError, isUniqueError, readCookie } from '../core/http';
+import { HttpError, isUniqueError, readCookie, sha256 } from '../core/http';
 import { centralIdFor } from '../core/members';
 import { balanceOf } from '../core/ledger';
 import { missingProfile } from '../core/profile';
@@ -80,6 +80,39 @@ async function signIn(env: Env, credential: string, headers: Headers) {
   return { viewer, isNew };
 }
 
+/** 用繁星通行證的一次性登入碼登入（在別的繁星 App 登入過，來回聲就不用再登入）。 */
+async function signInWithTicket(env: Env, code: string, headers: Headers): Promise<Viewer> {
+  const centralId = await env.STARRY_ID_DB.prepare("DELETE FROM starry_app_auth_codes WHERE codeHash=? AND appId='echostars' AND expiresAt>? RETURNING userId")
+    .bind(await sha256(code), Date.now()).first('userId');
+  if (!centralId) throw new HttpError(401, '登入憑證已失效，請重新登入', 'LOGIN_REQUIRED');
+  const central = await env.STARRY_ID_DB.prepare(`SELECT u.id,LOWER(TRIM(u.primaryEmail)) AS email,p.*,(SELECT sourceUserId FROM legacy_links WHERE sourceApp='echostars' AND userId=u.id LIMIT 1) AS localId
+    FROM users u JOIN profiles p ON p.userId=u.id WHERE u.id=? AND u.status='active'`).bind(centralId).first();
+  if (!central) throw new HttpError(403, '會員狀態不可用，請聯絡管理員', 'BLOCKED');
+  const find = () => env.DB.prepare('SELECT * FROM users WHERE id IN (?1,?2) OR (?3<>\'\' AND LOWER(TRIM(email))=?3) ORDER BY id=?1 DESC LIMIT 1').bind(central.localId || central.id, central.id, central.email || '').first();
+  let user = await find();
+  if (!user) {
+    const now = new Date().toISOString();
+    await env.DB.prepare(`INSERT INTO users(id,email,name,avatar,googleAvatar,role,rank,approvedRank,rankApproved,registerDate,lastActive) VALUES(?,?,?,?,?,'繁星家人',?,?,?,?,?) ON CONFLICT DO NOTHING`)
+      .bind(central.id, central.email, central.name, central.avatar || '', central.googleAvatar || '', central.rank || '無', central.approvedRank || '', central.rankApproved ? 1 : 0, now, now).run();
+    user = await find();
+  }
+  const viewer = user && !user.isBlocked ? await viewerFrom(env, user) : null;
+  if (!viewer) throw new HttpError(403, '這個會員帳號目前已停用，請聯絡管理員', 'BLOCKED');
+  await createSession(env, user.id, headers);
+  return viewer;
+}
+
+/** 從 id.starry.phd/auth/echostars 登入後回來的網址：/auth/callback?code=… */
+export async function ticketReturn(env: Env, url: URL): Promise<Response> {
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  const result = await signInWithTicket(env, url.searchParams.get('code') || '', headers).then(() => 'ok', error => {
+    if (!(error instanceof HttpError)) throw error;
+    return error.message;
+  });
+  headers.set('Location', `/?login=${encodeURIComponent(result)}`);
+  return new Response(null, { status: 303, headers });
+}
+
 /**
  * iPhone／iPad 的 Google 登入會整頁跳去 Google 再用 POST / 帶憑證回來（已在 Google 後台登記的回程網址）。
  * 這個請求來自 Google，所以不檢查同源，改用 Google 的雙重 Cookie（g_csrf_token）確認是使用者自己發起的。
@@ -130,6 +163,7 @@ export const session: Module = {
       const { viewer, isNew } = await signIn(env, body.credential, headers);
       return { me: await toMe(env, viewer), isNew };
     }),
+    route('POST', '/api/session/ticket', 'public', { body: z.object({ code: z.string().min(30).max(200) }) }, async ({ env, body, headers }) => ({ me: await toMe(env, await signInWithTicket(env, body.code, headers)) })),
     route('DELETE', '/api/session', 'public', {}, async ({ env, request, headers }) => endSession(request, env, headers).then(() => ({ ok: true }))),
     route('DELETE', '/api/session/all', 'member', {}, async ({ env, viewer, request, headers }) => {
       await env.DB.prepare('DELETE FROM auth_sessions WHERE userId=?').bind(viewer.id).run();

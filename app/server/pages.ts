@@ -10,7 +10,7 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data:",
   "font-src 'self' data:",
-  "connect-src 'self' https://accounts.google.com https://cloudflareinsights.com",
+  "connect-src 'self' https://id.starry.phd https://accounts.google.com https://cloudflareinsights.com",
   "frame-src https://accounts.google.com",
   "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'"
 ].join('; ');
@@ -22,7 +22,7 @@ export function secure(response: Response): Response {
   headers.set('X-Frame-Options', 'SAMEORIGIN');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Strict-Transport-Security', 'max-age=31536000');
-  headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  if (!headers.has('Cross-Origin-Opener-Policy')) headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   if (!headers.has('Permissions-Policy')) headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });

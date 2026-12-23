@@ -40,3 +40,19 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 **測試**
 - 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
 - `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build --config vite.next.config.ts`
+
+## 和其他繁星 App 的約定
+
+`app/server/ecosystem/` 掛在 `id.starry.phd` 的部分路徑（Cloudflare 路由指定，其餘路徑是另一個專案），別的專案會直接呼叫，改之前要一起改對方：
+
+| 網址 | 誰在用 | 內容 |
+| --- | --- | --- |
+| `GET /auth/<app>` | 任意門、捕手、視界、共振、副官、感恩日記 | 登入頁，完成後帶一次性登入碼回到 `https://<app>/auth/callback?code=` |
+| `POST /api/google-sync` | 繁星主站、任意門、心鏡 | Google 憑證換 `starry_id_session`（30 天） |
+| `GET /api/ecosystem/session`、`POST /api/logout` | 全部 | 讀取、結束登入狀態 |
+| `POST /api/apps/<app>/ticket` | 全部 | 產生登入碼。各 App 的伺服器直接從中央資料庫 `starry_app_auth_codes`（SHA-256）兌換 |
+| `GET /starry-main-login`、`/api/starry-game/battery` | 繁星主站 | 登入小視窗、隕石遊戲 |
+| `GET /api/apps/starry-mirror/session` | 心鏡網頁 | 24 小時通行碼 |
+| `https://starry-id.internal/internal/starry-mirror/*` | 心鏡伺服器（service binding） | `verify`、`context`、`birthday`、`ai-activity`、`battery` |
+
+會員能不能用某個 App 一律由 `ecosystem/session.ts` 的 `mayUse` 判斷，後台在 `/manage/apps` 開關。

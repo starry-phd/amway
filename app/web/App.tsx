@@ -2,9 +2,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Telescope } from 'lucide-react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
-import { LoginSheet, completeRedirectLogin } from './core/login';
+import { LoginSheet, completeRedirectLogin, silentLogin } from './core/login';
 import { to } from './core/links';
-import { queryClient } from './core/query';
+import { queryClient, useSession } from './core/query';
 import { Shell } from './shell/Shell';
 import { Button, ButtonLink, Empty, Page, Spinner } from './ui';
 import { FeedbackHost } from './ui/feedback';
@@ -15,6 +15,7 @@ import Home from './features/home/Home';
 const pages: [path: string, page: ReturnType<typeof lazy>][] = [
   [to.speakers, lazy(() => import('./features/speakers/Speakers'))],
   ['/speaker/:name', lazy(() => import('./features/speakers/Speaker'))],
+  [to.crowns, lazy(() => import('./features/crown/Crowns'))],
   ['/track/:id', lazy(() => import('./features/track/TrackPage'))],
   ['/share/:slug', lazy(() => import('./features/share/SharePage'))],
   [to.rankings, lazy(() => import('./features/rankings/Rankings'))],
@@ -79,7 +80,9 @@ function Routes() {
   const [path] = useLocation();
   const [lucky, setLucky] = useState(false);
   useScrollMemory(path);
+  const signedOut = useSession().data?.me === null;
   useEffect(completeRedirectLogin, []);
+  useEffect(() => { if (signedOut) void silentLogin(); }, [signedOut]);
   // 舊網址：/?track=<代碼>
   const legacyTrack = path === '/' && new URLSearchParams(location.search).get('track');
   return (
