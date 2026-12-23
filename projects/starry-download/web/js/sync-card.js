@@ -1,7 +1,8 @@
 /** 一個同步帳號的卡片，分兩個階段：先全部存到雲端硬碟，再由擁有者決定要把哪些傳到影音平台。 */
 import {api} from './api.js';
 import {dialog, h, icon, lasting, size, toast} from './dom.js';
-import {agree, CHECK_LIMIT, firstRead, money, monthly, paid, PRICE, range, readingLists} from './pay.js';
+import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, range, readingLists} from './pay.js';
+import {buyShares} from './shares.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
@@ -335,7 +336,7 @@ function lane(name, {done, total}, {live, held, note = []}, ...more) {
 
 const at = seconds => seconds ? new Date(seconds * 1000).toLocaleString('zh-TW', {timeZone: 'Asia/Taipei', dateStyle: 'medium', timeStyle: 'short', hour12: false}) : '日期不明';
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
-const SHARES = 5, MOST_SHARES = 50; // 一個請求最多幾支（worker/sources.js 的 SHARES）；按一次最多幾支
+const MOST_SHARES = 50; // 按一次最多取得幾支的連結
 
 /** 重複的影片：兩支並排，都附上雲端硬碟和視頻號的連結，讓擁有者自己打開比對。 */
 async function showRepeats(source) {
@@ -354,17 +355,10 @@ async function showRepeats(source) {
   };
   const one = video => { const node = button(paid('視頻號連結'), () => get(node, [video]), 'btn small'); return node; };
 
-  const get = (target, wanted) => busy(target, async () => {
-    if (await agree({title: '取得視頻號連結', low: wanted.length * PRICE, yes: '取得連結', notes: [`向 TikHub 取得 ${wanted.length} 支影片的分享連結，每支 US$${PRICE}。`, '每支只收這一次，以後都能打開。', '雲端硬碟的連結不用錢。']}) !== 'pay') return;
-    for (const from of new Set(wanted.map(video => video.source))) {
-      const ids = wanted.filter(video => video.source === from).map(({id}) => id);
-      for (let start = 0; start < ids.length; start += SHARES) {
-        const {links} = await api(`/api/sync/${from}/shares`, {ids: ids.slice(start, start + SHARES), pay: true});
-        for (const video of repeats.flatMap(item => [item, item.first])) if (video?.source === from && links[video.id] !== undefined) video.share = links[video.id];
-        draw();
-      }
-    }
-  });
+  const get = (target, wanted) => busy(target, () => buyShares(wanted, (from, links) => {
+    for (const video of repeats.flatMap(item => [item, item.first])) if (video?.source === from && links[video.id] !== undefined) video.share = links[video.id];
+    draw();
+  }));
   const buy = button('', () => get(buy, next()[0]), 'btn sun');
   const draw = () => {
     const [left, label] = next();
@@ -387,7 +381,7 @@ function driveLane(source) {
   const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', {listing} = source;
   // 還沒讀到的也要算進去
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
-  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`, backup.lower > 0 && `${backup.lower} 支不是最高畫質`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
 }
 
@@ -433,16 +427,15 @@ function confirmTwice(title, effects, question, yes, run) {
     }}, '繼續')));
 }
 
-/** 移除帳號會把紀錄全部清掉，再加入要重新付費。 */
-function confirmRemove(source, run) {
-  const {name, backup, lists} = source, [usd, local] = range(firstRead(backup.total, lists.length > 0));
-  confirmTwice(`移除「${name}」`, [
-    h('strong', {}, '「哪些影片傳過了」的紀錄會全部消失，救不回來。'),
-    backup.total > 0 && h('strong', {}, `重新加入要再付費讀一次清單，大約 ${usd}（${local}）。`),
-    '重新加入以後，傳過的影片可能會重複上傳。',
-    backup.left > 0 && `還有 ${backup.left.toLocaleString()} 支沒存到雲端硬碟，不會再存。`,
-    '雲端硬碟裡的檔案和已經上傳的影片會保留。',
-    '只是想暫停的話，把開關關掉就好，紀錄都會留著。'], `真的要移除「${name}」嗎？`, '確定，移除帳號', run);
+/** 取代移除：收起來、全部暫停，紀錄都留著，隨時可以恢復。 */
+function confirmPutAway({name, backup}, run) {
+  const yes = button('隱藏', () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
+  const node = dialog(`隱藏「${name}」`, h('ul', {className: 'effects'},
+    h('li', {}, '收到最下面的「已隱藏的帳號」，影片庫也看不到。'),
+    h('li', {}, '紀錄、設定、雲端硬碟的檔案和已經上傳的影片全部留著。'),
+    h('li', {}, '存檔、上傳和檢查新影片都會暫停。按「恢復顯示」就從停下來的地方接著做，不必重新付費。'),
+    backup.left > 0 && h('li', {}, h('strong', {}, `還有 ${backup.left.toLocaleString()} 支沒存到雲端硬碟。微信的下載網址會過期，隱藏太久就存不了了，建議先等它存完。`))),
+  h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
 
 function confirmHide(source, run) {
@@ -721,6 +714,6 @@ export function sourceCard(source, reload, redraw) {
 
   const node = h('article', {className: 'sync'}, h('header', {}, h('h3', {}, source.name), h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫')),
     h('details', {}, h('summary', {}, '帳號名稱與資料夾'), h('div', {className: 'sync-settings'}, naming.name.node, naming.driveFolder.node)), first, second, hiding, danger,
-    button('移除這個帳號', () => confirmRemove(source, async () => { await api(path, {}, 'DELETE'); toast('已移除'); reload(); }), 'link'));
+    button('隱藏這個帳號', () => confirmPutAway(source, async () => { await api(path, {action: 'hide'}); toast('已隱藏，隨時可以恢復'); reload(); }), 'link'));
   return {node, update, refresh: () => update(source), close: bar.close, id: source.id};
 }

@@ -6,7 +6,7 @@ import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -153,7 +153,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     `).bind(now - 3600000, now, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved}`).bind(row.id),
     db.prepare(`
-      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost,
+      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(${lower}) AS lower,
         SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(TRIES, row.id),
@@ -174,7 +174,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     // 第一階段
-    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, lower: saved.lower, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
@@ -242,7 +242,8 @@ export async function addSource(request, env, ctx, member) {
   const found = await tikhub.account(payer(env, key, 'add'), channelId).catch(explain);
   if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
   // 同一個帳號可能用不同的影片或 ID 加入。
-  if (await env.STARRY_ID_DB.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first()) throw new HttpError(409, '這個帳號已經加入了');
+  const joined = await env.STARRY_ID_DB.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first();
+  if (joined) throw new HttpError(409, settingsOf(joined.settings).hidden ? `「${joined.name}」已經加入了，只是隱藏起來。請到「已隱藏的帳號」按「恢復顯示」` : '這個帳號已經加入了');
   if (!settings.prefix) { // 沒有取名時用帳號名稱
     const [name] = await toTraditional(env, [found.name]), base = text(`微信${name}`, 50);
     settings.prefix = base;
@@ -258,6 +259,8 @@ export async function addSource(request, env, ctx, member) {
 /** resume 只是馬上再試，不查詢 TikHub。 */
 const ACTIONS = {
   resume: "state = json_remove(state, '$.pauses', '$.stuck', '$.connectedAt')",
+  hide: "settings = json_set(settings, '$.hidden', json('true'))", // 取代移除：先收起來、全部暫停，紀錄都留著
+  show: "settings = json_remove(settings, '$.hidden')",
   check: "nextAt = 0, state = json_set(json_remove(state, '$.pauses', '$.stuck', '$.connectedAt'), '$.relist', 1)",
 };
 
@@ -398,14 +401,3 @@ export async function readSourceTags(request, env, member, id) {
 }
 
 export const readSourceRepeats = async (env, member, id) => { await owned(env, member, id); return readRepeats(env, id); };
-
-/** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
-export async function removeSource(env, member, id) {
-  await owned(env, member, id);
-  await withDb(env, db => db.batch([
-    ...['videos', 'members', 'lists', 'links', 'files', 'raw', 'marks', 'repeats', 'shares'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
-    db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
-    db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
-  ]));
-  return json({ok: true});
-}

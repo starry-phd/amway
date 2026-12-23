@@ -15,7 +15,7 @@ import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} f
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
-import {fileInDrive, HOME, openHome, pairCovers} from './drive.js';
+import {fileInDrive, HOME, openHome, pairCovers, replaceVideo} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -52,6 +52,7 @@ export const DEFAULTS = {
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
+  hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
 export function settingsOf(saved) {
@@ -129,11 +130,15 @@ export const chosen = settings => `(${included(settings)}${batched(settings)})`;
 /** 和 chosen 相同，但不管合集有沒有勾選，用來算每個合集勾選後會傳幾支。 */
 export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 
-/** 第一階段還沒存、下載網址也還在的影片，不篩選；試太多次的不算。 */
+/** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
+const NEARLY = 0.98;
+export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
+
+/** 第一階段還沒存、或存到的不是最高畫質，而且下載網址還在的影片，不篩選；試太多次的不算。 */
 export const unsaved = `FROM downloadstarry_sync_videos v
     JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId AND l.link != ''
     LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
-  WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND COALESCE(f.fileId, '') = '' AND COALESCE(f.tries, 0) < ${TRIES}`;
+  WHERE v.sourceId = ? AND v.status NOT IN ('skipped', 'working') AND (COALESCE(f.fileId, '') = '' OR ${lower}) AND COALESCE(f.tries, 0) < ${TRIES}`;
 
 /** 同一時間只有一個執行在處理這個帳號。 */
 async function claim(env, id, lease, now = Date.now()) {
@@ -148,7 +153,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, lease = 15 * MINUTE, 
     db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
     // 還在讀清單的帳號先做：它們的下載網址會過期，整理舊檔案可以等。
-    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
+    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
   if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
@@ -235,11 +240,11 @@ class Run {
     }
   }
 
-  /** 使用者可能在途中改設定、關掉這個階段，或刪除帳號。 */
+  /** 使用者可能在途中改設定、關掉這個階段，或隱藏帳號。 */
   async refresh(stage) {
     const row = await this.sql('SELECT settings FROM downloadstarry_sync_sources WHERE id = ?', this.id).first();
     if (row) this.settings = settingsOf(row.settings);
-    return Boolean(row && this.settings[stage]);
+    return Boolean(row && this.settings[stage] && !this.settings.hidden);
   }
 
   async start(upload) {
@@ -411,9 +416,9 @@ class Run {
     if (!videos.length) return [];
     const db = this.env.STARRY_ID_DB, now = Date.now();
     const added = (await withDb(this.env, () => db.batch([...videos.map(video => this.sql(`
-      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, tags, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO downloadstarry_sync_videos (sourceId, videoId, nonce, title, tags, best, publishedAt, duration, fresh, status, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(sourceId, videoId) DO NOTHING RETURNING videoId
-    `, this.id, video.id, video.nonce, video.title, JSON.stringify(video.tags), video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
+    `, this.id, video.id, video.nonce, video.title, JSON.stringify(video.tags), video.best, video.publishedAt, video.duration, Number(Boolean(this.state.listed)), video.isVideo ? 'waiting' : 'skipped', now)), ...compare(db, this.row.userId, this.id, videos.filter(video => video.isVideo).map(({id, raw, duration}) => (
       {id, duration, md5: raw.objectDesc?.media?.[0]?.md5Sum, text: raw.objectDesc?.description})))]))).slice(0, videos.length);
     this.room -= added.filter(({results}) => results.length).length;
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
@@ -517,12 +522,14 @@ class Run {
     const {perDay, targets} = this.settings, youtube = targets.includes('youtube');
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     const again = `(v.uploadedAt > 0${youtube ? " AND json_extract(v.done, '$.youtube.id') IS NOT NULL" : ''})`;
+    // 硬碟裡的還不是最高畫質時，等第一階段重抓完再傳。
     // 沒有備份、網址也可能過期的排最後，才不會一直擋住其他影片。
     return withDb(this.env, db => db.prepare(`
       SELECT v.* FROM downloadstarry_sync_videos v
         LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
         LEFT JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId
       WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${chosen(this.settings)}
+        ${this.settings.backup ? `AND NOT (COALESCE(${lower}, 0) AND f.tries < ${TRIES} AND COALESCE(l.link, '') != '')` : ''}
         ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND ${again}` : ''}
       ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, ${queue(this.settings)} LIMIT 1
     `).bind(this.id, now, now - DAY).first());
@@ -544,7 +551,7 @@ class Run {
   /** 先存最早讀到的，它們的下載網址最早過期。剛失敗的隔一小時再試。 */
   /** 重複的先存，擁有者才能早點打開來比對。 */
   async unsaved(limit, now = Date.now()) {
-    return (await withDb(this.env, db => db.prepare(`SELECT v.* ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC,
+    return (await withDb(this.env, db => db.prepare(`SELECT v.*, COALESCE(f.size, 0) AS size, COALESCE(f.tries, 0) AS missed ${unsaved} AND COALESCE(f.savedAt, 0) < ? ORDER BY v.fresh DESC,
       v.videoId IN (SELECT videoId FROM downloadstarry_sync_repeats WHERE sourceId = ? UNION SELECT ofVideo FROM downloadstarry_sync_repeats WHERE sourceId = ?) DESC,
       l.linkAt / ${HOUR}, v.publishedAt DESC, v.videoId LIMIT ?`).bind(this.id, now - HOUR, this.id, this.id, limit).all())).results;
   }
@@ -640,7 +647,7 @@ class Run {
           if (error.restarting) return this.stop('backup', MINUTE, error.message);
           if (!error.expected) console.error('backup failed', video.videoId, error);
           await missBackup(this.env, this.id, video.videoId);
-          if (error.gone) continue; // 網址過期是那支影片自己的問題，不必停下來
+          if (error.gone || error.low) continue; // 網址過期、畫質較低是那支影片自己的問題，不必停下來
           fails += 1;
           if (fails >= TRIES) this.stop('backup', 30 * MINUTE, `連續 ${TRIES} 支影片失敗，先停下來等一下：${error.expected ? error.message : '儲存時發生問題'}`);
         }
@@ -652,7 +659,7 @@ class Run {
   async backUpOne(video) {
     const found = await this.readLink(video), done = JSON.parse(video.done);
     await this.show({kind: 'backup', title: found.draft.title || video.title});
-    await this.store(video, found.draft, await this.download(found, Boolean(done.gdrive?.id)), done);
+    await this.store(video, found.draft, await this.downloadBest(video, found, video.missed, Boolean(done.gdrive?.id) && !video.size), done);
   }
 
   /** 把下載好的影片與封面存進雲端硬碟，並記下上傳到其他平台時要用的資料。空間、授權或額度的問題會暫停第一階段，不算這支影片失敗。 */
@@ -665,7 +672,10 @@ class Run {
       if (!done.gdrive.id) throw failure(result.error);
       await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
-    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: source.video?.size});
+    const file = source.video, larger = file?.size > video.size; // 之前存的是較低的版本
+    if (larger) await replaceVideo(this.env, done.gdrive.id, file, {description: this.request(video, draft, []).description, published: video.publishedAt});
+    // 試到最後還是只有較低的版本：先留著，不再試，網頁會標出來。
+    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: larger || !video.size ? file?.size : video.size, tries: this.isLow(video, file) ? TRIES : 0});
     await this.shelve(video, done, coverId).catch(error => {
       console.error('not filed in its folder', video.videoId, error.message);
       this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾
@@ -778,6 +788,14 @@ class Run {
   /** 清單沒有寫長度的影片，下載前才量得到。 */
   unfit({duration}) { return duration > 0 && (duration <= this.settings.skipSeconds || this.settings.maxSeconds > 0 && duration >= this.settings.maxSeconds); }
 
+  isLow({best}, file) { return Boolean(file) && file.size < best * NEARLY; }
+  /** 下載後核對是不是微信列出的最高畫質。不是就當作失敗，晚點再試；tries 是試過幾次，最後一次才收下較低的。 */
+  async downloadBest(video, found, tries, coverOnly = false) {
+    const source = await this.download(found, coverOnly);
+    if (this.isLow(video, source.video) && tries < TRIES - 1) throw failure('微信暫時只給較低的畫質，稍後會自動再試', {low: true});
+    return source;
+  }
+
   /** 從微信下載到容器，再由各平台分段讀取。coverOnly 是硬碟裡已經有影片，只差封面。 */
   async download({link, thumbnail}, coverOnly = false) {
     let video = null;
@@ -834,7 +852,7 @@ class Run {
     wanted = wanted.filter(name => !done[name] || done[name].error);
     if (!wanted.length) return;
 
-    const source = copy || await this.download(found), body = this.request(video, draft, lists);
+    const source = copy || await this.downloadBest(video, found, video.tries), body = this.request(video, draft, lists);
     if (copy === false) delete done.gdrive; // 擁有者從硬碟刪掉了，不再存一次
     // 還沒存到雲端硬碟的，趁這次下載先存。存不成不影響上傳，第一階段之後會再試。
     else if (!copy && await this.driveReady()) await this.store(video, draft, source, done).catch(error => console.error('backup failed', video.videoId, error));

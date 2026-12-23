@@ -31,11 +31,11 @@ export async function openBackup(env, sourceId, videoId) {
 }
 
 /** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。回傳封面的檔案編號。 */
-export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, size = 0}) {
+export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, size = 0, tries = 0}) {
   const coverId = cover ? await saveCover(env, {cover, beside: fileId, key: videoId}) : '';
-  await withDb(env, db => db.prepare(`INSERT INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt, size) VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(sourceId, videoId) DO UPDATE SET fileId = excluded.fileId, coverId = excluded.coverId, draft = excluded.draft, tries = 0, savedAt = excluded.savedAt, size = CASE WHEN excluded.size THEN excluded.size ELSE size END`)
-    .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now(), size).run());
+  await withDb(env, db => db.prepare(`INSERT INTO downloadstarry_sync_files (sourceId, videoId, fileId, coverId, draft, savedAt, size, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(sourceId, videoId) DO UPDATE SET fileId = excluded.fileId, coverId = excluded.coverId, draft = excluded.draft, tries = excluded.tries, savedAt = excluded.savedAt, size = CASE WHEN excluded.size THEN excluded.size ELSE size END`)
+    .bind(sourceId, videoId, fileId, coverId, JSON.stringify(draft), Date.now(), size, tries).run());
   return coverId;
 }
 

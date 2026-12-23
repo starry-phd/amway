@@ -88,9 +88,8 @@ export function syncSection() {
   }}, h('p', {}, `每個帳號貼一支影片的分享連結，一行一個，一次最多 ${MOST} 個。`), channel, naming,
   h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
   const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入微信視頻號'), add);
-  const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要做這兩件事'), h('ul', {},
-    h('li', {}, h('b', {}, '不要刪掉雲端硬碟裡的影片。'), '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。改名、搬資料夾沒關係。'),
-    h('li', {}, h('b', {}, '不要移除微信帳號。'), '「哪些影片傳過了」的紀錄會消失，重新加入還要再付費讀一次清單。')));
+  const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要刪掉雲端硬碟裡的影片'),
+    h('p', {}, '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。改名、搬資料夾沒關係。'));
   const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
   /** 每個帳號那一列的狀況。 */
   const label = () => {
@@ -116,14 +115,26 @@ export function syncSection() {
   // 到 Odysee 開好新頻道再切回來，就看得到新的頻道。
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readChannels().catch(() => {}); });
 
+  const putAway = h('details', {className: 'put-away', hidden: true}, h('summary', {}), h('ul', {}));
+  const showPutAway = list => {
+    putAway.hidden = !list.length;
+    putAway.firstChild.textContent = `已隱藏的帳號（${list.length}）`;
+    putAway.lastChild.replaceChildren(...list.map(({id, name, backup}) => {
+      const back = button('恢復顯示', () => busy(back, async () => { await api(`/api/sync/${id}`, {action: 'show'}); toast(`「${name}」恢復了`); await load(); }), 'btn small');
+      return h('li', {}, h('strong', {}, name), h('span', {}, `已存 ${backup.done.toLocaleString()} 支・全部暫停`), back);
+    }));
+  };
+
   let running = false;
-  const show = data => {
+  const show = ({connected, sources: all}) => {
+    const data = {connected, sources: all.filter(({settings}) => !settings.hidden)};
+    showPutAway(all.filter(({settings}) => settings.hidden));
     running = data.sources.some(source => source.running);
     setup.hidden = data.connected;
     service.hidden = !data.connected;
     adder.hidden = !data.connected;
-    warning.hidden = !data.sources.length;
-    if (!data.sources.length) adder.open = true;
+    warning.hidden = !all.length;
+    if (!all.length) adder.open = true;
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
       const open = new Set([...rows].filter(([, row]) => row.open).map(([id]) => id));
       if (!shown.length && data.sources.length === 1) open.add(data.sources[0].id); // 只有一個帳號時直接展開
@@ -142,14 +153,14 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, warning, cards, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, warning, cards, putAway, bell].filter(Boolean));
     if (data.connected) {
       api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
   // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
-  keepFresh(() => running ? 15 : 60, () => { if (shown.length) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
+  keepFresh(() => running ? 15 : 60, () => { if (shown.length || !putAway.hidden) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
 
   return h('section', {className: 'box', id: 'sync'}, body);
 }

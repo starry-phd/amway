@@ -39,14 +39,14 @@ export function fakeDrive({fail = {}} = {}) {
       drive.calls.push('upload');
       if (drive.full) return refuse(403, 'storageQuotaExceeded');
       if (drive.slow) return refuse(403, 'userRateLimitExceeded');
-      const number = uploads.push({file: JSON.parse(init.body), size: Number(init.headers['X-Upload-Content-Length']), bytes: Buffer.alloc(0)}) - 1;
+      const number = uploads.push({id, file: JSON.parse(init.body), size: Number(init.headers['X-Upload-Content-Length']), bytes: Buffer.alloc(0)}) - 1;
       return new Response(null, {headers: {Location: `https://www.googleapis.com/upload/drive/v3/files?upload_id=${number}`}});
     }
     if (init.method === 'PUT') {
       const [, range] = init.headers['Content-Range'].match(/^bytes (.+)\/\d+$/);
       const answer = () => pending.bytes.length < pending.size
         ? new Response(null, {status: 308, headers: pending.bytes.length ? {Range: `bytes=0-${pending.bytes.length - 1}`} : {}})
-        : Response.json(add({...pending.file, bytes: pending.bytes}));
+        : Response.json(pending.id ? Object.assign(drive.files.find(file => file.id === pending.id), pending.file, {bytes: pending.bytes}) : add({...pending.file, bytes: pending.bytes}));
       if (range === '*') return answer();
       if (Number(range.split('-')[0]) !== pending.bytes.length) return new Response('wrong offset', {status: 400});
       const body = Buffer.from(await new Response(init.body).arrayBuffer());

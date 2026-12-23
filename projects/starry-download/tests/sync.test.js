@@ -4,7 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {traditional} from '../worker/simplified.js';
-import {hashtags, parse, toVideo} from '../worker/tikhub.js';
+import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
 import {createD1, wasteful} from './d1.js';
 import {fakeDrive} from './fake-drive.js';
@@ -31,7 +31,7 @@ function world() {
   };
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
   const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》#健康","mediaType":${video.type || 4},
-    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},${video.md5 ? `"md5Sum":"${video.md5}",` : ''}"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111"}]}]}}`;
+    "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},${video.md5 ? `"md5Sum":"${video.md5}",` : ''}"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111","width":1280,"height":720,"codingFormat":"h264","bypass":"{\\\"video_play_len\\\":9;\\\"size_ps\\\":${video.best || 40};\\\"duration_ps\\\":9.5}"}]}]}}`;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
     return `{"object":[${videos.slice(from, from + w.page).map(object).join(',')}],"${flag}":${rest ? 1 : 0},"lastBuffer":"b${rest ? from + w.page : from}"}`;
@@ -83,9 +83,9 @@ function world() {
     }
     if (!url.pathname.endsWith('/file')) return Response.json({id: url.pathname.split('/').at(-1), status: 'finished'});
     const isCover = url.pathname.includes('bbbb'), range = request.headers.get('Range')?.match(/^bytes=(\d+)-(\d*)$/);
-    const from = Number(range?.[1] || 0), to = Math.min(39, Number(range?.[2] || 39));
+    const total = w.sizes?.length && !isCover ? w.sizes[0] : 40, from = Number(range?.[1] || 0), to = Math.min(total - 1, Number(range?.[2] || total - 1));
     return new Response(new Uint8Array(isCover ? 3 : to - from + 1), {status: range ? 206 : 200, headers: {
-      'Content-Type': isCover ? 'image/jpeg' : 'video/mp4', 'Content-Length': String(isCover ? 3 : to - from + 1), 'Content-Disposition': 'attachment; filename="a.mp4"', ...(range && {'Content-Range': `bytes ${from}-${to}/40`}),
+      'Content-Type': isCover ? 'image/jpeg' : 'video/mp4', 'Content-Length': String(isCover ? 3 : to - from + 1), 'Content-Disposition': 'attachment; filename="a.mp4"', ...(range && {'Content-Range': `bytes ${from}-${to}/${total}`}),
     }});
   };
   let made = 0;
@@ -869,7 +869,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, hourly: 30, bytes: 0}, 1]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, hourly: 30, bytes: 0}, 1]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
@@ -1173,9 +1173,6 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   await w.tick(); await w.tick();
   const copies = (await repeats(other)).filter(({same}) => same);
   assert.deepEqual([copies.length, copies.every(item => !item.url && item.account === '纽崔莱' && item.first.account === '安利' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
-  await w.api('DELETE', `/api/sync/${id}`);
-  assert.deepEqual((await repeats(other)).map(({first: gone}) => gone), Array((await repeats(other)).length).fill(null));
-  assert.deepEqual(await w.rows(`SELECT * FROM downloadstarry_sync_marks WHERE sourceId = '${id}'`), []);
 });
 
 test('failed backups never hold back the uploads, and are given up after three tries', async () => {
@@ -1489,6 +1486,72 @@ test('hashtags decide what goes to the platforms too, in either script, before a
   assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?state=excluded`)).videos.map(video => video.id), [idOf(3)]);
 });
 
+test('a saved file that is not the best version of WeChat is fetched again and replaced in place', async () => {
+  w.connected.push('gdrive');
+  w.add(1);
+  w.sizes = [40];
+  const id = await add({perDay: 0, lists: false}), find = async query => (await w.api('GET', `/api/sync/${id}/videos?${query}`)).videos.map(({size, better}) => [size, better]);
+  const later = () => w.rows('UPDATE downloadstarry_sync_files SET savedAt = 0');
+  await w.tick();
+  assert.deepEqual([await find(''), await find('low=1')], [[[40, null]], []]);
+  // 以前存到較低的版本：重抓最高的，換掉同一個檔案。
+  const [file] = w.drive.videos();
+  Object.assign(file, {parents: ['elsewhere'], name: '我改的名字.mp4'});
+  await w.rows('UPDATE downloadstarry_sync_videos SET best = 100');
+  await later();
+  assert.deepEqual([await find('low=1'), (await w.api('GET', `/api/sync/${id}`)).backup.lower], [[[40, 100]], 1]);
+  const calls = w.calls.length;
+  w.sizes = [100];
+  await w.tick();
+  assert.deepEqual([w.drive.videos().map(({id: same, name, parents, bytes}) => [same, name, parents[0], bytes.length]), await find('low=1'), w.calls.length], [[[file.id, '我改的名字.mp4', 'elsewhere', 100]], [], calls]);
+});
+
+test('a lower version is refused and tried again, and only kept after three tries, clearly marked', async () => {
+  w.connected.push('gdrive');
+  w.add(1, [], {best: 100});
+  w.sizes = [40];
+  const id = await add({perDay: 0, lists: false}), state = async () => { const {backup: {done, lower, left}} = await w.api('GET', `/api/sync/${id}`); return [done, lower, left]; };
+  const again = async () => { await w.rows('UPDATE downloadstarry_sync_files SET savedAt = 0'); await w.tick(); };
+  await w.tick();
+  assert.deepEqual([w.drive.videos().length, await state()], [0, [0, 0, 1]], '微信忙線給了較低的版本：不收');
+  await again();
+  assert.equal(w.drive.videos().length, 0);
+  await again();
+  assert.deepEqual([w.drive.videos().length, await state()], [1, [1, 1, 0]], '試到最後還是只有這個：先留著，但標出來');
+  const jobs = w.jobs.length;
+  await again();
+  assert.equal(w.jobs.length, jobs, '不會一直重試');
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({size, better}) => [size, better]), [[40, 100]]);
+});
+
+test('the best size is the one of the highest resolution, whatever the codec', () => {
+  const spec = (width, height, codingFormat, size) => ({width, height, codingFormat, bypass: `{"size_ps":${size}}`});
+  assert.equal(bestSize([spec(720, 1280, 'h264', 900), spec(1080, 1920, 'h264', 500), spec(1080, 1920, 'h264', 700)]), 700);
+  assert.equal(bestSize([spec(1080, 1920, 'h264', 700), spec(1080, 1920, 'h265', 500)]), 500);
+  assert.deepEqual([bestSize([spec(0, 0, 'h264', 5)]), bestSize([{fileFormat: 'xWT111'}]), bestSize(undefined)], [5, 0, 0]);
+});
+
+test('the library filters and sorts by the real size of the file in Google Drive', async () => {
+  w.connected.push('gdrive');
+  for (let number = 1; number <= 4; number++) w.add(number);
+  const id = await add({perDay: 0, lists: false});
+  const find = async query => { const {videos, bytes, counts} = await w.api('GET', `/api/sync/${id}/videos?${query}`); return [videos.map(video => [video.title.match(/\d/)[0], video.size]), bytes, counts.all]; };
+  await w.tick();
+  assert.deepEqual((await find(''))[1], 160, '剛存好就知道大小');
+  // 以前存的沒有記大小，下一輪一次向 Google 問完；硬碟裡找不到的不再一直問。
+  const sizes = {1: 12e6, 2: 90e6, 3: 200e6};
+  for (const [number, size] of Object.entries(sizes)) w.drive.files.find(file => file.appProperties?.video === idOf(Number(number))).bytes = {length: size};
+  w.drive.files.find(file => file.appProperties?.video === idOf(4)).trashed = true;
+  await w.rows('UPDATE downloadstarry_sync_files SET size = 0');
+  await w.tick();
+  assert.deepEqual(await find('sort=largest'), [[['3', 200e6], ['2', 90e6], ['1', 12e6], ['4', null]], 302e6, 4]);
+  assert.deepEqual(await find('sort=smallest'), [[['1', 12e6], ['2', 90e6], ['3', 200e6], ['4', null]], 302e6, 4]);
+  assert.deepEqual(await find('minMB=20&maxMB=100'), [[['2', 90e6]], 90e6, 1]);
+  assert.deepEqual(await find('minMB=100'), [[['3', 200e6]], 200e6, 1]);
+  assert.deepEqual(await find('maxMB=20'), [[['1', 12e6]], 12e6, 1]);
+  assert.deepEqual((await w.rows('SELECT size FROM downloadstarry_sync_files ORDER BY size')).map(({size}) => size), [-1, 12e6, 90e6, 200e6]);
+});
+
 test('long videos and unwanted titles are left out, counts follow, and trying settings changes nothing', async () => {
   for (const name of ['纽崔莱', '短片']) w.collection(name);
   w.add(1, ['纽崔莱'], {seconds: 30}); w.add(2, ['纽崔莱'], {seconds: 60, title: '抽奖活动'}); w.add(3, ['纽崔莱', '短片'], {seconds: 180}); w.add(4, [], {seconds: 700});
@@ -1530,8 +1593,8 @@ test('another app can read every video and where it was uploaded, with an API ke
   const all = await call(`/api/sync/${id}/videos`);
   assert.deepEqual([all.code, all.origin, all.page, all.more], [200, '*', 1, false]);
   assert.deepEqual(all.videos.map(({id: video, status, duration}) => [video, status, duration]), [[idOf(3), 'done', 200], [idOf(2), 'skipped', 5], [idOf(1), 'done', 90]]);
-  assert.deepEqual(all.videos[0], {id: idOf(3), title: '《影片3》', publishedAt: '2026-08-04T07:00:01+08:00', duration: 200, state: 'synced', status: 'done', error: '',
-    platforms: {gdrive: {state: 'waiting'}, youtube: {state: 'done', url: 'https://youtu.be/yt1', privacy: 'unlisted'}}, lists: [w.collections[0].id], links: [{platform: 'youtube', url: 'https://youtu.be/yt1'}]});
+  assert.deepEqual(all.videos[0], {id: idOf(3), title: '《影片3》', publishedAt: '2026-08-04T07:00:01+08:00', duration: 200, size: null, better: null, state: 'synced', status: 'done', error: '',
+    platforms: {gdrive: {state: 'waiting'}, youtube: {state: 'done', url: 'https://youtu.be/yt1', privacy: 'unlisted'}}, lists: [w.collections[0].id], links: [{platform: 'youtube', url: 'https://youtu.be/yt1'}], share: null});
   assert.deepEqual((await call(`/api/sync/${id}/videos?status=skipped`)).videos.map(({id: video}) => video), [idOf(2)]);
   assert.equal((await call(`/api/sync/${id}/videos?list=${w.collections[0].id}`)).videos.length, 2);
   assert.equal((await call(`/api/sync/${id}/videos?page=2`)).videos.length, 0);
@@ -1549,16 +1612,23 @@ test('another app can read every video and where it was uploaded, with an API ke
   assert.equal((await call('/api/sync/00000000-0000-0000-0000-000000000000/videos')).code, 404);
 });
 
-test('pausing stops everything, and removing keeps the uploads', async () => {
-  w.add(1);
+test('an account cannot be removed, only hidden: everything waits, nothing is lost, and it carries on later', async () => {
+  w.connected.push('gdrive');
+  for (let number = 1; number <= 3; number++) w.add(number);
   const id = await add();
   await start(id);
-  await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  const tables = async () => Promise.all(['videos', 'links', 'raw', 'files'].map(async name => (await w.rows(`SELECT 1 FROM downloadstarry_sync_${name}`)).length));
+  const before = await tables(), calls = w.calls.length;
+  assert.equal((await w.api('DEL' + 'ETE', `/api/sync/${id}`)).code, 404);
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'hide'})).settings.hidden, true);
   await w.tick();
-  assert.equal(w.uploads.youtube.length, 0);
-  assert.deepEqual((await w.api('DELETE', `/api/sync/${id}`)).ok, true);
-  assert.deepEqual((await w.api('GET', '/api/sync')).sources, []);
-  for (const table of ['videos', 'links']) assert.equal((await w.rows(`SELECT 1 FROM downloadstarry_sync_${table}`)).length, 0);
+  assert.deepEqual([w.uploads.youtube.length, w.drive.videos().length, w.calls.length, await tables()], [0, 0, calls, before]);
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {perDay: 5}})).settings.hidden, true, '改別的設定時還是隱藏');
+  assert.match((await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/ADmz0tSGbz', pay: true})).error, /隱藏/);
+  const paid = w.calls.length;
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'show'})).settings.hidden, false);
+  await w.tick(); await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.drive.videos().length, w.calls.length], [3, 3, paid], '從停下來的地方接著做，不再付費');
 });
 
 test('nothing is uploaded while the playlists cannot be read', async () => {

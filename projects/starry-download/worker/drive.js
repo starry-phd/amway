@@ -142,10 +142,10 @@ export async function fileInDrive(env, id, {title, listId, inside, move}, home) 
   if (!files.length) await call(env, '', {method: 'POST', fields: 'id', body: {name, mimeType: SHORTCUT, parents: [target], shortcutDetails: {targetId: id}, appProperties: {shortcut}}});
 }
 
-/** 分段上傳；中斷時問 Google 收到哪裡，再從那裡接著傳。 */
-async function send(env, video, file, onProgress) {
-  const started = await fetch(`${UPLOAD}?uploadType=resumable&fields=id,webViewLink`, {
-    method: 'POST', body: JSON.stringify(file),
+/** 分段上傳；中斷時問 Google 收到哪裡，再從那裡接著傳。有 id 時換掉那個檔案的內容。 */
+async function send(env, video, file, onProgress, id = '') {
+  const started = await fetch(`${UPLOAD}${id && `/${id}`}?uploadType=resumable&fields=id,webViewLink`, {
+    method: id ? 'PATCH' : 'POST', body: JSON.stringify(file),
     headers: {...await authorization(env), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': video.mimeType, 'X-Upload-Content-Length': String(video.size)},
   });
   const url = started.headers.get('Location');
@@ -204,6 +204,9 @@ export async function saveToDrive(env, {video, metadata, published, folders, hom
     parents: [folders[0] ? await folder(env, folders[0], top) : top], ...(time && {createdTime: time, modifiedTime: time}), ...(key && {appProperties: {video: key}}),
   }, onProgress);
 }
+
+/** 拿到更高畫質時換掉內容：同一個檔案，編號、名稱、位置與分享都不變。 */
+export const replaceVideo = (env, id, video, {description, published}) => send(env, video, {description, ...(published && {modifiedTime: new Date(published * 1000).toISOString()})}, () => {}, id);
 
 /** 封面也存一份，放在影片（beside）旁邊：之後補傳時還要用，乾淨世界也規定一定要有。回傳檔案編號。 */
 export async function saveCover(env, {cover, beside, key}) {
