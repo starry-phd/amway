@@ -48,8 +48,12 @@ async function call(key, method, path, body) {
   try { return parse(text); } catch { throw new TikhubError(502, reason(502)); }
 }
 
-/** 回應裡的 params 是我們送出去的參數，只留下真正的結果。 */
-const channels = async (key, name, body) => (await call(key, 'POST', `/wechat_channels/v2/${name}`, body)).data ?? {};
+/** 付費查詢。payer 是 usage.js 的 {key, paid}，成功就扣款，所以馬上記帳。回應裡的 params 是我們送出去的參數，只留下真正的結果。 */
+async function channels({key, paid}, name, body) {
+  const {data} = await call(key, 'POST', `/wechat_channels/v2/${name}`, body);
+  await paid(name);
+  return data ?? {};
+}
 
 /** 由外到內找第一個符合的資料。各介面把內容包了幾層並不一致，文件也沒有寫清楚。 */
 function search(data, fits) {
@@ -125,43 +129,50 @@ export async function balance(key) {
   return Number.isFinite(paid) ? paid : null;
 }
 
+/** 今天（美國西岸的日期）各介面的收費次數與金額。這個查詢不收費。視頻號的介面只留名稱，其他的保留完整路徑。 */
+export async function todayUsage(key) {
+  const data = search(await call(key, 'GET', '/tikhub/user/get_user_daily_usage'), has('uri_counts')) || {};
+  const counts = Object.entries(data.uri_counts || {}).filter(([uri, count]) => count > 0 && !uri.startsWith('/api/v1/tikhub/'));
+  return {day: String(data.date ?? '').slice(0, 10), usd: Number.isFinite(Number(data.usage)) ? Number(data.usage) : null, counts: Object.fromEntries(counts.map(([uri, count]) => [uri.replace('/api/v1/wechat_channels/v2/', ''), Number(count)]))};
+}
+
 /**
  * 影片分享連結或 sph 開頭的影音號 ID → 查詢用的帳號代碼。
  * 分享連結比較可靠：TikHub 是用微信搜尋來找 ID，有些帳號明明存在也找不到（2026-12 實際遇過）。
  */
-export async function account(key, from) {
-  const data = await (/^https:/.test(from) ? channels(key, 'fetch_video_detail', {share_url: from, raw: false}) : channels(key, 'fetch_channel_id_to_username', {channel_id: from, raw: false}));
+export async function account(payer, from) {
+  const data = await (/^https:/.test(from) ? channels(payer, 'fetch_video_detail', {share_url: from, raw: false}) : channels(payer, 'fetch_channel_id_to_username', {channel_id: from, raw: false}));
   const username = String(find(data, 'username') || '');
   return username ? {username, name: String(find(data, 'nickname') || '視頻號')} : null;
 }
 
-export async function collections(key, username) {
-  const data = await channels(key, 'fetch_user_collections', {username, raw: false});
+export async function collections(payer, username) {
+  const data = await channels(payer, 'fetch_user_collections', {username, raw: false});
   return (find(data, 'collections') || []).map(item => ({
     id: String(item.topic_id ?? ''), topic: String(item.name ?? ''), type: Number(item.topic_type) || 16, total: Number(item.feed_count) || 0,
   })).filter(item => item.id);
 }
 
-export async function collectionPage(key, {username, name}, {id, topic, type}, buffer) {
-  return toPage(await channels(key, 'fetch_collection_videos', {topic_id: id, topic, username, topic_type: type, ...(buffer && {last_buffer: buffer}), raw: true}), 'downContinueFlag', name);
+export async function collectionPage(payer, {username, name}, {id, topic, type}, buffer) {
+  return toPage(await channels(payer, 'fetch_collection_videos', {topic_id: id, topic, username, topic_type: type, ...(buffer && {last_buffer: buffer}), raw: true}), 'downContinueFlag', name);
 }
 
-export async function accountPage(key, {username, name}, buffer) {
-  const data = await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true});
+export async function accountPage(payer, {username, name}, buffer) {
+  const data = await channels(payer, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true});
   // 文件說用 upContinueFlag 判斷，但它一直是 0（2026-12 實際只讀到第一頁就停）。
   return {...toPage(data, '', name), total: Number(find(data, 'feedsCount')) || 0};
 }
 
 /** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */
-export async function sharedVideo(key, url) {
-  const item = search(await channels(key, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);
+export async function sharedVideo(payer, url) {
+  const item = search(await channels(payer, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);
   return item ? toVideo(item) : null;
 }
 
 /** 重新取得一支影片的下載資訊。解密金鑰每次都不同，必須用同一次回應裡的。 */
-export async function videoDetail(key, {id, nonce, ...known}) {
+export async function videoDetail(payer, {id, nonce, ...known}) {
   // 規格只接受純數字的 nonce，微信有時會給帶底線的。
-  const data = await channels(key, 'fetch_video_detail', {object_id: id, ...(/^\d{1,32}$/.test(nonce) && {object_nonce_id: nonce}), raw: true});
+  const data = await channels(payer, 'fetch_video_detail', {object_id: id, ...(/^\d{1,32}$/.test(nonce) && {object_nonce_id: nonce}), raw: true});
   const item = search(data, isVideoItem);
   return item ? toVideo(item, known) : null;
 }

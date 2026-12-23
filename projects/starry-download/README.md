@@ -100,6 +100,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `downloadstarry_sync_*` | 帳號、合集、合集裡有哪些影片、每支影片在各平台的結果，以及暫存的下載網址。 |
 
 - 對方新開合集時，下次讀合集（有新影片時，或每週一次）會自動加入，並推播通知擁有者；設定頁顯示 30 天。
+- 花費：每次付費查詢依用途記在 `downloadstarry_tikhub_usage`，再用 TikHub 官方的每日次數（免費）補上沒記到的（逾時但已扣款、記帳功能上線以前）。視頻號不適用階梯折扣，每次固定 US$0.01。
 - 帳號的影片清單要讀到空的那一頁才算讀完：TikHub 的 `upContinueFlag` 一直是 0，不能用。整頁都重複就停，避免一直付費；`state.listed` 是有沒有從頭到尾讀過，沒有就會自動補讀。
 - 每次查詢拿到的完整資料都存在 `downloadstarry_sync_raw`（去掉下載授權、金鑰與其他使用者的名單），長期保存：以後要改用或增加欄位時從這裡讀，不必再付費。下載網址另外保存，會過期。
 - 標題：優先用創作者在微信填的標題（原始資料的 `objectDesc.shortTitle`，只有 TikHub 的 raw 回應有），沒有填才從說明判斷（《…》或第一行）。

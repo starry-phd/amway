@@ -9,6 +9,7 @@
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {sharedVideo, TikhubError} from './tikhub.js';
+import {payer} from './usage.js';
 
 export const SHARE = /^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+/;
 const pixels = info => { const [, width, height] = String(info.resolution || '').match(/(\d+)×(\d+)/) || []; return width * height || 0; };
@@ -75,7 +76,7 @@ export async function originalInfo(request, env, {url}, member) {
       await remember(env, member, share, known.info, known.source, known.savedAt);
       return {...known, charged: false};
     }
-    const video = await sharedVideo(key, share);
+    const video = await sharedVideo(payer(env, key, 'paste'), share);
     if (!video?.link || !video.isVideo) throw new TikhubError(404, '微信沒有提供這支影片的 App 版本');
     const {response, info} = await read(video.link);
     if (!response.ok) throw new TikhubError(502, info.error || '無法讀取 App 版本');

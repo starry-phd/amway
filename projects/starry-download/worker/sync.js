@@ -11,6 +11,7 @@ import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {addToPlaylist, publish} from './platforms.js';
 import {notify} from './push.js';
+import {payer, reconcile} from './usage.js';
 import * as tikhub from './tikhub.js';
 import {uploadToYouTube} from './youtube.js';
 
@@ -76,6 +77,11 @@ class Run {
   }
 
   sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
+  /** 整個帳號讀完以後，再讀清單都算是檢查有沒有新影片。 */
+  pay(kind) {
+    this.paid = true;
+    return payer(this.env, this.key, kind !== 'links' && this.state.listed ? 'check' : kind, this.id);
+  }
   get late() { return Date.now() >= this.deadline; }
 
   /** 使用者可能在同步途中暫停、刪除或改了設定。 */
@@ -99,6 +105,7 @@ class Run {
       hold = Date.now() + (problem.wait || (known && [401, 402, 403].includes(problem.status) ? 6 * HOUR : 20 * MINUTE));
     }
     await this.sql('UPDATE downloadstarry_sync_sources SET state = ?, error = ?, holdUntil = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), error, hold, this.id).run();
+    if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
   }
 
   saveState() { return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
@@ -126,7 +133,7 @@ class Run {
 
   async readCollections() {
     this.state.listedAt = Date.now();
-    const found = await tikhub.collections(this.key, this.row.username);
+    const found = await tikhub.collections(this.pay('lists'), this.row.username);
     const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
     const known = new Map(results.map(list => [list.listId, list]));
     if (found.length) {
@@ -167,7 +174,7 @@ class Run {
       return;
     }
     let page;
-    try { page = await tikhub.collectionPage(this.key, this.row, item, item.buffer); } catch (error) {
+    try { page = await tikhub.collectionPage(this.pay('lists'), this.row, item, item.buffer); } catch (error) {
       item.fails = (item.fails || 0) + 1;
       if (tikhub.isAccountError(error) || item.fails < TRIES) throw error;
       this.state.queue.shift(); // 這個合集一直讀不到，先讀其他的，下次檢查再試
@@ -198,7 +205,7 @@ class Run {
 
   async readAccountPage() {
     const {state} = this, buffer = state.buffer || '', whole = !state.listed;
-    const {videos, next, total} = await tikhub.accountPage(this.key, this.row, buffer);
+    const {videos, next, total} = await tikhub.accountPage(this.pay('videos'), this.row, buffer);
     if (!videos.length && !buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
     if (!buffer) state.pass = {read: 0, total, empty: 0, top: videos.map(({id}) => id), last: []};
     const pass = state.pass ||= {read: 0, total, empty: 0, top: [], last: []};
@@ -422,7 +429,7 @@ class Run {
     if (typeof saved?.page !== 'string' || this.state.misses >= TRIES) return;
     let link;
     try {
-      const {videos} = await tikhub.accountPage(this.key, this.row, saved.page);
+      const {videos} = await tikhub.accountPage(this.pay('links'), this.row, saved.page);
       await this.keepLinks(videos, saved.page);
       link = videos.find(({id}) => id === video.videoId)?.link;
     } catch (error) {
@@ -446,7 +453,7 @@ class Run {
       if (!info.ok) throw fail(info.error || '無法解析影片');
     }
     if (!info?.ok) {
-      const detail = await tikhub.videoDetail(this.key, {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
+      const detail = await tikhub.videoDetail(this.pay('links'), {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
       if (!detail) throw fail('查不到這支影片，可能已經被原帳號刪除');
       if (!detail.isVideo) return this.update(video, {status: 'skipped', error: '這是圖文，不是影片'});
       if (!detail.link) throw fail('TikHub 沒有提供下載網址');

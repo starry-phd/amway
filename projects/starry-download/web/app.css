@@ -367,3 +367,11 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .sync-recent strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-recent span { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; }
 .sync-recent a { color: var(--blue); font-weight: 700; }
+
+/* TikHub 花費 */
+.spend { width: 100%; border-collapse: collapse; }
+.spend th, .spend td { padding: 11px 0 11px 12px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.spend th:first-child { padding-left: 0; text-align: left; font-weight: 700; white-space: normal; }
+.spend thead th { padding-top: 0; color: var(--muted); font-size: 15px; font-weight: 700; }
+.spend tbody tr, .spend tfoot tr { border-top: 2px solid var(--well); }
+.spend tfoot td, .spend tfoot th { font-weight: 800; }

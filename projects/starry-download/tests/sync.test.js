@@ -35,6 +35,13 @@ function world() {
   };
   w.tikhub = (path, body) => {
     const name = path.split('/').at(-1);
+    if (name === 'get_user_daily_usage') {
+      if (w.officialDown) return new Response('{}', {status: 500});
+      const counts = {...w.official};
+      for (const call of w.calls) if (call.startsWith('fetch_')) counts[`/api/v1/wechat_channels/v2/${call}`] = (counts[`/api/v1/wechat_channels/v2/${call}`] || 0) + 1;
+      const date = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(Date.now());
+      return Response.json({code: 200, data: {date, usage: 1.23, uri_counts: {'/api/v1/tikhub/user/get_user_info': 9, ...counts}}});
+    }
     w.calls.push(name);
     if (w.hiccup?.(name, body)) return new Response('{"code":200,"data":{"baseResponse":{"ret":-1}}}');
     if (w.outage?.(name, body)) return new Response('{"detail":"x"}', {status: w.outage(name, body)});
@@ -494,6 +501,42 @@ test('a list that starts over again does not keep charging', async () => {
   w.loops = true;
   await add();
   assert.deepEqual([(await read()).count.total, w.calls.filter(name => name === 'fetch_user_videos').length], [6, 4]);
+});
+
+test('every paid query is booked by purpose and checked against the official numbers', async () => {
+  w.collection('健康说');
+  for (let number = 1; number <= 3; number++) w.add(number, number < 3 ? ['健康说'] : []);
+  const id = await add();
+  const spent = async () => {
+    const {rows, today} = await w.api('GET', '/api/sync/usage');
+    return [Object.fromEntries(rows.map(row => [row.kind, [row.count, row.usd]])), today.usd];
+  };
+  assert.deepEqual(await spent(), [{add: [1, 0.01], lists: [2, 0.02], videos: [3, 0.03]}, 1.23]);
+  assert.equal((await w.api('GET', '/api/sync/usage')).rows.find(({kind}) => kind === 'lists').account, '安利');
+
+  // 記帳功能上線以前的、逾時但已扣款的，以及同一把金鑰的其他用途；重看幾次都不會重複累加。
+  w.official = {'/api/v1/wechat_channels/v2/fetch_collection_videos': 89, '/api/v1/wechat_channels/v2/fetch_video_detail': 2, '/api/v1/douyin/web/fetch_one_video': 4};
+  await spent();
+  const [rows] = await spent();
+  assert.deepEqual([rows.single, rows.other], [[2, 0.02], [4, null]]);
+  const all = (await w.api('GET', '/api/sync/usage')).rows;
+  assert.equal(all.filter(({kind}) => kind === 'lists').reduce((sum, row) => sum + row.count, 0), 2 + 89);
+
+  // 讀完以後都算檢查；換下載網址另外算。
+  await start(id);
+  forgetLinks("''");
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'check'});
+  await w.tick();
+  const [later] = await spent();
+  assert.ok(later.check[0] >= 1 && later.links[0] >= 1, JSON.stringify(later));
+
+  // 官方暫時查不到，仍然看得到自己記的。
+  w.officialDown = true;
+  const [offline, usd] = await spent();
+  assert.deepEqual([offline.add[0], usd], [1, null]);
+  const anonymous = await handle(new Request('https://download.starry.phd/api/sync/usage', {headers: {Origin: 'https://download.starry.phd'}}), w.env, {waitUntil: () => {}});
+  assert.equal(anonymous.status, 401);
 });
 
 test('nothing goes to Odysee before a channel is chosen, then it catches up there', async () => {

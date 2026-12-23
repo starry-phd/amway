@@ -89,6 +89,7 @@ export function guide(origin, key) {
 - POST /api/sync 加入帳號時就能用 targets 選平台，預設 youtube、gjw、odysee（不公開）。要傳到 Odysee 必須指定 odyseeChannel
 - 新增 GET /api/platforms/odysee（頻道清單）；/api/publish/odysee 可以用 channelId 指定頻道
 - /api/platforms 的 gjw 多了 playlists：false 表示乾淨世界還沒開通播放清單權限
+- 新增 GET /api/sync/usage（TikHub 花費明細）
 - 影片標題改用創作者在微信填的標題（youtube.title），沒有填才從說明判斷；GET /api/sync/{id}/videos 可加 raw=1 讀取微信的完整資料
 - 新增 GET /api/sync/{id}/videos（每支影片在各平台的網址）與 skipSeconds（略過短影片）
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
@@ -174,6 +175,9 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是短影片、圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
+GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
+    day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價
+    kind：lists 讀合集｜videos 讀影片清單｜links 上傳前換新的下載網址｜check 檢查新影片｜paste 貼連結抓高畫質｜add 加入帳號｜single 查單支影片｜other 同一把金鑰的其他用途
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁

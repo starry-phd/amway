@@ -4,6 +4,7 @@ import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
+import {payer} from './usage.js';
 
 const text = (value, limit) => Array.from(String(value ?? '').replace(/[<>\s]+/g, ' ').trim()).slice(0, limit).join('');
 const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) && value !== '' && value !== null ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise;
@@ -153,7 +154,7 @@ export async function addSource(request, env, ctx, member) {
   const key = await tikhubKey(env);
   const {results} = await withDb(env, db => db.prepare('SELECT id FROM downloadstarry_sync_sources WHERE userId = ? AND channelId = ?').bind(member.id, channelId).all());
   if (results.length) throw new HttpError(409, '這個帳號已經加入了');
-  const found = await tikhub.account(key, channelId).catch(explain);
+  const found = await tikhub.account(payer(env, key, 'add'), channelId).catch(explain);
   if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
   // 同一個帳號可能用不同的影片或 ID 加入。
   if (await env.STARRY_ID_DB.prepare('SELECT 1 FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first()) throw new HttpError(409, '這個帳號已經加入了');

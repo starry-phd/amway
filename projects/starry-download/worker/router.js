@@ -14,6 +14,7 @@ import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
 import {addSource, changeLists, changeSource, readKey, readSource, readSources, readVideos, removeKey, removeSource, saveKey} from './sources.js';
+import {readUsage} from './usage.js';
 import {createPlaylist, uploadToYouTube, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
@@ -44,6 +45,7 @@ const API = {
   'POST /api/sync': async (request, env, ctx) => addSource(request, env, ctx, await requireOwner(request, env)),
   'GET /api/sync/key': async (request, env) => { await requireOwner(request, env); return readKey(env); },
   'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
+  'GET /api/sync/usage': async (request, env) => { await requireOwner(request, env); return readUsage(env); },
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
   'GET /api/keys': async (request, env) => listKeys(env, await requireOwnerLogin(request, env)),

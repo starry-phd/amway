@@ -9,11 +9,11 @@ const LISTS = '微信的合集變成播放清單';
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const PER_DAY = [5, 10, 20, 30, 50, 80];
 export const TIKHUB = 'https://user.tikhub.io/';
-const PRICE = 0.01; // TikHub 每查一次的美元價格
+export const PRICE = 0.01; // TikHub 每查一次的美元價格
 /** 上傳前要重讀影片所在的那一頁清單（一頁約 15 支，略過的短影片也佔位置），每天的進度可能停在一頁中間。 */
-const queries = ({waiting, total, short}, days) => Math.min(waiting, Math.ceil(waiting * (1 + short / total) / 15) + days);
+export const queries = ({waiting, total, short}, days) => Math.min(waiting, Math.ceil(waiting * (1 + short / total) / 15) + days);
 const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
-const money = value => `US$${value.toFixed(2)}`;
+export const money = value => `US$${value.toFixed(2)}`;
 const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
 
 /** 執行期間鎖住按鈕，錯誤直接告訴使用者。 */
