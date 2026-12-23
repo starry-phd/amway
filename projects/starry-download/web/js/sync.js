@@ -6,7 +6,9 @@ const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', fa
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
 const PER_DAY = [5, 10, 20, 30, 50, 80];
-const PRICE = 0.01; // TikHub 每查一次的美元價格，上傳一支影片查一次
+const PRICE = 0.01; // TikHub 每查一次的美元價格
+/** 查一次清單大約有 15 支影片的下載網址，每天要上傳的影片可能跨到下一頁。 */
+const queries = (waiting, perDay) => Math.min(waiting, Math.ceil(waiting / perDay) * Math.ceil(perDay / 15 + 0.5));
 const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 const money = value => `US$${value.toFixed(2)}`;
 const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
@@ -102,7 +104,7 @@ function sourceCard(source, onremove) {
     meter.hidden = !total;
     const days = Math.ceil(waiting / source.settings.perDay);
     plan.textContent = source.reading ? '影片很多時需要一個小時左右，可以先離開這個頁面。'
-      : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(waiting * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
+      : waiting ? `還有 ${waiting} 支，約 ${days} 天補完，TikHub 約 ${money(queries(waiting, source.settings.perDay) * PRICE)}。` : source.checkedAt ? `上次檢查 ${when(source.checkedAt)}，有新影片會自動上傳。` : '';
     problems.replaceChildren(...[source.error, ...source.pauses.map(({platform, reason, until}) => `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)]
       .filter(Boolean).map(text => h('p', {className: 'bad'}, text)));
     caution.hidden = source.status === 'active';
@@ -151,7 +153,7 @@ export function syncSection() {
     h('p', {}, '微信不讓外部程式列出帳號的影片，所以要透過付費服務 TikHub 讀取，每查一次約 US$0.01。'),
     h('ol', {className: 'steps'},
       h('li', {}, '到 ', h('a', {href: 'https://user.tikhub.io/login', target: '_blank', rel: 'noopener'}, 'TikHub'), ' 註冊並登入。'),
-      h('li', {}, '儲值。贈送的試用額度不能查視頻號；同步 1,000 支影片大約需要 US$12。'),
+      h('li', {}, '儲值。贈送的試用額度不能查視頻號；同步 1,000 支影片大約需要 US$4。'),
       h('li', {}, '在後台建立 API 金鑰，複製後貼到這裡。')),
     h('form', {className: 'row', onsubmit: event => {
       event.preventDefault();

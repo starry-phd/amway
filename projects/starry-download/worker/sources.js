@@ -177,10 +177,9 @@ export async function changeLists(request, env, member, id) {
 /** 只移除同步設定與進度；已經上傳的影片和播放清單都不會動。 */
 export async function removeSource(env, member, id) {
   await owned(env, member, id);
-  const db = env.STARRY_ID_DB;
-  await db.batch([
-    ...['videos', 'members', 'lists'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+  await withDb(env, db => db.batch([
+    ...['videos', 'members', 'lists', 'links'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
-  ]);
+  ]));
   return json({ok: true});
 }

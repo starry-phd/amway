@@ -144,6 +144,8 @@ beforeEach(async () => {
   await db.prepare('INSERT INTO downloadstarry_sessions VALUES (?, ?, ?, ?)').bind(await sha256(SESSION), 'owner', Date.now() + 60000, 0).run();
 });
 
+/** 網址都過期了；page 是 SQL 的值。 */
+const forgetLinks = page => w.rows(`UPDATE downloadstarry_sync_links SET linkAt = 1, page = ${page} RETURNING 1`);
 const add = async (settings = {}) => {
   const added = await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', targets: ['youtube'], ...settings});
   assert.equal(added.code, 200, added.error);
@@ -191,7 +193,7 @@ test('new videos are found later and go to the end of the playlist, before the b
   assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片5》', '《影片6》']);
   assert.equal(w.items.at(-1).first, false);
   // 帳號讀到認得的為止，只重讀有變動的合集。
-  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos', 'fetch_user_collections', 'fetch_collection_videos', 'fetch_video_detail']);
+  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos', 'fetch_user_collections', 'fetch_collection_videos']);
 
   // 沒有新影片時只查一次；滿一週才再看一次合集。
   const recheck = async () => {
@@ -341,6 +343,7 @@ test('broken videos are retried a few times without blocking the rest', async ()
   w.add(1); w.add(2); w.add(3, [], {gone: true});
   const id = await add();
   await start(id);
+  await forgetLinks('NULL'); // 只有單獨查詢才會知道影片已經刪除
   w.broken = title => title === '影片2';
   for (let round = 0; round < 4; round++) {
     await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
@@ -349,6 +352,53 @@ test('broken videos are retried a few times without blocking the rest', async ()
   const source = await read();
   assert.deepEqual([source.count.done, source.count.failed, source.count.total], [1, 2, 3]);
   assert.deepEqual(source.recent.filter(video => video.status === 'failed').map(video => video.error).sort(), ['查不到這支影片，可能已經被原帳號刪除', '這份視頻號資料已經過期']);
+});
+
+test('one list query supplies the download links of a whole page', async () => {
+  w.page = 4;
+  for (let number = 1; number <= 8; number++) w.add(number);
+  const id = await add({perDay: 4});
+  await start(id);
+  const spent = async () => {
+    const from = w.calls.length;
+    await w.rows('UPDATE downloadstarry_sync_videos SET uploadedAt = 1 WHERE uploadedAt > 0 RETURNING 1'); // 隔天
+    await w.tick();
+    return w.calls.slice(from);
+  };
+  assert.deepEqual(await spent(), []); // 剛讀完清單，網址還有效
+  assert.equal(w.uploads.youtube.length, 4);
+  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = 1 RETURNING 1');
+  assert.deepEqual(await spent(), ['fetch_user_videos']);
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title), [8, 7, 6, 5, 4, 3, 2, 1].map(number => `《影片${number}》`));
+
+  // 過期的網址會清空，不會留在資料庫；設定頁的回應裡也沒有。
+  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = 1 RETURNING 1');
+  await w.tick();
+  assert.deepEqual(await w.rows("SELECT 1 FROM downloadstarry_sync_links WHERE link != ''"), []);
+  assert.doesNotMatch(JSON.stringify(await w.api('GET', '/api/sync')), /encfilekey|token=/);
+});
+
+test('a link that stopped working is replaced by asking for that video', async () => {
+  for (let number = 1; number <= 3; number++) w.add(number);
+  await start(await add());
+  const {container} = w;
+  let refused = 0;
+  w.container = async request => new URL(request.url).pathname === '/api/info' && !refused++ ? Response.json({error: '過期'}, {status: 502}) : container(request);
+  const before = w.calls.length;
+  await w.tick();
+  assert.deepEqual(w.calls.slice(before), ['fetch_video_detail']);
+  assert.equal(w.uploads.youtube.length, 3);
+});
+
+test('pages that can no longer be read are given up after three tries', async () => {
+  for (let number = 1; number <= 7; number++) w.add(number);
+  await start(await add());
+  await forgetLinks("'moved'");
+  w.outage = name => name === 'fetch_user_videos' ? 400 : 0;
+  const before = w.calls.length;
+  await w.tick();
+  const count = name => w.calls.slice(before).filter(item => item === name).length;
+  assert.deepEqual([count('fetch_user_videos'), count('fetch_video_detail'), w.uploads.youtube.length], [3, 7, 7]);
 });
 
 test('several failures in a row stop the run instead of spending on every video', async () => {
@@ -440,7 +490,7 @@ test('pausing stops everything, and removing keeps the uploads', async () => {
   assert.equal(w.uploads.youtube.length, 0);
   assert.deepEqual((await w.api('DELETE', `/api/sync/${id}`)).ok, true);
   assert.deepEqual((await w.api('GET', '/api/sync')).sources, []);
-  assert.equal((await w.rows('SELECT 1 FROM downloadstarry_sync_videos')).length, 0);
+  for (const table of ['videos', 'links']) assert.equal((await w.rows(`SELECT 1 FROM downloadstarry_sync_${table}`)).length, 0);
 });
 
 test('nothing is uploaded while the playlists cannot be read', async () => {

@@ -4,6 +4,7 @@
  * 由排程（wrangler.jsonc 的 crons）每 5 分鐘呼叫 tick 一次，分兩段：
  *   1. 讀清單：合集 → 每個合集裡的影片 → 帳號的所有影片 → 比對 YouTube 已經上傳過的。每讀一頁就存進度。
  *   2. 上傳：一次一支，下載一次後同時傳到各平台，再放進對應的播放清單。
+ * TikHub 依查詢次數收費，而清單每一頁都附上那一頁所有影片的下載網址，所以先用清單的網址，不夠新才重讀那一頁。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
 import {callContainer} from './container.js';
@@ -17,7 +18,8 @@ const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，�
 const ALL = ['youtube', 'gjw', 'odysee', 'facebook'];
 const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
 const TRIES = 3;
-export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 6, loose: true};
+const LINK_LIFE = 12 * HOUR; // 微信的下載網址大約一天有效
+export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 12, loose: true};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
@@ -53,7 +55,10 @@ async function claim(env, id, lease, now = Date.now()) {
 /** budget 是開始處理下一步的期限；正在上傳的那一支會做完。 */
 export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, only = '', upload = true} = {}) {
   const deadline = Date.now() + budget;
-  const {results} = await withDb(env, db => db.prepare("SELECT id FROM downloadstarry_sync_sources WHERE status != 'paused' ORDER BY createdAt").all());
+  const [, {results}] = await withDb(env, db => db.batch([
+    db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - LINK_LIFE),
+    db.prepare("SELECT id FROM downloadstarry_sync_sources WHERE status != 'paused' ORDER BY createdAt"),
+  ]));
   for (const {id} of results) {
     if (only && id !== only) continue;
     const row = await claim(env, id, lease);
@@ -149,13 +154,14 @@ class Run {
       return;
     }
     let page;
-    try { page = await tikhub.collectionPage(this.key, this.row.username, item, item.buffer); } catch (error) {
+    try { page = await tikhub.collectionPage(this.key, this.row, item, item.buffer); } catch (error) {
       item.fails = (item.fails || 0) + 1;
       if (tikhub.isAccountError(error) || item.fails < TRIES) throw error;
       this.state.queue.shift(); // 這個合集一直讀不到，先讀其他的，下次檢查再試
       return;
     }
     const {videos, next} = page;
+    await this.keepLinks(videos);
     const added = (await this.addVideos(videos, item.id)).length;
     const last = item.buffer;
     let more = next && next !== last && ++item.pages < 200 ? next : '';
@@ -178,7 +184,8 @@ class Run {
   }
 
   async readAccountPage() {
-    const {videos, next} = await tikhub.accountPage(this.key, this.row.username, this.state.buffer);
+    const {videos, next} = await tikhub.accountPage(this.key, this.row, this.state.buffer);
+    await this.keepLinks(videos, this.state.buffer || '');
     if (!videos.length && !this.state.buffer) throw new tikhub.TikhubError(0, 'TikHub 沒有回傳任何影片，稍後會自動再試', 3 * HOUR);
     const added = await this.addVideos(videos);
     if (added.length) this.state.found = true;
@@ -356,16 +363,50 @@ class Run {
     if (this.stumbles >= TRIES) throw new tikhub.TikhubError(0, `連續 ${TRIES} 支影片失敗，先停下來等一下：${message}`, 3 * HOUR);
   }
 
+  /** page 是帳號清單的翻頁位置（第一頁是空字串），過期後可以只重讀那一頁；合集與單支查詢沒有。 */
+  async keepLinks(videos, page = null) {
+    const found = videos.filter(({link}) => link);
+    if (!found.length) return;
+    await this.env.STARRY_ID_DB.batch(found.map(({id, link}) => this.sql(`
+      INSERT INTO downloadstarry_sync_links (sourceId, videoId, page, link, linkAt) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(sourceId, videoId) DO UPDATE SET page = COALESCE(excluded.page, page), link = excluded.link, linkAt = excluded.linkAt
+    `, this.id, id, page, link, Date.now())));
+  }
+
+  /** 清單查到的下載網址；過期了就重讀那一頁，同一頁的其他影片也一起更新。拿不到時回傳 undefined，改成單獨查這一支。 */
+  async listedLink(video) {
+    const saved = await this.sql('SELECT page, link, linkAt FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first();
+    if (saved?.link && saved.linkAt > Date.now() - LINK_LIFE) return saved.link;
+    // 連續找不到，表示翻頁位置已經失效，再試只是多花錢。
+    if (typeof saved?.page !== 'string' || this.state.misses >= TRIES) return;
+    let link;
+    try {
+      const {videos} = await tikhub.accountPage(this.key, this.row, saved.page);
+      await this.keepLinks(videos, saved.page);
+      link = videos.find(({id}) => id === video.videoId)?.link;
+    } catch (error) {
+      if (tikhub.isAccountError(error) || !(error.status >= 400 && error.status < 500)) throw error;
+    }
+    this.state.misses = link ? 0 : (this.state.misses || 0) + 1;
+    return link;
+  }
+
   async upload(video, done, wanted, lists) {
     const fail = message => Object.assign(new Error(message), {expected: true});
-    const detail = await tikhub.videoDetail(this.key, {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
-    if (!detail) throw fail('查不到這支影片，可能已經被原帳號刪除');
-    if (!detail.isVideo) return this.update(video, {status: 'skipped', error: '這是圖文，不是影片'});
-    if (!detail.link) throw fail('TikHub 沒有提供下載網址');
-
-    const response = await this.container('/api/info', {url: detail.link});
-    const info = await response.json();
-    if (!response.ok) throw fail(info.error || '無法解析影片');
+    const read = async url => {
+      const response = await this.container('/api/info', {url});
+      return {ok: response.ok, ...await response.json()};
+    };
+    let link = await this.listedLink(video), info = link && await read(link);
+    if (!info?.ok) {
+      const detail = await tikhub.videoDetail(this.key, {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
+      if (!detail) throw fail('查不到這支影片，可能已經被原帳號刪除');
+      if (!detail.isVideo) return this.update(video, {status: 'skipped', error: '這是圖文，不是影片'});
+      if (!detail.link) throw fail('TikHub 沒有提供下載網址');
+      info = await read(link = detail.link);
+      if (!info.ok) throw fail(info.error || '無法解析影片');
+      await this.keepLinks([detail]);
+    }
     const draft = info.youtube;
     await this.update(video, {title: draft.title || video.title, status: 'working'});
     const same = wanted.includes('youtube') && this.state.titles?.[plain(draft.title)];
@@ -377,9 +418,12 @@ class Run {
     wanted = wanted.filter(name => !done[name] || done[name].error);
     if (!wanted.length) return;
 
-    const job = await this.job({url: detail.link, kind: 'video', wait_minutes: 3});
-    if (job.status !== 'finished') throw fail(job.error || '下載失敗');
-    const cover = info.thumbnail && await this.job({url: detail.link, kind: 'youtube-cover'}).catch(() => null);
+    const job = await this.job({url: link, kind: 'video', wait_minutes: 3});
+    if (job.status !== 'finished') {
+      await this.sql("UPDATE downloadstarry_sync_links SET link = '' WHERE sourceId = ? AND videoId = ?", this.id, video.videoId).run(); // 可能是網址失效，下次換新的
+      throw fail(job.error || '下載失敗');
+    }
+    const cover = info.thumbnail && await this.job({url: link, kind: 'youtube-cover'}).catch(() => null);
     const body = {
       jobId: job.id, coverJobId: cover?.status === 'finished' ? cover.id : '', title: draft.title, description: [draft.caption, draft.notes].filter(Boolean).join('\n\n'),
       tags: draft.tags, recordingDate: draft.recording_date, privacy: this.settings.privacy, patience: 5 * MINUTE,

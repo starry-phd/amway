@@ -26,6 +26,9 @@ const TABLES = [
     fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
     nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
+  // 清單查詢附上的下載網址，過期就清空；page 是這支影片在帳號清單的哪一頁（NULL 是還不知道）。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, page TEXT, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (
     id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE, userId TEXT NOT NULL, name TEXT NOT NULL, hint TEXT NOT NULL,
     createdAt INTEGER NOT NULL, lastUsedAt INTEGER)`,

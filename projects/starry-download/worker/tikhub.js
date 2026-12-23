@@ -66,7 +66,7 @@ const withToken = (url, token) => {
 };
 const secure = url => String(url || '').replace(/^http:/i, 'https:');
 
-/** 影片的共同格式。link 是繁星捕手解析用的網址（有時效、帶授權，只能馬上使用，不可儲存）。 */
+/** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可短暫保存在 downloadstarry_sync_links，不可寫進紀錄或回傳給網頁。 */
 function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};
@@ -87,9 +87,9 @@ function toVideo(item, known = {}) {
 
 const isVideoItem = item => has('objectDesc')(item);
 
-function toPage(data, more) {
+function toPage(data, more, author) {
   const items = search(data, value => Array.isArray(value) && value.some(item => item && isVideoItem(item))) || [];
-  return {videos: items.filter(item => item && isVideoItem(item)).map(item => toVideo(item)).filter(video => video.id), next: find(data, more) ? String(find(data, 'lastBuffer', 'last_buffer') || '') : ''};
+  return {videos: items.filter(item => item && isVideoItem(item)).map(item => toVideo(item, {author})).filter(video => video.id), next: find(data, more) ? String(find(data, 'lastBuffer', 'last_buffer') || '') : ''};
 }
 
 /**
@@ -116,12 +116,12 @@ export async function collections(key, username) {
   })).filter(item => item.id);
 }
 
-export async function collectionPage(key, username, {id, topic, type}, buffer) {
-  return toPage(await channels(key, 'fetch_collection_videos', {topic_id: id, topic, username, topic_type: type, ...(buffer && {last_buffer: buffer}), raw: true}), 'downContinueFlag');
+export async function collectionPage(key, {username, name}, {id, topic, type}, buffer) {
+  return toPage(await channels(key, 'fetch_collection_videos', {topic_id: id, topic, username, topic_type: type, ...(buffer && {last_buffer: buffer}), raw: true}), 'downContinueFlag', name);
 }
 
-export async function accountPage(key, username, buffer) {
-  return toPage(await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true}), 'upContinueFlag');
+export async function accountPage(key, {username, name}, buffer) {
+  return toPage(await channels(key, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true}), 'upContinueFlag', name);
 }
 
 /** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */
