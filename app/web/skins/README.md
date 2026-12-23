@@ -7,13 +7,18 @@ types.ts        約定：一款介面可以提供什麼（SkinParts、SkinModule
 registry.ts     登記：有哪些款、預設哪一款
 runtime.tsx     載入、切換、記住；part() 讓零件可以被換掉
 cue.ts          事件：頁面說「按了讚」，由目前的介面決定要不要發聲、震動、噴愛心
-kit/            每一款都能用的工具：音效合成、震動、傾斜、噴發、開關設定
+kit/            每一款都能用的工具，新的一款先看這裡有什麼
+  sound haptics burst tilt prefs   音效合成（含撥弦）、震動、噴發的粒子、傾斜、開關設定
+  feel            手感：按下、滑動、播放中的共用接線，later() 等閒下來才做事
+  gl areas        寫 WebGL 背景的小工具；目前在哪一區（首頁、排行榜…）
+  dock featured gems   底部選單的項目、首頁精選清單、獎銜的寶石色
 FirstChoice、Chooser、SkinPreview   第一次選擇的畫面
 flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
+ink/            水墨丹青
 ```
 
-## 新增第三款
+## 新增一款
 
 1. 建 `skins/<代碼>/Preview.tsx`：選擇畫面上的小預覽，放在 4:5 的框裡，用 `cqw`、`cqh` 當單位。
 2. 建 `skins/<代碼>/index.ts`，把這款的樣式檔 import 進來，然後：
@@ -37,6 +42,7 @@ cosmos/         3D 星際（預設）
 - 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。平面版沒有用到它們，改了不會影響別款。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，原本的元件改成 `export const X = part('X', 原本的元件)`。
+- **字型只收用得到的字**，而且要是可以自由散布的授權（授權檔放在一起）。
 - 大型套件（例如 three.js）要用 `lazy()`，用到才下載。
 - 遵守 `prefers-reduced-motion`；沒有人操作、分頁在背景、被視窗蓋住時，動畫要放慢或停下。
 - 絕對不要把播放錄音的 `<audio>` 接進 WebAudio：手機鎖定畫面會停止播放。
@@ -47,3 +53,11 @@ cosmos/         3D 星際（預設）
 - `cosmos.css`：材質與厚度。`--edge` 是東西的側面。
 - `three/`：召喚抽卡、獎章館、皇冠。獎章是把原本的圖沿邊緣長出厚度，新增獎章圖不用另外建模。
 - 裝置不支援 WebGL，或使用者要求減少動態效果時，召喚會改用平面版。
+
+## 水墨丹青怎麼做的
+
+- 沒有任何圖檔：山水、花木、龍、印章、筆刷邊緣都是程式畫的。`paint/brush.ts` 是毛筆引擎（`stroke` 一筆、`wash` 一團墨、`leaf` 一片葉），其他都用它畫。
+- `masks.ts`：開場時畫好按鈕的筆觸、印章的缺角、撕開的紙邊，掛成 `--sweep`、`--chip`、`--torn` 這些變數，`ink.css` 拿來當遮罩。
+- `stage/`：背景。`shaders.ts` 是宣紙、遠山和墨在水裡暈開；`life.ts` 是會動的鶴、魚、花瓣、小船。每一頁有自己的景，25 秒沒人碰放慢，90 秒停下，跑不動會降解析度。
+- `veil.ts` 是潑墨換頁；`summon/` 是畫龍點睛（`dragon.ts` 畫龍，`scene.ts` 管飛行，`SummonShow.tsx` 管順序）；`album/` 是印譜。
+- `fonts/`：毛筆字與楷書，只收網站用得到的字。**改了介面文字以後**執行 `python3 scripts/ink-fonts.py`（用法寫在檔案開頭），沒收到的字會自動用手機內建字型，不會變成空格。

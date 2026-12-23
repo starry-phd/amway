@@ -9,7 +9,7 @@ import { BADGES, badgeUrl } from '../../../features/speakers/RankBadge';
 import { afterSheet } from '../../../features/shared/urlState';
 import { groupSpeakers, plainRank } from '../../../features/speakers/speakers';
 import { cx } from '../../../ui';
-import { gemOf, gemStyle } from '../gems';
+import { gemOf, gemStyle } from '../../kit/gems';
 import { medalSounds } from '../sounds';
 import { particles, rays } from './effects';
 import { createWorld, loadImage, near, noiseTexture, screenColor } from './kit';

@@ -1,6 +1,6 @@
 import { Color, Euler, Quaternion, Raycaster, Vector2, Vector3 } from 'three';
 import type { Track } from '../../../../shared/types';
-import { gemOf, type Gem } from '../gems';
+import { gemOf, type Gem } from '../../kit/gems';
 import { prefs } from '../../kit/prefs';
 import { summonSounds } from '../sounds';
 import { cardFactory, CARD_H, paintBack, paintFront, toTexture, type Card } from './cards';

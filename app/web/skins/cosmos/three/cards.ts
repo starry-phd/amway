@@ -2,7 +2,7 @@ import { CanvasTexture, Color, DoubleSide, Group, LinearFilter, LinearMipmapLine
 import { minutesLabel } from '../../../../shared/time';
 import type { Track } from '../../../../shared/types';
 import { badgeUrl } from '../../../features/speakers/RankBadge';
-import { gemOf, type Gem } from '../gems';
+import { gemOf, type Gem } from '../../kit/gems';
 import { loadImage } from './kit';
 
 export const CARD_H = 1.5;

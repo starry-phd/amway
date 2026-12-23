@@ -1,6 +1,6 @@
 import { calm, prefs } from '../../kit/prefs';
 import { trio, type Rgb } from './colors';
-import { feed, program } from './gl';
+import { feed, program } from '../../kit/gl';
 import { BODY_F, BODY_V, GEM_F, GEM_V, PASTE, QUAD, SKY, STAR_F, STAR_V } from './shaders';
 
 /** 每一區的天體：種類、位置（畫面中心為 0、上緣為 1）、大小、星雲的樣子。 */

@@ -1,5 +1,5 @@
 import { ACESFilmicToneMapping, BackSide, BoxGeometry, Color, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PMREMGenerator, Scene, Shape, ShapeGeometry, SphereGeometry, SRGBColorSpace, CanvasTexture, Vector2, type BufferGeometry } from 'three';
-import { gemOf } from '../gems';
+import { gemOf } from '../../kit/gems';
 import { brandColor, type World } from './kit';
 
 /** 攝影棚：幾盞大柔光燈加一點主題色，金屬才有漂亮的反光可以照。 */

@@ -1,3 +1,4 @@
+import { isIos } from '../../install/state';
 import { player } from '../../player/engine';
 import { prefs } from './prefs';
 
@@ -27,6 +28,8 @@ export function wake(): AudioContext | null {
 }
 /** 正在聽錄音時，音效退到背景，不蓋過講師的聲音。 */
 export const listening = () => ['playing', 'loading'].includes(player.get().status);
+/** iPhone 正在播錄音時完全不出聲，不冒任何打斷播放的風險；其他裝置會自動變小聲。 */
+export const quiet = () => isIos() && listening();
 const volume = () => prefs.get().volume ** 1.6 * (listening() ? .35 : 1);
 
 function build(audio: AudioContext) {
@@ -106,4 +109,35 @@ export function hum(low: number, high: number) {
     level(value: number) { if (over) return; wake(); const hz = low * (high / low) ** value; glide(a.frequency, hz); glide(b.frequency, hz * 1.5); glide(filter.frequency, 180 + 3600 * value ** 2); glide(gain.gain, .02 + .09 * value); },
     stop() { if (over) return; over = true; glide(gain.gain, 0, .05); a.stop(audio.currentTime + .4); b.stop(audio.currentTime + .4); }
   };
+}
+
+/** 撥一根絃。用很短的雜訊在一圈延遲裡繞、每繞一圈就柔和一點，聽起來就是真的絃；算好的會留著重複用。 */
+const strings = new Map<number, AudioBuffer>();
+const OPEN = [65.41, 130.81, 261.63, 523.25];
+function string(audio: AudioContext, hz: number) {
+  let buffer = strings.get(hz);
+  if (buffer) return buffer;
+  const { sampleRate } = audio, long = Math.floor(sampleRate * (hz < 200 ? 3.4 : 2.2)), loop = sampleRate / hz, size = Math.floor(loop), line = new Float32Array(size);
+  buffer = audio.createBuffer(1, long, sampleRate);
+  const out = buffer.getChannelData(0), keep = .5 ** (1 / (hz * (hz < 200 ? .75 : .45))), bright = Math.min(.92, .52 + hz / 1100);
+  let last = 0;
+  for (let i = 0; i < size; i += 1) { last += (Math.random() * 2 - 1 - last) * .42; line[i] = last; }
+  const pick = Math.floor(size * .19); // 手指撥在絃的哪裡，決定音色
+  for (let i = 0, at = 0, low = 0; i < long; i += 1) { const now = line[at], next = line[(at + 1) % size]; low += ((now + next) / 2 - low) * bright; line[at] = low * keep; out[i] = now - .6 * line[(at + size - pick) % size]; at = (at + 1) % size; }
+  let top = 0;
+  for (const value of out) top = Math.max(top, Math.abs(value));
+  for (let i = 0; i < long; i += 1) out[i] *= .9 / top;
+  strings.set(hz, buffer);
+  return buffer;
+}
+/** from：從哪個音高滑進來，像左手在絃上移動；shake：按著輕輕搖。 */
+export function pluck({ hz, from, shake = 0, ...rest }: Shape & { hz: number; from?: number; shake?: number }) {
+  const audio = wake();
+  if (!audio) return;
+  const base = OPEN.reduce((best, open) => Math.abs(Math.log(hz / open)) < Math.abs(Math.log(hz / best)) ? open : best), voice = audio.createBufferSource();
+  voice.buffer = string(audio, base);
+  const { start } = shape(audio, voice, voice, { attack: .002, ...rest }), rate = voice.playbackRate, goal = hz / base;
+  rate.setValueAtTime((from || hz) / base, start);
+  if (from) rate.exponentialRampToValueAtTime(goal, start + .16);
+  if (shake) for (let i = 0; i < 7; i += 1) rate.linearRampToValueAtTime(goal * (1 + (i % 2 ? -1 : 1) * shake * (1 - i / 7)), start + .24 + i * .085);
 }

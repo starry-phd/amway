@@ -1,7 +1,6 @@
-import { isIos } from '../../install/state';
 import type { CueDetail, CueName } from '../cue';
 import { buzz } from '../kit/haptics';
-import { hum, listening, tone, wind } from '../kit/sound';
+import { hum, quiet, tone, wind } from '../kit/sound';
 
 /** 五聲音階：隨便怎麼按都好聽。 */
 const NOTES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
@@ -38,8 +37,6 @@ const BUZZES: Partial<Record<CueName, number | number[]>> = {
   tap: 9, select: 12, tick: 6, 'toggle-on': [10, 30, 16], 'toggle-off': 12, travel: 16, like: [14, 45, 26], favorite: [12, 40, 18], rate: [10, 30, 10, 30, 18], reward: [24, 40, 24, 40, 60], ok: [12, 50, 20], error: [45, 60, 45], play: 18, pause: 12
 };
 
-/** iPhone 正在播錄音時完全不出聲，不冒任何打斷播放的風險；其他裝置會自動變小聲。 */
-const quiet = () => isIos() && listening();
 export function react(name: CueName, detail: CueDetail) {
   if (!quiet()) SOUNDS[name](detail);
   const pattern = BUZZES[name];

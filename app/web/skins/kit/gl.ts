@@ -16,6 +16,7 @@ export function program(gl: WebGL2RenderingContext, vertex: string, fragment: st
       for (const [name, value] of Object.entries(values)) {
         if (typeof value === 'number') gl.uniform1f(place(name), value);
         else if (value.length === 2) gl.uniform2f(place(name), value[0], value[1]);
+        else if (value.length === 4) gl.uniform4f(place(name), value[0], value[1], value[2], value[3]);
         else gl.uniform3f(place(name), value[0], value[1], value[2]);
       }
     },
