@@ -49,5 +49,6 @@
     "bindings": [{"name": "DOWNLOADER", "class_name": "VideoDownloader"}]
   },
   "migrations": [{"tag": "v1", "new_sqlite_classes": ["VideoDownloader"]}],
-  "observability": {"enabled": false}
+  // 只留程式自己寫的錯誤訊息；不記錄每次請求的網址（登入回來的網址帶有一次性代碼）。
+  "observability": {"enabled": true, "logs": {"enabled": true, "invocation_logs": false}}
 }
