@@ -382,6 +382,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .lanes [data-platform="gjw"] { --tint: #2c7be5; }
 .lanes [data-platform="odysee"] { --tint: #f6534d; }
 .lanes [data-platform="gdrive"] { --tint: #00ac47; }
+.lanes [data-platform="json"] { --tint: #6b5cf0; }
 .lanes [data-live] .bar { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--tint) 34%, var(--card)) 0 8px, var(--well) 8px 16px) 0 0 / 22.63px 22.63px; animation: glide .8s linear infinite; }
 @keyframes march { to { background-position: 45.25px 0; } }
 @keyframes glide { to { background-position: 22.63px 0; } }

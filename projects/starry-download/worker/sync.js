@@ -22,7 +22,7 @@ import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
 import {compare, compareAll, shareLists} from './repeats.js';
 import {forms} from './simplified.js';
-import {openVideo, readCover} from './stream.js';
+import {openVideo, readCover, SourceError} from './stream.js';
 import * as tikhub from './tikhub.js';
 import {payer, reconcile} from './usage.js';
 import {channelLabel, publishedIn, sendToYouTube} from './youtube.js';
@@ -181,11 +181,13 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
     for (const [index, {id, changing}] of round.entries()) {
       const now = Date.now(), share = now + (deadline - now) / (round.length - index);
       const mine = await hold(env, id, async row => {
-        idle = false;
         if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
         const run = new Run(env, ctx, row, share);
         await run.start(upload);
-        if (run.late) again.push({id, changing});
+        // 影音服務剛好重新啟動時只停一分鐘：等一下就回來接著存，不要整輪空著。
+        const rest = run.state.stuck?.backup?.until, resting = rest > Date.now() && rest < deadline - MINUTE / 2;
+        if (run.late || resting) again.push({id, changing});
+        if (!resting) idle = false;
       });
       if (!mine && !only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
     }
@@ -647,7 +649,8 @@ class Run {
           (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
         FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
           LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId
-        WHERE f.sourceId = ?1 AND (?2 = '' OR f.videoId = ?2) AND f.recordedAt = 0 AND f.fileId != '' LIMIT ${RECORDS}
+        WHERE f.sourceId = ?1 AND f.videoId IN (
+          SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND (?2 = '' OR videoId = ?2) AND recordedAt = 0 AND fileId != '' ORDER BY videoId DESC LIMIT ${RECORDS})
       `, this.id, only).all();
       if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
       more = videos.length === RECORDS;
@@ -697,6 +700,7 @@ class Run {
       if (!this.state.paired) await this.pair().catch(error => console.error('covers not paired', error.message)); // 下一輪再繼續
     }
     if (this.state.paired && !this.state.arranged && !['collections', 'walk'].includes(this.state.phase) && await this.driveReady()) await this.arrange(); // 合集還沒讀完時先不排
+    const rest = this.env.REST_MS || MINUTE;
     let videos = await this.unsaved(200), fails = 0;
     if (!videos.length || !await this.driveReady()) return;
     await this.openHome();
@@ -714,7 +718,11 @@ class Run {
           await this.backUpOne(video);
           fails = 0;
         } catch (error) {
-          if (error.restarting) return this.stop('backup', MINUTE, error.message);
+          if (error.restarting) return this.stop('backup', rest, error.message);
+          if (error instanceof SourceError) { // 傳到一半影音服務重新啟動。算試過一次，免得真的有問題的影片一直重來，但不算連續失敗
+            await missBackup(this.env, this.id, video.videoId);
+            return this.stop('backup', rest, '影音服務重新啟動，一分鐘後自動接著存');
+          }
           if (!error.expected) console.error('backup failed', video.videoId, error);
           await missBackup(this.env, this.id, video.videoId);
           if (error.gone || error.low) continue; // 網址過期、畫質較低是那支影片自己的問題，不必停下來
@@ -739,7 +747,7 @@ class Run {
       const body = {...this.request(video, draft, []), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
       this.settle('gdrive', result, done, body, []);
       if (!done.gdrive) return;
-      if (!done.gdrive.id) throw failure(result.error);
+      if (!done.gdrive.id) throw result.lost ? new SourceError(result.error) : failure(result.error);
       await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
     const file = source.video, larger = file?.size > video.size; // 之前存的是較低的版本
@@ -956,12 +964,18 @@ class Run {
 
   /** 使用和網頁「一鍵上傳」相同的上傳程式，讀到最後一行就是結果。source 是 {video, cover}。 */
   async send(name, body, {video, cover}) {
-    const source = {video: {...video, quiet: true}, cover};
+    let lost = false; // 是影片讀不到，不是平台的問題
+    const source = {cover, video: {...video, quiet: true, read: async (...range) => {
+      try { return await video.read(...range); } catch (error) {
+        lost = error instanceof SourceError;
+        throw error;
+      }
+    }}};
     try {
       const response = name === 'youtube' ? await sendToYouTube(this.env, this.ctx, body, source) : await publishFrom(this.env, this.ctx, name, body, source);
       const text = await response.text();
       const last = JSON.parse(text.trim().split('\n').at(-1));
-      return last.type ? last : {type: 'error', error: last.error || `${LABELS[name]}上傳失敗`};
+      return {...last.type ? last : {type: 'error', error: last.error || `${LABELS[name]}上傳失敗`}, lost};
     } catch (error) {
       if (error.status) return {type: 'error', error: error.message, code: error.code};
       console.error('sync upload failed', name, error);

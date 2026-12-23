@@ -90,7 +90,7 @@ export function guide(origin, key) {
 - 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的 upload 為準；檔案的「說明」只給人看
 - settings 多了 parts：說明另外要帶哪些資料，link 原始連結｜quality 畫質與位元率｜technical 技術資料，預設 ["link", "quality"]
 - 帳號不能再移除，改成隱藏：POST /api/sync/{id} {"action": "hide"}，用 show 恢復。settings.hidden 是 true 的帳號請不要顯示
-- 影片庫多了 share（微信視頻號的公開連結）與 better（存到的不是最高畫質）
+- 影片庫多了 share（微信視頻號的公開連結）、better（存到的不是最高畫質，值是微信最高的大小）與 refetch（true 是會自動重抓）；?low=1 只列出不是最高畫質的
 - 影片庫 GET /api/sync/{id}/videos 多了 size（雲端硬碟裡的實際檔案大小），可以用 minMB、maxMB 篩選，用 sort=largest｜smallest 排序
 - 說明的【原始資料】多了「畫質」與「位元率」，是實際下載到的檔案
 - 第二階段可以用 # 標籤篩選：settings.withoutTags（標籤有這些的不傳）、batches[].tags（標籤有其中一個），GET /api/sync/{id}/tags 列出這個帳號用過的標籤。excluded 多了 tags
@@ -229,7 +229,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry�
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null

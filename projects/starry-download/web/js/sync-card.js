@@ -334,12 +334,14 @@ function panel(...actions) {
   }};
 }
 
+const LANE = {...NAMES, json: '.json 資料檔'}, ICONS = {...LOGOS, json: 'json'};
+
 /** 一個平台的進度條，note 是它現在怎麼了。 */
 function lane(name, {done, total}, {live, held, note = []}, ...more) {
-  const bar = h('div', {className: 'bar', role: 'progressbar', 'aria-label': NAMES[name], 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done}, h('i'));
+  const bar = h('div', {className: 'bar', role: 'progressbar', 'aria-label': LANE[name], 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done}, h('i'));
   bar.firstChild.style.width = `${total ? done / total * 100 : 0}%`;
   return h('li', {dataset: {platform: name, ...(live && {live: ''}), ...(held && {held: ''}), ...(done > 0 && {some: ''})}},
-    h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 26, height: 26}), h('strong', {}, NAMES[name]),
+    h('img', {src: `/platforms/${ICONS[name]}.svg`, alt: '', width: 26, height: 26}), h('strong', {}, LANE[name]),
     h('span', {className: 'tally'}, h('b', {}, String(done)), `／${total}`), bar, note.length > 0 && h('p', {}, note), more);
 }
 
@@ -347,9 +349,30 @@ const at = seconds => seconds ? new Date(seconds * 1000).toLocaleString('zh-TW',
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 const MOST_SHARES = 50; // 按一次最多取得幾支的連結
 
+const open = (label, href) => href && h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
+
+/** 存到的不是最高畫質的影片：現在多大、微信最高多大、會不會再試，並附上雲端硬碟和視頻號的連結。 */
+async function showLower(source) {
+  const {videos, more} = await api(`/api/sync/${source.id}/videos?low=1`), list = h('ul', {className: 'repeats'});
+  const draw = () => list.replaceChildren(...videos.map(video => {
+    const buy = button(paid('視頻號連結'), () => busy(buy, () => buyShares([{source: source.id, id: video.id}], (_, links) => { video.share = links[video.id]; draw(); })), 'btn small');
+    return h('li', {}, h('div', {}, h('strong', {}, video.title || '未命名影片'), h('span', {}, `${at(Date.parse(video.publishedAt) / 1000)} 發布・長 ${clock(video.duration || 0)}`),
+      h('b', {}, `目前存到 ${size(video.size)}，微信最高 ${size(video.better)}`),
+      h('span', {}, video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : '試了 3 次，微信都只給這個版本，先保留。'),
+      h('p', {}, open('打開雲端硬碟', video.platforms.gdrive?.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy)));
+  }));
+  draw();
+  dialog('不是最高畫質的影片', h('div', {}, videos.length ? list : h('p', {}, '現在每一支都是最高畫質。'), more && h('p', {}, '只列出最新的 100 支。')));
+}
+
+function lowerButton(source) {
+  const node = button(`不是最高畫質 ${source.backup.lower} 支`, () => busy(node, () => showLower(source)));
+  return source.backup.lower > 0 && node;
+}
+
 /** 重複的影片：兩支並排，都附上雲端硬碟和視頻號的連結，讓擁有者自己打開比對。 */
 async function showRepeats(source) {
-  const {repeats} = await api(`/api/sync/${source.id}/repeats`), body = h('div', {}), open = (label, href) => href && h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
+  const {repeats} = await api(`/api/sync/${source.id}/repeats`), body = h('div', {});
   const side = (label, video, kept) => h('div', {}, h('b', {}, label), !video ? h('p', {}, '原本的帳號已經移除，檔案還在你的雲端硬碟。') : [
     h('strong', {}, video.title), h('span', {}, `${at(video.publishedAt)} 發布・長 ${clock(video.duration)}${video.source === source.id ? '' : `・${video.account}`}`),
     kept && h('span', {}, video.folder ? `位置：${video.folder}` : '還沒存好，存好後這裡會有雲端硬碟連結。'),
@@ -390,8 +413,14 @@ function driveLane(source) {
   const {backup, now, folder} = source, live = source.settings.backup && now?.kind === 'backup', {listing} = source;
   // 還沒讀到的也要算進去
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
-  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`, backup.lower > 0 && `${backup.lower} 支不是最高畫質`].filter(Boolean).join('・');
-  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source));
+  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()} 支${resting(source) ? `，先暫停。存到 ${listing.until.toLocaleString()} 支（70%）才接著讀` : ''}`, hours > 0 && `大約再 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)}, folder && h('a', {className: 'btn', href: folder.url, target: '_blank', rel: 'noopener'}, `打開資料夾「${folder.name}」`), repeatsButton(source), lowerButton(source));
+}
+
+/** 每支存好的影片旁邊都有一個同名的資料檔。影片先存，資料檔最後補。 */
+function recordLane({backup: {done, records}, now, settings}) {
+  const live = settings.backup && now?.kind === 'record';
+  return lane('json', {done: records, total: done}, {live, note: records >= done ? '每支影片旁邊都有一個同名的 .json' : live ? '正在建立，放在影片旁邊，檔名相同' : '影片先存，存完再補'});
 }
 
 function platformLane(name, source) {
@@ -673,7 +702,7 @@ export function sourceCard(source, reload, redraw) {
     driveRetry.hidden = !settings.backup || !backup.lost;
     driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
     drivePanel.show(driveState(source));
-    driveLanes.replaceChildren(driveLane(source));
+    driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [recordLane(source)] : []);
     driveLanes.hidden = !backup.total;
 
     const {checkHours} = settings;

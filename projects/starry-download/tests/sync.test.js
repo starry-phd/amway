@@ -870,7 +870,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, hourly: 30, bytes: 0}, 1]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, records: 5, hourly: 30, bytes: 0}, 1]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
@@ -1214,7 +1214,7 @@ test('a restarting download service is not the fault of any video', async () => 
   const {container} = w, wanted = {starting: request => new URL(request.url).pathname === '/api/info', gone: request => /jobs\/\w+$/.test(request.url)};
   for (const kind of ['starting', 'gone']) {
     w.container = async request => wanted[kind](request) ? Response.json({error: '下載服務正在啟動', code: kind === 'starting' ? 'STARTING' : ''}, {status: kind === 'starting' ? 503 : 404}) : container(request);
-    await w.tick();
+    await w.tick({budget: 60000}); // 時間不夠再等一分鐘，留給下一輪
     const {problems, backup, count} = await read();
     assert.ok(problems.backup.until < Date.now() + 61000 && problems.upload.until < Date.now() + 61000);
     assert.deepEqual([backup.done, backup.lost, count.waiting, count.failed], [0, 0, 5, 0]);
@@ -1505,6 +1505,7 @@ test('every saved video has a data file next to it, which is what the platforms 
   // 寫過的不再重寫；取得公開連結以後，兩邊都補上。
   const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n;
   assert.equal(await written(), 3);
+  assert.deepEqual([(await read()).backup.records, (await read()).backup.done], [3, 3]);
   await w.rows(`INSERT INTO downloadstarry_sync_shares (sourceId, videoId, url) VALUES ('${id}', '${idOf(2)}', 'https://weixin.qq.com/sph/ABC')`);
   await w.rows(`UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE videoId = '${idOf(2)}'`);
   await w.tick();
@@ -1557,6 +1558,25 @@ test('data files never take time from saving videos, also not those of another a
   assert.ok(first !== second && early.length >= 2 && early.every(count => count === 0), '還在下載影片時一個資料檔都沒有寫');
   const [{n: saved}] = await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE fileId != ''");
   assert.equal(await written(), saved, '影片存完，同一輪就把資料檔補齊');
+});
+
+test('the download service restarting in the middle of an upload only costs a moment', async () => {
+  w.connected.push('gdrive');
+  w.env.REST_MS = 40;
+  for (let number = 1; number <= 5; number++) w.add(number);
+  await add({perDay: 0, lists: false});
+  const {container} = w;
+  let gone = 0;
+  // 四支都傳到一半時，容器裡的檔案不見了
+  w.container = async request => {
+    const range = request.headers.get('Range');
+    if (/\/file$/.test(request.url) && range && range !== 'bytes=0-0' && gone < 20) { gone += 1; return Response.json({error: '找不到這個下載'}, {status: 404}); }
+    return container(request);
+  };
+  await w.tick();
+  const {backup, problems} = await read();
+  assert.ok(gone === 20 && !(problems.backup?.until > Date.now() + 60000), '不可以當成連續失敗，停下來半小時');
+  assert.ok(backup.done >= 1 && backup.lost === 0, '同一輪就接著存其他的');
 });
 
 test('a run keeps its account while it works, and one that was killed is taken over soon', async () => {
@@ -1614,7 +1634,7 @@ test('a lower version is refused and tried again, and only kept after three trie
   const jobs = w.jobs.length;
   await again();
   assert.equal(w.jobs.length, jobs, '不會一直重試');
-  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({size, better}) => [size, better]), [[40, 100]]);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({size, better, refetch}) => [size, better, refetch]), [[40, 100, false]]);
 });
 
 test('the best size is the one of the highest resolution, whatever the codec', () => {
