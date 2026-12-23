@@ -1,7 +1,7 @@
 import type { QaEntry, SpeakerQuestion } from '../../shared/ai';
 import { speakerNames } from '../../shared/studio';
 import type { Context } from '../core/api';
-import { people, unknownPerson } from '../core/members';
+import { people } from '../core/members';
 import { listTracks, parseJson } from '../core/tracks';
 import { withoutNote } from './rules';
 import type { Pilot } from './stories';
@@ -19,26 +19,31 @@ function plainQuestion(content: string, names: string[]) {
 
 export const identityOf = ({ viewer }: Reader, actor: string) => viewer ? `member:${viewer.id}` : actor ? `guest:${actor}` : '';
 
-/** 這場的問答。還沒好和沒成功的只有本人看得到。 */
-export async function trackQuestions(context: Reader, track: { id: string; speakers: string[] }, onlyId = ''): Promise<QaEntry[]> {
+/** 自己在這場問過的問題，包含還沒好和沒成功的。別人的問答在心得區看。 */
+export async function myQuestions(context: Reader, track: { id: string; speakers: string[] }, onlyId = ''): Promise<QaEntry[]> {
   const { env, viewer } = context;
   const me = identityOf(context, await context.reader());
-  const { results } = await env.DB.prepare(`SELECT q.id,q.content,q.authorId,q.authorName,q.createdAt,k.identity,k.status,k.error,k.citations,a.id AS answerId,a.authorName AS speaker,a.content AS answer,a.createdAt AS answeredAt
-    FROM comments q LEFT JOIN qa_claims k ON k.commentId=q.id LEFT JOIN comments a ON a.replyToId=q.id AND ${AI_ANSWER}
-    WHERE q.trackId=?1 AND (?3='' OR q.id=?3) AND (a.id IS NOT NULL OR k.identity=?2) ORDER BY q.createdAt DESC LIMIT 30`).bind(track.id, me, onlyId).all();
-  const faces = await people(env, results.map((row: any) => row.authorId));
+  if (!me) return [];
+  const { results } = await env.DB.prepare(`SELECT q.id,q.content,q.createdAt,k.status,k.error,k.citations,a.id AS answerId,a.authorName AS speaker,a.content AS answer,a.createdAt AS answeredAt
+    FROM qa_claims k CROSS JOIN comments q ON q.id=k.commentId LEFT JOIN comments a ON a.replyToId=q.id AND ${AI_ANSWER}
+    WHERE k.trackId=?1 AND k.identity=?2 AND (?3='' OR q.id=?3) ORDER BY k.createdAt DESC LIMIT 30`).bind(track.id, me, onlyId).all();
   const entries = results.map((row: any): QaEntry => ({
-    id: row.id, question: plainQuestion(row.content, [row.speaker, ...track.speakers]), at: row.createdAt, mine: Boolean(me) && row.identity === me,
-    asker: faces.get(row.authorId) || unknownPerson('', row.authorName || '訪客'),
+    id: row.id, question: plainQuestion(row.content, [row.speaker, ...track.speakers]), at: row.createdAt,
     status: row.answerId ? 'done' : row.status === 'failed' ? 'failed' : 'pending', error: row.answerId ? '' : row.error || '',
     answer: row.answerId ? { id: row.answerId, speaker: row.speaker, text: withoutNote(row.answer), at: row.answeredAt, citations: parseJson(row.citations, []) } : null
   }));
-  // 引用到別場錄音時，看的人也要聽得到那一場才顯示
+  // 引用到的別場錄音，現在還聽得到才顯示
   if (entries.some((entry: QaEntry) => entry.answer?.citations.some(item => item.trackId !== track.id))) {
     const playable = new Set((await listTracks(env, viewer, await context.reader())).filter(item => item.access === 'play').map(item => item.id)).add(track.id);
     for (const { answer } of entries) if (answer) answer.citations = answer.citations.filter((item: { trackId: string }) => playable.has(item.trackId));
   }
   return entries;
+}
+
+/** 別人有沒有在這場得到過回答；找到一筆就停。指定索引，不然會改用 status 翻全站的問答。 */
+export async function othersAsked(context: Reader, trackId: string): Promise<boolean> {
+  const me = identityOf(context, await context.reader());
+  return Boolean(await context.env.DB.prepare("SELECT 1 FROM qa_claims k INDEXED BY qa_claims_track CROSS JOIN comments q ON q.id=k.commentId WHERE k.trackId=? AND k.identity<>? AND k.status='done' LIMIT 1").bind(trackId, me).first());
 }
 
 /** 講師頁的歷史問答：只列看的人聽得到的錄音；多人演講要是歸屬確認之後才回答的。 */

@@ -58,7 +58,7 @@ export function FeedbackHost() {
         })}
       </div>
       <Sheet open={Boolean(question)} onClose={() => question?.answer(false)} title={shown?.title || ''}
-        footer={shown && <><Button block variant="outline" onClick={() => shown.answer(false)}>{shown.cancel || '取消'}</Button><Button block variant={shown.danger ? 'danger' : 'primary'} onClick={() => shown.answer(true)}>{shown.confirm}</Button></>}>
+        footer={shown && <><Button block variant="outline" className="break-keep" onClick={() => shown.answer(false)}>{shown.cancel || '取消'}</Button><Button block variant={shown.danger ? 'danger' : 'primary'} className="break-keep" onClick={() => shown.answer(true)}>{shown.confirm}</Button></>}>
         <div className="whitespace-pre-line text-muted">{shown?.body || '這個動作會立刻生效。'}</div>
       </Sheet>
     </>

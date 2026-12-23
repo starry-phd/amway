@@ -1,5 +1,3 @@
-import type { Person } from './types';
-
 /** AI 問答、講師介紹、多人故事歸屬的資料型別。費用單位都是顆電池。 */
 
 /** current 只看這場演講；all 看這位講師的所有演講（只用提問的人聽得到的錄音）。 */
@@ -7,7 +5,7 @@ export type QaScope = 'current' | 'all';
 /** 回答引用的演講片段，點了可以跳到那個時間。 */
 export type Citation = { trackId: string; title: string; start: number; text: string };
 export type QaEntry = {
-  id: string; question: string; asker: Person; mine: boolean; at: number;
+  id: string; question: string; at: number;
   status: 'pending' | 'done' | 'failed';
   /** 沒有成功的原因。 */
   error: string;
@@ -23,7 +21,8 @@ export type QaStatus = {
   /** 超級管理員提問不計次、不扣電池，但會產生 AI 費用：這一題的最高金額（美元）。其他人是 0。 */
   usd: number;
 };
-export type QaView = { status: QaStatus; entries: QaEntry[] };
+/** entries 只有自己問的；others 表示別人也問過，問答在心得區看。 */
+export type QaView = { status: QaStatus; entries: QaEntry[]; others: boolean };
 export type QaAnswered = { entry: QaEntry; status: QaStatus };
 export const QUESTION_MAX = 600;
 
@@ -51,7 +50,7 @@ export type QaModel = { id: string; label: string; strength: string };
 export type QaRecord = { id: string; at: number; asker: string; title: string; status: 'pending' | 'done' | 'failed'; error: string };
 export type QaAdminData = {
   config: QaConfig; models: QaModel[]; tiers: string[]; usedToday: number; previewsLeft: number;
-  available: boolean; openAiReady: boolean; history: { id: string; at: number }[]; records: QaRecord[];
+  available: boolean; openAiReady: boolean; history: { id: string; at: number; dailyUsd: number }[]; records: QaRecord[];
 };
 export type QaPreview = { answer: string; model: string; repaired: boolean; issues: string[]; previewsLeft: number };
 

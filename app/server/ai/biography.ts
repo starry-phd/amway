@@ -7,10 +7,11 @@ import { HttpError, notFound } from '../core/http';
 import { readJson, type TranscriptFile } from '../transcribe/store';
 import { runWriter } from './models';
 import { speakerQuestions } from './questions';
+import { countJob, jobAllowed } from './quota';
 import { loadPilots, storyFacts, type Pilot } from './stories';
 
 /**
- * 講師介紹：背景工作從完全公開的逐字稿整理，每 15 分鐘最多一位。
+ * 講師介紹：背景工作從完全公開的逐字稿整理，每 15 分鐘最多一位、每天最多 20 位。
  * 會員打開頁面只讀寫好的結果，不會觸發 AI。
  */
 const keyOf = (name: string) => cleanName(name).replace(/\s+/g, '').toLowerCase();
@@ -65,7 +66,7 @@ const WRITER = '你是繁體中文人物資料編輯。只能根據提供的公�
 const STUCK = '產生到一半中斷，已自動重新排隊';
 
 export async function writeNextBiography(env: Env) {
-  if (!env.AI) return;
+  if (!env.AI || !await jobAllowed(env, '__biographies__')) return;
   const now = Date.now();
   await env.DB.prepare("UPDATE ai_speaker_profiles SET bioStatus=CASE WHEN error=?1 THEN 'failed' ELSE 'pending' END,error=?1,updatedAt=?2 WHERE bioStatus='processing' AND updatedAt<?3").bind(STUCK, now, now - 20 * 60_000).run();
   const profile = await env.DB.prepare(`UPDATE ai_speaker_profiles SET bioStatus='processing',updatedAt=?1
@@ -85,6 +86,7 @@ export async function writeNextBiography(env: Env) {
     const texts = await extracts(env, name, sources);
     if (!texts.length) throw new Error('公開逐字稿目前讀不到');
     const { direction, keywords, maxChars } = await summarySettings(env);
+    await countJob(env, '__biographies__');
     const reply = await runWriter(env, WRITER, `演講者：${name}。\n摘要方向：${direction.slice(0, 500)}。\n優先關鍵字：${keywords.slice(0, 250)}。\n摘要長度上限：${maxChars}字。請綜合不同獎銜時期的公開演講重點，語氣自然客觀。\n${texts.join('\n').slice(0, 29_500)}`, 1800, .2);
     const biography = wholeSentences(reply, maxChars);
     if (!biography) throw new Error('AI 沒有寫出完整的介紹');

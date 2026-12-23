@@ -96,13 +96,14 @@ export function createApi(modules: Module[]) {
           const headers = new Headers();
           const viewer = await loadViewer(request, context.env, headers);
           allowed(definition.access, viewer);
+          let actor: Promise<string> | undefined; // 新訪客只發一個代碼，叫幾次都一樣
           const result = await definition.run({
             env: context.env, request, url, viewer, headers,
             params: context.req.param() as Record<string, string>,
             query: parse(definition.query, Object.fromEntries(url.searchParams)),
             body: definition.body ? parse(definition.body, await readJson(request)) : undefined,
             background: context.executionCtx,
-            actor: () => viewer ? Promise.resolve(viewer.id) : guestIdentity(request, context.env, headers),
+            actor: () => actor ??= viewer ? Promise.resolve(viewer.id) : guestIdentity(request, context.env, headers),
             reader: () => viewer ? Promise.resolve(viewer.id) : currentGuest(request, context.env)
           });
           const response = result instanceof Response ? result : json(result ?? { ok: true });

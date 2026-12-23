@@ -15,11 +15,10 @@ import { settleCommentRewards } from '../rewards/comments';
 import { cite, evidence, findExcerpts, type Excerpt } from './excerpts';
 import { isOpenAi, openAiReady, requireConsent, runModel, runWithBackup } from './models';
 import { loadQaConfig } from './qaSettings';
-import { identityOf, trackQuestions } from './questions';
+import { identityOf, myQuestions, othersAsked } from './questions';
+import { giveBack, GLOBAL, take } from './quota';
 import { checkAnswer, questionMessages, repairMessages, tidyAnswer, withNote } from './rules';
 import { loadPilots, type Pilot } from './stories';
-
-const GLOBAL = '__global__';
 
 export const tierOf = (viewer: Viewer | null) => {
   if (!viewer) return 0;
@@ -62,17 +61,11 @@ async function statusFor(context: Reader, trackId: string, pilot?: Pilot): Promi
 export async function qaView(context: Reader, trackId: string): Promise<QaView> {
   const { row } = await openPlayable(context, trackId);
   const pilot = (await loadPilots(context.env)).get(trackId);
-  const [status, entries] = await Promise.all([statusFor(context, trackId, pilot), trackQuestions(context, { id: trackId, speakers: speakerNames([row.speaker]) })]);
-  return { status, entries };
+  const [status, entries, others] = await Promise.all([statusFor(context, trackId, pilot), myQuestions(context, { id: trackId, speakers: speakerNames([row.speaker]) }), othersAsked(context, trackId)]);
+  return { status, entries, others };
 }
 
 // ── 次數 ────────────────────────────────────────────────────────────────────
-
-/** 用掉一次，回傳今天第幾次；額滿就回 null。檢查和加一是同一句，同時送出很多題也不會超過。 */
-const take = (env: Env, identity: string, day: string, limit: number): Promise<number | null> =>
-  env.DB.prepare('INSERT INTO qa_daily(identity,day,used) SELECT ?1,?2,1 WHERE ?3>0 ON CONFLICT(identity,day) DO UPDATE SET used=used+1 WHERE used<?3 RETURNING used').bind(identity, day, limit).first('used');
-const giveBack = (env: Env, day: string, ...identities: string[]) =>
-  env.DB.prepare('UPDATE qa_daily SET used=MAX(0,used-1) WHERE day=? AND identity IN (SELECT value FROM json_each(?))').bind(day, JSON.stringify(identities)).run();
 
 async function reserve({ env, viewer, request }: Reader, identity: string, day: string, limits: Awaited<ReturnType<typeof limitsFor>>, agreed: number): Promise<number> {
   if (limits.unlimited) return 0;
@@ -109,7 +102,7 @@ export async function ask(context: Context<Viewer | null, any, any>, trackId: st
   const { row } = await openPlayable(context, trackId);
   const pilots = await loadPilots(env);
   const pilot = pilots.get(trackId);
-  const actor = await context.actor(); // 新訪客每叫一次就多一個代碼，整個流程只能叫一次
+  const actor = await context.actor();
   await rateLimit(env, `qa:${actor}`, 6, 60, '問得太快了，請休息一分鐘再問');
   const reader = { ...context, reader: async () => actor };
   const status = await statusFor(reader, trackId, pilot);
@@ -144,7 +137,7 @@ export async function ask(context: Context<Viewer | null, any, any>, trackId: st
   context.background.waitUntil(work);
   await work;
   if (viewer) await settleCommentRewards(env, viewer, trackId);
-  const [entry] = await trackQuestions(reader, { id: trackId, speakers }, id);
+  const [entry] = await myQuestions(reader, { id: trackId, speakers }, id);
   return { entry, status: await statusFor(reader, trackId, pilot) };
 }
 

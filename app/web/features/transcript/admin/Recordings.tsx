@@ -49,6 +49,7 @@ function Row({ row, available, onOpen, onRedo }: { row: TranscriptRow; available
         <p className="truncate text-muted">{row.speaker} · {clock(row.duration)}{row.words > 0 && ` · ${row.words.toLocaleString()} 字`}{row.language !== 'auto' && ` · ${LANGUAGES.find(([code]) => code === row.language)?.[1]}`}</p>
         <p className={cx('font-semibold', row.status === 'failed' ? 'text-bad' : row.status === 'ready' ? 'text-good' : 'text-brand-ink')}>{STATUS[row.status]}{row.updatedAt > 0 && <span className="font-normal text-muted"> · {relativeTime(row.updatedAt)}</span>}</p>
         {row.error && <p className="break-words text-sm text-muted">{row.error}</p>}
+        {row.status === 'pending' && !row.error && <p className="text-sm text-muted">一次轉錄一場，每天最多 50 場</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {row.hasDraft && <Button size="sm" variant="soft" icon={FileText} onClick={onOpen}>看內容</Button>}

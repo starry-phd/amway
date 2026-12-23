@@ -10,11 +10,11 @@ function highlight(text: string, word: string): ReactNode {
 }
 
 /** 一場可能有兩千多句：每一列獨立記住，換句時只重畫兩列；看不到的由瀏覽器略過排版。 */
-const Line = memo(function Line({ sentence, active, word, showTime, onPick }: { sentence: Sentence; active: boolean; word: string; showTime: boolean; onPick: (sentence: Sentence) => void }) {
+const Line = memo(function Line({ sentence, active, word, showTime, long, onPick }: { sentence: Sentence; active: boolean; word: string; showTime: boolean; long: boolean; onPick: (sentence: Sentence) => void }) {
   return (
     <li data-key={sentence.key} className="[contain-intrinsic-size:auto_3rem] [content-visibility:auto]">
       <button type="button" aria-current={active || undefined} onClick={() => onPick(sentence)}
-        className={cx('grid min-h-11 w-full grid-cols-[3.6rem_1fr] items-baseline gap-2 rounded-xl px-2 py-2 text-left text-lg leading-relaxed transition-colors', active ? 'bg-tint font-bold text-brand-ink' : 'hover:bg-tint/60')}>
+        className={cx('grid min-h-11 w-full items-baseline gap-2 rounded-xl px-2 py-2 text-left text-lg leading-relaxed transition-colors', long ? 'grid-cols-[3.6rem_1fr]' : 'grid-cols-[2.6rem_1fr]', active ? 'bg-tint font-bold text-brand-ink' : 'hover:bg-tint/60')}>
         <span className="text-right text-sm font-normal text-muted tabular-nums">{showTime && clock(sentence.start)}</span>
         <span className="min-w-0 break-words">{highlight(sentence.text, word)}</span>
       </button>
@@ -28,6 +28,7 @@ export function Lines({ sentences, active, word, onPick }: { sentences: Sentence
   const [following, setFollowing] = useState(true);
   const shown = useMemo(() => word ? sentences.filter(sentence => sentence.text.toLowerCase().includes(word.toLowerCase())) : sentences, [sentences, word]);
   const activeKey = sentences[active]?.key;
+  const long = (sentences.at(-1)?.start ?? 0) >= 3600;
 
   useEffect(() => {
     const list = box.current;
@@ -47,7 +48,7 @@ export function Lines({ sentences, active, word, onPick }: { sentences: Sentence
         // 拖捲軸時，點到的是外框本身
         onPointerDown={event => { if (event.target === event.currentTarget) release(); }}
         className="h-[min(60dvh,34rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-sunken p-1.5">
-        {shown.length ? <ul>{shown.map((sentence, i) => <Line key={sentence.key} sentence={sentence} active={sentence.key === activeKey} word={word} onPick={pick}
+        {shown.length ? <ul>{shown.map((sentence, i) => <Line key={sentence.key} sentence={sentence} active={sentence.key === activeKey} word={word} long={long} onPick={pick}
           showTime={Boolean(word) || sentence.segmentId !== shown[i - 1]?.segmentId} />)}</ul> : <Empty title={`沒有提到「${word}」`}>換個說法，或只打一兩個字試試。</Empty>}
       </div>
       {activeKey && !following && !word && <Button size="sm" icon={LocateFixed} className="absolute! bottom-3 left-1/2 -translate-x-1/2 animate-rise shadow-float" onClick={() => setFollowing(true)}>回到目前位置</Button>}

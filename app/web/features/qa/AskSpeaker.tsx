@@ -8,7 +8,7 @@ import type { TrackDetail } from '../../../shared/types';
 import { to } from '../../core/links';
 import { useMe, useTracks } from '../../core/query';
 import { play } from '../../player/engine';
-import { Avatar, Button, Card, Chip, ErrorNote, Tabs, Textarea } from '../../ui';
+import { Button, Card, Chip, ErrorNote, Tabs, Textarea } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { ask, useQa } from './data';
 
@@ -45,10 +45,8 @@ function Entry({ track, entry, status, onAgain }: { track: TrackDetail; entry: Q
   const { answer } = entry;
   return (
     <li className="border-t border-line pt-4 first:border-0 first:pt-0">
-      <div className="flex items-start gap-3">
-        <Avatar person={entry.asker} size={40} />
-        <div className="min-w-0 flex-1"><p className="text-sm text-muted"><b className="text-ink">{entry.asker.name}</b> · {relativeTime(entry.at)}</p><p className="whitespace-pre-line break-words text-lg font-semibold">{entry.question}</p></div>
-      </div>
+      <p className="text-sm text-muted">你問 · {relativeTime(entry.at)}</p>
+      <p className="whitespace-pre-line break-words text-lg font-semibold">{entry.question}</p>
       {answer ? (
         <div className="mt-3 rounded-2xl bg-sunken p-4">
           <p className="mb-1.5 flex items-center gap-2 font-bold text-brand-ink"><Sparkles className="size-5 shrink-0" aria-hidden />AI 模擬{answer.speaker}的回答</p>
@@ -56,14 +54,14 @@ function Entry({ track, entry, status, onAgain }: { track: TrackDetail; entry: Q
           <Citations track={track} citations={answer.citations} />
         </div>
       ) : entry.status === 'pending' ? <p role="status" className="mt-3 flex items-center gap-2 rounded-2xl bg-sunken p-4 text-muted"><LoaderCircle className="size-5 animate-spin" aria-hidden />正在翻找演講內容，大約需要 20 秒…</p>
-        : <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-sunken p-4"><p className="min-w-0 flex-1 text-muted">{entry.error}</p>{entry.mine && status.open && <Button size="sm" variant="outline" onClick={() => onAgain(entry)}>再問一次</Button>}</div>}
+        : <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-sunken p-4"><p className="min-w-0 flex-1 text-muted">{entry.error}</p>{status.open && <Button size="sm" variant="outline" onClick={() => onAgain(entry)}>{status.usd ? '再問一次（需付費）' : '再問一次'}</Button>}</div>}
     </li>
   );
 }
 
 const SHOWN = 3;
 
-/** 問問講師：AI 依照演講內容回答。問題和回答也會出現在心得區。 */
+/** 問問講師：AI 依照演講內容回答。這裡只列自己問的，大家的問答都在心得區。 */
 export function AskSpeaker({ track }: { track: TrackDetail }) {
   const me = useMe();
   const { data, error, refetch } = useQa(track.id, track.access === 'play');
@@ -75,15 +73,16 @@ export function AskSpeaker({ track }: { track: TrackDetail }) {
   if (track.access !== 'play') return null;
   if (error && !data) return <Card title="問問講師"><ErrorNote error={error} onRetry={refetch} /></Card>;
   if (!data) return null;
-  const { status, entries } = data;
+  const { status, entries, others } = data;
   if (!status.open && !entries.length && status.reason === '問答功能目前無法使用') return null;
-  const { cost, speakers } = status;
+  const { cost, speakers, usd } = status;
   const speaker = speakers.includes(chosen) ? chosen : speakers[0] || '';
   const send = async (question: string, again?: string) => {
     if (cost > 0 && !await confirm({ title: `用 ${formatBatteries(cost)} 顆電池提問？`, confirm: '送出問題', body: `今天的免費次數用完了。你有 ${formatBatteries(me?.batteries ?? 0)} 顆電池，沒有得到回答就不會扣。` })) return;
+    if (usd > 0 && !await confirm({ title: '送出這個問題？', confirm: '同意付費，送出', body: `AI 回答一題最高 US$${usd.toFixed(2)}。` })) return;
     setBusy(question);
     try {
-      const result = await ask(track.id, { question, scope, speaker, cost, again });
+      const result = await ask(track.id, { question, scope, speaker, cost, again, pay: usd > 0 });
       if (!again) setText('');
       if (result?.entry.status === 'failed') toast.error(result.entry.error);
     } catch (reason) { toast.error(reason); } finally { setBusy(''); }
@@ -95,12 +94,13 @@ export function AskSpeaker({ track }: { track: TrackDetail }) {
           <Textarea aria-label="你想問的問題" rows={3} maxLength={QUESTION_MAX} className="text-lg" placeholder="例如：列名單要怎麼開始？" value={text} onChange={event => setText(event.target.value)} />
           <Tabs value={scope} onChange={setScope} label="從哪裡找答案" options={[{ value: 'current', label: '這場演講' }, { value: 'all', label: '講師的所有演講' }]} />
           {speakers.length > 0 && <div role="group" aria-label="由誰回答" className="flex flex-wrap items-center gap-2"><span className="font-semibold">由誰回答</span>{speakers.map(name => <Chip key={name} active={name === speaker} className="min-h-11" onClick={() => setChosen(name)}>{name}</Chip>)}</div>}
-          <Button type="submit" size="lg" block icon={cost ? BatteryCharging : SendHorizontal} busy={Boolean(busy)} disabled={text.trim().length < 2}>{busy ? '正在回答，大約 20 秒' : cost ? `用 ${formatBatteries(cost)} 顆電池提問` : '送出問題'}</Button>
+          <Button type="submit" size="lg" block icon={cost ? BatteryCharging : SendHorizontal} busy={Boolean(busy)} disabled={text.trim().length < 2}>{busy ? '正在回答，大約 20 秒' : cost ? `用 ${formatBatteries(cost)} 顆電池提問` : usd ? '送出問題（需付費）' : '送出問題'}</Button>
           <p className="text-center text-muted">{status.unlimited ? 'AI 依演講內容回答，不是講師本人' : `${status.freeLeft ? `今天還能免費問 ${status.freeLeft} 題` : `今天還能問 ${status.left} 題`}。AI 依演講內容回答，不是講師本人`}</p>
         </form>
       ) : <p className="rounded-2xl bg-sunken px-4 py-3">{status.reason}</p>}
       {entries.length > 0 && <ul className="mt-6 grid grid-cols-1 gap-4">{(all ? entries : entries.slice(0, SHOWN)).map(entry => <Entry key={entry.id} track={track} entry={entry} status={status} onAgain={item => void send(item.question, item.id)} />)}</ul>}
-      {!all && entries.length > SHOWN && <Button variant="soft" block className="mt-4" onClick={() => setAll(true)}>看其他 {entries.length - SHOWN} 個問答</Button>}
+      {!all && entries.length > SHOWN && <Button variant="soft" block className="mt-4" onClick={() => setAll(true)}>看其他 {entries.length - SHOWN} 個提問</Button>}
+      {others && <p className="mt-3 text-center"><a href="#comments" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline underline-offset-4">大家問過的問題在下面的心得區</a></p>}
     </Card>
   );
 }

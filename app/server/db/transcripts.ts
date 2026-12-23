@@ -10,7 +10,7 @@ export const transcripts: Migration[] = [
   { id: 'transcripts-002-indexes', sql: [
     'CREATE INDEX IF NOT EXISTS qa_claims_status ON qa_claims(status,createdAt)',
     'CREATE INDEX IF NOT EXISTS qa_claims_recent ON qa_claims(createdAt)',
-    'CREATE INDEX IF NOT EXISTS qa_claims_track ON qa_claims(trackId,identity)',
+    'CREATE INDEX IF NOT EXISTS qa_claims_track ON qa_claims(trackId,identity,createdAt)',
     'CREATE INDEX IF NOT EXISTS transcript_correction_events_recent ON transcript_correction_events(createdAt)',
     'CREATE INDEX IF NOT EXISTS transcript_corrections_user ON transcript_corrections(userId)',
     'CREATE INDEX IF NOT EXISTS transcript_unlocks_track ON transcript_unlocks(trackId)'

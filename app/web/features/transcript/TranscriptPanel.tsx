@@ -22,6 +22,9 @@ function Tool({ icon: Icon, active, onClick, children }: { icon: LucideIcon; act
   return <button type="button" aria-pressed={active} onClick={onClick} className={cx('inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 font-semibold transition active:scale-95', active ? 'bg-brand text-white' : 'bg-tint text-brand-ink')}><Icon className="size-5" aria-hidden />{children}</button>;
 }
 
+/** 按「搜尋」就直接打字，不用再點一次輸入框。 */
+const focusInput = (box: HTMLElement | null) => box?.querySelector('input')?.focus();
+
 type Panel = 'search' | 'correct' | null;
 function Reader({ track, view }: { track: TrackDetail; view: Extract<TranscriptView, { state: 'open' }> }) {
   const [panel, setPanel] = useState<Panel>(null);
@@ -51,7 +54,7 @@ function Reader({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
         <Tool icon={Copy} onClick={() => void copy()}>複製</Tool>
         <Tool icon={Languages} onClick={() => setSheet('translate')}>翻譯</Tool>
       </div>
-      {panel === 'search' && <div className="mb-3"><SearchBox value={word} onSearch={setWord} label="找這場講過的話" /></div>}
+      {panel === 'search' && <div ref={focusInput} className="mb-3"><SearchBox value={word} onSearch={setWord} label="找這場講過的話" /></div>}
       {correcting && <p className="mb-3 rounded-2xl bg-tint px-4 py-3 font-semibold text-brand-ink">點一下寫錯的那一句{view.correctionReward > 0 && `，改好可以拿到 ${formatBatteries(view.correctionReward)} 顆電池`}</p>}
       <Lines sentences={sentences} active={active} word={word} onPick={pick} />
       {view.renewing && <p className="mt-3 text-muted">這場正在重新轉錄，完成後會自動換成新的內容。</p>}

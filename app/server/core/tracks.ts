@@ -127,7 +127,7 @@ export async function trackDetail(context: Reader, id: string): Promise<TrackDet
   const { row, proof } = await openTrack(context, id);
   const [uploaders, transcript] = await Promise.all([
     people(context.env, [row.uploaderId]),
-    context.env.DB.prepare("SELECT 1 AS ok FROM transcript_index WHERE trackId=? AND status='ready'").bind(id).first()
+    context.env.DB.prepare("SELECT 1 AS ok FROM transcript_index WHERE trackId=? AND COALESCE(r2Key,'')<>''").bind(id).first()
   ]);
   return {
     ...toTrack(row, context.viewer, proof), description: String(row.description || ''), videos: links(row.externalVideos), slides: links(row.externalPpts), files: links(row.externalFiles),
