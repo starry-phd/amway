@@ -97,7 +97,7 @@ export function toVideo(item, known = {}) {
   const named = Array.isArray(about.shortTitle) ? about.shortTitle.map(part => part?.shortTitle).find(Boolean) : about.shortTitle;
   const name = typeof named === 'string' ? named.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
   const publishedAt = known.publishedAt || Number(item.createtime ?? item.createTime ?? item.create_time) || 0;
-  // 完整的封面最好。沒有時把其餘的都附上，下載時比較實際大小：舊影片的 thumbUrl 是小圖，完整的在 fullThumbUrl。
+  // 完整的封面最好。沒有時（多半是 2021～2023 年的影片）把其餘的都附上，下載時比較實際大小，取最大的。
   const covers = (media.fullCoverUrl ? ['fullCoverUrl'] : ['coverUrl', 'fullThumbUrl', 'thumbUrl']).filter(field => media[field]).map(field => ['cover', secure(withToken(media[field], media[`${field}Token`]))]);
   const url = secure(withToken(media.url, media.urlToken));
   const type = Number(media.mediaType ?? about.mediaType);
