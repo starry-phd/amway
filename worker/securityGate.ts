@@ -192,6 +192,7 @@ function safeTrack(track: any, viewer: Viewer) {
   if (ownsTrack(viewer, track)) rest.uploaderEmail = uploaderEmail;
   if (String(rest.uploadedBy || '').includes('@') && !ownsTrack(viewer, track)) rest.uploadedBy = '';
   rest.likedBy = maskList(track.likedBy, mine);
+  if ('favoritedBy' in track) rest.favoritedBy = maskList(track.favoritedBy, mine);
   rest.ratings = maskRatings(track.ratings, mine);
   return rest;
 }
@@ -310,6 +311,7 @@ async function gate(request: Request, env: Env, ctx: any, next: Next): Promise<R
       if (data && typeof data === 'object' && !Array.isArray(data)) {
         const mine = ownKeys(viewer);
         if (data.likedBy) data.likedBy = maskList(data.likedBy, mine);
+        if (data.favoritedBy) data.favoritedBy = maskList(data.favoritedBy, mine);
         if (data.ratings) data.ratings = maskRatings(data.ratings, mine);
         if (data.track) data.track = safeTrack(data.track, viewer);
         // 訪客剛送出的留言要留著自己的裝置代碼，才能接著修改。

@@ -78,7 +78,7 @@ test('音檔依獎銜、VIP 密碼、電池解鎖逐檔放行', async () => {
 
 test('公開清單不含別人的 Email 與裝置代碼', async () => {
   const db = await setup();
-  const tracks = [{ id: 'a', uploaderEmail: 'up@x.com', likedBy: ['m@x.com', 'v@x.com', 'dev-1'], ratings: { 'v@x.com': 5 }, authorizedOnlyVisible: false },
+  const tracks = [{ id: 'a', uploaderEmail: 'up@x.com', likedBy: ['m@x.com', 'v@x.com', 'dev-1'], favoritedBy: ['v@x.com'], ratings: { 'v@x.com': 5 }, authorizedOnlyVisible: false },
     { id: 'h', authorizedOnlyVisible: true, requiredRank: '白金' }];
   const guest = await call(db, 'GET', '/api/tracks', { reply: tracks });
   assert.equal(guest.data.length, 1);
