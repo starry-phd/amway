@@ -80,7 +80,7 @@
 
 更高的畫質只有登入的微信 App 拿得到，有兩種來源，之後的流程相同：
 
-- **TikHub**（`worker/original.js`）：擁有者在設定頁接上 TikHub 後，貼上分享連結就會同時讀網頁版（欄位最完整）與 App 版（畫質最好）並合併，每支 0.01 美元。回應的 `source` 是下載用的網址。微信自動同步也用同一份資料。API 要帶 `original: true` 才會使用，避免不知情的花費。
+- **TikHub**（`worker/original.js`）：擁有者在設定頁接上 TikHub 後，貼上分享連結就會同時讀網頁版（欄位最完整）與 App 版（畫質最好）並合併，每支 0.01 美元。回應的 `source` 是下載用的網址，也記在 `downloadstarry_original_links`：同一支影片（用發布時間、帳號、標題認，不同的分享連結也算）重貼時先試舊網址，失效才再付費查詢；`original_charged` 表示這次有沒有付費。微信自動同步也用同一份資料。API 要帶 `original: true` 才會使用，避免不知情的花費。
 - **res-downloader**：不付費，但要開電腦。
 
 res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-downloader)：它在使用者的電腦上當代理，攔下電腦版微信頁面裡的 `objectDesc.media[0]`（網址、`urlToken`、`decodeKey`、畫質清單）。雲端沒有登入的微信，無法自己取得這份資料，所以由使用者把它的「复制数据」貼進來：
@@ -104,7 +104,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `downloadstarry_sync_*` | 帳號、合集、合集裡有哪些影片、每支影片在各平台的結果，以及暫存的下載網址。 |
 
 - 流程：合集 → 每個合集的影片 → 帳號的所有影片 → 比對 YouTube 頻道已有的 → 等使用者按「開始同步」→ 上傳。每讀一頁就存進度，中斷了從同一頁接著讀。
-- 下載網址：清單查詢每一頁都附上約 15 支影片的網址與解密金鑰（兩者必須來自同一次回應），暫存在 `downloadstarry_sync_links`，12 小時後清空。過期時只重讀那一頁；網址失效或翻頁位置找不到時才單獨查那一支。組成 `網址#key=…&time=…&author=…` 交給 `server/wechat_capture.py`，之後和「一鍵上傳」用同一套程式。
+- 下載網址：清單查詢每一頁都附上約 15 支影片的網址與解密金鑰（兩者必須來自同一次回應），存在 `downloadstarry_sync_links`。微信沒有公布網址能用多久，所以先試舊的，失效了只重讀那一頁；翻頁位置找不到時才單獨查那一支。滿 30 天一定清空。組成 `網址#key=…&time=…&author=…` 交給 `server/wechat_capture.py`，之後和「一鍵上傳」用同一套程式。
 - 之後每 12 小時檢查一次，平常只查詢一次（帳號最新的影片）；有新影片或滿一週才讀合集，而且只重讀數量有變的。新影片優先上傳，不受「每天最多」限制。
 - 避免重複上傳：
   - 說明裡的「原發布時間：」（精確到秒）用來認出頻道上已有的影片；沒有這一行的用標題比對，每個標題只對應一次。**不要更改這一行的格式。**

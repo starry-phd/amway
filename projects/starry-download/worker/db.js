@@ -26,7 +26,11 @@ const TABLES = [
     duration INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
     nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
-  // 清單查詢附上的下載網址，過期就清空；page 是這支影片在帳號清單的哪一頁（NULL 是還不知道）。
+  // 單支影片向 TikHub 查到的下載網址，重貼同一支時先試這個，就不必再付費。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_original_links (
+    userId TEXT NOT NULL, url TEXT NOT NULL, publishedAt TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (userId, url))`,
+  // 清單查詢附上的下載網址，太舊就清空；page 是這支影片在帳號清單的哪一頁（NULL 是還不知道）。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, page TEXT, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_api_keys (

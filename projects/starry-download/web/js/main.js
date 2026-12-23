@@ -40,6 +40,7 @@ async function grab(text) {
   try {
     const info = await api('/api/info', {url, original: true}, 'POST', current.signal);
     showResult(url, info);
+    if (info.original_charged === false) toast('用之前查到的結果，沒有再扣 TikHub 費用');
     if (info.original_error) toast(`這次是網頁版畫質：${info.original_error}`, 'bad');
     mood('happy');
   } catch (error) {

@@ -12,7 +12,7 @@ const WEB = {
 };
 const APP = {...WEB, resolution: '1080×1920・H.264・6000 kbps・50 MB', duration: 61, fields: [{key: 'versions.0', label: '採用的畫質', value: 'App 版'}], youtube: {title: '農場', notes: ''}};
 
-async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app = APP} = {}) {
+async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app = APP, later = []} = {}) {
   t.mock.method(console, 'error', () => {});
   const asked = [], calls = [], background = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
@@ -27,7 +27,7 @@ async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app
     DOWNLOADER: {getByName: () => ({fetch: async request => {
       const {url} = await request.json();
       asked.push(url);
-      const info = url.startsWith('https://weixin') ? web : app;
+      const info = url.startsWith('https://weixin') ? web : typeof app === 'function' ? app(url) : app;
       return info.error ? Response.json(info, {status: 502}) : Response.json(info);
     }})},
   };
@@ -35,10 +35,16 @@ async function ask(t, body, {user = 'owner', key = 'key', tikhub, web = WEB, app
   const call = (path, init) => handle(new Request(`https://download.starry.phd${path}`, init), env, context);
   await call('/api/reports', {method: 'POST', body: JSON.stringify({url: 'https://x.com/a'})}); // 建立資料表
   await db.prepare('INSERT INTO downloadstarry_sessions VALUES (?, ?, ?, ?)').bind(await sha256(user.padEnd(40, '0')), user, Date.now() + 60000, 0).run();
-  const response = await call('/api/info', {method: 'POST', headers: {Cookie: `downloadstarry_session=${user.padEnd(40, '0')}`}, body: JSON.stringify(body)});
-  await Promise.all(background);
+  const send = async next => {
+    const response = await call('/api/info', {method: 'POST', headers: {Cookie: `downloadstarry_session=${user.padEnd(40, '0')}`}, body: JSON.stringify(next)});
+    await Promise.all(background);
+    return response;
+  };
+  const response = await send(body);
+  const next = [];
+  for (const step of later) next.push(await (await send(typeof step === 'function' ? await step(db) : step)).json());
   const saved = (await db.prepare('SELECT url, data FROM downloadstarry_video_details').all()).results;
-  return {status: response.status, info: await response.json(), asked, calls, saved};
+  return {status: response.status, info: await response.json(), asked, calls, saved, next, db};
 }
 
 test('a share link gets the app version, with every field of the web version', async t => {
@@ -53,6 +59,30 @@ test('a share link gets the app version, with every field of the web version', a
   // 帶授權的下載網址不能存進資料庫。
   assert.equal(saved[0].url, SHARE);
   assert.doesNotMatch(JSON.stringify(saved), /encfilekey|token=/);
+});
+
+test('the same video is not paid for twice while its link still works', async t => {
+  const OTHER = {url: 'https://weixin.qq.com/sph/Another123', original: true};
+  let dead = false;
+  const {info, calls, next, db, saved} = await ask(t, {url: SHARE, original: true}, {
+    app: () => dead ? {error: '這支影片的下載網址已經過期，請重新抓取一次'} : APP,
+    later: [{url: SHARE, original: true}, OTHER, () => { dead = true; return OTHER; }, () => { dead = false; return OTHER; }],
+  });
+  assert.equal(info.original_charged, true);
+  assert.deepEqual(next.map(item => item.original_charged), [false, false, undefined, true]); // 同一個連結、另一個分享連結、失效、重新查詢
+  assert.deepEqual([next[0].source, next[1].source, next[1].resolution], [info.source, info.source, APP.resolution]);
+  assert.match(next[2].original_error, /過期/);
+  assert.deepEqual(calls.map(call => call.share_url), [SHARE, OTHER.url, OTHER.url]);
+  assert.doesNotMatch(JSON.stringify(saved), /encfilekey|token=/);
+  assert.deepEqual((await db.prepare('SELECT url FROM downloadstarry_original_links').all()).results.map(row => row.url), [OTHER.url]); // 失效的已清掉
+});
+
+test('a different video published at the same second is not mixed up', async t => {
+  const other = {...WEB, youtube: {...WEB.youtube, title: '另一支'}};
+  const web = {...WEB};
+  const {calls, next} = await ask(t, {url: SHARE, original: true}, {web, later: [() => { Object.assign(web, other); return {url: 'https://weixin.qq.com/sph/Another123', original: true}; }]});
+  assert.equal(calls.length, 2);
+  assert.equal(next[0].original_charged, true);
 });
 
 test('TikHub is only paid for when the owner asks', async t => {

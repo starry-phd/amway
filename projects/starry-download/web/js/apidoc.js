@@ -101,6 +101,7 @@ POST /api/info            {"url", "original"} → {title, caption, channel, plat
     fields：微信視頻號的全部欄位 [{key, label, value, youtube, basic}]，youtube 是建議放進 YouTube 的哪個欄位
     original：true 時，視頻號分享連結會透過 TikHub 改抓微信 App 的原始畫質（每支 US$0.01，要先在設定頁連接）。
         回應多一個 source，下載時把它當成 /api/jobs 的 url；它會過期，請不要儲存。拿不到時照常回傳網頁版，並附上 original_error
+        original_charged：這次有沒有向 TikHub 付費查詢。同一支影片重複解析會用之前的結果，不再收費，直到微信讓網址失效（大約一天）
     resolution：微信實際提供的最高畫質，例如「1024×576・H.264・621 kbps・53.9 MB」；其他平台是 null 或沒有這一欄
     youtube：已經對應好的上傳內容 {title, caption, notes, technical, tags, recording_date}，說明由 caption＋notes 組成；technical 是技術資料，需要時再加
 GET  /api/details         → {videos: [{url, title, publishedAt, fields, createdAt, updatedAt}]}（解析過的視頻號會自動儲存全部欄位）

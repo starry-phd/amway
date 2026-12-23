@@ -18,7 +18,6 @@ const ORIGIN = 'https://download.starry.phd'; // 只用來組成內部請求，�
 const ALL = ['youtube', 'gjw', 'odysee', 'facebook'];
 const LABELS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', facebook: 'FB 粉專'};
 const TRIES = 3;
-const LINK_LIFE = 12 * HOUR; // 微信的下載網址大約一天有效
 export const DEFAULTS = {prefix: '微信安利君', privacy: 'unlisted', targets: ALL, perDay: 30, order: 'new', hours: 12, loose: true, skipSeconds: 40};
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -57,8 +56,9 @@ async function claim(env, id, lease, now = Date.now()) {
 /** budget 是開始處理下一步的期限；正在上傳的那一支會做完。 */
 export async function tick(env, ctx, {budget = 7 * MINUTE, lease = 15 * MINUTE, only = '', upload = true} = {}) {
   const deadline = Date.now() + budget;
-  const [, {results}] = await withDb(env, db => db.batch([
-    db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - LINK_LIFE),
+  const [,, {results}] = await withDb(env, db => db.batch([
+    db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
+    db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare("SELECT id FROM downloadstarry_sync_sources WHERE status != 'paused' ORDER BY createdAt"),
   ]));
   for (const {id} of results) {
@@ -221,6 +221,12 @@ class Run {
     return fresh;
   }
 
+  /** 排程在同一秒發布的影片不只一支：這些時間不能單獨用來認影片，還要比對標題。 */
+  async sharedTimes() {
+    this.shared ||= new Set((await this.sql('SELECT publishedAt FROM downloadstarry_sync_videos WHERE sourceId = ? GROUP BY publishedAt HAVING COUNT(*) > 1', this.id).all()).results.map(row => row.publishedAt));
+    return this.shared;
+  }
+
   /** 認出之前手動上傳過的影片，避免重複上傳。 */
   async matchYouTube() {
     if (!this.state.buffer && !(await this.env.YOUTUBE.status()).connected) {
@@ -229,14 +235,15 @@ class Run {
     }
     const {items, next} = await this.env.YOUTUBE.listUploads({pageToken: this.state.buffer || ''});
     const matched = items.map(item => ({...item, time: publishedIn(item.description)}));
-    const timed = matched.filter(({time}) => time);
+    const shared = await this.sharedTimes();
+    const timed = matched.filter(({time}) => time && !shared.has(time));
     if (timed.length) {
       await this.env.STARRY_ID_DB.batch(timed.map(({id, time}) => this.sql(`
         UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.youtube', json(?)) WHERE sourceId = ? AND publishedAt = ? AND json_extract(done, '$.youtube') IS NULL
       `, JSON.stringify({id, lists: [], before: true}), this.id, time)));
     }
     // 更早以前上傳的說明裡沒有發布時間，處理到同名影片時再比對。
-    this.state.titles = {...this.state.titles, ...Object.fromEntries(matched.filter(({time, title}) => !time && plain(title).length > 3).map(({id, title}) => [plain(title), id]))};
+    this.state.titles = {...this.state.titles, ...Object.fromEntries(matched.filter(({time, title}) => (!time || shared.has(time)) && plain(title).length > 3).map(({id, title}) => [plain(title), id]))};
     this.state.buffer = next;
     this.state.pages += 1;
     if (!next || this.state.pages >= 100 || Object.keys(this.state.titles).length > 1000) Object.assign(this.state, {phase: '', buffer: '', pages: 0, matched: true});
@@ -318,7 +325,7 @@ class Run {
     `, this.id, video.videoId).all();
 
     if (done.youtube?.sending) {
-      const id = await this.findUpload(video.publishedAt), tries = (done.youtube.tries || 0) + 1;
+      const id = await this.findUpload(video), tries = (done.youtube.tries || 0) + 1;
       done.youtube = id ? {id, url: `https://youtu.be/${id}`, lists: []} : {error: '上傳一直中斷', tries, final: tries >= TRIES};
     }
     const open = name => !done[name] || done[name].sending || (done[name].error && !done[name].final);
@@ -375,10 +382,8 @@ class Run {
     `, this.id, id, page, link, Date.now())));
   }
 
-  /** 清單查到的下載網址；過期了就重讀那一頁，同一頁的其他影片也一起更新。拿不到時回傳 undefined，改成單獨查這一支。 */
-  async listedLink(video) {
-    const saved = await this.sql('SELECT page, link, linkAt FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first();
-    if (saved?.link && saved.linkAt > Date.now() - LINK_LIFE) return saved.link;
+  /** 重讀這支影片所在的那一頁清單，同一頁其他影片的網址也一起更新。拿不到時回傳 undefined，改成單獨查這一支。 */
+  async pageLink(video, saved) {
     // 連續找不到，表示翻頁位置已經失效，再試只是多花錢。
     if (typeof saved?.page !== 'string' || this.state.misses >= TRIES) return;
     let link;
@@ -399,7 +404,13 @@ class Run {
       const response = await this.container('/api/info', {url});
       return {ok: response.ok, ...await response.json()};
     };
-    let link = await this.listedLink(video), info = link && await read(link);
+    // 之前清單附上的網址還能用就不必付費；失效了先重讀那一頁，最後才單獨查這一支。
+    const saved = await this.sql('SELECT page, link FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first();
+    let link = saved?.link, info = link && await read(link);
+    if (!info?.ok && (link = await this.pageLink(video, saved))) {
+      info = await read(link);
+      if (!info.ok) throw fail(info.error || '無法解析影片');
+    }
     if (!info?.ok) {
       const detail = await tikhub.videoDetail(this.key, {id: video.videoId, nonce: video.nonce, publishedAt: video.publishedAt, author: this.row.name});
       if (!detail) throw fail('查不到這支影片，可能已經被原帳號刪除');
@@ -419,7 +430,7 @@ class Run {
       done.youtube = {id: same, url: `https://youtu.be/${same}`, lists: [], before: true};
       delete this.state.titles[plain(draft.title)]; // 同名的影片可能有好幾支，一個只對應一次
     }
-    for (const name of await this.uploadedByHand(video.publishedAt)) done[name] ||= {before: true};
+    for (const name of await this.uploadedByHand(video.publishedAt, draft.title)) done[name] ||= {before: true};
     wanted = wanted.filter(name => !done[name] || done[name].error);
     if (!wanted.length) return;
 
@@ -482,23 +493,25 @@ class Run {
     }
   }
 
-  async findUpload(publishedAt) {
+  async findUpload({publishedAt, title}) {
+    const shared = (await this.sharedTimes()).has(publishedAt);
     for (let page = 0, pageToken = ''; page < 2; page++) {
       const {items, next} = await this.env.YOUTUBE.listUploads({pageToken});
-      const found = items.find(item => publishedIn(item.description) === publishedAt);
+      const found = items.find(item => publishedIn(item.description) === publishedAt && (!shared || plain(item.title) === plain(title)));
       if (found || !next) return found?.id;
       pageToken = next;
     }
   }
 
   /** 使用者用「一鍵上傳」傳過同一支影片的平台。同名的影片不少，所以用發布時間比對。 */
-  async uploadedByHand(publishedAt) {
+  async uploadedByHand(publishedAt, title) {
     if (!publishedAt) return [];
     this.byHand ||= (await this.sql(`
-      SELECT h.quality, d.publishedAt FROM downloadstarry_history h JOIN downloadstarry_video_details d ON d.userId = h.userId AND d.url = h.url
+      SELECT h.quality, d.publishedAt, d.title FROM downloadstarry_history h JOIN downloadstarry_video_details d ON d.userId = h.userId AND d.url = h.url
       WHERE h.userId = ? AND h.type = 'upload'
     `, this.row.userId).all()).results;
-    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt).flatMap(({quality}) => quality.split('、'));
+    const shared = (await this.sharedTimes()).has(publishedAt);
+    const names = this.byHand.filter(item => Date.parse(item.publishedAt) / 1000 === publishedAt && (!shared || plain(item.title).includes(plain(title)))).flatMap(({quality}) => quality.split('、'));
     return ALL.filter(name => names.includes(LABELS[name]));
   }
 

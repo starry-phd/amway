@@ -4,6 +4,11 @@
  * 欄位以官方規格 https://api.tikhub.io/openapi.json 為準；影片用 raw 格式，才有封面與各種畫質。
  */
 const BASE = 'https://api.tikhub.io/api/v1';
+/**
+ * 微信沒有公布下載網址能用多久（其他供應商說約一天），所以不自己設期限：先試舊的，不能用了才重新付費查詢。
+ * 超過這個天數的一定清掉，不讓帶授權的網址一直留在資料庫。
+ */
+export const KEEP_LINKS = 30 * 24 * 3600 * 1000;
 const PATIENCE = 45000; // 官方說微信回應慢，太早放棄可能已經扣款卻拿不到資料
 
 export class TikhubError extends Error {
@@ -66,7 +71,7 @@ const withToken = (url, token) => {
 };
 const secure = url => String(url || '').replace(/^http:/i, 'https:');
 
-/** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可短暫保存在 downloadstarry_sync_links，不可寫進紀錄或回傳給網頁。 */
+/** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
 function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};

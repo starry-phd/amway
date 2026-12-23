@@ -219,6 +219,23 @@ test('videos already on the channel are not uploaded again', async () => {
   assert.deepEqual(w.items.map(({videoId, once}) => [videoId, once]), [['yt1', false], ['yt2', false], ['mine2', true], ['mine1', true]]);
 });
 
+test('videos published at the same second are told apart by their title', async () => {
+  const time = at(1), about = `原發布時間：${stamp(time)}`;
+  w.connected = ['youtube', 'facebook'];
+  w.add(1, [], {time, title: '农场第一天'}); w.add(2, [], {time, title: '农场第二天'}); w.add(3);
+  w.channel = [{id: 'before', title: '《农场第一天》', description: about}];
+  const id = await add({targets: ['youtube', 'facebook']});
+  const [{userId}] = await w.rows('SELECT userId FROM downloadstarry_sync_sources');
+  const db = w.env.STARRY_ID_DB;
+  await db.prepare("INSERT INTO downloadstarry_history (id, userId, url, type, quality, createdAt) VALUES ('h', ?, 'u', 'upload', 'FB 粉專', 1)").bind(userId).run();
+  await db.prepare("INSERT INTO downloadstarry_video_details (userId, url, title, publishedAt, data, createdAt, updatedAt) VALUES (?, 'u', '《农场第一天》#健康', ?, '[]', 1, 1)").bind(userId, `${stamp(time).replace(' ', 'T')}+08:00`).run();
+  await start(id);
+  await w.tick();
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['《影片3》', '《农场第二天》']);
+  assert.equal(w.uploads.facebook.length, 2);
+  assert.equal((await read()).count.done, 3);
+});
+
 test('a video uploaded by hand to another platform is skipped there', async () => {
   w.connected = ['youtube', 'facebook'];
   const video = w.add(1);
@@ -378,7 +395,7 @@ test('one list query supplies the download links of a whole page', async () => {
   assert.doesNotMatch(JSON.stringify(await w.api('GET', '/api/sync')), /encfilekey|token=/);
 });
 
-test('a link that stopped working is replaced by asking for that video', async () => {
+test('a link that stopped working is replaced by reading that page again', async () => {
   for (let number = 1; number <= 3; number++) w.add(number);
   await start(await add());
   const {container} = w;
@@ -386,7 +403,7 @@ test('a link that stopped working is replaced by asking for that video', async (
   w.container = async request => new URL(request.url).pathname === '/api/info' && !refused++ ? Response.json({error: '過期'}, {status: 502}) : container(request);
   const before = w.calls.length;
   await w.tick();
-  assert.deepEqual(w.calls.slice(before), ['fetch_video_detail']);
+  assert.deepEqual(w.calls.slice(before), ['fetch_user_videos']);
   assert.equal(w.uploads.youtube.length, 3);
 });
 

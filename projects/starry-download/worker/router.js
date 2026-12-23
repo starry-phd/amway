@@ -85,8 +85,8 @@ async function api(request, env, ctx, path) {
 
   const asked = request.clone();
   const input = await request.clone().json().catch(() => null);
-  const wanted = input?.original === true && SHARE.test(input.url) && (await currentMember(request, env))?.isOwner;
-  const response = (wanted && await originalInfo(request, env, input)) || await callContainer(request, env);
+  const asker = input?.original === true && SHARE.test(input.url) && await currentMember(request, env);
+  const response = (asker?.isOwner && await originalInfo(request, env, input, asker)) || await callContainer(request, env);
   if (response.ok) {
     // 在背景儲存，不拖慢解析；存不進去也不影響使用。
     const copy = response.clone();
