@@ -463,7 +463,7 @@ test('input is checked', async () => {
   assert.deepEqual([settings.perDay, settings.hours, settings.prefix, settings.privacy], [80, 1, '微信 b> 安利君'.replace('b> ', 'b '), 'unlisted']);
   assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'toString'})).code, 400);
   assert.equal((await w.api('POST', '/api/sync/00000000-0000-0000-0000-000000000000', {action: 'start'})).code, 404);
-  assert.deepEqual(await w.api('GET', '/api/sync/key'), {code: 200, connected: true, balance: 4.55});
+  assert.deepEqual(await w.api('GET', '/api/sync/key'), {code: 200, connected: true, balance: 4.5});
   w.key = '';
   assert.match((await w.api('POST', '/api/sync', {channelId: 'sphAnother12345'})).error, /先貼上/);
 });

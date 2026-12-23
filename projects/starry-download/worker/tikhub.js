@@ -15,7 +15,7 @@ export class TikhubError extends Error {
 }
 
 const reason = status => ({
-  400: 'TikHub 不接受這個查詢', 401: 'TikHub 金鑰不正確或已停用，請重新貼上', 402: 'TikHub 餘額不足，請儲值後按「立即檢查」', 403: 'TikHub 拒絕存取，請確認金鑰有開啟微信視頻號權限', 429: 'TikHub 說查詢太頻繁，稍後會自動再試',
+  400: 'TikHub 不接受這個查詢', 401: 'TikHub 金鑰不正確或已停用，請重新貼上', 402: 'TikHub 餘額不足，請先儲值（贈送的試用額度不能查視頻號）', 403: 'TikHub 拒絕存取，請確認金鑰有開啟微信視頻號權限', 429: 'TikHub 說查詢太頻繁，稍後會自動再試',
 })[status] || `TikHub 暫時無法使用（${status}），稍後會自動再試`;
 
 /** 換一支影片也一樣會失敗的錯誤：要停下來等，不能算在影片頭上。 */
@@ -92,11 +92,14 @@ function toPage(data, more) {
   return {videos: items.filter(item => item && isVideoItem(item)).map(item => toVideo(item)).filter(video => video.id), next: find(data, more) ? String(find(data, 'lastBuffer', 'last_buffer') || '') : ''};
 }
 
-/** 剩餘金額（美元）；金鑰不正確時丟出錯誤。這個查詢不收費。 */
+/**
+ * 剩餘金額（美元）；金鑰不正確時丟出錯誤。這個查詢不收費。
+ * 只算儲值的部分：視頻號的介面不接受贈送的試用額度（free_credit），官方標示 allow_free_credit: false。
+ */
 export async function balance(key) {
   const data = await call(key, 'GET', '/tikhub/user/get_user_info');
-  const paid = Number(find(data, 'balance')), free = Number(find(data, 'free_credit'));
-  return Number.isFinite(paid) ? paid + (Number.isFinite(free) ? free : 0) : null;
+  const paid = Number(find(data, 'balance') ?? NaN);
+  return Number.isFinite(paid) ? paid : null;
 }
 
 /** sph 開頭的影音號 ID → 查詢用的帳號代碼。 */

@@ -125,7 +125,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"set
     targets：youtube、gjw、odysee、facebook；loose：沒有合集的影片也要同步；hours：幾小時檢查一次新影片
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
-GET    /api/sync/key         → {connected, balance}，TikHub 餘額（美元）
+GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 
 ## 紀錄、收藏與回報
 GET    /api/library          → {history, more, favorites, reports}，下載與上傳紀錄每次 100 筆；more 為 true 時用 ?before=最後一筆的 createdAt 取下一頁

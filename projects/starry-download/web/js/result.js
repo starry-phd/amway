@@ -91,7 +91,7 @@ export function showResult(url, info) {
   const section = $('#result');
   section.append(h('article', {className: 'card'}, cover,
     h('div', {className: 'meta'},
-      h('div', {className: 'headline'}, h('p', {className: 'source'}, [info.platform === 'WeChat' ? '微信視頻號' : info.platform, info.channel, info.resolution?.split('・')[0]].filter(Boolean).join('・')), heart),
+      h('div', {className: 'headline'}, h('p', {className: 'source'}, [info.platform === 'WeChat' ? '微信視頻號' : info.platform, info.channel, info.resolution?.split('・')[0], info.original_error && '網頁版'].filter(Boolean).join('・')), heart),
       h('h2', {}, info.title),
       quality.node, h('div', {className: 'main-actions'}, main, coverButton), tools),
     panels));

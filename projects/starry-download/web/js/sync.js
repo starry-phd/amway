@@ -151,7 +151,7 @@ export function syncSection() {
     h('p', {}, '微信不讓外部程式列出帳號的影片，所以要透過付費服務 TikHub 讀取，每查一次約 US$0.01。'),
     h('ol', {className: 'steps'},
       h('li', {}, '到 ', h('a', {href: 'https://user.tikhub.io/login', target: '_blank', rel: 'noopener'}, 'TikHub'), ' 註冊並登入。'),
-      h('li', {}, '儲值。同步 1,000 支影片大約需要 US$12。'),
+      h('li', {}, '儲值。贈送的試用額度不能查視頻號；同步 1,000 支影片大約需要 US$12。'),
       h('li', {}, '在後台建立 API 金鑰，複製後貼到這裡。')),
     h('form', {className: 'row', onsubmit: event => {
       event.preventDefault();
@@ -198,7 +198,7 @@ export function syncSection() {
     show(data);
     if (!body.contains(cards)) body.replaceChildren(service, setup, cards, where, add);
     if (data.connected) {
-      api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
+      api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
