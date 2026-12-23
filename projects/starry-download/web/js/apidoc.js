@@ -85,6 +85,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-23
 最近更新：
+- GET /api/sync/{id}/videos 可以搜尋標題（q）、依狀況篩選（state），回應多了 state、platforms 與 counts
+- /api/sync 的每個帳號多了 privacy：「全部改成私人」的進度。這個功能只能由本人在網站上操作，金鑰只能看進度
 - 新平台 gdrive：把影片存進擁有者的 Google 雲端硬碟。POST /api/publish/gdrive，/api/platforms 多了 gdrive，自動同步的 targets 也能選
 - 可以傳到另一個 YouTube 頻道：GET /api/youtube/channels 列出頻道，上傳與播放清單的 API 加上 channelId；自動同步用 settings.youtubeChannel
 - 已移除 Facebook：/api/platforms 沒有 facebook，/api/publish/facebook 已關閉。程式裡的平台清單請拿掉 facebook
@@ -98,7 +100,7 @@ export function guide(origin, key) {
 驗證：每個請求都帶標頭 Authorization: Bearer ${key}
 格式：請求與回應都是 JSON（Content-Type: application/json）。失敗時回傳 {"error": "原因"}，狀態碼 4xx／5xx。
 權限：這把金鑰等於頻道擁有者本人，可以使用全部功能，沒有每分鐘次數限制。瀏覽器跨網域呼叫（CORS）已開放。
-    只有「更換帳號憑證」要在網站的設定頁操作：連接或中斷上傳平台、更換 TikHub 金鑰、建立或撤銷 API 金鑰。連接好之後，API 就能直接使用。
+    只有「更換帳號憑證」和「全部改成私人」要在網站的設定頁操作：連接或中斷上傳平台、更換 TikHub 金鑰、建立或撤銷 API 金鑰。連接好之後，API 就能直接使用。
 測試金鑰：GET /api/session → {member: {name, avatar, isOwner}}，isOwner 是 true 就代表可以使用全部功能
 排隊：同時處理 2 個下載工作，最多 8 個排隊；額滿回 429，請稍後重試。單一檔案上限 512 MB。
 
@@ -168,7 +170,7 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 
 ## 微信自動同步
 每 5 分鐘在背景處理一批：讀取視頻號帳號的合集與影片，傳到選好的平台並放進播放清單。讀取清單需要 TikHub 金鑰（付費，在設定頁貼上）。
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading, bytes}]}
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, count, lists, recent, news, pauses, error, reading, bytes, privacy}]}
 POST   /api/sync             {"channelId": "sph…", "prefix", "privacy", "targets", "youtubeChannel", "odyseeChannel", "lists", "perDay", "order", "loose", "hours", "skipSeconds"} 加入帳號，先讀清單，等 start 才上傳。除了 channelId 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
@@ -177,9 +179,13 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜retry} 或 {"set
     skipSeconds：略過這個秒數以下的短影片，預設 40，0 是全部同步。隨時可以改，已經上傳的不受影響
     news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     bytes：還沒存到雲端硬碟的影片大約多大（依長度估計）
+    privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時同步不能開始（409）
     count：{total, done, waiting, failed, today, short}，short 是略過的短影片數量，不算在 total 裡
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
-GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, status, error, lists: [合集 id], links: [{platform, url}]}], page, more}
+GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
+    state：synced 已同步｜partial 部分平台已同步｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（短影片、圖文或沒有勾選的合集）
+    platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}；counts：{all, synced, partial, waiting, working, failed, excluded}，是符合 q 和 list 的數量
+    ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是短影片、圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）

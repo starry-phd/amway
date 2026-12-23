@@ -1,4 +1,5 @@
 /** 把同一支影片上傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星共振保管，不會送到瀏覽器。 */
+import {withDb} from './db.js';
 import {fileInDrive, saveToDrive} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {eventStream, failureCode, openVideo, progress, readCover} from './stream.js';
@@ -51,10 +52,19 @@ async function addToGjwPlaylist(env, contentId, playlist) {
   if (!result.ok) throw new Error('playlist rejected');
 }
 
+const saveRecord = (env, id, record) => withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_gjw_records (contentId, data, savedAt) VALUES (?, ?, ?)').bind(id, JSON.stringify(record), Date.now()).run());
+
+/** 建立這支影片時送出的完整資料，改瀏覽權限時要用；以前上傳的沒有保存。 */
+export async function savedRecord(env, id) {
+  const row = await withDb(env, db => db.prepare('SELECT data FROM downloadstarry_gjw_records WHERE contentId = ?').bind(id).first());
+  return row && JSON.parse(row.data);
+}
+
 async function toGjw({env, video, metadata, cover, playlists, send}) {
   if (!cover) throw new Refused('乾淨世界規定一定要有封面。請勾選「同時設為各平台的封面」後再補傳一次');
   const made = await env.PLATFORMS.createGjw({title: metadata.title, description: metadata.description, privacy: metadata.privacy, cover});
   if (!made.ok) throw new Refused(made.error, /授權|審核|停用/.test(made.error) ? 'auth' : '');
+  if (made.record) await saveRecord(env, made.contentId, made.record).catch(error => console.error('gjw record not saved', error));
   const url = await tusUpload({
     endpoint: 'https://vodapi.cloudokyo.cloud/api/v1/tus/upload', video, chunk: 10 * MB, onProgress: progress(send, video.size),
     authorization: async () => `Bearer ${await env.PLATFORMS.gjwToken()}`,
@@ -151,7 +161,7 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, send
   })]);
   await send({type: 'stage', message: 'Odysee 正在發布'});
 
-  const hidden = {unlisted: 'c:unlisted', private: 'c:private'}[metadata.privacy];
+  const hidden = HIDDEN[metadata.privacy];
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
       name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...(hidden ? [hidden] : [])],
@@ -194,6 +204,24 @@ async function odyseeLink(account, claim, privacy) {
     console.error('Odysee link not signed', error);
     return {url, note: 'Odysee 已設為不公開，分享連結請到 Odysee 複製'};
   }
+}
+
+const HIDDEN = {unlisted: 'c:unlisted', private: 'c:private'};
+
+/** 改 Odysee 影片的瀏覽權限，回傳原本的狀態（old）或不能改的原因（refused）。它記在標籤裡，其他標籤要原樣留著。 */
+export async function odyseePrivacy(env, {claimId, privacy}) {
+  const account = await env.PLATFORMS.odyseeTarget();
+  if (!account) throw new RemoteError(401, 'not connected');
+  const {items = []} = await odyseeCall(account.token, 'stream_list', {claim_id: [claimId]});
+  const claim = items.find(item => item.claim_id === claimId);
+  if (!claim) return {refused: '在這個 Odysee 帳號找不到這支影片'};
+  const tags = claim.value?.tags || [], old = Object.keys(HIDDEN).find(name => tags.includes(HIDDEN[name])) || 'public';
+  if (old !== privacy) {
+    await odyseeCall(account.token, 'stream_update', {
+      claim_id: claimId, clear_tags: true, tags: [...tags.filter(tag => !Object.values(HIDDEN).includes(tag)), ...(HIDDEN[privacy] ? [HIDDEN[privacy]] : [])], blocking: true,
+    });
+  }
+  return {old};
 }
 
 // ---------- Google 雲端硬碟 ----------

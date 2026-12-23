@@ -107,6 +107,9 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `worker/tikhub.js` | 讀取帳號的合集與影片。微信沒有對外提供清單，所以用付費服務 [TikHub](https://docs.tikhub.io)，每次 0.01 美元；規格在 https://api.tikhub.io/openapi.json 。金鑰由繁星共振加密保存（`platform_tokens` 的 `tikhub`）。 |
 | `worker/sync.js` | 排程每 5 分鐘執行一次 `tick`：先讀清單，再一支一支上傳。 |
 | `worker/sources.js` | 設定頁用的 `/api/sync`。 |
+| `worker/videos.js` | 影片庫（`/videos`）與其他 App 用的影片清單：狀況、搜尋、篩選。 |
+| `worker/privacy.js` | 「全部改成私人」與恢復。 |
+| `worker/simplified.js` | 繁簡對照（取自 OpenCC 的 TSCharacters），只用來搜尋。 |
 | `downloadstarry_sync_*` | 帳號、合集、合集裡有哪些影片、每支影片在各平台的結果，以及暫存的下載網址。 |
 
 - 對方新開合集時，下次讀合集（有新影片時，或每週一次）會自動加入，並推播通知擁有者；設定頁顯示 30 天。
@@ -131,7 +134,12 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - TikHub 金鑰或餘額有問題：停 6 小時，或等使用者按「立即檢查」。
   - 單支影片失敗：最多試 3 次。連續 3 支失敗就先停 3 小時，免得一直花查詢費。
 - 短影片：`skipSeconds`（預設 40）以下的不上傳，0 是全部同步。長度取自清單，清單沒有寫的在下載前量；改了設定會立刻重新計算，不必重讀清單。
-- `GET /api/sync/{id}/videos` 提供每支影片與各平台網址，給其他 App（例如行動大學）使用。
+- 影片庫（`/videos`）：每支影片標示已同步、部分同步、未同步、同步中、異常或不同步，並列出各平台的結果；可以搜尋、篩選、分享到 LINE（私人影片和雲端硬碟的不提供）。資料來自 `GET /api/sync/{id}/videos`，其他 App（例如行動大學）也用它。
+- 全部改成私人：`POST /api/sync/{id}/privacy`，`{"action": "hide", "confirm": "全部改成私人"}`、`restore` 或 `stop`。
+  - 只有本人登入網站才能用，API 金鑰會被拒絕；網頁有兩個確認視窗。
+  - 開始後同步會暫停，之後上傳的也是私人。由排程分批處理，YouTube 改一支要 50 點，一天大約 200 支，和上傳共用額度。
+  - 原本的狀態記在每支影片 `done` 的 `was`，恢復時還原。平台不接受的記在 `refused`，不會擋住其他影片。
+  - 乾淨世界的 `content/update` 沒有帶到的欄位會被清空，所以上傳時把整份資料存在 `downloadstarry_gjw_records`，改的時候原樣送回。Odysee 用標籤（`c:private`）控制，資料已經寫進區塊鏈，不能保證完全收回。
 - YouTube 每天最多接受 100 支上傳，所以「每天最多」的上限是 80。
 
 ## 設定

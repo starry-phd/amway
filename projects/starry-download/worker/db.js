@@ -38,6 +38,11 @@ const TABLES = [
   // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,
+  // 把帳號的影片全部改成私人（hide）或恢復（restore）的進度，見 worker/privacy.js；doneAt 是 0 表示還在進行。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_changes (
+    sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,
+  // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
   // TikHub 付費查詢的次數。kind 是用途，空白是只有 TikHub 官方記到的；day 是美國西岸的日期。
   `CREATE TABLE IF NOT EXISTS downloadstarry_tikhub_usage (
     day TEXT NOT NULL, endpoint TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', sourceId TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0,

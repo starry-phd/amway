@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildUploadRequest, inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession} from '../worker/youtubeSession.ts';
+import {buildUploadRequest, changePrivacy, inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession} from '../worker/youtubeSession.ts';
 
 test('uploads are private unless another privacy is chosen',()=>{
   assert.equal(buildUploadRequest({title:'a'}).body.status.privacyStatus,'private');
@@ -74,4 +74,24 @@ test('a video already in the playlist is recognised',async()=>{
   assert.equal(await inPlaylist('tok','PL1','v1',async url=>{assert.match(url,/playlistId=PL1&videoId=v1/);return Response.json({items:[{id:'x'}]});}),true);
   assert.equal(await inPlaylist('tok','PL1','v1',async()=>Response.json({items:[]})),false);
   assert.equal(await inPlaylist('tok','PL1','v1',async()=>new Response('no',{status:500})),false);
+});
+test('changing privacy keeps the other settings, drops a schedule and remembers the old state',async()=>{
+  const sent=[];
+  const items=[{id:'a',status:{privacyStatus:'unlisted',embeddable:false,license:'youtube',selfDeclaredMadeForKids:false,uploadStatus:'processed'}},{id:'b',status:{privacyStatus:'private'}},
+    {id:'c',status:{privacyStatus:'private',publishAt:'2099-01-01T00:00:00Z'}},{id:'other',status:{privacyStatus:'public'}}];
+  const fetcher=async(url,init)=>{if(init.method!=='PUT')return Response.json({items});const body=JSON.parse(init.body);sent.push(body);return body.id==='other'?new Response('{"error":{"errors":[{"reason":"forbidden"}]}}',{status:403}):Response.json({});};
+  const result=await changePrivacy('tok',['a','b','c','other','gone'].map(id=>({id,privacy:'private'})),fetcher);
+  assert.deepEqual(result.changed,{a:'unlisted',b:'private',c:'private'});
+  assert.deepEqual(Object.keys(result.refused),['other','gone']);
+  assert.deepEqual(sent.map(({id})=>id),['a','c','other']); // 本來就是私人的不花額度
+  assert.deepEqual(sent[0].status,{privacyStatus:'private',embeddable:false,license:'youtube',selfDeclaredMadeForKids:false});
+  assert.equal('publishAt' in sent[1].status,false);
+});
+test('changing privacy stops when the quota runs out, and reports what was already done',async()=>{
+  let n=0;
+  const fetcher=async(url,init)=>init.method!=='PUT'?Response.json({items:['a','b','c'].map(id=>({id,status:{privacyStatus:'unlisted'}}))}):++n===2?new Response('{"error":{"errors":[{"reason":"quotaExceeded"}]}}',{status:403}):Response.json({});
+  const result=await changePrivacy('tok',['a','b','c'].map(id=>({id,privacy:'private'})),fetcher);
+  assert.deepEqual([result.changed,result.refused,result.stopped.status],[{a:'unlisted'},{},403]);
+  assert.match(result.stopped.error,/quotaExceeded/);
+  assert.equal(n,2);
 });

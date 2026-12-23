@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { startGoogleLogin, tokenRow, youtubeAccess, youtubeProvider, type Env } from './index';
-import { inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession, type Playlist } from './youtubeSession';
+import { changePrivacy, inPlaylist, insertPlaylist, insertPlaylistItem, listPlaylists, listUploads, setThumbnail, startUploadSession, type Playlist, type PrivacyResult } from './youtubeSession';
 
 /**
  * 只給同一個 Cloudflare 帳號內、綁定了這個 entrypoint 的 Worker 呼叫（繁星捕手 amway-download）。
@@ -61,6 +61,18 @@ export class YouTubeUpload extends WorkerEntrypoint<Env> {
     const accessToken = await youtubeAccess(this.env, channel);
     if (once && await inPlaylist(accessToken, playlistId, videoId)) return { ok: true as const };
     return insertPlaylistItem(accessToken, playlistId, videoId, first);
+  }
+
+  /** 改影片的瀏覽權限；結果見 changePrivacy。 */
+  async setPrivacy({ videos, channel }: { videos: { id: string; privacy: string }[]; channel?: string }): Promise<PrivacyResult> {
+    let accessToken: string;
+    try {
+      accessToken = await youtubeAccess(this.env, channel);
+    } catch (error) {
+      console.error('YouTube authorization unavailable', error);
+      return { changed: {}, refused: {}, stopped: { status: 401, error: 'YouTube 授權已失效，請重新授權' } };
+    }
+    return changePrivacy(accessToken, videos);
   }
 
   async listUploads({ pageToken, channel }: { pageToken?: string; channel?: string } = {}) {

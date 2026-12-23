@@ -1,9 +1,9 @@
 /** 設定頁的「微信自動同步」：加入視頻號帳號、選平台與播放清單、看進度。 */
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
-import {h, icon, size, toast} from './dom.js';
+import {dialog, h, icon, size, toast} from './dom.js';
 
-const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
+export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee', gdrive: 'Google 雲端硬碟'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
 const LISTS = '微信的合集變成播放清單';
 const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
@@ -94,7 +94,34 @@ function state(source) {
   return source.count.waiting ? ['同步中', 'work'] : ['全部同步完成', 'done'];
 }
 
-function sourceCard(source, onremove) {
+const perPlatform = counts => Object.entries(counts).filter(([, total]) => total).map(([name, total]) => `${PLATFORMS[name]} ${total} 支`).join('、');
+const HIDE = '全部改成私人';
+/** YouTube 改一支要 50 點，每天的 10,000 點大約夠改 200 支。 */
+const HIDES_PER_DAY = 200;
+
+/** 影響所有影片的功能：先說明會發生什麼事，再用第二個視窗確認一次。第二個視窗的「取消」放在第一個視窗的「繼續」的位置，連點兩下不會誤按。 */
+function confirmHide(source, run) {
+  const {uploaded, videos} = source.privacy, days = Math.ceil(uploaded.youtube / HIDES_PER_DAY);
+  const cancel = () => h('button', {className: 'btn', type: 'button', onclick: event => event.target.closest('dialog').close()}, '取消');
+  const first = dialog(HIDE,
+    h('ul', {className: 'effects'},
+      h('li', {}, `「${source.name}」同步的影片（${perPlatform(uploaded)}）都會變成只有你看得到。`),
+      h('li', {}, '已經分享出去的連結，別人都會打不開。'),
+      h('li', {}, '同步會先暫停，之後上傳的影片也會是私人。'),
+      days > 1 && h('li', {}, `YouTube 每天大約只能改 ${HIDES_PER_DAY} 支，要 ${days} 天才會全部改完。很急的話，請到 `, h('a', {href: 'https://studio.youtube.com/', target: '_blank', rel: 'noopener'}, 'YouTube 工作室'), ' 全選影片，一次改完。'),
+      uploaded.odysee > 0 && h('li', {}, 'Odysee 每支會用掉一點點 LBC。'),
+      h('li', {}, '改完以後可以恢復成原本的狀態。')),
+    h('div', {className: 'row ends'}, cancel(), h('button', {className: 'btn coral', type: 'button', onclick: () => {
+      first.close();
+      const sure = h('button', {className: 'btn coral', type: 'button', onclick: () => busy(sure, async () => { await run(); second.close(); })}, `確定，${HIDE}`);
+      const back = cancel();
+      const second = dialog('最後確認', h('p', {}, '真的要把 ', h('strong', {}, `${videos} 支影片`), ' 全部改成私人嗎？'), h('div', {className: 'row ends'}, sure, back));
+      back.focus();
+    }}, '繼續')));
+}
+
+/** redraw 用來重畫整張卡片：瀏覽權限改變時，設定裡的選項也要跟著變。 */
+function sourceCard(source, onremove, redraw) {
   const path = `/api/sync/${source.id}`;
   const act = (event, body) => busy(event.currentTarget, async () => update(await api(path, body)));
   const save = settings => api(path, {settings}).then(next => { toast('已儲存'); update(next); }, error => toast(error.message, 'bad'));
@@ -105,11 +132,26 @@ function sourceCard(source, onremove) {
   const plan = h('p');
   const problems = h('div', {className: 'problems'});
   const news = h('div', {className: 'problems'});
-  const caution = h('p', {className: 'warn'}, '影片的版權屬於原帳號。請先確認你有權轉載，否則平台可能下架影片，甚至停用你的頻道。');
   const start = button('開始同步', event => act(event, {action: 'start'}), 'btn sun');
   const pause = button('暫停', event => act(event, {action: 'pause'}));
   const check = button('立即檢查', event => act(event, {action: 'check'}).then(() => toast('幾分鐘內就會開始')));
   const retry = button('', event => act(event, {action: 'retry'}));
+
+  const changeAll = async body => { await api(`${path}/privacy`, body); await redraw(); };
+  const hiding = h('div', {className: 'problems'});
+  const restore = button('恢復原本的瀏覽權限', event => busy(event.currentTarget, async () => { if (confirm('把之前改成私人的影片，恢復成原本的狀態？')) await changeAll({action: 'restore'}); }));
+  const hide = button(HIDE, () => confirmHide(source, () => changeAll({action: 'hide', confirm: HIDE})), 'btn danger');
+  const danger = h('details', {}, h('summary', {}, '危險功能'), h('div', {className: 'sync-settings'}, h('div', {className: 'row'}, hide, restore)));
+  const showPrivacy = ({kind, active, left, refused, restorable, uploaded, pauses}) => {
+    danger.hidden = !Object.values(uploaded).some(Boolean) && !restorable;
+    hide.hidden = active;
+    restore.hidden = active || !restorable;
+    hiding.replaceChildren(...active ? [
+      h('p', {}, h('strong', {}, kind === 'hide' ? '正在改成私人' : '正在恢復瀏覽權限'), `，還剩 ${perPlatform(left) || '最後幾支'}。可以離開這個頁面。`),
+      ...pauses.map(({platform, reason, until}) => h('p', {}, `${PLATFORMS[platform]}：${reason}（${when(until)} 再試）`)),
+      h('div', {className: 'row'}, button('停止', event => busy(event.currentTarget, () => changeAll({action: 'stop'})))),
+    ] : refused ? [h('p', {className: 'bad'}, `有 ${refused} 支影片改不了瀏覽權限，請到平台上手動改。`)] : []);
+  };
 
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, save));
   const prefix = h('input', {type: 'text', maxLength: 60, value: source.settings.prefix, onchange: () => save({prefix: prefix.value}).then(() => { drawn = ''; draw(); })});
@@ -176,11 +218,11 @@ function sourceCard(source, onremove) {
       .filter(Boolean).map(text => h('p', {className: 'bad'}, text)), ...advice(source.settings, source.bytes));
     for (const picker of pickers) picker.update(source.settings);
     for (const node of [prefixField, looseField, listsBox]) node.hidden = !source.settings.lists;
-    caution.hidden = source.status === 'active';
-    start.hidden = source.status === 'active';
+    start.hidden = source.status === 'active' || source.privacy.active;
     start.textContent = source.status === 'paused' ? '繼續同步' : '開始同步';
     pause.hidden = source.status !== 'active';
     check.hidden = source.status !== 'active' && !source.error;
+    showPrivacy(source.privacy);
     retry.hidden = !failed;
     retry.textContent = `重試失敗的 ${failed} 支`;
     recentBox.hidden = !source.recent.length;
@@ -193,8 +235,8 @@ function sourceCard(source, onremove) {
   update(source);
 
   const node = h('article', {className: 'sync'},
-    h('header', {}, h('h3', {}, source.name), badge), numbers, meter, plan, news, problems, caution,
-    h('div', {className: 'row'}, start, pause, check, retry),
+    h('header', {}, h('h3', {}, source.name), badge), numbers, meter, plan, news, hiding, problems,
+    h('div', {className: 'row'}, start, h('a', {className: 'btn', href: `/videos?source=${source.id}`}, '影片庫'), pause, check, retry),
     h('details', {open: source.status === 'new'}, h('summary', {}, '同步設定'),
       h('div', {className: 'sync-settings'},
         targetPicker(source.settings.targets, targets => save({targets})), pickers.map(({node}) => node),
@@ -203,7 +245,7 @@ function sourceCard(source, onremove) {
         h('label', {className: 'field'}, h('span', {}, '舊影片每天最多'), perDay),
         h('label', {className: 'field'}, h('span', {}, '略過幾秒以下的短影片（填 0 就全部同步）'), skip),
         h('label', {className: 'check'}, useLists, LISTS), prefixField, looseField)),
-    listsBox, recentBox,
+    listsBox, recentBox, danger,
     button('移除這個帳號', async () => {
       if (!confirm(`停止同步「${source.name}」並清除進度？已經上傳的影片和播放清單都會保留。`)) return;
       try { await api(path, {}, 'DELETE'); toast('已移除'); onremove(); } catch (error) { toast(error.message, 'bad'); }
@@ -298,7 +340,7 @@ export function syncSection(returned = new URLSearchParams()) {
     adder.hidden = !data.connected;
     if (!data.sources.length) adder.open = true;
     if (shown.map(({id}) => id).join() !== data.sources.map(({id}) => id).join()) {
-      shown = data.sources.map(source => sourceCard(source, load));
+      shown = data.sources.map(source => sourceCard(source, load, async () => { shown = []; await load(); }));
       cards.replaceChildren(...shown.map(({node}) => node));
     } else data.sources.forEach((source, index) => shown[index].update(source));
   };

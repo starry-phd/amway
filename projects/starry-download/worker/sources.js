@@ -2,10 +2,12 @@
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
+import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
 import {ALL, DEFAULTS, included, listTitle, short, tick} from './sync.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
 import {payer} from './usage.js';
+import {linksOf} from './videos.js';
 
 /** 估計雲端硬碟要多少空間：安利 1,906 支影片實際提供的檔案，平均每秒約 150 KB。 */
 const BYTES_PER_SECOND = 150000;
@@ -101,6 +103,7 @@ async function describe(env, row, now = Date.now()) {
     id: row.id, channelId: row.channelId, name: row.name, status: row.status, settings, error: row.error, checkedAt: row.checkedAt, nextAt: row.nextAt,
     news: (state.news || []).filter(({at}) => at > now - 30 * 86400000), indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed, count, bytes: seconds * BYTES_PER_SECOND,
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
+    privacy: await describePrivacy(env, row.id, now),
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: Math.max(0, list.total - list.short), done: list.done, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => {
       const states = Object.entries(JSON.parse(video.done));
@@ -123,31 +126,6 @@ export async function readSources(env, member) {
 
 const answer = async (env, member, id) => json(await describe(env, await owned(env, member, id)));
 export const readSource = answer;
-
-const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : null;
-const linksOf = done => Object.entries(JSON.parse(done)).filter(([, item]) => item.url).map(([platform, item]) => ({platform, url: item.url}));
-
-/** 帳號裡的每一支影片，以及在各平台的網址。給其他 App 顯示影片用。 */
-export async function readVideos(request, env, member, id) {
-  const row = await owned(env, member, id), settings = {...DEFAULTS, ...JSON.parse(row.settings)};
-  const query = new URL(request.url).searchParams, page = within(query.get('page'), 1, 10000, 1), size = 100;
-  const status = query.get('status'), list = query.get('list'), raw = query.get('raw') === '1';
-  if (status && !['waiting', 'working', 'done', 'failed', 'skipped'].includes(status)) throw new HttpError(400, 'status 只能是 waiting、working、done、failed、skipped');
-  const {results} = await withDb(env, db => db.prepare(`
-    SELECT * FROM (
-      SELECT v.videoId, v.title, v.publishedAt, v.duration, v.error, v.done, CASE WHEN v.status = 'done' OR (${included(settings)}) THEN v.status ELSE 'skipped' END AS status,
-        (SELECT json_group_array(m.listId) FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists${raw ? ',\n        (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId) AS raw' : ''}
-      FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1 AND (?2 = '' OR EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
-    ) WHERE ?3 = '' OR status = ?3 ORDER BY publishedAt DESC, videoId DESC LIMIT ?4 OFFSET ?5
-  `).bind(id, list || '', status || '', size + 1, (page - 1) * size).all());
-  return json({
-    videos: results.slice(0, size).map(video => ({
-      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, status: video.status, error: video.error,
-      lists: JSON.parse(video.lists), links: linksOf(video.done), ...(raw && {raw: JSON.parse(video.raw || 'null')}),
-    })),
-    page, more: results.length > size,
-  });
-}
 
 /** 按下按鈕後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
 const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, lease: 60000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
@@ -199,9 +177,17 @@ export async function changeSource(request, env, ctx, member, id) {
     }
   } else if (input.action) {
     if (!Object.hasOwn(ACTIONS, input.action)) throw new HttpError(400, '不支援的操作');
+    if (input.action === 'start') await requireSettled(env, id);
     await db.prepare(`UPDATE downloadstarry_sync_sources SET ${ACTIONS[input.action]} WHERE id = ?`).bind(id).run();
     if (input.action === 'check' && row.status === 'active') kick(env, ctx, id);
   }
+  return answer(env, member, id);
+}
+
+/** 全部改成私人、恢復，或停止。規則見 privacy.js。 */
+export async function changeSourcePrivacy(request, env, ctx, member, id) {
+  await changePrivacy(request, env, member, id);
+  kick(env, ctx, id);
   return answer(env, member, id);
 }
 
@@ -236,6 +222,7 @@ export async function removeSource(env, member, id) {
   await owned(env, member, id);
   await withDb(env, db => db.batch([
     ...['videos', 'members', 'lists', 'links', 'raw'].map(name => db.prepare(`DELETE FROM downloadstarry_sync_${name} WHERE sourceId = ?`).bind(id)),
+    db.prepare('DELETE FROM downloadstarry_sync_changes WHERE sourceId = ?').bind(id),
     db.prepare('DELETE FROM downloadstarry_sync_sources WHERE id = ?').bind(id),
   ]));
   return json({ok: true});

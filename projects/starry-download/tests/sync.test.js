@@ -20,7 +20,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 function world() {
   const w = {
     videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], odysee: []}, filed: [], rpc: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
-    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(),
+    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], quota: 0,
   };
   w.add = (number, lists = [], more = {}) => {
     const video = {number, id: idOf(number), title: `影片${number}`, time: at(number), ...more};
@@ -110,13 +110,26 @@ function world() {
       createPlaylist: async ({title, privacy, channel}) => { const playlist = {id: `PL${++made}`, title, privacy, ...(channel && {channel})}; w.playlists.push(playlist); return {ok: true, playlist}; },
       addToPlaylist: async item => { if (w.refuse.items) return {ok: false, ...w.refuse.items}; w.items.push(item); return {ok: true}; },
       setThumbnail: async () => ({ok: true}),
+      // 真實情況：額度用完時，前面改好的照樣算數。
+      setPrivacy: async ({channel, videos}) => {
+        const result = {changed: {}, refused: {}};
+        for (const {id, privacy} of videos) {
+          if (w.refuse.privacy && w.quota-- <= 0) return {...result, stopped: w.refuse.privacy};
+          if (w.gone?.includes(id)) { result.refused[id] = '找不到'; continue; }
+          result.changed[id] = w.privacy[id] ?? 'unlisted';
+          w.privacy[id] = privacy;
+          w.changes.push([channel, id, privacy]);
+        }
+        return result;
+      },
     },
     PLATFORMS: {
+      setGjwPrivacy: async ({id, record, privacy}) => { w.changes.push(['gjw', id, privacy, record.title]); return w.refuse.gjwPrivacy ? {ok: false, ...w.refuse.gjwPrivacy} : {ok: true}; },
       status: async () => ({...Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, channel: 'main', ...(name === 'gjw' && {playlists: !w.noLists})}])), gdrive: await w.env.PLATFORMS.driveStatus()}),
       ...w.drive.platform, driveStatus: async () => ({...await w.drive.platform.driveStatus(), connected: w.connected.includes('gdrive')}),
       odyseeTarget: async () => ({token: 'OD', channelId: 'main'}), odyseeChannels: async () => ({channel: 'main', channels: [{id: 'main', name: '杜杜龍'}, {id: 'wechat', name: '微信專用'}]}),
       tikhubKey: async () => w.key, saveTikhub: async ({key}) => { w.key = key; }, removeTikhub: async () => { w.key = ''; },
-      createGjw: async video => w.refuse.gjw ? {ok: false, ...w.refuse.gjw} : {ok: true, contentId: `gj${w.uploads.gjw.push(video)}`, channelId: 'ch', uploadId: 'u'},
+      createGjw: async video => w.refuse.gjw ? {ok: false, ...w.refuse.gjw} : {ok: true, contentId: `gj${w.uploads.gjw.push(video)}`, channelId: 'ch', uploadId: 'u', record: {title: video.title, visibility: video.privacy, poster_url: 'p'}},
       gjwToken: async () => 'up', finishGjw: async () => ({ok: true}),
       addGjwPlaylist: async item => { if (w.refuse.filing) return {ok: false}; w.filed.push([item.contentId, item.playlist.title, item.playlist.privacy]); return {ok: true}; },
     },
@@ -144,6 +157,8 @@ function world() {
       const {method, params} = JSON.parse(init.body);
       if (url.pathname.endsWith('/asynqueries/')) { w.uploads.odysee.push(params); return Response.json({payload: {query_id: 'q1'}}); }
       w.rpc.push([method, params.channel_id]);
+      if (method === 'stream_list') return Response.json({result: {items: params.claim_id.filter(id => w.uploads.odysee[id.slice(2) - 1]).map(id => ({claim_id: id, value: {tags: w.uploads.odysee[id.slice(2) - 1].tags}}))}});
+      if (method === 'stream_update') { w.uploads.odysee[params.claim_id.slice(2) - 1].tags = params.tags; w.changes.push(['odysee', params.claim_id, params.tags, params.clear_tags]); }
       return Response.json({result: {signature: 's', signing_ts: '1', items: []}});
     }
     if (['vodapi.cloudokyo.cloud', 'uploads-v4.test'].includes(url.hostname)) {
@@ -869,7 +884,8 @@ test('another app can read every video and where it was uploaded, with an API ke
   const all = await call(`/api/sync/${id}/videos`);
   assert.deepEqual([all.code, all.origin, all.page, all.more], [200, '*', 1, false]);
   assert.deepEqual(all.videos.map(({id: video, status, duration}) => [video, status, duration]), [[idOf(3), 'done', 200], [idOf(2), 'skipped', 5], [idOf(1), 'done', 90]]);
-  assert.deepEqual(all.videos[0], {id: idOf(3), title: '《影片3》', publishedAt: '2026-08-04T07:00:01+08:00', duration: 200, status: 'done', error: '', lists: [w.collections[0].id], links: [{platform: 'youtube', url: 'https://youtu.be/yt1'}]});
+  assert.deepEqual(all.videos[0], {id: idOf(3), title: '《影片3》', publishedAt: '2026-08-04T07:00:01+08:00', duration: 200, state: 'synced', status: 'done', error: '',
+    platforms: {youtube: {state: 'done', url: 'https://youtu.be/yt1', privacy: 'unlisted'}}, lists: [w.collections[0].id], links: [{platform: 'youtube', url: 'https://youtu.be/yt1'}]});
   assert.deepEqual((await call(`/api/sync/${id}/videos?status=skipped`)).videos.map(({id: video}) => video), [idOf(2)]);
   assert.equal((await call(`/api/sync/${id}/videos?list=${w.collections[0].id}`)).videos.length, 2);
   assert.equal((await call(`/api/sync/${id}/videos?page=2`)).videos.length, 0);
@@ -880,6 +896,9 @@ test('another app can read every video and where it was uploaded, with an API ke
   assert.equal(all.videos[0].raw, undefined);
   assert.equal((await call(`/api/sync/${id}/videos?status=x`)).code, 400);
   assert.equal((await call(`/api/sync/${id}`)).name, '安利');
+  // 全部改成私人只有本人登入能做，金鑰不行。
+  const hide = await handle(new Request(`https://download.starry.phd/api/sync/${id}/privacy`, {method: 'POST', headers: {Authorization: `Bearer ${key}`}, body: JSON.stringify({action: 'hide', confirm: '全部改成私人'})}), w.env, {waitUntil: () => {}});
+  assert.deepEqual([hide.status, w.changes], [403, []]);
   assert.equal((await call(`/api/sync/${id}/videos`, {})).code, 401);
   assert.equal((await call('/api/sync/00000000-0000-0000-0000-000000000000/videos')).code, 404);
 });
@@ -928,4 +947,110 @@ test('helpers', () => {
   assert.equal(publishedIn('a\n原發布時間：2026-08-13 07:00:01\n'), Date.parse('2026-08-12T23:00:01Z') / 1000);
   assert.equal(new Date(nextQuotaReset(Date.parse('2026-12-23T06:00:00Z'))).toISOString(), '2026-12-23T08:05:00.000Z');
   assert.equal(new Date(nextQuotaReset(Date.parse('2026-07-01T08:00:00Z'))).toISOString(), '2026-07-02T07:05:00.000Z');
+});
+
+const videosOf = async (id, query = '') => w.api('GET', `/api/sync/${id}/videos${query}`);
+
+test('every video shows at a glance whether it is synced, and can be searched in either script', async () => {
+  w.collection('健康说');
+  w.add(1, ['健康说'], {title: '纽崔莱 农场'}); w.add(2, ['健康说'], {title: '雅芝 护肤'}); w.add(3, [], {title: '农场第三天'}); w.add(4, [], {title: '短的', seconds: 9}); w.add(5, [], {title: '还没传'});
+  w.channel = [{id: 'mine3', title: 'x', description: `原發布時間：${stamp(at(3))}`}];
+  w.connected = ['youtube', 'gjw'];
+  const id = await add({targets: ['youtube', 'gjw'], order: 'old', perDay: 2});
+  let all = await videosOf(id);
+  assert.deepEqual(all.counts, {all: 5, synced: 0, partial: 1, waiting: 3, working: 0, failed: 0, excluded: 1});
+  const states = data => Object.fromEntries(data.videos.map(video => [video.title.replace(/[《》]|#健康/g, ''), video.state]));
+  assert.deepEqual(states(all), {还没传: 'waiting', 短的: 'excluded', 农场第三天: 'partial', '雅芝 护肤': 'waiting', '纽崔莱 农场': 'waiting'});
+  assert.deepEqual(all.videos[2].platforms, {youtube: {state: 'done', url: 'https://youtu.be/mine3'}, gjw: {state: 'waiting'}});
+  assert.deepEqual(all.videos[1].platforms, {}); // 不同步的影片沒有「還沒傳」
+
+  w.refuse.gjw = {error: '不接受這支影片'};
+  await start(id);
+  await w.tick();
+  all = await videosOf(id);
+  const first = all.videos.find(video => /纽崔莱/.test(video.title));
+  assert.deepEqual([first.state, first.platforms.youtube.state, first.platforms.youtube.privacy, first.platforms.gjw.state], ['partial', 'done', 'unlisted', 'failed']);
+  assert.match(first.platforms.gjw.error, /不接受/);
+
+  // 繁體、簡體、多個字詞、大小寫都找得到；數字跟著搜尋結果。
+  for (const words of ['紐崔萊', '纽崔莱', '農場 紐崔萊', '  農場，纽崔莱！ ']) assert.deepEqual((await videosOf(id, `?q=${encodeURIComponent(words)}`)).videos.map(video => video.id), [idOf(1)], words);
+  const farm = await videosOf(id, `?q=${encodeURIComponent('農場')}&state=partial`);
+  assert.deepEqual([farm.counts.all, farm.counts.partial, farm.videos.length], [2, 2, 2]);
+  assert.equal((await videosOf(id, `?q=${encodeURIComponent('沒有這個')}`)).counts.all, 0);
+  assert.equal((await videosOf(id, `?q=${encodeURIComponent("' OR 1=1 --")}`)).counts.all, 0);
+  assert.equal((await videosOf(id, `?q=${encodeURIComponent('農場')}&list=${w.collections[0].id}`)).counts.all, 1);
+  assert.equal((await videosOf(id, '?state=excluded')).videos[0].status, 'skipped');
+  assert.equal((await videosOf(id, '?state=x')).code, 400);
+});
+
+const CONFIRM = '全部改成私人';
+const privacy = (id, body) => w.api('POST', `/api/sync/${id}/privacy`, body);
+
+test('everything can be made private and restored, only after a confirmation', async () => {
+  w.connected = ['youtube', 'gjw', 'odysee', 'gdrive'];
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'gjw', 'odysee', 'gdrive'], odyseeChannel: 'wechat'});
+  assert.equal((await privacy(id, {action: 'hide', confirm: CONFIRM})).code, 400); // 還沒有上傳過
+  await start(id);
+  await w.tick();
+  w.privacy.yt1 = 'public'; // 使用者自己在 YouTube 改過
+  for (const body of [{action: 'hide'}, {action: 'hide', confirm: 'yes'}, {action: 'x', confirm: CONFIRM}, {action: 'restore'}]) assert.equal((await privacy(id, body)).code, 400);
+  assert.equal(w.changes.length, 0);
+
+  let source = await privacy(id, {action: 'hide', confirm: CONFIRM});
+  assert.deepEqual([source.status, source.settings.privacy], ['paused', 'private']);
+  source = await read();
+  assert.deepEqual([source.privacy.kind, source.privacy.active, source.privacy.refused, source.privacy.restorable, source.privacy.videos], ['hide', false, 0, 9, 3]);
+  assert.deepEqual(w.privacy, {yt1: 'private', yt2: 'private', yt3: 'private'});
+  assert.deepEqual(w.changes.filter(([name]) => name === 'gjw').map(([, , to, title]) => [to, title]).sort(), [1, 2, 3].map(number => ['private', `《影片${number}》`]));
+  assert.ok(w.uploads.odysee.every(({tags}) => tags.includes('c:private') && !tags.includes('c:unlisted')));
+  assert.ok((await videosOf(id)).videos.every(({platforms}) => Object.values(platforms).every(item => item.privacy === 'private')));
+
+  source = await privacy(id, {action: 'restore'});
+  assert.deepEqual([source.settings.privacy, (await read()).privacy.restorable], ['unlisted', 0]);
+  assert.deepEqual(w.privacy, {yt1: 'unlisted', yt2: 'unlisted', yt3: 'unlisted', ...{yt1: 'public'}}); // 原本公開的回到公開
+  assert.ok(w.uploads.odysee.every(({tags}) => !tags.includes('c:private') && tags.includes('c:unlisted')));
+  assert.equal((await start(id)).status, 'active');
+});
+
+test('making everything private goes on by itself after the daily quota, and blocks the sync meanwhile', async () => {
+  for (let number = 1; number <= 5; number++) w.add(number);
+  const id = await add();
+  await start(id);
+  await w.tick();
+  Object.assign(w, {quota: 2, gone: ['yt1']});
+  w.refuse.privacy = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  let {privacy: state} = await privacy(id, {action: 'hide', confirm: CONFIRM}).then(read);
+  assert.deepEqual([state.active, state.left.youtube, state.pauses[0].platform], [true, 3, 'youtube']);
+  assert.ok(state.pauses[0].until <= nextQuotaReset() + 1000);
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'start'})).code, 409);
+  const count = w.changes.length;
+  await w.tick();
+  assert.equal(w.changes.length, count); // 額度還沒恢復，不一直試
+
+  delete w.refuse.privacy;
+  await w.rows("UPDATE downloadstarry_sync_changes SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.tick();
+  ({privacy: state} = await read());
+  assert.deepEqual([state.active, state.refused, state.restorable], [false, 1, 4]); // 找不到的那支只提醒
+  assert.equal(new Set(w.changes.map(([, video]) => video)).size, 4);
+
+  // 改到一半停止：已經改好的留著，之後還能恢復。
+  Object.assign(w, {quota: 1}); w.refuse.privacy = {status: 500, error: 'x'};
+  await privacy(id, {action: 'restore'});
+  assert.equal((await privacy(id, {action: 'stop'})).privacy.active, false);
+  delete w.refuse.privacy;
+  await privacy(id, {action: 'restore'});
+  assert.equal((await read()).privacy.restorable, 0);
+});
+
+test('videos stay reachable on the channel they were sent to', async () => {
+  w.channels.push({id: 'UC0123456789abcdefghijkl', name: '微信專用'});
+  w.add(1);
+  const id = await add({youtubeChannel: 'UC0123456789abcdefghijkl'});
+  await start(id);
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {settings: {youtubeChannel: ''}});
+  await privacy(id, {action: 'hide', confirm: CONFIRM});
+  assert.deepEqual(w.changes, [['UC0123456789abcdefghijkl', 'yt1', 'private']]);
 });

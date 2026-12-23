@@ -4,7 +4,7 @@ import { addToPlaylist, canUsePlaylists, MissingScope, type Playlist } from './g
 import { DriveDisabled, driveAccount, enableUrl } from './googleDrive';
 import { approved, authorizeUrl } from './gjwLogin';
 import { SITE } from './googleLogin';
-import { createGjwVideo, decrypt, driveAccess, finishGjwVideo, gjwAccess, gjwApp, gjwUploadToken, startGoogleLogin, tokenRow, upsertToken, type Env } from './index';
+import { createGjwVideo, decrypt, driveAccess, finishGjwVideo, gjwAccess, gjwApp, gjwUploadToken, startGoogleLogin, tokenRow, updateGjwPrivacy, upsertToken, type Env } from './index';
 import { channels, NotSignedIn } from './odysee';
 
 const YEAR = 365 * 86400;
@@ -67,6 +67,16 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
   }
 
   async gjwToken() { return gjwUploadToken(this.env); }
+
+  /** record 是 createGjw 回傳的完整資料。 */
+  async setGjwPrivacy({ id, record, privacy }: { id: string; record: Record<string, unknown>; privacy: string }) {
+    try {
+      return await updateGjwPrivacy(this.env, id, record, privacy);
+    } catch (error) {
+      console.error('Gan Jing World privacy not changed', error);
+      return { ok: false as const, status: 401, error: '乾淨世界授權已失效，請重新連接' };
+    }
+  }
 
   async finishGjw({ tusUrl }: { tusUrl: string }) { return finishGjwVideo(this.env, tusUrl); }
 

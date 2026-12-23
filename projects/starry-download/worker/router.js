@@ -13,8 +13,9 @@ import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
-import {addSource, changeLists, changeSource, readKey, readSource, readSources, readVideos, removeKey, removeSource, saveKey} from './sources.js';
+import {addSource, changeLists, changeSource, changeSourcePrivacy, readKey, readSource, readSources, removeKey, removeSource, saveKey} from './sources.js';
 import {readUsage} from './usage.js';
+import {readVideos} from './videos.js';
 import {changeYoutubeChannels, createPlaylist, removeYoutubeChannel, uploadToYouTube, youtubeChannels, youtubeStatus} from './youtube.js';
 
 async function session(request, env) {
@@ -72,12 +73,14 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|privacy))?$/) || [];
   const action = sourceId && {
     'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env),
     'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'DELETE ': removeSource.bind(null, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);
+  // 影響所有影片，所以要本人登入，API 金鑰不能用。
+  if (part === 'privacy' && request.method === 'POST') return changeSourcePrivacy(request, env, ctx, await requireOwnerLogin(request, env), sourceId);
 
   const target = path.match(/^\/api\/publish\/([a-z]+)$/)?.[1];
   if (target && request.method === 'POST' && isPlatform(target)) {

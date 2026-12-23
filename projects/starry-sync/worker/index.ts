@@ -92,7 +92,7 @@ export async function gjwUploadToken(env:Env){const access=await gjwAccess(env);
 
 type Failure={ok:false;status:number;error:string};
 /** 建立乾淨世界的影片資料。規格：https://www.ganjingworld.com/developers/docs/api 。影片不帶 mode 時，轉檔後依 visibility 發布；其餘一律存成私人草稿。 */
-export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:string;channelId:string;uploadId:string}|Failure>{
+export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:string;channelId:string;uploadId:string;record:Record<string,unknown>}|Failure>{
   const access=await gjwAccess(env),visibility=!b.publishAt&&['public','unlisted'].includes(b.privacy)?b.privacy:'private';
   const headers={Authorization:access,'content-type':'application/json'};
   const body:any={type:'Video',title:b.title,description:b.description||'',category_id:b.gjwCategory,lang:b.language||'zh-TW',visibility,poster_url:b.posterUrl,poster_hd_url:b.posterHdUrl,made_for_kids:!!b.madeForKids,user_made_for_kids:!!b.madeForKids,auto_caption_flag:true};
@@ -106,7 +106,18 @@ export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:s
   const ir=await fetch('https://api.ganjingworld.com/v1/media/upload/id',{method:'POST',headers,body:JSON.stringify({content_id:contentId,upload_id:uploadId,type:'TUS'})});
   if(!ir.ok)return {ok:false,status:ir.status,error:'Gan Jing World 註冊 upload id 失敗'};
   const row:any=await tokenRow(env,'gjw');
-  return {ok:true,contentId,channelId:String(row?.channel_id||''),uploadId};
+  return {ok:true,contentId,channelId:String(row?.channel_id||''),uploadId,record:body};
+}
+/** 改影片的瀏覽權限。乾淨世界會把沒送的欄位恢復成預設值，所以要送回建立時的完整資料（record）。 */
+export async function updateGjwPrivacy(env:Env,id:string,record:Record<string,unknown>,privacy:string):Promise<{ok:true}|Failure>{
+  const {mode,...rest}=record;
+  // 建立時就是私人的影片存成草稿，要改成看得到就得發布。
+  const body={...rest,id,visibility:privacy,...(mode==='draft'&&{mode:privacy==='private'?'draft':'ready'})};
+  const r=await fetch('https://api.ganjingworld.com/v1/content/update',{method:'POST',headers:{Authorization:await gjwAccess(env),'content-type':'application/json'},body:JSON.stringify(body)});
+  const d:any=await r.json().catch(()=>({}));
+  const code=Number(d?.result?.result_code??0);
+  // 播放清單的 API 會把錯誤放在 HTTP 200 裡，這裡一樣要看。
+  return r.ok&&[0,200,201000].includes(code)?{ok:true}:{ok:false,status:r.status,error:String(d?.message||d?.result?.message||'Gan Jing World 更新失敗')};
 }
 export async function finishGjwVideo(env:Env,tusUrl:string):Promise<{ok:true;videoId:string}|Failure>{
   const r=await fetch(tusUrl,{headers:{Authorization:`Bearer ${await gjwUploadToken(env)}`,Accept:'application/json'}});

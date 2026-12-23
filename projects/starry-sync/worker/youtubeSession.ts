@@ -115,3 +115,43 @@ export async function listUploads(accessToken: string, channelId: string, pageTo
     next: String(data.nextPageToken || ''),
   };
 }
+
+export type PrivacyResult = { changed: Record<string, string>; refused: Record<string, string>; stopped?: { status: number; error: string } };
+
+/**
+ * 改影片的瀏覽權限，一次最多 50 支，每支約 50 點額度。changed 是每支影片原本的狀態，之後才能恢復。
+ * 額度用完或授權有問題時停在那一支（stopped），已經改好的照樣回報；其餘的拒絕只影響那一支（refused）。
+ */
+export async function changePrivacy(accessToken: string, videos: { id: string; privacy: string }[], fetcher: typeof fetch = fetch): Promise<PrivacyResult> {
+  const result: PrivacyResult = { changed: {}, refused: {} };
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const query = new URLSearchParams({ part: 'status', id: videos.map(({ id }) => id).join(','), maxResults: '50' });
+  const r = await fetcher(`https://www.googleapis.com/youtube/v3/videos?${query}`, { headers });
+  if (!r.ok) return { ...result, stopped: { status: r.status, error: (await r.text()).slice(0, 500) } };
+  const found = new Map<string, any>(((await r.json() as any).items || []).map((item: any) => [String(item.id), item.status || {}]));
+  for (const { id, privacy } of videos) {
+    const status = found.get(id);
+    if (!status) {
+      result.refused[id] = '在 YouTube 找不到這支影片，可能已經刪除';
+      continue;
+    }
+    // 還有預約公開時間的影片也要改：時間一到它就會自己公開。
+    if (status.privacyStatus !== privacy || status.publishAt) {
+      // 這個 API 會把沒送的欄位恢復成預設值，所以其他設定要原樣送回。
+      const { embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia } = status;
+      const update = await fetcher('https://www.googleapis.com/youtube/v3/videos?part=status', {
+        method: 'PUT', headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ id, status: { privacyStatus: privacy, embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia } }),
+      });
+      if (!update.ok) {
+        const error = (await update.text()).slice(0, 500);
+        if ([401, 429].includes(update.status) || update.status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(error)) return { ...result, stopped: { status: update.status, error } };
+        result.refused[id] = update.status === 403 ? '這支影片不屬於這個 YouTube 頻道' : `YouTube 不接受（${update.status}）`;
+        continue;
+      }
+      await update.body?.cancel();
+    }
+    result.changed[id] = String(status.privacyStatus || privacy);
+  }
+  return result;
+}
