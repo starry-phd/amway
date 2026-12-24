@@ -21,13 +21,11 @@
 .chooser-dots { position: relative; flex: none; display: flex; justify-content: center; gap: .55rem; padding-block: .3rem; }
 .chooser-dots i { width: .6rem; height: .6rem; border-radius: 99px; background: rgb(255 255 255 / .35); transition: width .3s, background .3s; }
 .chooser-dots .chooser-dot-on { width: 1.7rem; background: #fff; }
-/* 寬螢幕放得下全部：並排置中，每一張都是主角 */
-.chooser-fits .chooser-row { --w: min(62cqh, 23rem, (100cqw - 4rem - 2 * var(--gap)) / 3); justify-content: center; width: 100%; padding-inline: 0; transform: none; cursor: auto; }
-.chooser-fits .chooser-card { opacity: 1; transform: none; border-color: rgb(255 255 255 / .22); }
-.chooser-fits .chooser-card:hover { transform: translateY(-6px); border-color: rgb(255 255 255 / .7); }
 @keyframes chooser-in { from { opacity: 0; transform: translateX(70px) scale(.85) } }
 
-/* 設定頁：手機一排兩張，單數的最後一張橫著放，不會落單 */
+/* 設定頁：捲到才畫，預覽圖的動畫不會全部一起跑 */
+.skin-option { content-visibility: auto; contain-intrinsic-size: auto 22rem; }
+/* 手機一排兩張，單數的最後一張橫著放，不會落單 */
 @media (max-width: 639.9px) {
   .skin-option:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
 }

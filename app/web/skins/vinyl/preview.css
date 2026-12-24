@@ -1,0 +1,6 @@
+.vip { position: absolute; inset: 0; overflow: hidden; background: #6b3b1a; }
+.vip > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vip-turn { transform-origin: 146px 168px; animation: vip-turn 3s linear infinite; }
+.vip-arm { transform-origin: 258px 72px; animation: vip-arm 7s ease-in-out infinite alternate; }
+@keyframes vip-turn { to { transform: rotate(360deg) } }
+@keyframes vip-arm { from { transform: rotate(0) } to { transform: rotate(9deg) } }

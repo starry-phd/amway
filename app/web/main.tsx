@@ -4,7 +4,7 @@ import { App } from './App';
 import { warmUp } from './core/query';
 import { applyTheme } from './core/theme';
 import { watchUpdates } from './features/about/update';
-import { mountInstallBanner } from './install/banner';
+import { watchInstall } from './install/state';
 import { startSkin } from './skins/runtime';
 
 applyTheme();
@@ -15,6 +15,6 @@ globalThis.indexedDB?.deleteDatabase('echo-offline');
 // 介面還沒下載好就先不畫，才不會先閃一下別的樣子；網路太慢最多等三秒，之後到了再換上
 const root = createRoot(document.getElementById('app')!);
 void Promise.race([startSkin(), new Promise(resolve => { setTimeout(resolve, 3000); })]).then(() => root.render(<App />));
-mountInstallBanner();
+watchInstall();
 watchUpdates();
 if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js'); });

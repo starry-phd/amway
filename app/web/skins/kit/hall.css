@@ -1,0 +1,25 @@
+/* 獎章館的骨架，擺設和材質由各款決定。 */
+.hall { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + .6rem); border: 0; overflow: hidden; color: var(--ink); background: var(--page); }
+.hall[open] { display: flex; flex-direction: column; animation: fade .3s both; }
+.hall-stage { container-type: size; position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: clip; perspective: 1100px; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.hall-pull { position: relative; width: min(72cqw, 78cqh, 26rem); aspect-ratio: 1; transform-style: preserve-3d; transform: translateX(calc(var(--drag, 0px) * .6)) rotateY(calc(var(--drag, 0px) / 1px * .16deg)); transition: transform .3s cubic-bezier(.2, 1.2, .4, 1); }
+[data-drag] > .hall-pull { transition: none; }
+.hall-medal { position: relative; width: 100%; height: 100%; display: grid; grid-template: 100% / 100%; place-items: center; animation: hall-in .6s cubic-bezier(.2, 1.1, .3, 1) both; }
+.hall-medal > img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 14px 16px rgb(0 0 0 / .4)); }
+.hall-halo { position: absolute; inset: -22%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 62%, transparent), color-mix(in oklab, var(--gem2) 28%, transparent) 58%, transparent); }
+@keyframes hall-in { from { opacity: 0; transform: translateX(calc(var(--side) * 70%)) rotateY(calc(var(--side) * -90deg)) scale(.7) } }
+.hall-name { margin-top: .4rem; padding-inline: 1rem; text-align: center; font-size: clamp(1.6rem, 5dvh, 2.4rem); line-height: 1.25; outline: none; animation: show-up .4s .15s both; }
+.hall-text { display: grid; gap: .5rem; min-height: 6.6rem; align-content: start; padding: .3rem 1.2rem; text-align: center; font-size: 1.05rem; }
+.hall-people { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; max-height: 6rem; overflow-y: auto; }
+.hall-person { min-height: 2.6rem; padding-inline: 1rem; border-radius: 99px; font-weight: 600; background: var(--tint); color: var(--brand-ink); }
+.hall-strip { display: flex; gap: .4rem; padding: .4rem 1rem .6rem; overflow-x: auto; scrollbar-width: none; }
+.hall-pin { flex: none; width: 3.5rem; height: 3.5rem; padding: .35rem; border-radius: .9rem; opacity: .6; filter: grayscale(.7); transition: opacity .25s, scale .25s cubic-bezier(.2, 1.6, .4, 1), filter .25s; }
+.hall-pin img { width: 100%; height: 100%; object-fit: contain; }
+.hall-pin[aria-pressed=true] { opacity: 1; scale: 1.14; filter: none; }
+.hall-arrow { position: absolute; top: 50%; z-index: 2; display: none; place-items: center; width: 3.2rem; height: 3.2rem; margin-top: -1.6rem; border-radius: 50%; color: #fff; background: rgb(0 0 0 / .4); }
+@media (pointer: fine) { .hall-arrow { display: grid; } }
+.hall-close { position: absolute; right: .8rem; top: calc(env(safe-area-inset-top) + .8rem); display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; color: #fff; background: rgb(0 0 0 / .45); }
+.hall-badge { position: relative; isolation: isolate; display: inline-block; flex-shrink: 0; }
+.hall-badge img { width: 100%; height: 100%; object-fit: contain; }
+.hall-badge-big img { scale: 1.2; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .4)); }
+.hall-badge-big { margin-inline: .35rem; }

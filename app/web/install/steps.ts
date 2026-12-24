@@ -1,65 +1,13 @@
 import './install.css';
 import { illustration, iosSteps } from './illustrations';
-import { canSuggestInstall, installNow, isIos, isIpad, markInstalled, onInstallChange, watchInstall } from './state';
+import { installNow, isIos, isIpad, markInstalled } from './state';
 
-/**
- * 上方浮動「安裝」橫幅：手機、平板還沒安裝時，每換一頁從上方滑下來，10 秒自動收起，換頁再出現，直到安裝為止。
- * 可以往上、左、右滑掉（只收起這一頁）。整條都能按：Android 直接跳系統安裝視窗，iPhone／iPad 顯示圖解步驟。
- */
 const NAME = '繁星回聲';
-const SHOW_MS = 10_000;
 
 function element(html: string) {
   const box = document.createElement('div');
   box.innerHTML = html;
   return box.firstElementChild as HTMLElement;
-}
-
-export function mountInstallBanner(): void {
-  watchInstall();
-  const banner = element(`<button type="button" class="install-banner" aria-label="安裝${NAME}"><img src="/icon-192.png" alt="" width="52" height="52"><span><b>安裝${NAME}</b><small></small></span><strong>安裝</strong></button>`);
-  banner.querySelector('small')!.textContent = location.host;
-  let timer = 0, swiped = false, start: { x: number; y: number } | null = null;
-  const hide = () => { clearTimeout(timer); banner.classList.remove('shown'); banner.style.transform = ''; };
-  const show = () => {
-    if (!canSuggestInstall()) return hide();
-    if (!banner.isConnected) document.body.append(banner);
-    clearTimeout(timer);
-    requestAnimationFrame(() => requestAnimationFrame(() => banner.classList.add('shown')));
-    timer = window.setTimeout(hide, SHOW_MS);
-  };
-
-  banner.addEventListener('pointerdown', event => { start = { x: event.clientX, y: event.clientY }; swiped = false; });
-  banner.addEventListener('pointermove', event => {
-    if (!start) return;
-    const x = event.clientX - start.x, y = event.clientY - start.y;
-    if (!swiped && Math.abs(x) < 8 && Math.abs(y) < 8) return;
-    if (!swiped) { swiped = true; banner.setPointerCapture(event.pointerId); banner.classList.add('dragging'); }
-    banner.style.transform = `translate(${x}px, ${Math.min(0, y)}px)`;
-  });
-  const release = (event: PointerEvent) => {
-    if (!start) return;
-    const x = event.clientX - start.x, y = event.clientY - start.y;
-    start = null;
-    banner.classList.remove('dragging');
-    if (swiped && (y < -40 || Math.abs(x) > 70)) hide(); else banner.style.transform = '';
-  };
-  banner.addEventListener('pointerup', release);
-  banner.addEventListener('pointercancel', release);
-  banner.addEventListener('click', async () => {
-    if (swiped) { swiped = false; return; }
-    hide();
-    await install();
-  });
-
-  // 換頁就再出現一次
-  let path = location.pathname;
-  const moved = () => { if (location.pathname !== path) { path = location.pathname; show(); } };
-  const push = history.pushState;
-  history.pushState = function (...args) { push.apply(this, args); moved(); };
-  addEventListener('popstate', moved);
-  onInstallChange(show);
-  show();
 }
 
 /** 按「安裝」：先試一鍵安裝，不行就顯示圖解。選單裡的安裝按鈕也用這個。 */

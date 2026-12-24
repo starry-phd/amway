@@ -4,7 +4,7 @@ import { Link, useLocation } from 'wouter';
 import { to } from '../core/links';
 import { askLogin, logout } from '../core/login';
 import { useMe } from '../core/query';
-import { install } from '../install/banner';
+import { install } from '../install/steps';
 import { SKINS } from '../skins/registry';
 import { skin } from '../skins/runtime';
 import { Avatar, Batteries, Button, Sheet } from '../ui';

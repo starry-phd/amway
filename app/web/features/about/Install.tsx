@@ -1,6 +1,6 @@
 import { CircleCheck, Compass, Download, EllipsisVertical, MonitorDown, SquarePlus, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { install } from '../../install/banner';
+import { install } from '../../install/steps';
 import { illustration, iosSteps } from '../../install/illustrations';
 import { isIos, isIpad, isStandalone } from '../../install/state';
 import { Button, Card, Page, Tabs } from '../../ui';

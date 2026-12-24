@@ -1,0 +1,14 @@
+/* 頒獎台的骨架：名次愈前面愈高，材質由各款決定。 */
+.stand { display: grid; grid-template-columns: 1fr 1.16fr 1fr; align-items: end; gap: .3rem; max-width: 33rem; margin: 1.2rem auto 1.7rem; }
+.stand-one { position: relative; display: grid; justify-items: center; min-width: 0; text-align: center; animation: stand-up .7s var(--wait) cubic-bezier(.2, 1.2, .3, 1) both; }
+.stand-1 { z-index: 1; }
+.stand-face { position: relative; width: 5.2rem; height: 5.2rem; margin-bottom: .5rem; }
+.stand-1 .stand-face { width: 6.6rem; height: 6.6rem; }
+.stand-photo { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; }
+.stand-photo > * { width: 100% !important; height: 100% !important; }
+.stand-name { max-width: 100%; padding-inline: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.12rem; }
+.stand-value { color: var(--muted); font-size: .92rem; }
+.stand-block { position: relative; display: grid; place-items: center; width: 100%; height: 4.4rem; margin-top: .4rem; }
+.stand-1 .stand-block { height: 7.4rem; }
+.stand-2 .stand-block { height: 5.6rem; }
+@keyframes stand-up { from { opacity: 0; transform: translateY(5rem) } }

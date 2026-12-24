@@ -1,0 +1,117 @@
+/* 放天燈 */
+.pa-summon { --show-bg: #16143c; --show-ask: radial-gradient(90% 70% at 50% 40%, rgb(52 28 92 / .78), rgb(18 12 46 / .94)); }
+.pa-summon .show-ask-art { width: 8rem; height: 9.6rem; margin: 0 auto -.6rem; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-bob 4s ease-in-out infinite alternate; }
+.pa-summon .show-ask h1, .pa-summon .show-answer h1 { font-family: "Echo Cactus", "Songti TC", serif; font-weight: 400; -webkit-text-stroke: .024em currentColor; }
+.pa-wide { --cream: 15.5rem; position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#142a56, #2f6088 50%, #e59a76); }
+.pa-wide > span, .pa-wide > i { pointer-events: none; }
+.pa-night { position: absolute; inset: 0; background: linear-gradient(#0d1238, #1c2458 55%, #45366f); opacity: 0; transition: opacity 2.4s .3s; }
+.pa-wide:not([data-phase=wish], [data-phase=warm], [data-phase=ask]) .pa-night { opacity: 1; }
+.pa-stars { position: absolute; inset: 0 0 30%; background: radial-gradient(1.6px 1.6px at 12% 14%, #fff3c9, transparent 2.2px), radial-gradient(2.2px 2.2px at 31% 7%, #fff, transparent 2.8px), radial-gradient(1.4px 1.4px at 48% 19%, #fff3c9, transparent 2px), radial-gradient(2.4px 2.4px at 67% 9%, #fff3c9, transparent 3px), radial-gradient(1.5px 1.5px at 84% 17%, #fff, transparent 2px), radial-gradient(1.8px 1.8px at 93% 31%, #fff3c9, transparent 2.4px), radial-gradient(1.5px 1.5px at 6% 38%, #fff, transparent 2px), radial-gradient(2px 2px at 24% 47%, #fff3c9, transparent 2.6px), radial-gradient(1.5px 1.5px at 76% 44%, #fff, transparent 2px), radial-gradient(1.8px 1.8px at 57% 58%, #fff3c9, transparent 2.4px), radial-gradient(1.5px 1.5px at 39% 72%, #fff, transparent 2px), radial-gradient(1.8px 1.8px at 88% 70%, #fff3c9, transparent 2.4px); animation: pa-blink 2.8s ease-in-out infinite alternate; }
+@keyframes pa-blink { from { opacity: .5 } to { opacity: 1 } }
+.pa-lone { position: absolute; width: calc(var(--z) * 5rem); aspect-ratio: 180 / 216; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-lone calc(5s + var(--i) * .7s) calc(var(--i) * -1.3s) ease-in-out infinite alternate; transition: translate 3s cubic-bezier(.4, 0, .2, 1); }
+@keyframes pa-lone { from { transform: translate(-9px, 9px) rotate(-6deg) } to { transform: translate(10px, -13px) rotate(6deg) } }
+.pa-wide:is([data-phase=wish], [data-phase=warm]) .pa-lone:nth-of-type(3n) { opacity: 0; }
+.pa-wide:is([data-phase=fly], [data-phase=near], [data-phase=open], [data-phase=answer]) .pa-lone { translate: 0 calc(var(--z) * 13dvh); }
+
+/* 飛的時候：山谷往下沉，雲從旁邊掠過 */
+.pa-ground { --down: 60%; position: absolute; inset: auto 0 0; height: 60%; transition: transform 2.2s .25s cubic-bezier(.5, 0, .35, 1); }
+.pa-wide:is([data-phase=fly], [data-phase=near], [data-phase=open], [data-phase=answer]) .pa-ground { transform: translateY(var(--down)); }
+.pa-ground-1 { --down: 74%; } .pa-ground-1 > .pa-hill { --hill: #2f6a94; height: 72%; bottom: 12%; }
+.pa-ground-2 { --down: 92%; } .pa-ground-2 > .pa-hill { --hill: #214f7a; height: 56%; bottom: 8%; }
+.pa-ground-3 { --down: 118%; } .pa-ground-3 > .pa-hill { --hill: #173a5e; height: 30%; bottom: 16%; left: -14%; right: -14%; }
+.pa-ground-4 { --down: 130%; z-index: 2; height: var(--cream); transition-duration: 1.2s; transition-delay: 0s; }
+.pa-ground-4 > .pa-hill { height: 100%; }
+.pa-ground-4 > .pa-hill > i { mask: var(--hill-4) 0 0 / 100% 90px no-repeat, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 89px) no-repeat; }
+.pa-wide[data-phase=warm] { --cream: 8.5rem; }
+.pa-wide[data-phase=warm] .pa-hold { bottom: calc(var(--cream) + 5.6rem); }
+.pa-wide[data-phase=fly] .pa-hold { bottom: 14.1rem; }
+.pa-ground-4, .pa-hold { transition-property: transform, height, bottom; }
+.pa-pass { position: absolute; left: 50%; width: 130vmax; max-width: 58rem; aspect-ratio: 138 / 64; margin-left: calc(min(130vmax, 58rem) / -2); top: -70%; opacity: 0; filter: drop-shadow(0 12px 12px rgb(10 8 40 / .5)); }
+.pa-pass::before { content: ""; position: absolute; inset: 0; background: var(--grain), #ffdccb; mask: var(--cloud) 0 0 / 100% 100%; }
+.pa-pass-2::before { background: var(--grain), #cfc4ea; transform: scaleX(-1); } .pa-pass-3::before { background: var(--grain), #fff1e4; }
+.pa-pass-1 { translate: -46% 0; } .pa-pass-2 { translate: 44% 0; } .pa-pass-3 { translate: -30% 0; z-index: 3; }
+.pa-wide[data-phase=fly] .pa-pass { animation: pa-pass 1.7s .5s cubic-bezier(.3, 0, .7, 1) both; }
+.pa-wide[data-phase=fly] .pa-pass-2 { animation-delay: .95s; } .pa-wide[data-phase=fly] .pa-pass-3 { animation-delay: 1.35s; }
+@keyframes pa-pass { 0% { top: -60%; opacity: 1 } 100% { top: 120%; opacity: 1 } }
+
+/* 手裡的天燈。--heat 是烤暖的程度 */
+.pa-hold { --w: min(50vw, 29dvh, 15rem); position: absolute; left: 50%; bottom: calc(var(--cream) + 2.4rem); z-index: 1; width: var(--w); height: calc(var(--w) * 1.22); margin-left: calc(var(--w) / -2); transition: bottom .7s cubic-bezier(.3, 1, .3, 1); animation: pa-arrive .9s cubic-bezier(.2, 1.1, .3, 1) both; }
+@keyframes pa-arrive { from { opacity: 0; transform: translateY(40%) scale(.7) } }
+.pa-wish-lamp { --heat: 0; position: absolute; inset: 0; touch-action: none; outline: none !important; transform: translateY(calc(var(--heat) * -.9rem)); }
+.pa-wish-lamp > span { position: absolute; inset: 0; pointer-events: none; }
+.pa-wish-lamp > .pa-wish-halo { inset: -52% -60%; background: radial-gradient(closest-side, rgb(255 196 94 / .85), rgb(255 150 60 / .3) 55%, transparent); opacity: calc(.18 + var(--heat) * .82); scale: calc(.76 + var(--heat) * .34); }
+.pa-wish-cold { background: var(--grain), linear-gradient(#b4452f, #dc7440 60%, #f0a869); mask: var(--lamp) 0 0 / 100% 100%; }
+.pa-wish-warm { background: var(--grain), radial-gradient(80% 60% at 50% 100%, #fffbe2, #ffe590 40%, transparent), linear-gradient(#f0603a, #ffa84c 45%, #fff0a8); mask: var(--lamp) 0 0 / 100% 100%, linear-gradient(to top, #000 calc(var(--heat) * 130% - 30%), transparent calc(var(--heat) * 130%)); mask-composite: intersect; }
+.pa-wish-ribs { background: var(--ribs) 0 0 / 100% 100%; filter: drop-shadow(0 6px 6px rgb(10 8 40 / .35)); }
+.pa-wish-lamp > b { position: absolute; left: 0; right: 0; top: 14%; display: grid; justify-items: center; gap: .02em; font: 400 calc(var(--w) * .27)/1.08 "Echo Cactus", "Songti TC", serif; color: #55160e; -webkit-text-stroke: .03em currentColor; text-shadow: 0 1px 0 rgb(255 236 190 / .55); pointer-events: none; }
+.pa-wish-lamp > b > i { font-style: normal; animation: pa-write .5s calc(var(--i) * .22s) cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes pa-write { from { clip-path: inset(0 0 100% 0); translate: 0 -.12em } to { clip-path: inset(-10% -10% -10% -10%) } }
+.pa-wish-lamp > .pa-wish-flame { inset: auto 0 -3%; height: 19%; margin-inline: 44%; background: linear-gradient(#ffb03d, #ffe89a 42%, #fff 82%); clip-path: polygon(50% 0, 60% 17%, 76% 38%, 88% 58%, 90% 74%, 80% 90%, 62% 99%, 38% 99%, 20% 90%, 10% 74%, 12% 58%, 24% 38%, 40% 17%); transform-origin: 50% 100%; scale: calc(.5 + var(--heat) * .75); animation: pa-lick .5s ease-in-out infinite alternate; }
+.pa-wish-lamp:focus-visible .pa-wish-ribs { filter: drop-shadow(0 0 9px #fff3bf); }
+.pa-hot .pa-wish-lamp { animation: pa-eager .28s ease-in-out infinite alternate; }
+@keyframes pa-eager { from { translate: -1.5px 0; rotate: -.7deg } to { translate: 1.5px -4px; rotate: .7deg } }
+.pa-wide[data-phase=fly] .pa-hold { z-index: 2; }
+.pa-wide[data-phase=fly] .pa-wish-lamp { animation: pa-soar 3.3s cubic-bezier(.45, 0, .3, 1) both; }
+@keyframes pa-soar { 0% { translate: 0 0 } 14% { translate: 0 6%; scale: 1.04 } 45% { translate: 9% -46%; scale: .86; rotate: 5deg } 72% { translate: -12% -84%; scale: .56; rotate: -5deg } 100% { translate: 8% -128%; scale: .24; rotate: 3deg } }
+.pa-hands { position: absolute; left: 50%; bottom: calc(var(--w) * -.86); width: calc(var(--w) * 1.98); translate: -50% 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 6px 7px rgb(10 8 40 / .4)); }
+.pa-hand { transform-origin: 70px 230px; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), opacity .4s 1s; }
+.pa-hot .pa-hand { animation: pa-hand .28s ease-in-out infinite alternate; }
+@keyframes pa-hand { to { transform: translateY(-2px) } }
+.pa-wide[data-phase=fly] .pa-hand { animation: none; transform: translate(-26px, 30px) rotate(-24deg); opacity: 0; }
+
+.pa-wishes { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 4.4rem); z-index: 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: .65rem; width: min(100% - 2rem, 26rem); translate: -50% 0; }
+.pa-wishes > button { min-height: 3.5rem; font: 400 1.6rem/1 "Echo Cactus", "Songti TC", serif; -webkit-text-stroke: .03em currentColor; letter-spacing: .08em; text-indent: .08em; color: #fff8e6; background: var(--grain), #c93f25; border-radius: .8rem; corner-shape: bevel; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 3px 0 #7d2414, 0 9px 11px -3px rgb(92 40 60 / .5); animation: pa-stand .5s calc(.35s + var(--i) * .06s) cubic-bezier(.2, 1.3, .4, 1) both; transition: transform .14s; }
+.pa-wishes > button:nth-child(3n+2) { background: var(--grain), #8f3a6e; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 3px 0 #56204a, 0 9px 11px -3px rgb(92 40 60 / .5); }
+.pa-wishes > button:nth-child(3n) { background: var(--grain), #20695f; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 3px 0 #0f3f3b, 0 9px 11px -3px rgb(92 40 60 / .5); }
+.pa-wishes > button:active { transform: translateY(3px); }
+.pa-summon .show-hint { font-family: "Echo Cactus", "Songti TC", serif; font-weight: 400; font-size: 1.6rem; -webkit-text-stroke: .024em currentColor; }
+.pa-summon .show-hint > small { font-family: var(--font-sans); font-weight: 600; -webkit-text-stroke: 0; }
+.pa-summon:is([data-phase=wish], [data-phase=warm]) .show-hint { color: #3b1836; text-shadow: none; }
+
+/* 回應的天燈，光是寶石的顏色 */
+.pa-reply { --b: min(76vw, 38dvh, 23rem); position: absolute; left: 50%; top: 37%; z-index: 4; width: 0; height: 0; }
+.pa-reply-lamp { position: absolute; width: calc(var(--b) * .82); aspect-ratio: 180 / 216; translate: -50% -50%; outline: none !important; animation: pa-return 1.6s cubic-bezier(.3, .6, .2, 1) both; transition: scale .5s cubic-bezier(.5, -.4, .7, 1), opacity .3s .25s; }
+.pa-reply-lamp::before { content: ""; position: absolute; inset: -22%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 72%, transparent), color-mix(in oklab, var(--gem2) 30%, transparent) 56%, transparent); animation: pa-blink 1s ease-in-out infinite alternate; }
+.pa-reply-lamp > i { position: absolute; inset: 0; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-bob 2.4s ease-in-out infinite alternate; }
+.pa-reply-lamp:focus-visible > i { filter: drop-shadow(0 0 10px #fff3bf); }
+@keyframes pa-return { from { transform: translate(24vw, -62dvh) scale(.12) rotate(14deg); opacity: 0 } 30% { opacity: 1 } 70% { transform: translate(-5vw, 1dvh) scale(.86) rotate(-6deg) } to { transform: none } }
+.pa-reply-open .pa-reply-lamp { scale: 1.5 .04; opacity: 0; }
+
+/* 立體卡片：背板站起來，每一層從底邊立起 */
+.pa-book { position: absolute; left: calc(var(--b) / -2); top: calc(var(--b) * -.64); width: var(--b); height: calc(var(--b) * 1.06); perspective: 1000px; perspective-origin: 50% 20%; visibility: hidden; }
+.pa-reply-open .pa-book { visibility: visible; }
+.pa-book > span { position: absolute; left: 0; right: 0; bottom: 0; transform-origin: 50% 100%; }
+.pa-book-back { top: 0; overflow: hidden; border-radius: .7rem .7rem 0 0; background: var(--grain), linear-gradient(#4a2f80, #c9527f 58%, #ffb873); box-shadow: inset 0 0 0 .45rem #fff3dc, inset 0 0 0 .55rem rgb(150 86 78 / .5), 0 0 60px color-mix(in oklab, var(--gem) 55%, transparent), 0 16px 34px rgb(8 6 30 / .6); }
+.pa-book-sun { position: absolute; left: 50%; top: 47%; width: 118%; aspect-ratio: 1; translate: -50% -50%; background: repeating-conic-gradient(rgb(255 236 180 / .34) 0 7deg, transparent 0 18deg); mask: radial-gradient(closest-side, #000 30%, transparent); animation: pa-turn 40s linear infinite; }
+.pa-book > .pa-book-floor { bottom: calc(var(--b) * -.34); height: calc(var(--b) * .35); transform-origin: 50% 0; transform: rotateX(62deg); border-radius: 0 0 1rem 1rem; background: var(--grain), linear-gradient(#f3cfae, #fff3dc); box-shadow: inset 0 14px 16px -6px rgb(60 20 50 / .5), 0 12px 22px rgb(8 6 30 / .5); }
+.pa-book-layer { filter: drop-shadow(0 4px 5px rgb(34 10 44 / .5)); }
+.pa-book > .pa-book-far { left: .5rem; right: .5rem; height: 40%; }
+.pa-book-far > i, .pa-book-near > i { position: absolute; inset: 0; background: var(--grain), #8f3f7d; mask: var(--hill-1) 0 0 / 100% 100%; }
+.pa-book > .pa-book-near { left: -2%; right: -2%; bottom: -5%; height: 25%; }
+.pa-book-near > i { background: var(--grain), #1f6f73; mask-image: var(--hill-3); }
+.pa-book > .pa-book-lamps { top: 0; }
+.pa-book-lamps > i { position: absolute; width: 15%; aspect-ratio: 180 / 216; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-lone 3.6s ease-in-out infinite alternate; }
+.pa-book-lamps > i:nth-child(1) { left: 5%; top: 9%; } .pa-book-lamps > i:nth-child(2) { right: 4%; top: 16%; width: 18%; animation-delay: -1.4s; } .pa-book-lamps > i:nth-child(3) { left: 3%; top: 41%; width: 19%; animation-delay: -2.3s; } .pa-book-lamps > i:nth-child(4) { right: 7%; top: 51%; width: 12%; animation-delay: -.7s; }
+.pa-book > .pa-book-photo { left: 21%; right: 21%; top: 8%; bottom: 15%; display: grid; place-items: center; }
+.pa-book-photo::before { content: ""; position: absolute; inset: 0; background: var(--grain), linear-gradient(#e8542f, #ff9a3d 55%, #fff0a8); mask: var(--lamp) 0 0 / 100% 100%; }
+.pa-book-photo > span { position: absolute; inset: 5% 7% 7%; mask: var(--lamp) 0 0 / 100% 100%; }
+.pa-book-photo > span > * { width: 100% !important; height: 100% !important; }
+.pa-book-photo::after { content: ""; position: absolute; inset: 0; background: radial-gradient(56% 22% at 50% 100%, #fffbe2, rgb(255 224 120 / .8) 40%, rgb(255 154 61 / .35) 70%, transparent); mask: var(--lamp) 0 0 / 100% 100%; animation: pa-flicker 1.7s ease-in-out infinite alternate; }
+.pa-book > .pa-book-name { left: 5%; right: 5%; bottom: -17%; display: grid; justify-items: center; padding: .4rem .8rem .5rem; text-align: center; color: #3b1836; background: var(--grain), #fff6e2; border-radius: .8rem; corner-shape: bevel; box-shadow: 0 3px 0 #dcab86, 0 0 0 1px rgb(150 86 78 / .5); }
+.pa-book-name > b { font: 400 1.5rem/1.3 "Echo Cactus", "Songti TC", serif; -webkit-text-stroke: .024em currentColor; }
+.pa-book-name > small { display: flex; align-items: center; gap: .3rem; font-size: 1rem; font-weight: 700; color: #a3300f; }
+.pa-reply-open .pa-book-back { animation: pa-lift .6s .2s cubic-bezier(.2, 1.1, .3, 1) both; }
+.pa-reply-open .pa-book-floor { animation: pa-floor .5s .15s ease-out both; }
+.pa-reply-open .pa-book-layer { animation: pa-lift .55s cubic-bezier(.2, 1.5, .4, 1) both; animation-delay: .5s; }
+.pa-reply-open .pa-book-lamps { animation-delay: .62s; } .pa-reply-open .pa-book-photo { animation-delay: .76s; } .pa-reply-open .pa-book-near { animation-delay: .92s; } .pa-reply-open .pa-book-name { animation-delay: 1.04s; }
+@keyframes pa-lift { from { transform: rotateX(-88deg); opacity: 0 } 25% { opacity: 1 } to { transform: rotateX(0) } }
+@keyframes pa-floor { from { transform: rotateX(62deg) scaleY(0) } }
+.pa-summon .show-answer { inset-inline: 0; max-width: none; color: var(--ink); padding-inline: max(1.25rem, calc(50vw - 15rem)); padding-top: 2.6rem; }
+.pa-summon .show-answer::before { content: ""; position: absolute; inset: -.6rem 0 0; z-index: -1; background: var(--grain), #fdf0d8; mask: var(--hill-4) 0 0 / 100% 84px no-repeat, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 83px) no-repeat; }
+.pa-summon .show-answer { isolation: isolate; filter: drop-shadow(0 -6px 8px rgb(8 6 30 / .45)); }
+.pa-summon .show-answer .ui-btn-outline { --edge: rgb(150 86 78 / .5); --under: #f3d9c1; }
+@media (max-height: 640px) { .pa-wide { --cream: 13rem; } .pa-wide[data-phase=warm] { --cream: 7rem; } .pa-wishes { gap: .45rem; bottom: 3.2rem; } .pa-wishes > button { min-height: 2.9rem; font-size: 1.3rem; } .pa-summon .show-hint { font-size: 1.3rem; } }
+@media (max-height: 640px) { .pa-reply { --b: min(60vw, 32dvh); top: 31%; } .pa-book-name > b { font-size: 1.15rem; } .pa-book-name > small { font-size: .85rem; } }
+@media (min-aspect-ratio: 1) { .pa-wishes { grid-template-columns: repeat(6, 1fr); width: min(100% - 2rem, 44rem); } .pa-wide { --cream: 11rem; } .pa-hold { --w: min(30vw, 34dvh, 15rem); } }
+/* 手機橫放：卡片在左、答案在右 */
+@media (max-height: 480px) and (min-aspect-ratio: 1) { .pa-summon[data-phase=answer] .pa-reply { --b: 62dvh; left: 25%; top: 50%; } .pa-summon .show-answer { inset: 0 0 0 auto; width: 50%; align-content: center; padding: 1rem 4.4rem 1rem 3rem; } .pa-summon .show-answer::before { inset: 0; mask: var(--tear) 0 0 / 40px 100% no-repeat, linear-gradient(#000 0 0) 100% 0 / calc(100% - 39px) 100% no-repeat; } }

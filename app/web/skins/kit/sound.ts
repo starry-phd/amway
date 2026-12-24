@@ -1,5 +1,7 @@
 import { isIos } from '../../install/state';
 import { player } from '../../player/engine';
+import type { CueDetail, CueName } from '../cue';
+import { buzz } from './haptics';
 import { prefs } from './prefs';
 
 /**
@@ -110,6 +112,29 @@ export function hum(low: number, high: number) {
     stop() { if (over) return; over = true; glide(gain.gain, 0, .05); a.stop(audio.currentTime + .4); b.stop(audio.currentTime + .4); }
   };
 }
+
+/** 自己算出來的一段聲音（掌聲、唱片的沙沙聲、彈珠滾動……），算一次就留著重複用。make 填好每一個取樣，rate 是放快放慢。 */
+const samples = new Map<string, AudioBuffer>();
+export function sample({ name, seconds, make, rate = 1, ...rest }: Shape & { name: string; seconds: number; make: (data: Float32Array, sampleRate: number) => void; rate?: number }) {
+  const audio = wake();
+  if (!audio) return;
+  let buffer = samples.get(name);
+  if (!buffer) { buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * seconds), audio.sampleRate); make(buffer.getChannelData(0), audio.sampleRate); samples.set(name, buffer); }
+  const voice = audio.createBufferSource();
+  voice.buffer = buffer; voice.playbackRate.value = rate;
+  shape(audio, voice, voice, rest);
+}
+/** 掌聲：幾百雙手，各拍各的。 */
+export const applause = (seconds = 2.4, gain = .3, at = 0) => sample({ name: 'applause', seconds: 3, at, attack: .25, decay: seconds, gain, space: .6, make(data, rate) {
+  for (let n = 0; n < 620; n += 1) { const start = Math.floor(Math.random() * (data.length - rate * .03)), long = rate * (.004 + Math.random() * .012), loud = .1 + Math.random() * .3, tilt = .25 + Math.random() * .5; let low = 0; for (let i = 0; i < long * 3; i += 1) { low += (Math.random() * 2 - 1 - low) * tilt; data[start + i] += low * loud * Math.exp(-i / long); } }
+} });
+
+/** 每個事件配一個聲音和一種震動；手機正在播錄音時不出聲，但還是會震。 */
+export function reactor(sounds: Record<CueName, (detail: CueDetail) => void>, buzzes: Partial<Record<CueName, number | number[]>>) {
+  return (name: CueName, detail: CueDetail = {}) => { if (!quiet()) sounds[name](detail); const pattern = buzzes[name]; if (pattern) buzz(pattern); };
+}
+/** 召喚、獎章館裡的一個聲音，連同震動。 */
+export const effect = (pattern: number | number[], play: () => void) => { buzz(pattern); if (!quiet()) play(); };
 
 /** 撥一根絃。用很短的雜訊在一圈延遲裡繞、每繞一圈就柔和一點，聽起來就是真的絃；算好的會留著重複用。 */
 const strings = new Map<number, AudioBuffer>();

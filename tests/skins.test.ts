@@ -86,11 +86,16 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   const names = files.flatMap(file => [...read(file).matchAll(/@keyframes ([\w-]+)/g)].map(match => match[1]));
   assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), [], '兩個動畫同名會互相蓋掉');
   // 每一條規則不是寫在自己的 [data-skin] 底下，就是只有自己那一款的類別
+  const mine = (id: string, short: string) => new RegExp(`^(?:html\\[data-skin=${id}\\]|\\.${short}p?\\b)`);
   const own: Record<string, RegExp> = {
+    kit: /^(?:html\[data-lite\] |\[data-[\w-]+(?:=[\w-]+)?\] > )?\.(?:shell|kc|show|hall|stand|veil|drop|lead)\b/,
+    theatre: mine('theatre', 'th'), neon: mine('neon', 'ne'), vinyl: mine('vinyl', 'vi'), clay: mine('clay', 'cl'), paper: mine('paper', 'pa'),
     cosmos: /^(?:html\[data-(?:skin=cosmos|lite)\]|\.(?:cosmos|star|ring|orb|orbit|medal|podium|cell|crown-art|tilting)\b)/,
     ink: /^(?:html\[data-skin=ink\]|(?:html\[data-lite\] |\[data-open\] )?\.(?:ink|ip)-?)/
   };
-  for (const [file, id] of [['cosmos/cosmos.css', 'cosmos'], ...files.filter(name => name.startsWith('skins/ink/') && !name.includes('/fonts/')).map(name => [name.slice(6), 'ink'])]) {
+  const mineToo = files.filter(name => /^skins\/\w+\//.test(name) && !/^skins\/(?:cosmos|flat)\/|\/fonts\//.test(name)).map(name => name.slice(6));
+  for (const file of ['cosmos/cosmos.css', ...mineToo]) {
+    const id = file.split('/')[0];
     const css = read(`skins/${file}`).replace(/\/\*[\s\S]*?\*\//g, '');
     let depth = 0, text = '';
     const selectors: string[] = [], stack: string[] = [];
@@ -105,12 +110,14 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   }
 });
 
-test('水墨款的字型：有授權檔，大小在合理範圍，登記的檔案都在', () => {
-  const folder = new URL('skins/ink/fonts/', WEB), files = readdirSync(folder), css = read('skins/ink/fonts/fonts.css');
+test('字型：有授權檔，登記的檔案都在，不連到外面', () => {
+ for (const path of ['ink/fonts', ...readdirSync(new URL('skins/kit/fonts/', WEB)).map(name => `kit/fonts/${name}`)]) {
+  const folder = new URL(`skins/${path}/`, WEB), files = readdirSync(folder), css = read(`skins/${path}/${files.find(name => name.endsWith('.css'))}`);
   assert.ok(files.includes('OFL.txt'));
   const listed = [...css.matchAll(/url\(["']?\.\/([^"')]+)/g)].map(match => match[1]);
   assert.deepEqual([...new Set(listed)].sort(), files.filter(name => name.endsWith('.woff2')).sort());
-  assert.doesNotMatch(css, /https?:/, '字型不能連到外面');
+  assert.doesNotMatch(css, /https?:/, path);
+ }
 });
 
 test('水墨款：龍盤著的時候骨架完整，接起來沒有斷開', async () => {
