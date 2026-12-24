@@ -70,9 +70,11 @@ export async function insertPlaylistItem(access, playlistId, videoId, first = fa
   return first && refused.status === 400 && /manualSortRequired|position/i.test(refused.error) ? insertPlaylistItem(access, playlistId, videoId) : refused;
 }
 
+/** 影片在不在清單裡。查不到時回傳原因，不能當成「不在」，否則同一支會重複加進去；清單剛建立時 YouTube 可能還說找不到，那就是不在。 */
 export async function inPlaylist(access, playlistId, videoId) {
   const response = await get(access, 'playlistItems', {part: 'id', playlistId, videoId, maxResults: '1'});
-  return response.ok && ((await response.json()).items || []).length > 0;
+  if (!response.ok) return response.status === 404 ? false : refusal(response);
+  return ((await response.json()).items || []).length > 0;
 }
 
 /** 頻道自己上傳過的影片（包含不公開與私人），新的在前，一次 50 支。 */
@@ -86,9 +88,9 @@ export async function listUploads(access, channelId, pageToken = '') {
   };
 }
 
-const GONE = '在 YouTube 找不到這支影片，可能已經刪除';
+export const GONE = '在 YouTube 找不到這支影片，可能已經刪除';
 /** 額度、授權或 YouTube 本身的問題，換一支也一樣；其他的拒絕只影響那一支。 */
-const wide = ({status, error}) => [401, 429].includes(status) || status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(error);
+export const wide = ({status, error}) => [401, 429].includes(status) || status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(error);
 const whyNot = ({status}) => status === 403 ? '這支影片不屬於這個 YouTube 頻道' : `YouTube 不接受（${status}）`;
 /** 更新時會把沒送的欄位恢復成預設值，所以其他設定要原樣送回。 */
 const keptStatus = ({embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia}) => ({embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia});

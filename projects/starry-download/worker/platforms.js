@@ -12,7 +12,7 @@ const ODYSEE = 'https://api.na-backend.odysee.com/api/v1';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 可以直接顯示給使用者的原因。 */
-class Refused extends Error {
+export class Refused extends Error {
   constructor(message, code = '') {
     super(message);
     this.code = code;
