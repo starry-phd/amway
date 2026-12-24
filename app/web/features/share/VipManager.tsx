@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Copy, Dices, KeyRound, Settings2, Share2 } from 'lucide-react';
 import { useState } from 'react';
-import { VIP_DAYS, type VipShare } from '../../../shared/discussion';
+import { shareText, VIP_DAYS, type VipShare } from '../../../shared/discussion';
 import { randomDigits } from '../../../shared/random';
 import { relativeTime, taiwanDay } from '../../../shared/time';
 import type { TrackDetail } from '../../../shared/types';
@@ -9,7 +9,7 @@ import { api, url } from '../../core/api';
 import { queryClient } from '../../core/query';
 import { Button, Card, ErrorNote, Field, Input, Select, Sheet, Skeleton } from '../../ui';
 import { toast } from '../../ui/feedback';
-import { copy, shareTrack } from './share';
+import { copy, shareTrack, vipLink } from './share';
 
 const dayLabel = (at: number) => { const [year, month, day] = taiwanDay(at).split('-').map(Number); return `${year} 年 ${month} 月 ${day} 日`; };
 
@@ -20,7 +20,7 @@ export function VipManager({ track }: { track: TrackDetail }) {
   const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api.get<VipShare>(path) });
   const [editing, setEditing] = useState(false);
   const expired = Boolean(data?.expiresAt && data.expiresAt < Date.now());
-  const text = data && `${track.speakers.join('、')}《${track.title}》\n${data.url}`;
+  const text = data && shareText(vipLink(track, data));
   return (
     <Card title={<><KeyRound className="mr-2 inline size-5 text-brand-ink" aria-hidden />私密分享</>} hint="這場錄音只有拿到連結和密碼的人才能聽。"
       actions={data?.url && <Button size="sm" variant="soft" icon={Settings2} className="min-h-11!" onClick={() => setEditing(true)}>設定</Button>}>

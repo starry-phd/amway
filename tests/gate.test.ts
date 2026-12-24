@@ -32,6 +32,18 @@ test('引導頁只有網站名稱與一顆按鈕，且不攔 API 與檔案', asy
   }
 });
 
+test('內建瀏覽器不管從哪個網址點開，看到的都是同一個「走進繁星」', async () => {
+  const same = (html: string) => html.replace(/nonce="\w+"/g, '');
+  for (const ua of [`${IPHONE} Safari Line/15.8.0`, `${ANDROID} Line/15.8.0`, `${IPHONE} Instagram 350.0`, `${ANDROID} [FB_IAB/FB4A;FBAV/500.0]`, `${IPHONE} MicroMessenger/8.0.50`]) {
+    const home = same(await (await page('https://echo.starry.phd/', ua)).text());
+    assert.match(home, /走進繁星/);
+    for (const path of ['/share/LIN-MU-DE-001', '/share/LIN-MU-DE-S001?123456', '/share/LIN-MU-DE-001?fbclid=abc', '/track/abc', '/speaker/%E6%9E%97%E6%B2%90%E5%BE%B7', '/upline/ABC123', '/rankings', '/settings', '/?track=abc', '/%E6%B2%92%E6%9C%89%E9%80%99%E9%A0%81']) {
+      const response = await page('https://echo.starry.phd' + path, ua);
+      assert.equal(response.status, 200, path); assert.equal(same(await response.text()), home, `${path} ${ua}`);
+    }
+  }
+});
+
 test('從 LINE 帶出來的標記用完就拿掉，不影響分享密碼', async () => {
   assert.equal(withoutExternalFlag('https://x.y/share/a?123456&openExternalBrowser=1'), 'https://x.y/share/a?123456');
   assert.equal(withoutExternalFlag('https://x.y/?openExternalBrowser=1'), 'https://x.y/');

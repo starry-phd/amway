@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { BatteryCharging, Check, Copy, HeartHandshake, Pencil, Share2, UsersRound } from 'lucide-react';
 import { useState } from 'react';
+import { shareText } from '../../../shared/discussion';
 import { UPLINE_LABELS, type Spouse, type Team as TeamData } from '../../../shared/members';
 import type { Person } from '../../../shared/types';
 import { api } from '../../core/api';
@@ -11,6 +12,7 @@ import { confirm, toast } from '../../ui/feedback';
 import { GiftSheet } from '../battery/GiftSheet';
 import { useBatteries } from '../battery/data';
 import { MembersOnly } from '../me/MembersOnly';
+import { send } from '../share/share';
 import { SearchBox } from '../shared/SearchBox';
 
 export default function Team() {
@@ -57,15 +59,15 @@ function Leader({ leader }: { leader: NonNullable<TeamData['leader']> }) {
   const [gift, setGift] = useState<Person | null>(null);
   const batteries = useBatteries().data;
   const found = leader.downlines.filter(({ person }) => person.name.toLowerCase().includes(q.toLowerCase()));
-  const copy = () => navigator.clipboard.writeText(leader.inviteUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => toast.error('複製失敗，請長按連結自己複製'));
-  const share = () => navigator.share({ title: '加入我的組織', text: '點開連結，加入我在繁星回聲的組織', url: leader.inviteUrl }).catch(error => { if (error.name !== 'AbortError') toast.error(error); });
+  const invite = { text: '點開連結，加入我在繁星回聲的組織', url: leader.inviteUrl };
+  const copy = () => navigator.clipboard.writeText(shareText(invite)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }, () => toast.error('複製失敗，請長按連結自己複製'));
   return (
     <>
       <Card title="邀請夥伴加入" hint={`夥伴點開連結並確認後，「${UPLINE_LABELS[leader.kind]}」就會設成你。`}>
         <p className="mb-3 truncate rounded-2xl bg-sunken px-4 py-3 text-sm">{leader.inviteUrl}</p>
         <div className="flex gap-2">
           <Button block icon={copied ? Check : Copy} variant={'share' in navigator ? 'outline' : 'primary'} onClick={copy}>{copied ? '複製好了' : '複製連結'}</Button>
-          {'share' in navigator && <Button block icon={Share2} onClick={share}>分享</Button>}
+          {'share' in navigator && <Button block icon={Share2} onClick={() => void send(invite)}>分享</Button>}
         </div>
       </Card>
       <Card title={`我的下線 ${leader.downlines.length} 人`}>

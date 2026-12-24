@@ -94,7 +94,7 @@ export const share: Module = {
       // 同一分鐘內重複按只算一次分享
       if (viewer) await env.DB.prepare('INSERT OR IGNORE INTO share_events(id,userId,userEmail,trackId,createdAt) VALUES(?,?,?,?,?)')
         .bind(`share-${viewer.id}-${row.id}-${Math.floor(Date.now() / 60_000)}`, viewer.id, viewer.email, row.id, Date.now()).run();
-      return { url: `${url.origin}/share/${slug}`, title: row.title, text: `${row.speaker}《${row.title}》` };
+      return { url: `${url.origin}/share/${slug}`, text: `${row.speaker}《${row.title}》` };
     }),
     route('GET', '/api/tracks/:id/vip', 'member', {}, async (context): Promise<VipShare> => {
       const row = await openVip(context);
