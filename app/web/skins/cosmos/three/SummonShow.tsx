@@ -31,13 +31,19 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
   const [draw, setDraw] = useState<LuckyDraw | null>(null);
   const [problem, setProblem] = useState('');
   const alive = useRef(true), whoosh = useRef(0), picked = useRef<(index: number) => void>(() => undefined);
-  const now = useRef(phase);
+  const now = useRef(phase), arranging = useRef(() => {});
   now.current = phase;
 
   useEffect(() => {
     alive.current = true;
     const stage = scene.current = createSummonScene(canvas.current!); // 做不出來會丟出錯誤，由外面的 Safe 換成平面版
-    const arrange = () => { const area = card.current!.getBoundingClientRect(); stage.arrange((area.top + area.height / 2) / innerHeight, area.height / innerHeight); };
+    const arrange = () => {
+      const area = card.current!.getBoundingClientRect(), ask = canvas.current!.parentElement!.querySelector('.ask-art')?.getBoundingClientRect();
+      stage.arrange((area.top + area.height / 2) / innerHeight, area.height / innerHeight);
+      if (ask?.height) stage.askRoom(ask.top / innerHeight, ask.bottom / innerHeight);
+    };
+    arranging.current = arrange;
+
     stage.onFit(arrange); arrange();
     const place = new ResizeObserver(arrange); // 答案的字比較多時，留給卡片的位置會變矮
     place.observe(card.current!);
@@ -48,6 +54,8 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
     return () => { alive.current = false; clearInterval(whoosh.current); still(); place.disconnect(); stage.destroy(); };
   }, []);
   const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成平面版
+
+  useLayoutEffect(() => arranging.current(), [phase, problem]); // 詢問畫面的字有多高，牌就讓到上面
 
   async function launch() {
     const stage = scene.current!;
@@ -99,7 +107,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} aria-label="召喚繁星" className="summon dark" onCancel={event => { event.preventDefault(); onClose(); }}>
       <canvas ref={canvas} className="summon-stage" data-phase={phase} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-hidden />
       <div className="summon-room"><div ref={card} className="summon-card" /><div className="summon-gap" /></div>
-      {phase === 'ask' && <div className="summon-ask"><Ask summon={summon} problem={problem} art={<span className="h-[34dvh]" />} onSummon={() => { scene.current!.idle(); setPhase('charge'); }} onEarn={() => leave(() => navigate(to.battery))} /></div>}
+      {phase === 'ask' && <div className="summon-ask"><Ask summon={summon} problem={problem} art={null} onSummon={() => { scene.current!.idle(); setPhase('charge'); }} onEarn={() => leave(() => navigate(to.battery))} /></div>}
       {phase === 'charge' && <Charge scene={scene} onFull={() => void launch()} />}
       {phase === 'cyclone' && <p role="status" className="summon-hint">繁星正在為你挑選…<small>點一下畫面可以加快</small></p>}
       {phase === 'pick' && <div className="summon-hint"><p role="status">有一張在呼喚你<small>點你有感覺的那一張</small></p>

@@ -6,7 +6,7 @@
 .summon-room { position: absolute; inset: calc(env(safe-area-inset-top) + 3.4rem) 0 calc(env(safe-area-inset-bottom) + 1rem); display: grid; grid-template-rows: minmax(0, 1fr) max(19.5rem, var(--need, 0px)); pointer-events: none; }
 @media (max-height: 700px) { .summon-room { grid-template-rows: minmax(0, 1fr) max(20.8rem, var(--need, 0px)); } }
 @media (min-width: 900px) and (max-height: 900px) { .summon-room { grid-template-rows: minmax(0, 1fr) max(17rem, var(--need, 0px)); } }
-.summon-ask { position: absolute; inset: 0; overflow-y: auto; background: radial-gradient(90% 60% at 50% 70%, rgb(5 7 26 / .82), transparent); }
+.summon-ask { --ask-art: 46dvh; position: absolute; inset: 0; overflow: hidden; background: radial-gradient(90% 60% at 50% 70%, rgb(5 7 26 / .82), transparent); }
 .summon-hint { position: absolute; inset: auto 1rem calc(env(safe-area-inset-bottom) + 13%); text-align: center; font-size: 1.4rem; font-weight: 800; letter-spacing: .08em; text-shadow: 0 2px 14px #000, 0 0 4px #000; pointer-events: none; animation: rise .4s var(--ease-out) both; }
 .summon-hint small { display: block; margin-top: .3rem; font-size: 1.05rem; font-weight: 500; letter-spacing: 0; color: rgb(255 255 255 / .82); }
 .summon-close { position: fixed; right: .75rem; top: calc(env(safe-area-inset-top) + .75rem); display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: rgb(255 255 255 / .16); box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 3px 0 rgb(0 0 0 / .4); }

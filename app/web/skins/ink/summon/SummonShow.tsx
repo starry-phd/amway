@@ -79,7 +79,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
     <dialog ref={dialog} aria-label="召喚繁星" className="ink-summon" onCancel={event => { event.preventDefault(); onClose(); }}>
       <canvas ref={canvas} className="ink-summon-stage" onPointerDown={() => { if (phase === 'fly') scene.current!.hurry(); }} aria-hidden />
       <div ref={box} className="ink-summon-room" data-phase={phase}>
-        {phase === 'ask' && <div className="ink-summon-ask"><Ask summon={summon} problem={problem} art={<span style={{ height: 'calc(var(--sky) - 2.5rem)' }} />} onSummon={() => setPhase('eye')} onEarn={() => leave(() => navigate(to.battery))} /></div>}
+        {phase === 'ask' && <div className="ink-summon-ask"><Ask summon={summon} problem={problem} art={null} onSummon={() => setPhase('eye')} onEarn={() => leave(() => navigate(to.battery))} /></div>}
         {phase === 'eye' && <Dot scene={scene} onFull={() => void launch()} />}
         {phase === 'fly' && <p role="status" className="ink-summon-hint">龍醒了，正在為你尋找…<small>點一下畫面，牠會飛快一點</small></p>}
         {(phase === 'pick' || phase === 'open') && <div className="ink-rolls">

@@ -1,5 +1,5 @@
 /* 召喚繁星：全螢幕夜空。只動 transform 與 opacity，舊手機也順。 */
-.lucky { --glow-ink: color-mix(in oklab, var(--brand) 60%, #ffd98a); position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden auto; color: #fff; background: radial-gradient(90% 60% at 50% 38%, color-mix(in oklab, var(--brand) 42%, #10163a), #070a1c 78%); animation: fade .3s ease-out both; }
+.lucky { --ask-art: 8rem; --glow-ink: color-mix(in oklab, var(--brand) 60%, #ffd98a); position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden auto; color: #fff; background: radial-gradient(90% 60% at 50% 38%, color-mix(in oklab, var(--brand) 42%, #10163a), #070a1c 78%); animation: fade .3s ease-out both; }
 
 .lucky-sky, .lucky-sky::before, .lucky-sky::after { position: absolute; inset: 0; pointer-events: none; }
 .lucky-sky { overflow: hidden; }

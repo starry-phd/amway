@@ -8,13 +8,15 @@
 .ink-summon-close::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--pen) 16%, var(--paper)); mask: var(--blot) center / 100% 100% no-repeat; }
 
 /* 問要不要用電池：共用的那一段是給深色背景寫的，這裡換成墨色 */
-.ink-summon-ask { position: absolute; inset: 0; overflow-y: auto; pointer-events: auto; --sky: max(24dvh, 100dvh - 27.5rem); background: linear-gradient(transparent calc(var(--sky) - 5dvh), color-mix(in oklab, var(--page) 92%, transparent) calc(var(--sky) + 9dvh)); animation: ink-surface .6s .5s both; }
-.ink-summon-ask :is(p, h1, label) { color: var(--ink) !important; }
-.ink-summon-ask h1 { font-size: 2.3rem; }
-.ink-summon-ask div > div { border-radius: 3px; border-color: color-mix(in oklab, var(--pen) 34%, transparent); background: color-mix(in oklab, var(--paper) 86%, transparent); }
-.ink-summon-ask b { color: var(--brand-ink) !important; }
-.ink-summon-ask [role=alert] { color: #7a1410 !important; }
-.ink-summon-ask .gap-5 { gap: .8rem; }
+.ink-summon-ask { --ask-art: 100dvh; position: absolute; inset: 0; overflow: hidden; pointer-events: auto; animation: ink-surface .6s .5s both; }
+/* 字的後面鋪一層淡淡的紙，龍和字才不會打架 */
+.ink-summon-ask .ask-body { isolation: isolate; }
+.ink-summon-ask .ask-body::before { content: ""; position: absolute; inset: -5dvh -50vw -50dvh; z-index: -1; background: linear-gradient(transparent, color-mix(in oklab, var(--page) 92%, transparent) 14dvh); }
+.ink-summon-ask :is(p, h1, label) { color: var(--ink); }
+.ink-summon-ask h1 { font-size: 2.2em; }
+.ink-summon-ask .ask-cost { border-radius: 3px; border-color: color-mix(in oklab, var(--pen) 34%, transparent); background: color-mix(in oklab, var(--paper) 86%, transparent); }
+.ink-summon-ask b { color: var(--brand-ink); }
+.ink-summon-ask [role=alert] { color: #7a1410; }
 
 .ink-summon-hint { position: absolute; inset: auto 0 calc(env(safe-area-inset-bottom) + 6.5dvh); display: grid; gap: .1rem; justify-items: center; text-align: center; font: 1.6rem/1.5 var(--mao); text-shadow: 0 0 12px var(--page), 0 0 5px var(--page), 0 0 2px var(--page); animation: ink-surface .6s .15s both; }
 .ink-summon-hint::before { content: ""; position: absolute; inset: -2.2rem 0 -2rem; z-index: -1; background: radial-gradient(closest-side, color-mix(in oklab, var(--page) 86%, transparent), transparent); }

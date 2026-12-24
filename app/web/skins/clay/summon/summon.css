@@ -2,7 +2,8 @@
 .cl-summon { --show-bg: #ffe0dd; --show-ask: rgb(66 26 70 / .8); color: var(--ink); font-family: "Echo Round", "PingFang TC", sans-serif; }
 html[data-skin=clay].dark .cl-summon { --show-bg: #2f2761; --show-ask: rgb(24 14 56 / .82); }
 .cl-summon .show-ask { color: #fff; }
-.cl-summon .show-ask-art { width: 7rem; height: 7rem; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 50%; border-radius: 50%; background: linear-gradient(var(--brand) 47%, #c9a7b8 47% 50%, #fffdf8 50%); box-shadow: 0 .9rem 1.2rem -.2rem rgb(20 6 40 / .6); animation: cl-tilt 1.6s ease-in-out infinite alternate; }
+.cl-summon .show-ask { --ask-art: 7.5rem; }
+.cl-summon .show-ask-art { height: calc(100% - .5rem); aspect-ratio: 1; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 50%; border-radius: 50%; background: linear-gradient(var(--brand) 47%, #c9a7b8 47% 50%, #fffdf8 50%); box-shadow: 0 .9rem 1.2rem -.2rem rgb(20 6 40 / .6); animation: cl-tilt 1.6s ease-in-out infinite alternate; }
 @keyframes cl-tilt { from { transform: rotate(-14deg) } to { transform: rotate(14deg) } }
 .cl-gacha { --mw: min(84vw, 49dvh, 25rem); --top: calc(env(safe-area-inset-top) + 5.5dvh); position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#ffcfe2, #fff0cd 74%); }
 html[data-skin=clay].dark .cl-gacha { background: linear-gradient(#241d55, #6a4a8c 74%); }
