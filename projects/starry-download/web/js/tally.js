@@ -31,3 +31,6 @@ export function lineUp({keys, videos}, titles, order) {
   const turn = order === 'old' ? 1 : -1, date = index => titles.get(keys[index])?.[1] || 0;
   return videos.map((_, index) => index).sort((one, other) => (videos[one][3] === 1) - (videos[other][3] === 1) || videos[one][2] - videos[other][2] || turn * (date(one) - date(other)) || keys[one] - keys[other]);
 }
+
+/** 沒有自己取名的播放清單叫什麼，和 worker/sync.js 的 listTitle 相同，測試會核對。 */
+export const autoTitle = (prefix, name) => `${prefix}${/[\p{L}\p{N}]$/u.test(prefix) ? ' ' : ''}${name}`.trim().slice(0, 150);

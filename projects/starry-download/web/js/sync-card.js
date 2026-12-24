@@ -6,6 +6,7 @@ import {difference} from './fields.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, readingLists} from './pay.js';
 import {buyShares} from './shares.js';
+import {autoTitle} from './tally.js';
 
 export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
 export const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
@@ -362,7 +363,7 @@ const agreeToChecks = hours => agree({
 // ---------- 還沒確認的修改 ----------
 
 const SETTINGS = {
-  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭',
+  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單的前綴詞',
   targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單',
 };
 /** 一項設定的內容寫成看得懂的字。 */
@@ -483,7 +484,7 @@ export function sourceCard(source, reload, redraw) {
   const perDay = h('select', {onchange: () => stage({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => (a || Infinity) - (b || Infinity)).map(value => h('option', {value}, value ? `${value} 支` : '不限')));
   const typed = (name, label) => { const input = h('input', {type: 'text', maxLength: 60, onchange: () => stage({[name]: input.value.trim()})}); return {input, node: h('label', {className: 'field'}, h('span', {}, label), input)}; };
-  const naming = {name: typed('name', '帳號名稱'), driveFolder: typed('driveFolder', '雲端硬碟資料夾'), prefix: typed('prefix', '播放清單名稱的開頭')};
+  const naming = {name: typed('name', '帳號名稱'), driveFolder: typed('driveFolder', '雲端硬碟資料夾'), prefix: typed('prefix', '前綴詞')};
   const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: async () => {
     // 加入時沒有讀過播放清單，現在才要讀，就要付費。
     const unread = useLists.checked && !source.lists.length;
@@ -499,16 +500,18 @@ export function sourceCard(source, reload, redraw) {
     targets.node, pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node,
-    h('label', {className: 'check'}, useLists, listsLabel, listsFee), naming.prefix.node));
-  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '傳到各平台時用的名稱，點一下就能改。已經在平台上建立的，要到平台上改。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
+    h('label', {className: 'check'}, useLists, listsLabel, listsFee)));
+  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單前綴詞與名稱', tip('播放清單前綴詞與名稱', '前綴詞會加在每個清單名稱的前面，改了以後下面的名稱會一起變，按「確認修改」才生效。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), h('div', {className: 'sync-settings'}, naming.prefix.node), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
     publishPanel.node, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
-    const shown = source.lists.map(list => ({...list, ...listDraft.get(list.id)}));
-    listsCount.textContent = `${shown.length} 個`;
+    // 前綴詞改了還沒確認時，先給看改完的名稱；自己取過名字的和已經建立的不會變。
+    const {prefix} = source.settings, moves = list => draft.prefix !== undefined && !list.made && list.title === autoTitle(prefix, list.name);
+    const shown = source.lists.map(list => ({...list, ...(moves(list) && {title: autoTitle(draft.prefix, list.name)}), ...listDraft.get(list.id)}));
+    listsCount.textContent = (draft.prefix ?? prefix) || `${shown.length} 個`;
     // 正在打字時不重畫，才不會把輸入到一半的名稱蓋掉。
     const key = JSON.stringify(shown.map(({id, title, total, done, made}) => [id, title, total, done, made]));
     if (key === drawn || lists.contains(document.activeElement)) return;
@@ -581,7 +584,7 @@ export function sourceCard(source, reload, redraw) {
     order.update(wanted.order);
     if (document.activeElement !== perDay) perDay.value = wanted.perDay;
     useLists.checked = wanted.lists;
-    for (const node of [naming.prefix.node, listsBox]) node.hidden = !wanted.lists;
+    listsBox.hidden = !wanted.lists;
     draw();
     recentBox.hidden = !source.recent.length;
     recent.replaceChildren(...source.recent.map(video => h('li', {dataset: {status: video.status}},

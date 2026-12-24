@@ -56,7 +56,7 @@ export function syncSection() {
   const prefix = h('input', {type: 'text', maxLength: 60, placeholder: '留空就用帳號名稱'});
   const useLists = h('input', {type: 'checkbox', checked: true}), results = h('ul', {className: 'added', role: 'status'});
   const linksIn = () => [...new Set(channel.value.match(/https?:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+|\bsph[A-Za-z0-9_-]{6,40}\b/g) || [])];
-  const naming = h('label', {className: 'field'}, h('span', {}, '資料夾與播放清單的名稱開頭'), prefix);
+  const naming = h('label', {className: 'field'}, h('span', {}, '前綴詞（資料夾與播放清單名稱的開頭）'), prefix);
   channel.addEventListener('input', () => { naming.hidden = linksIn().length > 1; }); // 一次加好幾個時，各用自己的帳號名稱
   const add = h('form', {className: 'sync-settings', onsubmit: event => {
     event.preventDefault();

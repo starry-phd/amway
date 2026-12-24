@@ -310,7 +310,7 @@ const ACTIONS = {
 async function requireOwnNames(env, member, id, before, next) {
   const {results} = await withDb(env, db => db.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, id).all());
   const others = results.map(row => ({name: row.name, prefix: settingsOf(row.settings).prefix, folder: homeOf(settingsOf(row.settings))}));
-  for (const [field, label] of Object.entries({name: '帳號名稱', prefix: '播放清單名稱的開頭', folder: '雲端硬碟資料夾'})) {
+  for (const [field, label] of Object.entries({name: '帳號名稱', prefix: '播放清單的前綴詞', folder: '雲端硬碟資料夾'})) {
     if (next[field] && next[field] !== before[field] && others.some(other => other[field] === next[field])) throw new HttpError(400, `${label}「${next[field]}」已經有別的帳號在用，請換一個`);
   }
 }
