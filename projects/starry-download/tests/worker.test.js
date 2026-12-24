@@ -368,7 +368,7 @@ async function runUpload(t, {body = {}, upload, addToPlaylist = async () => ({ok
     calls.puts.push({url, auth: init.headers.Authorization, body: await new Response(init.body).text()});
     return upload?.() ?? Response.json({id: 'vid1', status: {privacyStatus: 'private'}});
   });
-  const response = await call('/api/youtube', {method: 'POST', user: OWNER, body: {jobId: JOB, title: '標題', ...body}});
+  const response = await call('/api/youtube', {method: 'POST', user: OWNER, body: {jobId: JOB, title: '標題', playlistId: 'PLmine', ...body}});
   const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
   await Promise.all(background);
   return {calls, events, last: events.at(-1), response};
@@ -430,8 +430,9 @@ test('rejected and interrupted uploads are explained and never retried', async t
 test('expired downloads and bad input stop before contacting YouTube', async () => {
   const sessions = [];
   const {call} = await setup({container: () => Response.json({error: '找不到'}, {status: 404}), youtube: {createSession: async video => sessions.push(video)}});
-  const upload = body => call('/api/youtube', {method: 'POST', user: OWNER, body});
+  const upload = body => call('/api/youtube', {method: 'POST', user: OWNER, body: {playlistId: 'PLmine', ...body}});
   assert.equal((await upload({jobId: JOB, title: 'x'})).status, 404);
+  for (const playlistId of ['', undefined]) assert.match((await (await upload({jobId: JOB, title: 'x', playlistId})).json()).error, /請選播放清單/);
   assert.equal((await upload({jobId: '../x', title: 'x'})).status, 400);
   assert.equal((await upload({jobId: JOB, title: ''})).status, 400);
   assert.equal((await upload({jobId: JOB, title: 'x', playlistId: 'a b'})).status, 400);

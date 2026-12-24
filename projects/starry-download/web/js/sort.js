@@ -4,6 +4,7 @@
  */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
+import {isVague, NOT_VAGUE} from './category.js';
 import {$, busy, button, clock, day, dialog, h, icon, sign, term, tip, toast} from './dom.js';
 
 const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
@@ -27,12 +28,13 @@ const pick = (title, lists, chosen, make) => new Promise(resolve => {
   const add = () => {
     const label = name.value.replace(/\s+/g, ' ').trim();
     if (!plain(label)) return name.focus();
+    if (isVague(label)) return toast(NOT_VAGUE, 'bad');
     const same = lists().find(list => plain(list.name) === plain(label));
     if (same) toast(`已經有「${same.name}」，幫你勾好了`);
     picked.add(same?.id || make(label));
     name.value = '';
     draw();
-    box.lastElementChild.scrollIntoView({block: 'nearest'});
+    return box.lastElementChild.scrollIntoView({block: 'nearest'});
   };
   const yes = h('button', {className: 'btn sun', type: 'button', onclick: () => { answer = [...picked]; node.close(); }});
   const node = dialog(title, box, h('form', {className: 'new-list', onsubmit: event => { event.preventDefault(); add(); }}, name, h('button', {className: 'btn small', type: 'submit'}, '新增分類')),
@@ -42,15 +44,21 @@ const pick = (title, lists, chosen, make) => new Promise(resolve => {
   draw();
 });
 
-/** 列出「原本 → 改成」，按了確認才做。changes 是 [分類, 原本幾支, 改成幾支, 有哪些影片]。 */
-const confirmChanges = (title, changes, notes, yes, run) => {
-  const go = button(yes, () => busy(go, async () => { await run(); node.close(); }), 'btn sun');
+/** 列出「原本 → 改成」，按了確認才做。changes 是 [分類, 原本幾支, 改成幾支, 有哪些影片]；closed 是還沒勾選要傳的分類 [編號, 名稱, 勾了會多傳幾支]，直接在這裡問要不要傳，run 收到勾了哪些。 */
+const confirmChanges = (title, changes, notes, yes, run, closed = []) => {
+  const send = new Set(), all = button('全選', () => { for (const input of asking.querySelectorAll('input:not(:checked)')) input.click(); }, 'link');
+  const asking = h('div', {className: 'asking'}, h('div', {className: 'part-head'}, h('strong', {}, closed.length > 1 ? '這些分類也要傳嗎？' : '這個分類也要傳嗎？', tip('這個分類也要傳嗎？', '「要傳哪些影片」還沒有勾這個分類，不勾就不會傳到影音平台。', '勾起來，這個分類裡所有符合條件的影片都會傳，數字是會多傳幾支。', '之後可以到「微信帳號」的「要傳哪些影片」改。')), closed.length > 1 && all),
+    h('div', {className: 'list-chips'}, closed.map(([id, label, more]) => {
+      const input = h('input', {type: 'checkbox', 'aria-label': `「${label}」也要傳，會多傳 ${more} 支`, onchange: () => { if (input.checked) send.add(id); else send.delete(id); }});
+      return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), h('b', {}, `多傳 ${count(more)} 支`)));
+    })));
+  const go = button(yes, () => busy(go, async () => { await run(send); node.close(); }), 'btn sun');
   const node = dialog(title,
     h('ul', {className: 'moves'}, changes.map(([label, from, to, titles]) => {
       const line = [h('strong', {}, label), h('span', {}, `${count(from)} → ${count(to)} 支`)];
       return h('li', {}, titles ? h('details', {}, h('summary', {}, line), h('ol', {}, titles.map(text => h('li', {}, text)))) : h('div', {}, line));
     })),
-    notes.length > 0 && h('ul', {className: 'effects'}, notes.map(note => h('li', {}, note))),
+    notes.length > 0 && h('ul', {className: 'effects'}, notes.map(note => h('li', {}, note))), closed.length > 0 && asking,
     h('div', {className: 'row ends'}, button('取消', () => node.close()), go));
 };
 
@@ -61,7 +69,7 @@ function sorter(sources, wanted) {
   const old = () => view === 'sorted';
 
   const lists = () => [...data.lists, ...drafts], nameOf = id => lists().find(list => list.id === id)?.name || '';
-  const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: data.loose, draft: true}); return id; };
+  const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: false, draft: true}); return id; };
   const placesOf = video => places.get(video.id) || (old() ? video.lists : video.picks.slice(0, 1).map(({list}) => list));
 
   // ---------- 篩選 ----------
@@ -78,7 +86,7 @@ function sorter(sources, wanted) {
     if (left) toast(`有 ${left} 支看不出來，請按「自己選分類…」`);
     draw(false);
   }}), allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
-  const lost = h('p', {className: 'lost', hidden: true}); // 看不出來的不多，另外提醒，免得埋在後面
+  const lost = h('p', {className: 'remind', hidden: true}); // 看不出來的不多，另外提醒，免得埋在後面
   const list = h('ul', {className: 'sorting'}), empty = h('p', {hidden: true}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
 
   // ---------- 下面固定的一條 ----------
@@ -188,35 +196,40 @@ function sorter(sources, wanted) {
     for (const video of videos) for (const id of placesOf(video)) found.set(id, [...found.get(id) || [], video]);
     return lists().filter(({id}) => found.has(id)).map(one => [one, found.get(one.id)]);
   };
-  /** 分類有沒有勾在「要傳哪些影片」裡，會影響這些影片之後傳不傳。 */
+  /** 放好以後會不會傳到影音平台：分類要有勾在「要傳哪些影片」裡，長度等條件也要符合。 */
+  const opened = () => { const open = new Set(data.lists.filter(({enabled}) => enabled).map(({id}) => id)); return ids => (ids || []).some(id => open.has(id)); };
+  const ready = video => video.fits && !video.sent;
   function effects(videos) {
-    const notes = ['雲端硬碟裡的影片、封面、.json 會自動搬到分類的資料夾，不花錢。'], enabled = new Set(lists().filter(one => one.enabled).map(({id}) => id));
-    const changed = videos.filter(video => video.fits && placesOf(video).some(id => enabled.has(id)) !== data.loose);
-    const names = [...new Set(changed.flatMap(placesOf))].map(nameOf).slice(0, 3).join('、');
-    if (changed.length && data.loose) notes.push(`有 ${count(changed.length)} 支放進去以後，不會傳到影音平台：「要傳哪些影片」有勾「沒有分類的」，沒有勾「${names}」。想繼續傳，要到「微信帳號」把「${names}」也勾起來。`);
-    if (changed.length && !data.loose) notes.push(`有 ${count(changed.length)} 支原本不傳，放進去以後會傳到影音平台：「要傳哪些影片」有勾「${names}」，沒有勾「沒有分類的」。`);
+    const open = opened(), notes = ['雲端硬碟裡的影片、封面、.json 會自動搬到分類的資料夾，不花錢。'];
+    const say = (text, test) => { const total = videos.filter(test).length; if (total) notes.push(text(count(total))); };
+    say(total => `${total} 支會自動排進同步，傳到影音平台${source.settings.publish ? '' : '（第 2 階段打開以後才開始）'}。`, video => ready(video) && open(placesOf(video)) && !open(video.lists));
+    say(total => `${total} 支原本會傳，改放以後要勾下面的分類才會傳。`, video => ready(video) && !open(placesOf(video)) && open(video.lists));
+    say(total => `${total} 支不符合「要傳哪些影片」的長度或其他條件，放好也不會傳。`, video => !video.fits);
     return notes;
   }
+  /** 還沒勾選要傳的分類，勾了會多傳幾支：原本就在裡面的，加上這次放進去的。 */
+  const closedIn = groups => { const open = opened(); return groups.filter(([one]) => !one.enabled).map(([one, videos]) => [one.id, one.name, (one.more || 0) + videos.filter(video => ready(video) && !open(placesOf(video))).length]); };
   const send = async (body, text) => {
     const answer = await api(`/api/sync/${source.id}/sort`, body);
     toast(text);
     return answer;
   };
-  const addOf = groups => groups.map(([{id, name, draft}, videos]) => ({...draft ? {name} : {list: id}, videos: videos.map(video => video.id)}));
+  const addOf = (groups, send) => groups.map(([{id, name, draft}, videos]) => ({...draft ? {name} : {list: id}, ...(send.has(id) && {send: true}), videos: videos.map(video => video.id)}));
   function putIn() {
-    const videos = rowsTicked(), groups = byList(videos);
+    const videos = rowsTicked(), groups = byList(videos), closed = closedIn(groups);
     confirmChanges(`把 ${count(videos.length)} 支放進分類`, [
       ['沒有分類的', data.videos.length, data.videos.length - videos.length],
       ...groups.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
-    ], effects(videos), '確認放進去', async () => {
-      const {to, lists: fresh} = await send({add: addOf(groups)}, `${count(videos.length)} 支放好了`), real = new Map(groups.map(([{id}], index) => [id, to[index]]));
+    ], effects(videos), '確認放進去', async chosen => {
+      const {to, lists: fresh} = await send({add: addOf(groups, chosen)}, `${count(videos.length)} 支放好了`), real = new Map(groups.map(([{id}], index) => [id, to[index]]));
       const moved = new Set(videos.map(({id}) => id));
       // 不必整份重讀：建議留到下次打開再重算。
       data.sorted = [...videos.map(video => ({...video, lists: [...new Set(placesOf(video).map(id => real.get(id)))], filed: false})), ...data.sorted];
       data.videos = data.videos.filter(({id}) => !moved.has(id));
-      data.lists = fresh;
+      const more = new Map([...data.lists.map(one => [one.id, one.more]), ...closed.map(([id, , total]) => [real.get(id), total])]);
+      data.lists = fresh.map(one => ({...one, more: one.enabled ? 0 : more.get(one.id) || 0}));
       reset();
-    });
+    }, closed);
   }
   /** 放好的改放到別的分類。 */
   async function moveOld(videos, before = []) {
@@ -230,15 +243,15 @@ function sorter(sources, wanted) {
     const groupsOf = map => lists().filter(({id}) => map.has(id)).map(one => [one, map.get(one.id)]), [into, from] = [groupsOf(add), groupsOf(remove)];
     if (!into.length && !from.length) { drafts = []; return; }
     for (const video of videos) places.set(video.id, answer);
-    const notes = effects(videos);
+    const notes = effects(videos), closed = closedIn(into);
     places.clear();
     confirmChanges(`改放 ${count(videos.length)} 支影片`, [
       ...from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]),
       ...into.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
-    ], notes, '確認改放', async () => {
-      await send({add: addOf(into), remove: from.map(([{id}, mine]) => ({list: id, videos: mine.map(video => video.id)}))}, `${count(videos.length)} 支改放好了`);
+    ], notes, '確認改放', async chosen => {
+      await send({add: addOf(into, chosen), remove: from.map(([{id}, mine]) => ({list: id, videos: mine.map(video => video.id)}))}, `${count(videos.length)} 支改放好了`);
       await load(view);
-    });
+    }, closed);
   }
   /** 移出分類。選了某一個分類時，只從那個分類移出來。 */
   function takeOut() {
@@ -246,7 +259,7 @@ function sorter(sources, wanted) {
     for (const video of videos) for (const id of video.lists) if (!group.value || id === group.value) groups.set(id, [...groups.get(id) || [], video]);
     const from = [...groups].map(([id, mine]) => [data.lists.find(one => one.id === id), mine]).filter(([one]) => one);
     confirmChanges(`把 ${count(videos.length)} 支移出分類`, from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]), [
-      '雲端硬碟裡的檔案會搬回「未分類」，影片不會刪掉。', '已經放進 YouTube、乾淨世界播放清單的不會自動拿掉，要到那邊自己移除。',
+      '雲端硬碟裡的檔案會搬回「未分類」，影片不會刪掉。', '沒有分類的影片不會傳到影音平台，要再放進分類才會傳。', '已經放進 YouTube、乾淨世界播放清單的不會自動拿掉，要到那邊自己移除。',
       from.some(([one, mine]) => one.own && one.total === mine.length) && '自己新增的分類沒有影片以後，會跟著消失。'].filter(Boolean), '確認移出來', async () => {
       await send({remove: from.map(([{id}, mine]) => ({list: id, videos: mine.map(video => video.id)}))}, `${count(videos.length)} 支移出來了`);
       await load(view);
@@ -290,12 +303,12 @@ $('h1').append(tip('整理分類',
   sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，沒有建議，要請你自己選。'),
   sign('hit', '藍色的標籤', '和選的分類裡的影片一樣的標籤。'),
   term('一次放很多支', '上面先選「很像」或某一個分類，再按「全選」。「改放到…」可以一起改成別的分類，或新增分類。'),
-  term('放好以後', '雲端硬碟的檔案會搬到分類的資料夾；帳號還在存影片時，存完才搬。上傳到影音平台時，會放進「帳號名稱-分類」這個播放清單。放錯了，到「我放好的」移出來。')));
+  term('放好以後', '影片要有分類才會傳到影音平台，會放進「帳號名稱-分類」這個播放清單。雲端硬碟的檔案會搬到分類的資料夾；帳號還在存影片時，存完才搬。放錯了，到「我放好的」移出來。')));
 const member = await loadSession(), root = $('#sort');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能整理影片的分類。', '登入', '/auth/login'));
 else {
   try {
-    const sources = (await api('/api/sync')).sources.filter(({settings}) => !settings.hidden && settings.lists);
+    const sources = (await api('/api/sync')).sources.filter(({settings}) => !settings.hidden);
     root.replaceChildren(...sources.length ? sorter(sources, new URLSearchParams(location.search)) : [box('還沒有可以整理的帳號', '加入微信帳號、讀到影片以後，就能在這裡分類。', '微信帳號', '/accounts')]);
   } catch (error) { root.replaceChildren(h('p', {}, error.message)); }
 }

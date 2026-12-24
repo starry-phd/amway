@@ -42,9 +42,10 @@ async function upload(platform, body) {
 }
 
 // 一鍵：貼上連結 → 用最高畫質下載 → 連同封面同時上傳到選好的平台
-// playlist 是播放清單名稱，沒有就自動建立；不需要就留空
+// playlist 是播放清單名稱，沒有同名的就自動建立。一定要填，只有單獨傳到 Odysee 時可以省略
 // agree 是你的確認視窗：最高畫質要付費時才會呼叫，收到 (美元金額, 原因)，擁有者按同意才回傳 true。沒有給就用免費的網頁版
 async function linkToPlatforms(url, {platforms = ['youtube', 'gjw', 'odysee', 'gdrive'], privacy = 'unlisted', playlist = '', title, agree} = {}) {
+  if (!playlist && platforms.some(platform => platform !== 'odysee')) throw new Error('請選播放清單');
   let info = await call('/api/info', {url, original: true});
   if (info.original_price && await agree?.(info.original_price, info.original_error)) info = await call('/api/info', {url, original: 'pay'});
   const media = info.source || url;
@@ -87,6 +88,9 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 【要改程式】影片一定要有明確的分類才會同步到影音平台，沒有例外。settings.lists 與 settings.loose 已取消：送 lists: false 或 loose: true 會回 400，其他值不理會。excluded 多了 unsorted（還沒分類的數量），影片庫的 state 多了 unsorted；用 /api/sync/{id}/sort 放進分類以後，符合條件的會自動排進同步
+- 【要改程式】自己上傳也一定要有播放清單：POST /api/youtube 的 playlistId、/api/publish/gjw 與 /api/publish/gdrive 的 playlist 改成必填，沒有會回 400。只有 /api/publish/odysee 可以省略
+- POST /api/sync/{id}/sort 的 add 多了 send: true：這個分類也要同步（等於勾選它）。新增的分類預設不同步；「其他」「未分類」這類名稱不能用
 - 新增 /api/sync/{id}/sort：替沒有分類的影片分類。GET 列出每支影片最適合的前三個分類，POST 放進分類（可以新增分類）或移出來。自己新增的分類 id 是 own- 開頭，其他用法和微信的合集一樣
 - 新增 POST /api/sync/{id}/figures：每支影片的長度、清單與狀態，可以在自己的畫面上即時算出符合條件的數量，不必每改一次就查詢；GET /api/sync/{id}/titles 是每支影片的標題，用 keys 對照
 - 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的「中文欄位」為準；檔案的「說明」只給人看
@@ -136,10 +140,9 @@ export function guide(origin, key) {
 ## 會花錢的操作
 只有下面這幾項會向 TikHub 付費，每查一次 US$0.01。呼叫以前，請在你的畫面跳出確認視窗、寫出金額，擁有者按同意才帶 pay: true（貼連結是 original: "pay"）。會付費的按鈕，文字上直接寫「需付費」。不可以自動帶，也不要記住上次的同意。
 - 貼視頻號連結抓最高畫質：US$0.01。同一支影片之後不再收費
-- POST /api/sync 加入帳號、第一次讀清單：每 1,000 支影片約 US$1.3，不讀合集（lists: false）約 US$0.7
+- POST /api/sync 加入帳號、第一次讀清單：每 1,000 支影片約 US$1.3
 - action: check 馬上檢查新影片：US$0.01～0.05，系統最多只查 5 次，沒讀完的下次接著讀
 - settings.checkHours 自動檢查新影片：每次 US$0.01～0.05，每天一次的話每個月 US$0.30～1.50。打開、檢查得更頻繁，或 checkHours 不是 0 時重新打開 backup 都要同意
-- 加入時沒有讀合集，後來才把 settings.lists 打開：每 1,000 支影片約 US$0.6
 - POST /api/sync/{id}/shares 取得重複影片的視頻號連結：每支 US$0.01，取得過的不再收
 其他全部不花錢：下載、存到雲端硬碟、上傳到各平台、重試、改條件、改設定。
 
@@ -193,7 +196,7 @@ POST /api/youtube/playlists  {"title", "privacy", "channelId"} → {id, title, p
 POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "containsSyntheticMedia", "channelId"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）
     privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD；containsSyntheticMedia：true 是向 YouTube 聲明內容經過 AI 變造或合成
-    channelId（選填）：要傳到哪個 YouTube 頻道，省略就是主要頻道（不是 default）；playlistId 要屬於同一個頻道
+    channelId（選填）：要傳到哪個 YouTube 頻道，省略就是主要頻道（不是 default）；playlistId（必填）要屬於同一個頻道
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。
 
@@ -203,7 +206,7 @@ GET  /api/platforms          → {gjw, odysee, gdrive}，每個都是 {connected
 GET  /api/platforms/gjw      → {appId, approved}，approved 是 false 表示乾淨世界還沒核准應用程式，要等通過審核才能連接；null 是暫時問不到
 GET  /api/platforms/odysee   → {channel, channels: [{id, name}]}，channel 是一鍵上傳預設使用的頻道
 POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlist"}
-    playlist（選填）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
+    playlist（必填，只有 odysee 可以省略）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
     乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的
@@ -233,9 +236,9 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry�
         order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
-        lists：合集變成播放清單，預設 true。清單的名稱是「帳號名稱-合集名稱」，開頭（settings.prefix）不能自訂。loose：沒有合集的影片也要傳
+        每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有寫大小而無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
-    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
+    第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
@@ -244,13 +247,13 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry�
 POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
 POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], keys: [影片編號，和 videos 同樣順序], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
-GET    /api/sync/{id}/sort → {useLists, loose: 沒有分類的要不要傳, lists: [{id, name, total, enabled, own: 是不是自己新增的}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
-POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。送出前請先讓擁有者確認
+GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
+POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。送出前請先讓擁有者確認
 GET    /api/sync/{id}/watch?video=影片編號（titles 的編號，或用 ?id=影片 id） → 302，轉到雲端硬碟裡的那支影片；還沒存的回 404
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
-    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
-    platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, excluded}，是符合 q 和 list 的數量
+    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜unsorted 待分類（分類後才會傳）｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
+    platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, unsorted, excluded}，是符合 q 和 list 的數量
     ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
     ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest｜largest｜smallest。seconds 是符合的影片總長度
     size：雲端硬碟裡實際檔案的大小（bytes），還沒存是 null；?minMB=、?maxMB= 依這個大小篩選，至少 minMB、不到 maxMB。bytes 是符合的影片總大小
@@ -258,7 +261,7 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     better：微信列出的最高畫質檔案有多大（bytes），只有存到的比它小時才有，否則是 null；?low=1 只列出這些
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
-    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片、還沒分類或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
 GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], factory: {fields, extras} 原廠設定, mine: 擁有者存的預設或 null}
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {平台: {ending, tags}}} → {mine}，存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費

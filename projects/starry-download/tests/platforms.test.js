@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {explain, odyseeName, publish} from '../worker/platforms.js';
+import {explain, odyseeName, publish, publishFrom} from '../worker/platforms.js';
 import {fileInDrive} from '../worker/drive.js';
+import {openVideo, readCover} from '../worker/stream.js';
 import {RemoteError, tusUpload} from '../worker/tus.js';
 import {fakeDrive} from './fake-drive.js';
 
@@ -49,10 +50,10 @@ async function run(t, platform, {input = {}, platforms, fetcher}) {
   t.mock.method(console, 'error', () => {});
   t.mock.method(globalThis, 'fetch', async (url, init = {}) => fetcher(new URL(url), init));
   const env = {AUTH_PASSWORD: 'p'.repeat(30), PLATFORMS: platforms, POLL_MS: 1, DOWNLOADER: {getByName: () => ({fetch: async request => container(request)})}};
-  const request = new Request(`https://download.starry.phd/api/publish/${platform}`, {method: 'POST', body: JSON.stringify({
-    jobId: JOB, coverJobId: COVER, title: '《安利》 農場', description: '說明', tags: '營養, Farm', privacy: 'unlisted', ...input,
-  })});
-  const response = await publish(request, env, {waitUntil: () => {}}, platform);
+  const body = {jobId: JOB, coverJobId: COVER, title: '《安利》 農場', description: '說明', tags: '營養, Farm', privacy: 'unlisted', ...platform === 'gjw' && {playlist: PLAYLIST}, ...input}, ctx = {waitUntil: () => {}};
+  // 自動同步把沒有分類的影片也存進雲端硬碟，走的是 publishFrom。
+  const response = platform === 'gdrive' && !body.playlist && !body.playlists ? await publishFrom(env, ctx, platform, body, {video: await openVideo(env, JOB), cover: await readCover(env, COVER)})
+    : await publish(new Request(`https://download.starry.phd/api/publish/${platform}`, {method: 'POST', body: JSON.stringify(body)}), env, ctx, platform);
   return (await response.text()).trim().split('\n').map(line => JSON.parse(line));
 }
 
@@ -177,8 +178,10 @@ test('Gan Jing World files the video by playlist name after the upload', async t
   const refused = await upload({ok: false, missingScope: true});
   assert.deepEqual([refused.done.type, refused.done.playlist], ['done', false]);
   assert.match(refused.done.playlistNote, /playlist\.write/);
-  const none = await upload({ok: true}, null);
-  assert.deepEqual([none.filed.length, 'playlist' in none.done], [0, false]);
+  for (const [platform, playlist] of [['gjw', null], ['gjw', {title: ' '}], ['gdrive', undefined]]) { // 自己上傳也一定要有播放清單，只有 Odysee 例外
+    const request = new Request('https://download.starry.phd/api/publish/x', {method: 'POST', body: JSON.stringify({jobId: JOB, title: 'a', playlist})});
+    await assert.rejects(publish(request, {}, {}, platform), error => error.status === 400 && /請選播放清單/.test(error.message));
+  }
 });
 
 test('a refused upload stops at once and is explained', async t => {

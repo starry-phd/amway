@@ -28,17 +28,15 @@ function table(title, rows, label) {
 
 function calculator() {
   const videos = h('input', {type: 'number', min: 1, max: 100000, value: 1000, inputMode: 'numeric', oninput: () => show()});
-  const lists = h('input', {type: 'checkbox', checked: true, onchange: () => show()});
   const result = h('dl', {className: 'fill', 'aria-live': 'polite'});
   const show = () => {
-    const first = firstRead(Math.min(100000, Math.max(1, Math.round(Number(videos.value)) || 1)), lists.checked);
+    const first = firstRead(Math.min(100000, Math.max(1, Math.round(Number(videos.value)) || 1)));
     const lines = [['讀清單（只收一次）', range(first)], ['每天自動檢查新影片，每個月', range(...monthly(24))]];
     result.replaceChildren(...lines.map(([name, [usd, local]]) => h('div', {}, h('dt', {}, name), h('dd', {}, `${usd}（${local}）`))));
   };
   show();
   return h('details', {}, h('summary', {}, '試算：同步一個帳號要多少錢'),
-    h('div', {className: 'sync-settings'}, h('label', {className: 'field'}, h('span', {}, '帳號有幾支影片'), videos),
-      h('label', {className: 'check'}, lists, '微信的合集變成播放清單'), result));
+    h('div', {className: 'sync-settings'}, h('label', {className: 'field'}, h('span', {}, '帳號有幾支影片'), videos), result));
 }
 
 export function usageSection() {

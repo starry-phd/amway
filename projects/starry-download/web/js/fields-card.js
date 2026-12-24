@@ -62,9 +62,9 @@ export function fieldDialog(source, settings, onsave) {
       }));
   };
   // 播放清單由別的設定決定，這裡只顯示會不會放，點了就說明在哪裡改。
-  const listed = target => settings.lists && (target !== 'odysee' || settings.privacy === 'public');
-  const why = target => toast(target === 'odysee' && settings.lists && !listed(target) ? 'Odysee 的播放清單只收公開的影片，現在的設定不是公開' : '要不要照合集分播放清單，在「平台與上傳設定」裡改');
-  const lists = h('li', {}, h('div', {className: 'what'}, h('strong', {}, '分類'), h('span', {className: 'value'}, '照微信的合集放進播放清單')),
+  const listed = target => target !== 'odysee' || settings.privacy === 'public';
+  const why = target => toast(listed(target) ? '影片一定要有分類才會傳，固定照分類放進播放清單' : 'Odysee 的播放清單只收公開的影片，現在的設定不是公開');
+  const lists = h('li', {}, h('div', {className: 'what'}, h('strong', {}, '分類'), h('span', {className: 'value'}, '照影片的分類放進播放清單')),
     NAMES.map(target => h('label', {className: 'cell', dataset: {place: 'own', target}, onclick: () => why(target)}, h('input', {type: 'checkbox', disabled: true, checked: listed(target), 'aria-label': `分類放進 ${TARGETS[target]}的播放清單`}), h('span', {}, icon('check'), '播放清單'))));
 
   const heads = h('div', {className: 'heads'}, h('span', {}, '欄位'), NAMES.map(target => h('span', {}, logo(target), TARGETS[target])));

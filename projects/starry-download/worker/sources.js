@@ -8,7 +8,7 @@ import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -39,7 +39,7 @@ const within = (value, low, high, otherwise) => Number.isFinite(Number(value)) &
 /** # 標籤，用空格分開。全形的 ＃、黏在一起的 #甲#乙 也接受。 */
 const cleanTags = value => text(String(value ?? '').replace(/[,，、]/g, ' ').replace(/\s*[#＃]\s*/g, ' #'), 200);
 
-const SWITCHES = ['backup', 'publish', 'rest', 'lists', 'loose'];
+const SWITCHES = ['backup', 'publish', 'rest'];
 const cleanBatch = batch => ({
   list: /^[\w-]{1,64}$/.test(batch?.list ?? '') ? String(batch.list) : '', seconds: within(batch?.seconds ?? 0, 0, 36000, 0), most: within(batch?.most ?? 0, 0, 36000, 0),
   from: day(batch?.from), to: day(batch?.to), words: text(batch?.words, 60), tags: cleanTags(batch?.tags),
@@ -47,6 +47,7 @@ const cleanBatch = batch => ({
 
 export function cleanSettings(input, current = DEFAULTS) {
   const next = {...current};
+  if (input.loose === true || input.lists === false) throw new HttpError(400, '沒有分類的影片不能同步：每支影片都要有明確的分類，這個設定已經取消');
   for (const name of SWITCHES) if (typeof input[name] === 'boolean') next[name] = input[name];
   if (input.driveFolder !== undefined) next.driveFolder = text(input.driveFolder, 60);
   if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
@@ -119,23 +120,25 @@ export const owned = async (env, member, id) => {
 };
 
 /** 不傳的原因，照這個順序只算第一個。 */
-const reasonOf = settings => `CASE WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+const reasonOf = settings => `CASE WHEN ${unsorted} THEN 'unsorted' WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+/** 還沒連接的平台不算，連接以後才會補傳。 */
+const sentOf = ({targets}, {connected = []}) => sent(targets.filter(name => connected.includes(name)));
 /** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
 const LENGTHS = [0, 60, 180, 600, 1e9];
 
 async function describe(env, row, settings = settingsOf(row.settings), now = Date.now()) {
-  const state = JSON.parse(row.state), {targets} = settings;
+  const state = JSON.parse(row.state), {targets} = settings, over = sentOf(settings, state);
   const has = (name, field) => `json_extract(v.done, '$.${name}.${field}') IS NOT NULL`;
   const uploaded = name => `SUM(${has(name, 'id')} OR ${has(name, 'before')}) AS ${name}_done`;
   const [counts, lists, recent, reasons, lengths, full, speed, rest, drive, repeats, batches] = await withDb(env, db => db.batch([
     db.prepare(`
-      SELECT COUNT(*) AS total, SUM(v.status = 'done') AS done, SUM(v.status IN ('waiting', 'working')) AS waiting, SUM(v.status = 'failed') AS failed, SUM(v.uploadedAt > ?) AS today,
+      SELECT COUNT(*) AS total, SUM(${over}) AS done, SUM(v.status IN ('waiting', 'working') AND NOT ${over}) AS waiting, SUM(v.status = 'waiting' AND ${over}) AS filing, SUM(v.status = 'failed') AS failed, SUM(v.uploadedAt > ?) AS today,
         ${targets.map(name => `${uploaded(name)}, SUM(${has(name, 'final')}) AS ${name}_failed`).join(', ') || '0'}
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${chosen(settings)}
     `).bind(now - 86400000, row.id),
     db.prepare(`
       WITH found AS (
-        SELECT c.listId, COUNT(*) AS everything, SUM(${eligible(settings)}) AS total, SUM(${eligible(settings)} AND v.status = 'done') AS done
+        SELECT c.listId, COUNT(*) AS everything, SUM(${eligible(settings)}) AS total, SUM(${eligible(settings)} AND ${over}) AS done
         FROM downloadstarry_sync_members c JOIN downloadstarry_sync_videos v ON v.sourceId = c.sourceId AND v.videoId = c.videoId
         WHERE c.sourceId = ?1 AND v.status != 'skipped' GROUP BY c.listId)
       SELECT l.*, f.everything, f.total AS found, f.done FROM downloadstarry_sync_lists l LEFT JOIN found f ON f.listId = l.listId WHERE l.sourceId = ?1 ORDER BY l.position, l.name
@@ -144,7 +147,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
       SELECT videoId, title, status, error, done, publishedAt, updatedAt FROM downloadstarry_sync_videos v
       WHERE sourceId = ? AND (uploadedAt > 0 OR status IN ('failed', 'working')) ORDER BY status = 'working' DESC, updatedAt DESC LIMIT 20
     `).bind(row.id),
-    db.prepare(`SELECT ${reasonOf(settings)} AS reason, COUNT(*) AS total, SUM(v.duration) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' GROUP BY 1`).bind(row.id),
+    db.prepare(`SELECT ${reasonOf(settings)} AS reason, COUNT(*) AS total, SUM(CASE WHEN v.status = 'failed' OR ${over} THEN 0 ELSE v.duration END) AS seconds FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' GROUP BY 1`).bind(row.id),
     db.prepare(`SELECT ${LENGTHS.slice(1).map((end, index) => `SUM(v.duration > 0 AND v.duration >= ${LENGTHS[index]} AND v.duration < ${end}) AS n${index}`).join()} FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'`).bind(row.id),
     // 一天的數量傳滿時，最早那一支滿 24 小時後才會繼續。
     db.prepare('SELECT uploadedAt FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ? ORDER BY uploadedAt DESC LIMIT 1 OFFSET ?').bind(row.id, now - 86400000, Math.max(0, settings.perDay - 1)),
@@ -161,7 +164,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     `).bind(TRIES, row.id),
     db.prepare('SELECT SUM(exact) AS same, SUM(1 - exact) AS alike FROM downloadstarry_sync_repeats WHERE sourceId = ?').bind(row.id),
     ...settings.batches.length ? [db.prepare(`
-      SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(v.status = 'done') AS done${targets.map(name => `, ${uploaded(name)}`).join('')}
+      SELECT ${batchOf(settings)} AS batch, COUNT(*) AS total, SUM(${over}) AS done${targets.map(name => `, ${uploaded(name)}`).join('')}
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped' AND ${included(settings)} GROUP BY 1
     `).bind(row.id)] : [],
   ]));
@@ -180,8 +183,8 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段
-    count: {...Object.fromEntries(['total', 'done', 'waiting', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
-    excluded: Object.fromEntries(['short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
+    count: {...Object.fromEntries(['total', 'done', 'waiting', 'filing', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
+    excluded: Object.fromEntries(['unsorted', 'short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
     platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
     batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
       const found = numbers(batches.results.find(({batch}) => batch === index));
@@ -230,13 +233,13 @@ export async function readFigures(request, env, member, id) {
   const [{results: lists}, {results}] = await db.batch([
     db.prepare('SELECT listId FROM downloadstarry_sync_lists WHERE sourceId = ? ORDER BY position, name').bind(id),
     db.prepare(`
-      SELECT v.rowid AS place, v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
+      SELECT v.rowid AS place, v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, CASE WHEN ${sentOf(settings, JSON.parse(row.state))} THEN 1 WHEN v.status = 'failed' THEN 2 ELSE 0 END AS state,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(id),
   ]);
   const places = new Map(lists.map(({listId}, index) => [listId, index]));
-  return json({lists: [...places.keys()], keys: results.map(({place}) => place), videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
+  return json({lists: [...places.keys()], keys: results.map(({place}) => place), videos: results.map(video => [video.duration, video.reason, video.batch, video.state, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
 }
 
 /** 每支影片的標題，給篩選結果的預覽用：[編號（和 readFigures 的 keys 相同）, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟]。after 是已經有的最大編號，只拿之後新增的。 */
@@ -335,10 +338,6 @@ export async function changeSource(request, env, ctx, member, id) {
     await requireOwnNames(env, member, id, {name: row.name, folder: homeOf(before)}, {name, folder: homeOf(settings)});
     if (settings.publish && !before.publish) await requireSettled(env, id);
     requireCheckConsent(input, before, settings);
-    if (settings.lists && !before.lists && !JSON.parse(row.state).listedAt) {
-      requireConsent(input, '讀取播放清單要付費，每 1,000 支影片約 US$0.6。');
-      settings.listsAgreed = Date.now();
-    }
     const {folder} = JSON.parse(row.state);
     if (folder?.key && homeOf(settings) !== homeOf(before)) {
       try { await renameFolder(env, folder.id, homeOf(settings)); } catch (error) {
@@ -381,6 +380,14 @@ export async function changeSourcePrivacy(request, env, ctx, member, id) {
   return answer(env, member, id);
 }
 
+/** 勾選或取消一個合集。重新勾選時，已經上傳過的影片也要補進這份清單；已經在清單裡的不必再排一次。 */
+export const tickList = (db, id, {listId, enabled}, wanted) => [
+  db.prepare('UPDATE downloadstarry_sync_lists SET enabled = ? WHERE sourceId = ? AND listId = ?').bind(Number(wanted), id, listId),
+  ...(wanted && !enabled ? [db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ?1 AND status = 'done'
+    AND videoId IN (SELECT videoId FROM downloadstarry_sync_members WHERE sourceId = ?1 AND listId = ?2)
+    AND EXISTS (SELECT 1 FROM json_each(done) d WHERE d.key != 'gdrive' AND json_extract(d.value, '$.id') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(d.value, '$.lists') l WHERE l.value = ?2))`).bind(id, listId)] : []),
+];
+
 export async function changeLists(request, env, member, id) {
   const row = await owned(env, member, id);
   const {changes} = await readJson(request);
@@ -390,12 +397,7 @@ export async function changeLists(request, env, member, id) {
     const list = await db.prepare('SELECT * FROM downloadstarry_sync_lists WHERE sourceId = ? AND listId = ?').bind(id, String(change.id)).first();
     if (!list) throw new HttpError(404, '找不到這個合集');
     if (typeof change.enabled === 'boolean') {
-      await db.batch([
-        db.prepare('UPDATE downloadstarry_sync_lists SET enabled = ? WHERE sourceId = ? AND listId = ?').bind(Number(change.enabled), id, list.listId),
-        // 重新勾選時，已經上傳過的影片也要補進這份清單。
-        ...(change.enabled && !list.enabled ? [db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done'
-          AND videoId IN (SELECT videoId FROM downloadstarry_sync_members WHERE sourceId = ? AND listId = ?)`).bind(id, id, list.listId)] : []),
-      ]);
+      await db.batch(tickList(db, id, list, change.enabled));
     }
     if (typeof change.title === 'string') {
       if (list.youtubeId) throw new HttpError(409, '這份播放清單已經建立，要改名請直接到 YouTube 改');
