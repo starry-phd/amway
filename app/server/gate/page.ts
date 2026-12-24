@@ -15,7 +15,9 @@ html,body{height:100%;overflow:hidden;background:#0a0620;font-family:"Noto Serif
 main{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 7vh) 24px calc(env(safe-area-inset-bottom) + 7vh)}
 h1{font-size:min(19vw,13vh,132px);line-height:1.1;font-weight:900;letter-spacing:.06em;margin-right:-.06em;white-space:nowrap;background:linear-gradient(180deg,#fffdf4 12%,#ffe3a6 52%,#ff9fc6 96%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(255,190,120,.55)) drop-shadow(0 3px 2px rgba(20,4,50,.7))}
 button{font:900 min(8.2vw,40px)/1 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;letter-spacing:.08em;color:#3a1248;border:0;border-radius:999px;width:min(100%,460px);min-height:min(12vh,96px);background:linear-gradient(180deg,#fffbe9,#ffd978 55%,#ffab7e);box-shadow:0 0 0 5px rgba(255,236,190,.28),0 0 46px rgba(255,190,110,.75),0 12px 30px rgba(12,2,40,.6),inset 0 2px 0 #fff;cursor:pointer;animation:glow 2.4s ease-in-out infinite}
+h1,button,.veil{transition:opacity .5s,transform .8s cubic-bezier(.5,0,.8,.4)}
 button:active{transform:scale(.97)}
+.going h1{opacity:0;transform:scale(1.5)}.going button{opacity:0;transform:scale(.7);pointer-events:none}.going .veil{opacity:0}
 button:focus-visible{outline:4px solid #fff;outline-offset:6px}
 @keyframes glow{50%{box-shadow:0 0 0 9px rgba(255,236,190,.2),0 0 76px rgba(255,200,130,.95),0 12px 30px rgba(12,2,40,.6),inset 0 2px 0 #fff}}
 .after{display:none;position:fixed;font:800 21px/1.5 "PingFang TC","Noto Sans TC",sans-serif;color:#3a1248;background:#fff6dc;border-radius:18px;padding:14px 20px;box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:2}

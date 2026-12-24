@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { deal, dealt } from '../app/web/core/shuffle';
+import { deal, dealt, shuffled } from '../app/web/core/shuffle';
 import { Again } from '../app/web/features/lucky/Again';
 import { Names, Title } from '../app/web/features/lucky/Title';
 
@@ -52,4 +52,11 @@ const html = renderToStaticMarkup(createElement(Names, null, ['馬來西亞李�
 test('抽到的標題只在空格換行，字一個都不少', () => {
   const html = renderToStaticMarkup(createElement(Title, null, '人生道路不服輸  超越自己更傑出'));
   assert.equal(html, '<span><span class="inline-block">人生道路不服輸</span></span><span> <span class="inline-block">超越自己更傑出</span></span>');
+});
+
+test('選介面每次的順序都是隨機的：一款都不會少，每一款都有機會排第一', () => {
+  const all = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], first = new Set<string>(), orders = new Set<string>();
+  for (let i = 0; i < 400; i += 1) { const list = shuffled(all); assert.deepEqual([...list].sort(), all); first.add(list[0]); orders.add(list.join('')); }
+  assert.equal(first.size, 8); assert.ok(orders.size > 350); assert.equal(all.join(''), 'abcdefgh', '不能動到原本登記的順序');
+  assert.match(readFileSync(new URL('../app/web/skins/Chooser.tsx', import.meta.url), 'utf8'), /\.\.\.order\(\)\.map\([\s\S]*id: AUTHOR/, 'App 作者資訊固定在最後');
 });

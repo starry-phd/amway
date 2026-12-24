@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight, Dices } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from 'react';
+import { deal, dealt, shuffled, turns } from '../core/shuffle';
+import { saved } from '../core/store';
 import { useAuthor } from '../features/credit/open';
 import { cx } from '../ui';
 import { toast } from '../ui/feedback';
@@ -8,13 +10,19 @@ import { chooseSkin, RANDOM } from './runtime';
 import { SkinPreview } from './SkinPreview';
 import './chooser.css';
 
-/** 介面後面，最後一張是 App 作者資訊。 */
+/** 介面每次出現的順序都不一樣。排第一的最顯眼，所以八款輪流，不會連續兩次都是同一款。 */
+const FIRSTS = 'echo_skin_firsts', IDS = SKINS.map(({ id }) => id);
+function order() {
+  const first = deal(IDS, turns(FIRSTS));
+  return shuffled(SKINS).sort((a, b) => Number(b.id === first) - Number(a.id === first));
+}
+/** 最後一張固定是 App 作者資訊。 */
 const AUTHOR = 'author';
-const CARDS = [
-  ...SKINS.map(info => ({ id: info.id, name: info.name, go: '用這一款', art: <SkinPreview info={info} /> })),
+const cards = () => [
+  ...order().map(info => ({ id: info.id, name: info.name, go: '用這一款', art: <SkinPreview info={info} /> })),
   { id: AUTHOR, name: 'App 作者資訊', go: '打開來看', art: <span aria-hidden className="skin-preview author-cover">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span> }
 ];
-const LAST = CARDS.length - 1;
+const LAST = SKINS.length;
 /** 前後幾張要先畫好；再遠的在畫面外，不畫，舊手機才不會卡。 */
 const NEAR = 3;
 
@@ -22,10 +30,13 @@ const NEAR = 3;
 export default function Chooser({ start }: { start?: string }) {
   const dialog = useRef<HTMLDialogElement>(null), title = useRef<HTMLHeadingElement>(null), row = useRef<HTMLDivElement>(null);
   const author = useAuthor();
-  const [picked, setPicked] = useState(''), [first] = useState(() => Math.max(0, SKINS.findIndex(({ id }) => id === start))), [at, setAt] = useState(first);
+  const [list] = useState(cards);
+  const [picked, setPicked] = useState(''), [first] = useState(() => Math.max(0, list.findIndex(({ id }) => id === start))), [at, setAt] = useState(first);
   const go = (index: number) => setAt(Math.max(0, Math.min(LAST, index)));
   const open = () => { dialog.current!.showModal(); title.current!.focus({ preventScroll: true }); };
   useLayoutEffect(open, []);
+  // 真的出現在畫面上才算輪過；預覽還在下載時 React 會重算好幾次順序
+  useEffect(() => { saved.set(FIRSTS, dealt(IDS, turns(FIRSTS), list[0].id)); }, []);
   useEffect(() => {
     // 桌機替捲軸預留的那一條也要蓋掉，右邊才不會露出一條縫
     const { style } = document.documentElement, before = { overflow: style.overflow, scrollbarGutter: style.scrollbarGutter };
@@ -77,7 +88,7 @@ export default function Chooser({ start }: { start?: string }) {
       <h1 ref={title} id="chooser-title" tabIndex={-1} className="chooser-title">你喜歡哪一種介面？</h1>
       <div className="chooser-stage" onWheel={wheel}>
         <div ref={row} className="chooser-row" style={{ '--at': at } as React.CSSProperties} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-          {CARDS.map((item, i) => (
+          {list.map((item, i) => (
             <button key={item.id} type="button" onClick={event => tap(event, i, item.id)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) go(i); }} style={{ '--i': Math.abs(i - first) } as React.CSSProperties}
               className={cx('chooser-card', i === at && 'chooser-front', picked === item.id && 'chooser-picked', picked && picked !== item.id && 'chooser-other')}>
               {Math.abs(i - at) <= NEAR ? item.art : <span className="skin-preview" />}
@@ -89,7 +100,7 @@ export default function Chooser({ start }: { start?: string }) {
         <button type="button" aria-label="上一張" disabled={at === 0} onClick={() => go(at - 1)} className="chooser-arrow left-3"><ChevronLeft className="size-7" aria-hidden /></button>
         <button type="button" aria-label="下一張" disabled={at === LAST} onClick={() => go(at + 1)} className="chooser-arrow right-3"><ChevronRight className="size-7" aria-hidden /></button>
       </div>
-      <div className="chooser-dots" aria-hidden>{CARDS.map(({ id }, i) => <i key={id} className={cx(i === at && 'chooser-dot-on')} />)}</div>
+      <div className="chooser-dots" aria-hidden>{list.map(({ id }, i) => <i key={id} className={cx(i === at && 'chooser-dot-on')} />)}</div>
       <button type="button" onClick={() => void choose(RANDOM)} className="chooser-random"><Dices aria-hidden />{picked === RANDOM ? '準備中…' : '每次隨機換一款'}</button>
     </dialog>
     {author.screen}
