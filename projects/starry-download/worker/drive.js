@@ -213,11 +213,12 @@ function fileName({title, date, clock}, mimeType) {
 }
 
 /** 已經存過的檔案。kind 是 video 或 cover，key 是影片在來源的編號。 */
-const saved = async (env, kind, key) => key && (await call(env, '', {q: marked(kind, key), orderBy: 'createdTime', pageSize: 1, fields: 'files(id,webViewLink)'})).files[0];
+const saved = async (env, kind, key) => key && (await call(env, '', {q: marked(kind, key), orderBy: 'createdTime', pageSize: 1, fields: 'files(id,webViewLink,size)'})).files[0];
 
-/** 同一支影片已經在硬碟裡就不再上傳。published 是原發布時間（秒）。 */
+/** 同一支影片已經在硬碟裡就不再上傳，除非那一份比較小（畫質較低）。published 是原發布時間（秒）。 */
 export async function saveToDrive(env, {video, metadata, published, folders, home, key, onProgress}) {
   const found = await saved(env, 'video', key);
+  if (Number(found?.size) < video.size) await replaceVideo(env, found.id, video, published);
   if (found) return found;
   const top = await topOf(env, home);
   const time = published ? new Date(published * 1000).toISOString() : metadata.recordingDate && `${metadata.recordingDate}T04:00:00.000Z`; // 只有日期時，當作台灣的中午

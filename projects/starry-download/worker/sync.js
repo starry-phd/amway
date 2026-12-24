@@ -811,17 +811,18 @@ class Run {
   /** 把下載好的影片與封面存進雲端硬碟，並記下上傳到其他平台時要用的資料。空間、授權或額度的問題會暫停第一階段，不算這支影片失敗。 */
   async store(video, draft, source, done) {
     await this.openHome();
-    if (!done.gdrive?.id) {
+    const before = Boolean(done.gdrive?.id); // 以前就存過；剛存好的不可以再換一次內容，否則每支影片都會傳兩遍（2026-12-24 實際發生）
+    if (!before) {
       const body = {...this.request('gdrive', enrich(draft, {published: video.publishedAt})), home: this.home, key: video.videoId}, result = await this.send('gdrive', body, source);
       this.settle('gdrive', result, done, body, []);
       if (!done.gdrive) return;
       if (!done.gdrive.id) throw result.lost ? new SourceError(result.error) : failure(result.error);
       await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), done: JSON.stringify(done)});
     }
-    const file = source.video, larger = file?.size > video.size; // 之前存的是較低的版本
+    const file = source.video, larger = before && file?.size > video.size; // 之前存的是較低的版本
     if (larger) await replaceVideo(this.env, done.gdrive.id, file, video.publishedAt);
     // 試到最後還是只有較低的版本：先留著，不再試，網頁會標出來。
-    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: larger || !video.size ? file?.size : video.size, tries: this.isLow(video, file) ? TRIES : 0});
+    const coverId = await saveBackup(this.env, this.id, video.videoId, {fileId: done.gdrive.id, cover: source.cover, draft, size: !before || larger || !video.size ? file?.size : video.size, tries: this.isLow(video, file) ? TRIES : 0});
     await this.shelve(video, done, coverId).catch(error => {
       console.error('not filed in its folder', video.videoId, error.message);
       this.state.arranged = undefined; // 已經存好了，下一輪再放進資料夾

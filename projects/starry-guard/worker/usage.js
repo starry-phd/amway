@@ -136,11 +136,13 @@ export function measure(data, now, missing = []) {
     ai: total(data.ai.filter(row => row.dimensions.date === date(now)), row => row.sum.totalNeurons),
   };
   const hour = counts('Hour');
+  // daily 是照這小時的速度一天的美元，days 是免費額度還能用幾天。
   const items = ITEMS.map(item => {
     // AI 每天各有免費額度，所以一天一天算。
     const over = item.id === 'ai' ? total(data.ai, row => Math.max(0, row.sum.totalNeurons - item.included)) : Math.max(0, used[item.id] - item.included);
     return {id: item.id, name: item.name, used: used[item.id], included: item.included, share: used[item.id] / item.included, extra: over * item.price,
-      daily: item.hour ? hour[item.id] * 24 * item.price : 0, ...(missing.includes(SOURCE[item.id] || item.id) && {unknown: true})};
+      daily: item.hour ? hour[item.id] * 24 * item.price : 0, days: item.hour && hour[item.id] > 0 ? Math.max(0, item.included - used[item.id]) / (hour[item.id] * 24) : null,
+      ...(missing.includes(SOURCE[item.id] || item.id) && {unknown: true})};
   });
   return {items, extra: items.reduce((sum, item) => sum + item.extra, 0), apps: {download: downloadUse(data)}};
 }
