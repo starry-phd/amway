@@ -2,7 +2,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { toast } from '../../ui/feedback';
 
 /**
- * 打開「App 作者資訊」。放在兩個地方：「我的」最下面、選介面的最後一張卡。
+ * 打開「App 作者資訊」。放在三個地方：「我的」最下面、選介面的最後一張卡、「介面設定」的最後一張卡。
  * 按了才下載。screen 放在按鈕旁邊就好，它會自己蓋滿整個畫面。
  */
 export function useAuthor(): { screen: ReactNode; open: (event: MouseEvent<HTMLElement>) => Promise<void> } {
