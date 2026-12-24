@@ -22,9 +22,9 @@ const Twinkles = () => (
 
 function Logo() {
   return (
-    <Link href={to.home} className="flex min-h-11 items-center gap-2.5 rounded-full pr-2">
-      <img src="/icon.svg" alt="" width={38} height={38} className="rounded-full" />
-      <span className="text-xl font-extrabold tracking-wide text-brand-ink">繁星回聲</span>
+    <Link href={to.home} className="flex min-h-11 items-center gap-2.5 rounded-full sm:pr-2">
+      <img src="/icon.svg" alt="" width={38} height={38} className="shrink-0 rounded-full" />
+      <span className="site-name"><span className="font-extrabold leading-snug tracking-wide text-brand-ink">繁星回聲</span></span>
     </Link>
   );
 }
@@ -50,7 +50,7 @@ export const Shell = part('Frame', function FlatShell({ children, onLucky }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-white">跳到內容</a>
       <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_oklab,var(--surface)_88%,transparent)] pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <Twinkles />
-        <div className="relative mx-auto flex h-16 max-w-7xl items-center gap-1 px-3 sm:px-6">
+        <div className="top-bar relative mx-auto flex h-16 max-w-7xl items-center gap-1 px-3 sm:px-6">
           <Logo />
           <nav aria-label="快速選單" className="ml-6 hidden flex-1 items-center gap-1 lg:flex">
             {[[to.home, '首頁'], [to.speakers, '講師'], [to.rankings, '排行榜'], ...(me ? [[to.history, '收聽紀錄'], [to.battery, '電池']] : []), ...(me?.canUpload ? [[to.studio, '音檔管理']] : []), ...(me && me.role !== 'member' ? [[to.manage, '後台']] : [])].map(([href, label]) =>

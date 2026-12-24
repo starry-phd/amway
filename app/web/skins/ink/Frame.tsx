@@ -26,10 +26,10 @@ export function Frame({ children, onLucky }: SkinParts['Frame']) {
     <div className={cx('min-h-dvh overflow-x-clip', playing ? 'pb-[calc(var(--bar)+6rem)] lg:pb-32' : 'pb-[calc(var(--bar)+1rem)] lg:pb-12')}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-white">跳到內容</a>
       <header className="ink-top">
-        <div className="ink-bar">
+        <div className="ink-bar top-bar">
           <Link href={to.home} aria-label="繁星回聲" className="flex min-h-11 items-center gap-2.5 pr-2">
             <span className="ink-logo" aria-hidden>繁星<br />回聲</span>
-            <span className="ink-name" aria-hidden>繁星回聲</span>
+            <span className="site-name" aria-hidden><span className="ink-name">繁星回聲</span></span>
           </Link>
           <nav aria-label="快速選單" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">
             {links.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className="ink-link">{label}</Link>)}

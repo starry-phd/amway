@@ -64,6 +64,7 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 
 - **樣式一定要寫在 `[data-skin=<代碼>]` 底下，或只用自己的類別名稱**。換成別款後，載入過的樣式檔還留在頁面上。動畫名稱也不能和別人重複。
 - 顏色改 `--brand` 以外的色名就好（`--surface`、`--ink`、`--line`…），24 種主題色和深淺色會自動正確。
+- **上方列的大小用 `--unit`，不要直接寫 `rem`**（規則在 `styles.css` 的 `.top-bar`）。自己寫外框時，那一列加上 `top-bar`，網站名稱寫成 `<span className="site-name"><span>繁星回聲</span></span>`，字級用 `--name` 指定；空間不夠會自己縮小，不換行。改完要看寬 320、360、390、412 配字級 1 到 1.4，登入和沒登入都要看。
 - 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。平面版沒有用到它們，改了不會影響別款。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，原本的元件改成 `export const X = part('X', 原本的元件)`。

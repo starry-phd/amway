@@ -26,10 +26,10 @@ export function Frame({ children, onLucky }: SkinParts['Frame']) {
     <div className={cx('min-h-dvh overflow-x-clip', playing ? 'pb-[calc(var(--bar)+6rem)] lg:pb-32' : 'pb-[calc(var(--bar)+1rem)] lg:pb-12')}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-white">跳到內容</a>
       <header className="cosmos-top">
-        <div className="cosmos-console">
+        <div className="cosmos-console top-bar">
           <Link href={to.home} className="flex min-h-11 items-center gap-2.5 rounded-full pr-2">
             <span className="cosmos-coin" aria-hidden><img src="/icon.svg" alt="" width={38} height={38} /><img src="/icon.svg" alt="" width={38} height={38} /></span>
-            <span className="cosmos-name">繁星回聲</span>
+            <span className="site-name"><span className="cosmos-name">繁星回聲</span></span>
           </Link>
           <nav aria-label="快速選單" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">
             {links.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className="cosmos-link">{label}</Link>)}
