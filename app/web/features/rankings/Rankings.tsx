@@ -33,7 +33,7 @@ export default function Rankings() {
 
   return (
     <Page title="排行榜" actions={board === 'stats' ? <span className="h-11" /> : (
-      <Select aria-label="期間" className="min-h-11! rounded-full! font-semibold" value={period} onChange={event => go({ period: event.target.value })}>{PERIODS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
+      <Select aria-label="期間" className="min-h-11! rounded-(--pill,999px)! font-semibold" value={period} onChange={event => go({ period: event.target.value })}>{PERIODS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
     )}>
       <Tabs label="排行榜類別" value={board} onChange={value => go({ board: value, by: '' })} options={BOARDS} />
       {board === 'stats' ? <Stats tracks={tracks.data} member={Boolean(me)} /> : (
