@@ -7,7 +7,7 @@ import { cx } from '../ui';
 import { toast } from '../ui/feedback';
 import { SKINS } from './registry';
 import { chooseSkin, RANDOM } from './runtime';
-import { SkinPreview } from './SkinPreview';
+import { AUTHOR_CARD, SkinPreview } from './SkinPreview';
 import './chooser.css';
 
 /** 介面每次出現的順序都不一樣。排第一的最顯眼，所以八款輪流，不會連續兩次都是同一款。 */
@@ -17,11 +17,7 @@ function order() {
   return shuffled(SKINS).sort((a, b) => Number(b.id === first) - Number(a.id === first));
 }
 /** 最後一張固定是 App 作者資訊。 */
-const AUTHOR = 'author';
-const cards = () => [
-  ...order().map(info => ({ id: info.id, name: info.name, go: '用這一款', art: <SkinPreview info={info} /> })),
-  { id: AUTHOR, name: 'App 作者資訊', go: '打開來看', art: <span aria-hidden className="skin-preview author-cover">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span> }
-];
+const cards = () => [...order().map(info => ({ id: info.id, name: info.name, go: '用這一款', art: <SkinPreview info={info} /> })), AUTHOR_CARD];
 const LAST = SKINS.length;
 /** 前後幾張要先畫好；再遠的在畫面外，不畫，舊手機才不會卡。 */
 const NEAR = 3;
@@ -79,7 +75,7 @@ export default function Chooser({ start }: { start?: string }) {
   const tap = (event: MouseEvent<HTMLElement>, index: number, id: string) => {
     if (drag.current.slid) return; // 剛剛是在滑，不是在按
     if (index !== at) go(index); // 點到旁邊露出一角的那張，是想看它，不是要選它
-    else if (id === AUTHOR) { if (!picked) void author.open(event); }
+    else if (id === AUTHOR_CARD.id) { if (!picked) void author.open(event); }
     else void choose(id);
   };
   return <>

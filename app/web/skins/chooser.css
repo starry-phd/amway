@@ -34,6 +34,10 @@
 @media (max-width: 639.9px) {
   .skin-option:first-child, .skin-option:last-child:nth-child(even) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
 }
+/* 大一點的畫面一排三張，最後剩一張時也一樣橫著放；30% 讓封面和上面幾張一樣寬 */
+@media (min-width: 640px) {
+  .skin-option:last-child:nth-child(3n + 1) { grid-column: 1 / -1; display: grid; grid-template-columns: 30% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
+}
 .skin-preview { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 1.3rem; container-type: size; isolation: isolate; }
 /* 隨機：骰子 */
 .skin-dice { --half: 22cqw; --red: #d5243a; --dot: #1c1a4a; display: grid; place-items: center; perspective: 190cqw; background: #181343; }

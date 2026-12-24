@@ -1,5 +1,5 @@
 import { Check, Volume1, Volume2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Appearance } from '../../shell/Appearance';
 import { cue } from '../../skins/cue';
 import { Dice } from '../../skins/Dice';
@@ -7,10 +7,11 @@ import { buzz, canBuzz } from '../../skins/kit/haptics';
 import { prefs, setPref } from '../../skins/kit/prefs';
 import { SKINS } from '../../skins/registry';
 import { chooseSkin, RANDOM, skin } from '../../skins/runtime';
-import { SkinPreview } from '../../skins/SkinPreview';
+import { AUTHOR_CARD, SkinPreview } from '../../skins/SkinPreview';
 import type { SkinInfo } from '../../skins/types';
 import { Card, cx, Page, Switch, Tip } from '../../ui';
 import { toast } from '../../ui/feedback';
+import { useAuthor } from '../credit/open';
 import '../../skins/chooser.css';
 
 /** 介面設定：換介面、音效震動、外觀。全部存在這台裝置，馬上生效，也隨時可以換回來。 */
@@ -30,7 +31,20 @@ export default function Settings() {
 
 const nameOf = (id: string) => SKINS.find(item => item.id === id)!.name;
 
+/** 一張牌卡：整張都能點，只有驚嘆號浮在上面。on 是「正在用這一款」；沒有給 on 的不是一款介面，只是一個按鈕。 */
+const Option = ({ name, about, art, action, on, onClick }: { name: string; about: string; art: ReactNode; action: string; on?: boolean; onClick: (event: MouseEvent<HTMLElement>) => void }) => (
+  <div className={cx('skin-option relative grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition has-[>button:active]:scale-[.98]', on ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
+    {art}
+    <span className="grid content-center gap-1">
+      <b className="flex items-center justify-center text-lg">{name}<Tip about={name} className="z-10">{about}</Tip></b>
+      <span className="flex items-center justify-center gap-1 font-semibold text-brand-ink">{on && <Check className="size-5" strokeWidth={3} aria-hidden />}{action}</span>
+    </span>
+    <button type="button" {...on !== undefined && { role: 'radio', 'aria-checked': on }} aria-label={name} onClick={onClick} className="absolute inset-0 rounded-[1.4rem]" />
+  </div>
+);
+
 function Skins({ current }: { current: string }) {
+  const author = useAuthor();
   const [loading, setLoading] = useState(''), random = skin.use(state => state.random);
   const choose = async (id: string) => {
     if (loading || (id === current && !random)) return;
@@ -38,17 +52,8 @@ function Skins({ current }: { current: string }) {
     try { await chooseSkin(id); toast.ok(id === RANDOM ? `這次輪到「${nameOf(skin.get().id)}」` : `換成「${nameOf(id)}」了`); } catch { toast.error('沒有下載成功，請檢查網路後再試一次'); }
     setLoading('');
   };
-  const option = (id: string, name: string, about: string, art: ReactNode, on: boolean, action: string) => (
-    <div key={id} className={cx('skin-option relative grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition has-[[role=radio]:active]:scale-[.98]', on ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
-      {art}
-      <span className="grid content-center gap-1">
-        <b className="flex items-center justify-center text-lg">{name}<Tip about={name} className="z-10">{about}</Tip></b>
-        <span className="flex items-center justify-center gap-1 font-semibold text-brand-ink">{on && <Check className="size-5" strokeWidth={3} aria-hidden />}{loading === id ? '下載中…' : action}</span>
-      </span>
-      {/* 整張卡都能點，只有驚嘆號浮在上面 */}
-      <button type="button" role="radio" aria-checked={on} aria-label={name} onClick={() => void choose(id)} className="absolute inset-0 rounded-[1.4rem]" />
-    </div>
-  );
+  const option = (id: string, name: string, about: string, art: ReactNode, on: boolean, action: string) =>
+    <Option key={id} name={name} about={about} art={art} on={on} action={loading === id ? '下載中…' : action} onClick={() => void choose(id)} />;
   return (
     <Card title="選一款介面">
       <div role="radiogroup" aria-label="介面" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -57,7 +62,9 @@ function Skins({ current }: { current: string }) {
           const here = item.id === current;
           return option(item.id, item.name, item.slogan, <SkinPreview info={item} />, here && !random, !here ? '換成這款' : random ? '固定用這款' : '使用中');
         })}
+        <Option name={AUTHOR_CARD.name} about={AUTHOR_CARD.about} art={AUTHOR_CARD.art} action={AUTHOR_CARD.go} onClick={event => { if (!loading) void author.open(event); }} />
       </div>
+      {author.screen}
     </Card>
   );
 }
