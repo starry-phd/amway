@@ -54,8 +54,9 @@ function read({id, raw, share, size, width, height, duration, published, lists, 
     畫質: size > 0 && wide && high ? `${wide}×${high}${codec ? `（${codec}）` : ''}` : '', 位元率: size > 0 && seconds ? `${number(Math.round(size * 8 / seconds / 1000))} kbps` : '',
     影片長度: seconds ? clock(seconds) : '', 檔案大小: size > 0 ? megabytes(size) : '', 微信版本: spec.fileFormat,
     影像: together(codec, spec.vfps && `${spec.vfps} fps`, spec.videoBitrate && `${number(spec.videoBitrate)} kbps`), 聲音: spec.audioBitrate ? `${number(spec.audioBitrate)} kbps` : '',
+    // 原檔的位元率有兩種單位：早期的影片是 bps（35 萬以上），後來的是 kbps（2 萬以下）。
     // 微信多半不開放下載作者上傳的檔案，這不是存到的畫質；只有部分舊影片（xV0）給的就是原檔，大小會完全相同。
-    作者原檔: Number(media.fileSize) > 0 ? `${together(media.width && `${media.width}×${media.height}`, megabytes(media.fileSize), media.bitrate && `${number(Math.round(media.bitrate / 1000))} kbps`)}（${size === Number(media.fileSize) ? '存到的就是這個檔案' : '微信不開放下載'}）` : '',
+    作者原檔: Number(media.fileSize) > 0 ? `${together(media.width && `${media.width}×${media.height}`, megabytes(media.fileSize), media.bitrate && `${number(Math.round(media.bitrate / (media.bitrate < 100000 ? 1 : 1000)))} kbps`)}（${size === Number(media.fileSize) ? '存到的就是這個檔案' : '微信不開放下載'}）` : '',
     檔案指紋: media.md5Sum, 影片編號: id,
   };
 }

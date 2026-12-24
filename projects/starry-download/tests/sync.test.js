@@ -1700,6 +1700,7 @@ test('the fields of a video come from WeChat and from the file that was saved', 
   assert.equal(notes, '【原始資料】\n來源：微信視頻號\n原始連結：https://x\n原作者：安利\n原發布時間：2026-08-01 07:00:01\n畫質：1080×1920（H.264）\n位元率：1,600 kbps');
   assert.match(technical, /^【技術資料】\n公眾號：[^]+作者原檔：9×9・4\.8 MB（微信不開放下載）/);
   assert.match(enrich(old, {id: '1', raw, size: 5e6}).fields.作者原檔, /存到的就是這個檔案/);
+  for (const bitrate of [3072, 3072000]) assert.match(enrich(old, {id: '1', raw: {...raw, objectDesc: {media: [{...raw.objectDesc.media[0], bitrate}]}}}).fields.作者原檔, /・3,072 kbps（/, '微信的兩種單位都要換算對');
   assert.deepEqual(enrich({title: 'a', notes: old.notes}).fields.原發布時間, '2026-08-01 07:00:01', '沒有原始資料時用以前的文字');
   const about = {id: '1', raw, size: 2000000, lists: []}, again = enrich(enrich(old, about), {id: '1', raw: null});
   assert.equal(again.fields.微信版本, 'xWR111', '沒有原始資料也不會忘記');
