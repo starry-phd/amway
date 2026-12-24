@@ -1,0 +1,28 @@
+/*
+ * 召喚前的詢問：整頁不用捲，按鈕永遠看得到。
+ * 裡面的大小全部用 em，跟著 --u 走。--u 取三個裡最小的：使用者選的字級、畫面寬度、畫面高度。
+ * 字最多時高約 28em，除以 34 就一定還留得下圖；真的更擠，先縮的是圖（.ask-art），不是字。
+ */
+.ask { --room: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); --u: min(1rem, 100vw / 19, var(--room) / 34); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; max-width: calc(var(--u) * 28); height: 100dvh; margin-inline: auto; padding: calc(env(safe-area-inset-top) + 1.2em) 1.3em calc(env(safe-area-inset-bottom) + 1em); overflow: hidden; font-size: var(--u); text-align: center; }
+.ask[data-problem] { --u: min(1rem, 100vw / 19, var(--room) / 37); }
+.ask-art { flex: 0 1 var(--ask-art, 0px); display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; width: 100%; min-height: 0; }
+.ask-art > * { height: 100%; }
+.ask-body { position: relative; flex: none; display: grid; justify-items: center; gap: .85em; width: 100%; padding-top: .7em; }
+.ask h1 { font-size: 1.9em; font-weight: 800; line-height: 1.25; letter-spacing: .04em; }
+.ask-line { font-size: 1.12em; line-height: 1.5; opacity: .9; }
+/* 放得下就一句一行；放不下時在逗號後面換行，不會把「顆」拆開 */
+.ask-cost { width: 100%; padding: .75em 0; border: 1px solid rgb(255 255 255 / .15); border-radius: 1.4em; background: rgb(255 255 255 / .1); }
+.ask-cost p { font-size: max(15.5px, min(1.12em, (100vw - 4em) / 18.5)); line-height: 1.55; }
+.ask-cost span { display: inline-block; white-space: nowrap; }
+.ask-cost b { color: #ffe08a; }
+.ask [role=alert] { padding: .6em 1em; border-radius: 1em; background: #ffd9d6; color: #7a1410; font-weight: 600; line-height: 1.4; }
+.ask .ui-btn { min-height: max(44px, 3.3em); padding-inline: .8em; font-size: min(1.12em, (100vw - 4.2em) / 14.5); white-space: nowrap; }
+.ask label { display: flex; align-items: center; gap: .6em; min-height: 44px; font-size: 1.1em; }
+.ask label input { width: 1.35em; height: 1.35em; accent-color: var(--brand); }
+/* 手機橫放：高度很少，圖讓給字 */
+@media (max-height: 460px) and (orientation: landscape) {
+  .ask, .ask[data-problem] { --u: min(1rem, var(--room) / 23.5); padding-block: calc(env(safe-area-inset-top) + .4em) calc(env(safe-area-inset-bottom) + .2em); }
+  .ask-art { display: none; }
+  .ask-body { gap: .45em; padding: 0; }
+  .ask-line br { display: none; }
+}

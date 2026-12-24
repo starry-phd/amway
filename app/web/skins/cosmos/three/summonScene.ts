@@ -28,7 +28,8 @@ export function createSummonScene(canvas: HTMLCanvasElement) {
   scene.add(hole.mesh, beams.mesh, ...cards.map(card => card.group), dust.points);
   beams.mesh.position.z = -2.2;
 
-  let rise = .1, riseGoal = .1;
+  let rise = .1, wide = 1, asking = false;
+  const room = { top: 0, bottom: .4 }; // 詢問時整圈牌可以用的地方（畫面高度的幾分之幾）
   const coreY = () => view.h * rise;
   const center = { y: 0, size: 1 }; // 展示時卡片的位置和大小，由畫面排版決定
   let charge = 0, power = 0, turning = 0, spin = 0, hover = -1, chosen: Actor | null = null, gem: Gem = base, beam = 0, beamGoal = 0, shake = 0, falling = false;
@@ -39,8 +40,17 @@ export function createSummonScene(canvas: HTMLCanvasElement) {
   let tweens: Tween[] = [];
   const over = (seconds: number, run: (t: number) => void = () => {}) => new Promise<void>(done => { tweens.push({ from: 0, seconds, run, done, at: 0 }); });
 
+  /** 詢問時整圈牌剛好放進文字上方的空間。前排的牌比較近、看起來比較大，所以上下要分開算透視。 */
+  function ring() {
+    const full = Math.min(view.w * .5, view.h * .3);
+    if (!asking) return { y: .1, size: 1 };
+    const top = (.5 - room.top) * view.h, bottom = (.5 - room.bottom) * view.h, half = .32 + .22 * CARD_H, deep = .774 / 12;
+    const unit = clamp((top - bottom) / (2 * half + deep * (top + bottom)), .1, full);
+    return { y: (top * (1 - deep * unit) + bottom * (1 + deep * unit)) / 2 / view.h, size: unit / full };
+  }
+
   function pose(card: Actor, time: number): number {
-    const { index } = card, unit = Math.min(view.w * .5, view.h * .3);
+    const { index } = card, unit = Math.min(view.w * .5, view.h * .3) * (card.mode === 'orbit' ? wide : 1);
     if (card.mode === 'orbit') {
       const a = index / DECK * 6.283 + spin, r = unit * lerp(.86, .42, easeInOut(charge));
       place.set(Math.cos(a) * r, coreY() + Math.sin(a * 2 + time) * .1 + Math.sin(a) * r * .28, Math.sin(a) * r * .9);
@@ -73,7 +83,7 @@ export function createSummonScene(canvas: HTMLCanvasElement) {
     for (const tween of [...tweens]) { tween.at += step * hurry; const t = clamp(tween.at / tween.seconds); tween.run(t); if (t === 1) { tweens = tweens.filter(item => item !== tween); tween.done(); } }
     power += ((cards.some(card => card.mode === 'cyclone') ? 1 : charge * .85) - power) * near(5, step);
     turning += step * (.35 + power * 5.5); spin += step * (.55 + power * 7.5);
-    rise += (riseGoal - rise) * near(4, step);
+    const goal = ring(); rise += (goal.y - rise) * near(4, step); wide += (goal.size - wide) * near(4, step);
     leaning.x += (lean.x - leaning.x) * near(7, step); leaning.y += (lean.y - leaning.y) * near(7, step);
     if (fling) { held += fling * step; fling *= .94 ** (step * 60); if (Math.abs(fling) < 1.2) { fling = 0; } }
     else if (!dragging) { const rest = Math.round(held / 6.283) * 6.283; held += (rest - held) * near(4, step); }
@@ -107,8 +117,10 @@ export function createSummonScene(canvas: HTMLCanvasElement) {
     /** 畫面排好後告訴舞台：卡片放在哪裡（0 上緣到 1 下緣）、占多高。 */
     arrange(middle: number, tall: number) { center.y = (.5 - middle) * view.h * FRONT; center.size = Math.min(tall * view.h / CARD_H, view.w * .72) * FRONT; },
     onFit: world.onFit,
+    /** 詢問時，文字上方留給牌的地方（0 上緣到 1 下緣）。 */
+    askRoom(top: number, bottom: number) { Object.assign(room, { top, bottom }); },
     /** 等待召喚：整副牌繞著蟲洞。 */
-    idle(asking = false) { hurry = 1; riseGoal = asking ? .27 : .1; charge = 0; chosen = null; beamGoal = 0; shake = 0; falling = false; hover = -1; held = 0; fling = 0; tintGoal.copy(brand); cards.forEach(card => { card.spin = 0; card.mode = 'orbit'; card.dress(card.dressed ? card.front.map.value : backMap, card.front.mask.value, base); }); },
+    idle(ask = false) { hurry = 1; asking = ask; charge = 0; chosen = null; beamGoal = 0; shake = 0; falling = false; hover = -1; held = 0; fling = 0; tintGoal.copy(brand); cards.forEach(card => { card.spin = 0; card.mode = 'orbit'; card.dress(card.dressed ? card.front.map.value : backMap, card.front.mask.value, base); }); },
     charge(level: number) { charge = clamp(level); },
     /** 旋風裡閃過的講師。下載好一張換一張，不等。 */
     async faces(tracks: Track[]) { for (const [i, track] of tracks.slice(0, 8).entries()) { const [map, mask] = await paintFront(track, false); if (!cards[i * 2 % DECK]) return; const card = cards[i * 2 % DECK]; card.dressed = true; card.dress(toTexture(map, 1), toTexture(mask, 1), gemOf(track.speakerRank)); } },

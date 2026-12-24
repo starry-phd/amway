@@ -3,7 +3,7 @@
 .show::backdrop { background: var(--show-bg, #14101c); }
 .show-close { position: absolute; right: .8rem; top: calc(env(safe-area-inset-top) + .8rem); z-index: 9; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; color: #fff; background: rgb(0 0 0 / .45); }
 .show-close:active { scale: .88; }
-.show-ask { position: absolute; inset: 0; z-index: 6; overflow-y: auto; background: var(--show-ask, rgb(10 6 14 / .72)); animation: fade .25s both; }
+.show-ask { position: absolute; inset: 0; z-index: 6; overflow: hidden; background: var(--show-ask, rgb(10 6 14 / .72)); animation: fade .25s both; }
 .show-ask-art { display: block; }
 .show-hint { position: absolute; inset: auto 1rem calc(env(safe-area-inset-bottom) + 1.4rem); z-index: 5; text-align: center; font-size: 1.35rem; font-weight: 700; line-height: 1.4; pointer-events: none; text-shadow: 0 2px 10px rgb(0 0 0 / .7); animation: show-up .4s both; }
 .show-hint > small { display: block; font-size: 1rem; font-weight: 500; opacity: .92; }

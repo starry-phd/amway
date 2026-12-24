@@ -15,6 +15,7 @@ import { Ask, Center } from './Ask';
 import { Bonus } from './Bonus';
 import { Title } from './Title';
 import { useFullscreen, useSummon } from './summon';
+import './ask.css';
 import './lucky.css';
 
 const SPIN_MS = 2600;
@@ -70,7 +71,7 @@ function Stage({ onClose }: { onClose: () => void }) {
         <p className="absolute inset-x-0 bottom-[14%] text-center text-xl font-bold tracking-widest">繁星正在為你挑選…<span className="mt-2 block text-base font-medium tracking-normal text-white/70">點一下畫面可以略過</span></p>
       </div>}
       {phase === 'ask' && <Ask summon={summon} problem={problem} onSummon={() => void start()}
-        art={<span className="relative grid size-32 place-items-center"><span className="lucky-core left-0! top-0! m-0! size-full!" aria-hidden /><Sparkles className="relative size-14 text-[#3a1230]" aria-hidden /></span>} onEarn={() => leave(() => navigate(to.battery))} />}
+        art={<span className="relative grid aspect-square place-items-center"><span className="lucky-core left-0! top-0! m-0! size-full!" aria-hidden /><Sparkles className="relative size-2/5 text-[#3a1230]" aria-hidden /></span>} onEarn={() => leave(() => navigate(to.battery))} />}
       {phase === 'answer' && draw && <Answer draw={draw} again={<Again cost={cost} />} onAgain={again}
         onPlay={() => { onClose(); void play(draw.track); }} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />}
       <button type="button" aria-label="關閉" onClick={onClose} className="fixed right-3 top-[calc(env(safe-area-inset-top)+.75rem)] grid size-12 place-items-center rounded-full bg-white/15 backdrop-blur transition active:scale-90"><X className="size-6" aria-hidden /></button>

@@ -1,6 +1,7 @@
 /* 放天燈 */
 .pa-summon { --show-bg: #16143c; --show-ask: radial-gradient(90% 70% at 50% 40%, rgb(52 28 92 / .78), rgb(18 12 46 / .94)); }
-.pa-summon .show-ask-art { width: 8rem; height: 9.6rem; margin: 0 auto -.6rem; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-bob 4s ease-in-out infinite alternate; }
+.pa-summon .show-ask { --ask-art: 9.6rem; }
+.pa-summon .show-ask-art { aspect-ratio: 5 / 6; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-bob 4s ease-in-out infinite alternate; }
 .pa-summon .show-ask h1, .pa-summon .show-answer h1 { font-family: "Echo Cactus", "Songti TC", serif; font-weight: 400; -webkit-text-stroke: .024em currentColor; }
 .pa-wide { --cream: 15.5rem; position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#142a56, #2f6088 50%, #e59a76); }
 .pa-wide > span, .pa-wide > i { pointer-events: none; }
