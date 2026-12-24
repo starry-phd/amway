@@ -35,6 +35,5 @@ test('龍的字型只裝得下「系統設計 杜杜龍」，而且快捲到了�
 });
 test('抽到的標題只在空格換行，字一個都不少', () => {
   const html = renderToStaticMarkup(createElement(Title, null, '人生道路不服輸  超越自己更傑出'));
-  assert.equal(html.replace(/<[^>]+>/g, ''), '人生道路不服輸 超越自己更傑出');
-  assert.match(html, /inline-block">人生道路不服輸<\/span>/);
+  assert.equal(html, '<span><span class="inline-block">人生道路不服輸</span></span><span> <span class="inline-block">超越自己更傑出</span></span>');
 });
