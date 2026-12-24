@@ -18,7 +18,7 @@ type Look = {
   /** 樣式用的類別，和整間的名稱。 */ look: string; title: string;
   /** 獎章後面、前面的擺設（展示櫃、燈箱……）。 */ Back?: ComponentType; Front?: ComponentType;
   sounds: { open(): void; turn(): void; land(glow: number): void };
-  /** 獎章放好那一刻噴出來的東西。 */ pieces: { kind: BurstKind; colors: string[] };
+  /** 獎章放好那一刻噴出來的東西；不給就不噴。 */ pieces?: { kind: BurstKind; colors: string[] };
 };
 
 /** 獎章館：一次看一枚，左右滑換下一枚，底下整排可以直接跳。每一款給自己的擺設和聲音。 */
@@ -38,7 +38,7 @@ export function createHall({ look, title, Back, Front, sounds, pieces }: Look) {
       const timer = setTimeout(() => {
         const box = art.current?.getBoundingClientRect(), { glow, main, pair } = gemOf(name);
         sounds.land(glow);
-        if (box) burst({ x: box.left + box.width / 2, y: box.top + box.height / 2, kind: pieces.kind, count: 12 + glow * 5, colors: [...pieces.colors, main, pair], power: .9 });
+        if (box && pieces) burst({ x: box.left + box.width / 2, y: box.top + box.height / 2, kind: pieces.kind, count: 12 + glow * 5, colors: [...pieces.colors, main, pair], power: .9 });
       }, 620);
       return () => clearTimeout(timer);
     }, [name]);

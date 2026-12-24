@@ -62,7 +62,7 @@ export function Page({ title, subtitle, hint, actions, children, wide, hideTitle
   return (
     <main id="main" className={cx('ui-page mx-auto w-full px-4 pb-10 pt-4 sm:px-6 animate-fade', wide ? 'max-w-7xl' : 'max-w-3xl')}>
       <div className={cx('mb-5 flex flex-wrap items-center gap-x-4 gap-y-3', hideTitle && 'sr-only')}>
-        <div className="min-w-0 flex-1"><h1 className="text-2xl font-bold">{title}{hint && <Tip about={title}>{hint}</Tip>}</h1>{subtitle && <p className="text-muted">{subtitle}</p>}</div>
+        <div className="min-w-min max-w-full flex-1"><h1 className="text-2xl font-bold wrap-break-word [word-break:keep-all]">{title}{hint && <Tip about={title}>{hint}</Tip>}</h1>{subtitle && <p className="text-muted">{subtitle}</p>}</div>
         {actions}
       </div>
       {children}

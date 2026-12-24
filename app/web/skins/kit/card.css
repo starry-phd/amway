@@ -10,7 +10,7 @@
 .kc-by > small { font-size: .85rem; color: var(--muted); }
 .kc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; font-size: .9rem; color: var(--muted); }
 .kc-acts { position: relative; z-index: 10; display: flex; font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.kc-acts > * { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; min-width: 3.2rem; padding-inline: .25rem; transition: scale .2s cubic-bezier(.3, 2, .5, 1); }
+.kc-acts > * { display: inline-flex; align-items: center; gap: min(.3rem, 1.4vw); min-height: 2.75rem; min-width: min(3.2rem, 14vw); padding-inline: min(.25rem, 1.1vw); transition: scale .2s cubic-bezier(.3, 2, .5, 1); }
 .kc-acts > :active { scale: .8; }
 .kc-acts [aria-pressed=true] { color: var(--brand-ink); }
 .kc-acts [aria-pressed=true] svg { color: var(--brand); animation: kc-press .34s cubic-bezier(.5, 0, .9, .6) both; }

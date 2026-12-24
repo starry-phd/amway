@@ -82,7 +82,7 @@ function Identity({ me, motto }: { me: Member; motto: string }) {
   return (
     <section className="card relative overflow-clip p-5">
       <span aria-hidden className="absolute inset-x-0 top-0 h-20 bg-gradient-to-br from-[color-mix(in_oklab,var(--brand)_75%,#101532)] to-[#101532]" />
-      <div className="relative flex items-end gap-4 pt-4">
+      <div className="relative flex flex-wrap items-end gap-4 pt-4">
         <Avatar person={me} size={92} className="border-4 border-surface" />
         <div className="ml-auto"><ButtonLink href={to.editProfile} size="sm" variant="outline" icon={Pencil}>編輯資料</ButtonLink></div>
       </div>
@@ -104,8 +104,9 @@ function Identity({ me, motto }: { me: Member; motto: string }) {
 function Row({ icon: Icon, value, children, ...go }: { icon: LucideIcon; value?: string; children: string } & ({ href: string } | { onClick: (event: MouseEvent<HTMLElement>) => void })) {
   const look = 'flex min-h-14 w-full items-center gap-3 px-4 text-left font-semibold transition hover:bg-tint';
   const inside = <>
-    <Icon className="size-6 text-brand-ink" aria-hidden /><span className="min-w-0 flex-1">{children}</span>
-    {value && <span className="tabular-nums text-brand-ink">{value}</span>}<ChevronRight className="size-5 text-muted" aria-hidden />
+    <Icon className="size-6 shrink-0 text-brand-ink" aria-hidden />{/* 字放很大又放不下時，右邊的字換到下一行，不會把名稱擠成一個字一行 */}
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3"><span className="flex-[1_0_auto] max-w-full">{children}</span>{value && <span className="tabular-nums text-brand-ink">{value}</span>}</span>
+    <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
   </>;
   return 'href' in go ? <Link href={go.href} className={look}>{inside}</Link> : <button type="button" onClick={go.onClick} className={look}>{inside}</button>;
 }

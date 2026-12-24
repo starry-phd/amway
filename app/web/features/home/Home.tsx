@@ -61,7 +61,7 @@ export default function Home() {
     <Page title="繁星回聲" hideTitle wide>
       <ProfileReminder />
       {ready && guest && <GuestBanner tracks={data} />}
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 [&>form]:min-w-[min(9.5rem,100%)]">
         <SearchBox value={filters.q} onSearch={q => update({ q })} label="搜尋錄音或講師" />
         <Button variant={active.length ? 'primary' : 'outline'} icon={SlidersHorizontal} className="px-4!" disabled={!ready} onClick={() => setFiltering(true)}>篩選{active.length > 0 && <span className="tabular-nums">{active.length}</span>}</Button>
       </div>

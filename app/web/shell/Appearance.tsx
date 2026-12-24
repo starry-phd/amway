@@ -17,7 +17,7 @@ export function Appearance() {
         {FONT_ZOOMS.map((value, i) => <button key={value} type="button" aria-pressed={zoom === value} aria-label={`字級 ${Math.round(value * 100)}%`} onClick={() => setZoom(value)} style={{ fontSize: `${14 + i * 3}px` }} className={cx('grid min-h-11 flex-1 place-items-center rounded-xl font-bold', zoom === value ? 'bg-brand text-white' : 'bg-tint text-brand-ink')}>字</button>)}
       </div>
       <div className="grid grid-cols-8 gap-1.5" role="group" aria-label="主題顏色">
-        {PALETTES.map(([id, name, color]) => <button key={id} type="button" aria-label={name} title={name} aria-pressed={palette === id} onClick={() => setPalette(id)} className="grid aspect-square place-items-center rounded-full"><span className={cx('size-8 rounded-full border-2 border-surface ring-2', palette === id ? 'ring-ink' : 'ring-transparent')} style={{ background: color }} /></button>)}
+        {PALETTES.map(([id, name, color]) => <button key={id} type="button" aria-label={name} title={name} aria-pressed={palette === id} onClick={() => setPalette(id)} className="grid aspect-square place-items-center rounded-full"><span className={cx('aspect-square w-full max-w-8 rounded-full border-2 border-surface ring-2', palette === id ? 'ring-ink' : 'ring-transparent')} style={{ background: color }} /></button>)}
       </div>
     </div>
   );

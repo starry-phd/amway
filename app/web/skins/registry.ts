@@ -33,6 +33,10 @@ export const SKINS: readonly SkinInfo[] = [
   {
     id: 'paper', name: '紙雕天燈', slogan: '走進一本立體書。層層紙山、平溪小火車，寫下心願放一盞天燈。',
     Preview: lazy(() => import('./paper/Preview')), load: () => import('./paper/index')
+  },
+  {
+    id: 'simple', name: '至尊簡約', slogan: '字大、顏色少、畫面單純，長輩也看得清楚。只有一條線會動，按鈕的聲音和動畫都還在。',
+    Preview: lazy(() => import('./simple/Preview')), load: () => import('./simple/index')
   }
 ];
 
