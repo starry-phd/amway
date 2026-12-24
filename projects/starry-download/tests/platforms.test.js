@@ -101,7 +101,7 @@ test('Odysee publishes to the chosen channel and shares a signed unlisted link',
   assert.ok(same(tus.bytes, FILE));
   assert.deepEqual([...tus.auth], ['Bearer UP']);
   const {params} = publishBody;
-  assert.deepEqual(params.tags, ['營養', 'farm', 'c:unlisted']);
+  assert.deepEqual(params.tags, ['營養', 'farm', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted']);
   assert.equal(params.file_path, 'https://uploads-v4.na-backend.odysee.com/v1/uploads/file1');
   assert.equal(params.channel_id, 'chan');
   assert.equal(params.release_time, Date.parse('2026-08-13T07:00:01+08:00') / 1000); // 原發布時間，不是上傳的時間

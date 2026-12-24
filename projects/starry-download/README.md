@@ -75,6 +75,7 @@
 | Google 雲端硬碟 | 官方續傳協定，每段 32 MB（`worker/drive.js`） | 一律只有本人看得到 | `/settings` 按「連接」，選自己的 Google 帳號 |
 
 - 除了明確選「公開」，任何平台都不會公開。
+- 留言與按讚一律關閉（擁有者 2026-12-24 指定），沒有開關：Odysee 用標籤 `c:disable-comments`、`c:disable-reactions-video`；乾淨世界用 `comment_disabled`，官方 API 沒有按讚的開關；YouTube Data API 兩個都不能設定，只能由擁有者在 YouTube Studio 設定頻道的預設值，或在內容頁批次修改。
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
 - 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。

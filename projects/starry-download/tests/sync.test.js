@@ -1642,7 +1642,7 @@ test('each platform gets the fields that were chosen, in its own fields when it 
   assert.match(youtube.description, /\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n影片編號：1469/);
   assert.deepEqual([youtube.recordingDate, youtube.tags], ['2026-08-02', ['安利', '健康']], '固定的標籤放前面，不重複');
   assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['【原始資料】\n原發布時間：2026-08-02 07:00:01\n標籤：#安利', true]);
-  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['', at(1), ['健康', 'c:unlisted'], undefined]);
+  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['', at(1), ['健康', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted'], undefined]);
 });
 
 test('YouTube is told when WeChat says a video is made with AI', async () => {
@@ -2240,6 +2240,8 @@ test('everything can be made private and restored, only after a confirmation', a
   assert.deepEqual([source.settings.privacy, (await read()).privacy.restorable], ['unlisted', 0]);
   assert.deepEqual(w.privacy, {yt1: 'unlisted', yt2: 'unlisted', yt3: 'unlisted', ...{yt1: 'public'}}); // 原本公開的回到公開
   assert.ok(w.uploads.odysee.every(({tags}) => !tags.includes('c:private') && tags.includes('c:unlisted')));
+  // 改瀏覽權限以後，留言和按讚還是關著，標籤也沒有重複。
+  assert.ok(w.uploads.odysee.every(({tags}) => ['c:disable-comments', 'c:disable-reactions-video'].every(tag => tags.filter(item => item === tag).length === 1)));
   assert.equal((await start(id)).settings.publish, true);
 });
 

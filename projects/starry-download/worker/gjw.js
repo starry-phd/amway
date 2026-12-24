@@ -120,13 +120,13 @@ async function uploadPoster(env, {image, mimeType}) {
   return {poster_url: poster, poster_hd_url: large};
 }
 
-/** 建立影片資料。不帶 mode 時，轉檔後依 visibility 發布；私人的存成草稿。record 是送出的完整資料，之後改瀏覽權限要用。 */
+/** 建立影片資料。留言一律關閉（擁有者 2026-12-24 指定），官方 API 沒有按讚的開關。不帶 mode 時，轉檔後依 visibility 發布；私人的存成草稿。record 是送出的完整資料，之後改瀏覽權限要用。 */
 export async function createVideo(env, {title, description = '', privacy, cover}) {
   const poster = cover ? await uploadPoster(env, cover) : {};
   const access = await gjwAccess(env), visibility = ['public', 'unlisted'].includes(privacy) ? privacy : 'private';
   const record = {
     type: 'Video', title, description, category_id: GENERAL, lang: 'zh-TW', visibility, ...poster,
-    made_for_kids: false, user_made_for_kids: false, auto_caption_flag: true, ...(visibility === 'private' && {mode: 'draft'}),
+    made_for_kids: false, user_made_for_kids: false, auto_caption_flag: true, comment_disabled: true, ...(visibility === 'private' && {mode: 'draft'}),
   };
   const made = await call(access, 'content/create', record);
   if (!made.response.ok) return refused(made.response.status, made.data.message || '乾淨世界建立影片資料失敗');
@@ -141,7 +141,7 @@ export async function createVideo(env, {title, description = '', privacy, cover}
 /** 乾淨世界會把沒送的欄位恢復成預設值，所以要送回建立時的完整資料（record）。 */
 export async function updatePrivacy(env, id, {mode, ...rest}, privacy) {
   // 建立時就是私人的影片存成草稿，要改成看得到就得發布。
-  const {response, data} = await call(await gjwAccess(env), 'content/update', {...rest, id, visibility: privacy, ...(mode === 'draft' && {mode: privacy === 'private' ? 'draft' : 'ready'})});
+  const {response, data} = await call(await gjwAccess(env), 'content/update', {...rest, id, visibility: privacy, comment_disabled: true, ...(mode === 'draft' && {mode: privacy === 'private' ? 'draft' : 'ready'})});
   // 錯誤可能放在 HTTP 200 裡。
   return response.ok && [0, 200, LIST_OK].includes(Number(data.result?.result_code ?? 0)) ? {ok: true} : refused(response.status, String(data.message || data.result?.message || '乾淨世界更新失敗'));
 }

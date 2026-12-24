@@ -210,6 +210,7 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
     playlist（必填，只有 odysee 可以省略）：{"title", "privacy"}，用名稱對應，沒有同名清單會自動建立。Odysee 只有 public 的影片能加入
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
+    留言與按讚一律關閉，不能改：odysee 關留言與按讚，gjw 關留言（官方沒有按讚的開關）。YouTube 的 API 不能設定，要在 YouTube Studio 關
     乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的
     gdrive：不管 privacy 是什麼，都只有擁有者本人看得到。playlist 會變成同名的資料夾，檔名是「日期 標題」；可以多帶 folder（最上層的資料夾名稱，預設「繁星捕手」）
         與 key（影片在你那邊的編號，英數字；硬碟裡已經有同一個 key 就不重複上傳）。空間不夠時回傳 error
