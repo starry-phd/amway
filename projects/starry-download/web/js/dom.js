@@ -113,6 +113,9 @@ export function tip(label, ...content) {
 /** 說明裡的一段，前面有粗體的名稱。 */
 export const term = (name, text) => h('p', {}, h('b', {}, name), text);
 
+/** 說明裡解釋顏色或圖示的一行：左邊畫出畫面上的樣子（顏色的名稱在 app.css 的 [data-look]，或直接給圖示）。畫面上有特殊意義的顏色、圖示都要這樣說明。 */
+export const sign = (looks, name, text) => h('p', {className: 'sign'}, h('span', {'aria-hidden': 'true'}, [looks].flat().map(look => typeof look === 'string' ? h('i', {dataset: {look}}) : look)), h('span', {}, h('b', {}, name), text));
+
 /** 可以收合的一列：左邊名稱，右邊是現在的狀況（value），點了才展開。about 是「!」。 */
 export function item(label, about, ...children) {
   const value = h('em', {});
@@ -146,6 +149,12 @@ export function clock(seconds) {
   const hours = Math.floor(total / 3600);
   return hours ? `${hours}:${parts.join(':')}` : parts.join(':');
 }
+
+/** 今年的只寫月和日，其他的年份寫兩位數，手機上才放得進一行。 */
+export const day = value => {
+  const date = new Date(value || NaN), year = date.getFullYear();
+  return Number.isNaN(year) ? '' : `${year === new Date().getFullYear() ? '' : `${String(year).slice(2)}/`}${date.getMonth() + 1}/${date.getDate()}`;
+};
 
 /** 全部加起來有多長。 */
 export const lasting = seconds => seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString()} 小時` : `${Math.ceil(seconds / 60)} 分鐘`;

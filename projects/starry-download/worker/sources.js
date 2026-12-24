@@ -8,7 +8,7 @@ import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -48,7 +48,6 @@ const cleanBatch = batch => ({
 export function cleanSettings(input, current = DEFAULTS) {
   const next = {...current};
   for (const name of SWITCHES) if (typeof input[name] === 'boolean') next[name] = input[name];
-  if (input.prefix !== undefined) next.prefix = text(input.prefix, 60);
   if (input.driveFolder !== undefined) next.driveFolder = text(input.driveFolder, 60);
   if (['private', 'unlisted', 'public'].includes(input.privacy)) next.privacy = input.privacy;
   if (Array.isArray(input.targets)) next.targets = ALL.filter(name => input.targets.includes(name));
@@ -223,7 +222,7 @@ export async function previewSource(request, env, member, id) {
 
 /**
  * 每支影片的長度、合集與狀況，讓網頁自己算數量：拖動時間軸、勾清單時馬上看得到剩幾支，不必每動一下就查一次資料庫。
- * 每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
+ * keys 是每支影片的編號，和 videos 一樣的順序，標題另外用 readTitles 讀。每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
  * 怎麼算在 web/js/tally.js，結果要和 describe 相同。
  */
 export async function readFigures(request, env, member, id) {
@@ -231,17 +230,39 @@ export async function readFigures(request, env, member, id) {
   const [{results: lists}, {results}] = await db.batch([
     db.prepare('SELECT listId FROM downloadstarry_sync_lists WHERE sourceId = ? ORDER BY position, name').bind(id),
     db.prepare(`
-      SELECT v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
+      SELECT v.rowid AS place, v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(id),
   ]);
   const places = new Map(lists.map(({listId}, index) => [listId, index]));
-  return json({lists: [...places.keys()], videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
+  return json({lists: [...places.keys()], keys: results.map(({place}) => place), videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
+}
+
+/** 每支影片的標題，給篩選結果的預覽用：[編號（和 readFigures 的 keys 相同）, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟]。after 是已經有的最大編號，只拿之後新增的。 */
+export async function readTitles(request, env, member, id) {
+  await owned(env, member, id);
+  const after = Math.max(0, Math.floor(Number(new URL(request.url).searchParams.get('after'))) || 0);
+  const {results} = await env.STARRY_ID_DB.prepare(`
+    SELECT v.rowid AS place, substr(v.title, 1, 80) AS title, v.publishedAt, json_extract(v.done, '$.gdrive.url') IS NOT NULL AS saved FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.rowid > ? AND v.status != 'skipped'
+  `).bind(id, after).all();
+  return json({videos: results.map(({place, title, publishedAt, saved}) => [place, title, publishedAt, saved])});
+}
+
+/** 打開雲端硬碟裡的那支影片。標題有幾千個，不必先把每一支的網址都送到手機。 */
+export async function watchVideo(request, env, member, id) {
+  await owned(env, member, id);
+  const place = Number(new URL(request.url).searchParams.get('video'));
+  const row = Number.isSafeInteger(place) && await env.STARRY_ID_DB.prepare("SELECT json_extract(done, '$.gdrive.url') AS url FROM downloadstarry_sync_videos WHERE rowid = ? AND sourceId = ?").bind(place, id).first();
+  if (!row?.url?.startsWith('https://drive.google.com/')) throw new HttpError(404, '這支影片還沒存到雲端硬碟');
+  return new Response(null, {status: 302, headers: {Location: row.url, 'Cache-Control': 'no-store'}});
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
 const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
+
+/** 帳號名稱後面會接「-」變成播放清單的前綴詞，所以結尾不留「-」。 */
+const cleanName = value => text(value, 60).replace(/[\s-]+$/, '');
 
 export async function addSource(request, env, ctx, member) {
   const input = await readJson(request);
@@ -252,28 +273,28 @@ export async function addSource(request, env, ctx, member) {
   const settings = await checked(env, cleanSettings(input, {...DEFAULTS, ...await readMine(env, member)}));
   requireConsent(input, '加入帳號要付費讀取影片清單，每 1,000 支影片約 US$1.3。');
   const key = await tikhubKey(env);
-  const {results} = await withDb(env, db => db.prepare('SELECT channelId, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
+  const {results} = await withDb(env, db => db.prepare('SELECT channelId, name, settings FROM downloadstarry_sync_sources WHERE userId = ?').bind(member.id).all());
   if (results.some(row => row.channelId === channelId)) throw new HttpError(409, '這個帳號已經加入了');
-  // 名稱開頭相同，兩個帳號的資料夾與播放清單會混在一起。付費之前就擋下。
-  const taken = new Set(results.map(row => settingsOf(row.settings).prefix)), folders = new Set(results.map(row => homeOf(settingsOf(row.settings))));
+  // 名稱相同，兩個帳號的資料夾與播放清單會混在一起。付費之前就擋下。
+  let name = cleanName(input.name);
+  const taken = new Set(results.map(row => row.name)), folders = new Set(results.map(row => homeOf(settingsOf(row.settings))));
   if (settings.driveFolder && folders.has(settings.driveFolder)) throw new HttpError(400, `已經有帳號用「${settings.driveFolder}」這個雲端硬碟資料夾，請換一個`);
-  if (settings.prefix && taken.has(settings.prefix)) {
-    if (input.prefix !== undefined) throw new HttpError(400, `已經有帳號用「${settings.prefix}」當名稱開頭，請換一個`);
-    settings.prefix = '';
-  }
+  if (taken.has(name)) throw new HttpError(400, `已經有帳號叫「${name}」，請換一個名稱`);
+  if (name && !settings.driveFolder && folders.has(name)) throw new HttpError(400, `已經有帳號用「${name}」這個雲端硬碟資料夾，請換一個名稱`);
   const found = await tikhub.account(payer(env, key, 'add'), channelId).catch(explain);
   if (!found) throw new HttpError(404, share ? '讀不到這支影片的帳號，請換這個帳號的另一支影片' : 'TikHub 用 ID 查不到這個帳號，請改貼這個帳號任何一支影片的分享連結');
   // 同一個帳號可能用不同的影片或 ID 加入。
   const joined = await env.STARRY_ID_DB.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND username = ?').bind(member.id, found.username).first();
   if (joined) throw new HttpError(409, settingsOf(joined.settings).hidden ? `「${joined.name}」已經加入了，只是隱藏起來。請到「已隱藏的帳號」按「恢復顯示」` : '這個帳號已經加入了');
-  if (!settings.prefix) { // 沒有取名時用帳號名稱
-    const [name] = await toTraditional(env, [found.name]), base = text(`微信${name}`, 50);
-    settings.prefix = base;
-    for (let number = 2; taken.has(settings.prefix) || (!settings.driveFolder && folders.has(settings.prefix)); number++) settings.prefix = `${base} ${number}`;
+  if (!name) { // 沒有取名時是「微信＋視頻號的名稱」
+    const [own] = await toTraditional(env, [found.name]), base = cleanName(text(`微信${own}`, 50));
+    name = base;
+    for (let number = 2; taken.has(name) || (!settings.driveFolder && folders.has(name)); number++) name = `${base} ${number}`;
   }
+  settings.prefix = prefixOf(name);
   const id = crypto.randomUUID();
   await env.STARRY_ID_DB.prepare('INSERT INTO downloadstarry_sync_sources (id, userId, channelId, username, name, status, settings, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, member.id, channelId, found.username, text(found.name, 100), 'active', JSON.stringify(settings), Date.now()).run();
+    .bind(id, member.id, channelId, found.username, name, 'active', JSON.stringify(settings), Date.now()).run();
   kick(env, ctx, id);
   return answer(env, member, id);
 }
@@ -290,8 +311,8 @@ const ACTIONS = {
 /** 名稱不能和別的帳號相同，否則播放清單、資料夾分不出是誰的。 */
 async function requireOwnNames(env, member, id, before, next) {
   const {results} = await withDb(env, db => db.prepare('SELECT name, settings FROM downloadstarry_sync_sources WHERE userId = ? AND id <> ?').bind(member.id, id).all());
-  const others = results.map(row => ({name: row.name, prefix: settingsOf(row.settings).prefix, folder: homeOf(settingsOf(row.settings))}));
-  for (const [field, label] of Object.entries({name: '帳號名稱', prefix: '播放清單名稱的開頭', folder: '雲端硬碟資料夾'})) {
+  const others = results.map(row => ({name: row.name, folder: homeOf(settingsOf(row.settings))}));
+  for (const [field, label] of Object.entries({name: '帳號名稱', folder: '雲端硬碟資料夾'})) {
     if (next[field] && next[field] !== before[field] && others.some(other => other[field] === next[field])) throw new HttpError(400, `${label}「${next[field]}」已經有別的帳號在用，請換一個`);
   }
 }
@@ -303,13 +324,14 @@ export async function changeSource(request, env, ctx, member, id) {
   if (action && !['start', 'pause', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
   // start 與 pause 是第二階段的開關。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
-  const name = input.name === undefined ? row.name : text(input.name, 60);
+  const name = input.name === undefined ? row.name : cleanName(input.name);
   if (!name) throw new HttpError(400, '請填帳號名稱');
   if (input.settings || Object.keys(wanted).length || name !== row.name) {
     const before = settingsOf(row.settings), settings = await checked(env, cleanSettings(wanted, before), before);
-    // 資料夾已經建立以後，只換播放清單的開頭不會動到它。
+    settings.prefix = prefixOf(name);
+    // 資料夾已經建立以後，只改帳號名稱不會動到它。
     if (settings.prefix !== before.prefix && wanted.driveFolder === undefined && !before.driveFolder && JSON.parse(row.state).folder) settings.driveFolder = homeOf(before);
-    await requireOwnNames(env, member, id, {name: row.name, prefix: before.prefix, folder: homeOf(before)}, {name, prefix: settings.prefix, folder: homeOf(settings)});
+    await requireOwnNames(env, member, id, {name: row.name, folder: homeOf(before)}, {name, folder: homeOf(settings)});
     if (settings.publish && !before.publish) await requireSettled(env, id);
     requireCheckConsent(input, before, settings);
     if (settings.lists && !before.lists && !JSON.parse(row.state).listedAt) {
