@@ -9,7 +9,7 @@ html[data-skin=paper], html[data-skin=paper] :is(.pa-tag-text, .pa-tag-left, .pa
 html[data-skin=paper] {
   --edge: rgb(150 86 78 / .42); --lift: rgb(92 40 60 / .34); --under: #f3d9c1; --rim: #fff8ea; --rim-edge: rgb(150 86 78 / .42); --eave: #fff3df; --eave-back: #f3b3a4; --slope: #2a6673; --slope-back: #8cc0b6; --glow: color-mix(in oklab, var(--brand) 26%, transparent);
   --cactus: "Echo Cactus", "Noto Serif TC", "Songti TC", "PMingLiU", serif;
-  --bar: calc(env(safe-area-inset-bottom) + 74px); --radius-card: .9rem; --radius-xl: .7rem; --radius-2xl: .8rem; --radius-3xl: 1rem;
+  --bar: calc(env(safe-area-inset-bottom) + 74px); --rise: 23px; --radius-card: .9rem; --radius-xl: .7rem; --radius-2xl: .8rem; --radius-3xl: 1rem;
 }
 html[data-skin=paper].dark, html[data-skin=paper] .dark, html[data-skin=paper].dark .kc-menu dialog {
   --page: #2a1a4a; --surface: #382459; --sunken: rgb(12 5 30 / .36); --tint: color-mix(in oklab, var(--brand) 24%, #3b2458); --line: rgb(255 214 176 / .26);
@@ -79,7 +79,7 @@ html[data-skin=paper] {
   & .ui-toast { border-radius: .7rem; corner-shape: bevel; color: #3b1836; background: var(--grain), #fff3dc; box-shadow: 0 3px 0 #e2b98f, 0 18px 30px -10px rgb(14 4 28 / .7); }
   & .ui-toast > svg { color: #c93f25; }
   & .ui-toast > span:last-child { background: #ff9a3d; }
-  & .mini-player { border: 0; border-radius: .9rem; corner-shape: bevel; background: var(--grain), var(--surface); box-shadow: 0 0 0 1px var(--edge), 0 4px 0 -1px var(--under), 0 14px 22px -6px var(--lift); }
+  & .mini-player, & .mini-tag { border: 0; border-radius: .9rem; corner-shape: bevel; background: var(--grain), var(--surface); box-shadow: 0 0 0 1px var(--edge), 0 4px 0 -1px var(--under), 0 14px 22px -6px var(--lift); }
   & .mini-player > span:first-child { background: linear-gradient(90deg, #e8542f, #ffd05a); }
   & .play-orb { color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), 0 0 0 4px #ffd05a, 0 9px 14px -3px var(--lift), 0 0 26px rgb(255 178 84 / .45); }
   & #main > :first-child:not(.sr-only) h1 { font-size: 2.1rem; }

@@ -72,7 +72,7 @@ html[data-skin=clay] {
   & .ui-toast { border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 1.6rem; border-radius: 1.6rem; color: #43203f; background: #fffdf8; box-shadow: 0 1rem 1.6rem -.4rem rgb(74 26 74 / .55); }
   & .ui-toast > svg { color: var(--brand); }
   & .ui-toast > span:last-child { background: var(--brand); }
-  & .mini-player { border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 1.6rem; border-radius: 1.6rem; background: var(--cl-skin), var(--surface); box-shadow: 0 .7rem 1.2rem -.2rem var(--edge); }
+  & .mini-player, & .mini-tag { border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 1.6rem; border-radius: 1.6rem; background: var(--cl-skin), var(--surface); box-shadow: 0 .7rem 1.2rem -.2rem var(--edge); }
   & .mini-player > span:first-child { height: .42rem; border-radius: 99px; background: linear-gradient(rgb(255 255 255 / .45), transparent 50%), var(--brand); }
   & .play-orb { color: #fff; background: var(--brand); border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 50%; box-shadow: 0 .4rem .5rem -.1rem var(--edge); transition: scale .5s var(--jelly); }
   & .play-orb:active { scale: 1.1 .8; }

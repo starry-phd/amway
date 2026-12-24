@@ -17,7 +17,7 @@ html[data-skin=cosmos] body { background: none; }
 
 /* ── 材質：有厚度的玻璃板、會沉下去的鍵帽、凹槽 ── */
 html[data-skin=cosmos] {
-  & .card, & .mini-player, & .ring-caption { background: linear-gradient(168deg, color-mix(in oklab, var(--surface), white 9%), var(--surface) 40%); border-color: var(--line); box-shadow: 0 1px 0 var(--lit) inset, 0 5px 0 -1px var(--edge), 0 26px 36px -20px var(--cast); }
+  & .card, & .mini-player, & .mini-tag, & .ring-caption { background: linear-gradient(168deg, color-mix(in oklab, var(--surface), white 9%), var(--surface) 40%); border-color: var(--line); box-shadow: 0 1px 0 var(--lit) inset, 0 5px 0 -1px var(--edge), 0 26px 36px -20px var(--cast); }
   & .card.overflow-hidden { box-shadow: 0 5px 0 -1px var(--edge), 0 26px 36px -20px var(--cast); }
 
   & .ui-btn:not(.ui-btn-ghost), & .ui-chip:not(.ui-label) { --lift: 5px; --side: var(--edge); transform: translateY(0); box-shadow: 0 1px 0 var(--shine, rgb(255 255 255 / .5)) inset, 0 -3px 8px rgb(0 0 0 / .1) inset, 0 var(--lift) 0 var(--side), 0 calc(var(--lift) + 9px) 18px -7px var(--cast); transition: transform .14s, box-shadow .14s, filter .2s; }
@@ -47,7 +47,7 @@ html[data-skin=cosmos] {
   & dialog::backdrop { background: radial-gradient(circle at 50% 100%, rgb(20 24 70 / .7), rgb(3 5 18 / .82)); }
   & .ui-toast { box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 4px 0 rgb(0 0 0 / .45), 0 24px 40px -12px rgb(0 0 20 / .8); animation: cosmos-toast .5s cubic-bezier(.2, 1.4, .4, 1) both; }
   & .ui-toast-reward { background: linear-gradient(100deg, var(--brand), color-mix(in oklab, var(--brand) 55%, #ffb52e)); }
-  & .mini-player { border-radius: 1.4rem; background: linear-gradient(168deg, color-mix(in oklab, var(--solid), white 9%), var(--solid) 40%); }
+  & .mini-player, & .mini-tag { border-radius: 1.4rem; background: linear-gradient(168deg, color-mix(in oklab, var(--solid), white 9%), var(--solid) 40%); }
   & .play-orb { background: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 40%, white), var(--brand) 58%, color-mix(in oklab, var(--brand) 62%, black)); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 5px 0 color-mix(in oklab, var(--brand) 50%, black), 0 14px 22px -6px var(--cast), 0 0 26px var(--glow); }
   & .play-orb:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in oklab, var(--brand) 50%, black), 0 0 26px var(--glow); }
 }

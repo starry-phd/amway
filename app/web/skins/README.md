@@ -67,7 +67,8 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 - **樣式一定要寫在 `[data-skin=<代碼>]` 底下，或只用自己的類別名稱**。換成別款後，載入過的樣式檔還留在頁面上。動畫名稱也不能和別人重複。
 - 顏色改 `--brand` 以外的色名就好（`--surface`、`--ink`、`--line`…），24 種主題色和深淺色會自動正確。
 - **沒有上方工具列，手機和電腦都一樣**（擁有者 2026-12-24 指定永遠移除，把空間讓給內容）。外框只給底部選單，包在 `shell/Layout.tsx` 裡，高度寫在 `--bar`。底部選單上沒有的頁面和功能全部放在「我的」（`features/me/Me.tsx`），新增頁面時要在那裡加一列。
-- 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。
+- 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`mini-tag`、`play-orb`、`battery-hero`。
+- **播放列往下滑會自動收起來**（擁有者 2026-12-24 指定）：躲到底部選單後面，只留進度線和小標籤（講師照片、暫停）。位置由 `player/MiniPlayer.tsx` 量底部選單得到，所以選單一定要是 `nav[aria-label=底部選單]`，裡面第一個 `div` 是按鈕那一排；選單上緣有山坡、筆刷這類突出的東西，用 `--rise` 寫高出多少。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，頁面用 `export const X = part('X')` 放位置，每一款都做一份。
 - 沒有「什麼都沒換」的底可以退回。某一款下載失敗會先用別款頂著；全部失敗會自動重試，最後請使用者重新整理（`runtime.tsx` 的 `startSkin`、`main.tsx`）。

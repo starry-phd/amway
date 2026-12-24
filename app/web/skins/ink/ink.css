@@ -8,7 +8,7 @@ html[data-skin=ink], html[data-skin=ink]:not(.dark) .track-hero.dark {
   --pen: #1b1713; --paper: #fbf5e6; --silk: #cdbb95; --gild: #a8802f; --frame: var(--frame-day); --glow: color-mix(in oklab, var(--brand) 24%, transparent); color-scheme: light;
 }
 html[data-skin=ink] {
-  --bar: calc(env(safe-area-inset-bottom) + 82px); --radius-card: 4px;
+  --bar: calc(env(safe-area-inset-bottom) + 82px); --rise: 4px; --radius-card: 4px;
   --radius-md: 2px; --radius-lg: 3px; --radius-xl: 3px; --radius-2xl: 4px; --radius-3xl: 5px;
   --kai: "Ink Kai", "Kaiti TC", "BiauKai", "DFKai-SB", "PingFang TC", "Microsoft JhengHei", serif; --mao: "Ink Brush", "Ink Kai", "Kaiti TC", "BiauKai", "DFKai-SB", serif;
 }
@@ -83,7 +83,7 @@ html[data-skin=ink] {
   & .ui-toast > svg { color: var(--brand); }
   & .ui-toast > span:last-child { background: var(--brand); opacity: .5; }
 
-  & .mini-player { border: 0; border-radius: 3px; background: var(--paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--pen) 24%, transparent), 0 14px 30px -12px rgb(30 18 0 / .55); }
+  & .mini-player, & .mini-tag { border: 0; border-radius: 3px; background: var(--paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--pen) 24%, transparent), 0 14px 30px -12px rgb(30 18 0 / .55); }
   & .mini-player > span:first-child { height: .55rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; }
   & .play-orb { isolation: isolate; background: none; }
   & .play-orb::before { content: ""; position: absolute; inset: -4px; z-index: -1; background: var(--brand); mask: var(--blot) center / 100% 100% no-repeat; transition: scale .2s cubic-bezier(.2, 1.7, .4, 1); }
