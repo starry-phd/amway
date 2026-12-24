@@ -720,6 +720,14 @@ body:has(.pending) { padding-bottom: 260px; }
   .yt-form { gap: 11px; }
   .yt-cover img { width: 54px; height: 72px; border-radius: 9px; }
   .pins { gap: 6px; }
+  .yt-form textarea { height: 9.6em; }
+  body:has(.pending) { padding-bottom: 210px; }
+  .pending { gap: 7px; padding: 11px 13px; border-width: 2px; border-radius: 18px; }
+  .pending > strong { font-size: 15px; }
+  .pending ul { gap: 4px; max-height: 22vh; }
+  .pending li { display: block; font-size: 14px; }
+  .pending b { margin-right: 8px; font-size: 13px; }
+  .pending .ends { margin-top: 0; }
   .pin { gap: 9px; min-height: 40px; padding: 5px 11px; border-radius: 12px; }
   .pin i { width: 20px; height: 20px; }
   .library { padding-top: 20px; }
