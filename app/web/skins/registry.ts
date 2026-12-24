@@ -27,6 +27,11 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./neon/Preview')), load: () => import('./neon/index')
   },
   {
+    id: 'vinyl', name: '黑膠時光', tag: '全新', slogan: '回到老唱片行。放下唱針就開始播，手指還能搓唱片，投幣點唱召喚繁星。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./vinyl/Preview')), load: () => import('./vinyl/index')
+  },
+  {
     id: 'flat', name: '平面經典', slogan: '原本的樣子。乾淨、安靜，舊手機也很順。',
     Preview: lazy(() => import('./flat/Preview')), load: () => import('./flat/index')
   }

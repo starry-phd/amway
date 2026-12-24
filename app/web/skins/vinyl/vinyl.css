@@ -1,0 +1,256 @@
+/*
+ * 黑膠時光。只有選了這一款才會下載，全部寫在 [data-skin=vinyl] 底下或用 vi- 開頭的名稱。
+ * 白天是奶油色的老唱片行，晚上是點著琥珀燈的爵士酒吧。木頭、唱片、鋁面板是固定的顏色，其他跟著主題色。
+ */
+html[data-skin=vinyl] {
+  --page: #f0e2c4; --surface: #fffaef; --sunken: rgb(96 54 20 / .1); --tint: color-mix(in oklab, var(--brand) 13%, #f8ecd3); --line: #d8bf92;
+  --ink: #33200f; --muted: #67472b; --brand-strong: color-mix(in oklab, var(--brand) 82%, #33200f); --brand-ink: color-mix(in oklab, var(--brand) 76%, #33160a); --star: #a86a06; --good: #2a6640; --bad: #a3221c;
+  --alu: linear-gradient(#ece6da, #b9b1a2 55%, #d6cfc0); --alu-ink: #33241a; --alu-edge: #fffaf0; --glow: color-mix(in oklab, var(--brand) 26%, transparent); --cream: #fbeccb; color-scheme: light;
+  --stripes: linear-gradient(#e0692a 0 28%, transparent 0 36%, #e3a72f 0 64%, transparent 0 72%, #1f8a80 0); --song: "Echo Song", "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --bar: calc(env(safe-area-inset-bottom) + 76px); --radius-card: .7rem; --radius-xl: .6rem; --radius-2xl: .7rem; --radius-3xl: .9rem;
+}
+html[data-skin=vinyl].dark, html[data-skin=vinyl] .dark {
+  --page: #150d08; --surface: #2a1a10; --sunken: rgb(0 0 0 / .32); --tint: color-mix(in oklab, var(--brand) 26%, #33200f); --line: rgb(232 190 126 / .26);
+  --ink: #f9ebcf; --muted: #d2b68f; --brand-strong: color-mix(in oklab, var(--brand) 66%, #ffd9a0); --brand-ink: color-mix(in oklab, var(--brand) 26%, #ffd69a); --star: #ffc45a; --good: #92d8a4; --bad: #ff9f8c;
+  --alu: linear-gradient(#43382f, #1f1813 55%, #30261e); --alu-ink: #efdcb8; --alu-edge: #7a6650; --glow: color-mix(in oklab, var(--brand) 45%, transparent); color-scheme: dark;
+}
+html[data-skin=vinyl][data-palette=rose] { --brand: #c4470f !important; } /* 預設色在這一款是老唱片的橘 */
+html[data-skin=vinyl] body { background: none; }
+html[data-skin=vinyl] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--song); font-weight: 900; letter-spacing: .02em; }
+html[data-skin=vinyl] #main { padding-top: 1rem; }
+
+/* ── 房間 ── */
+.vi-room { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(90% 60% at 50% 0, #fdf3dc, transparent), var(--page); }
+html[data-skin=vinyl].dark .vi-room { background: radial-gradient(60% 42% at 16% 0, rgb(255 160 70 / .26), transparent), radial-gradient(60% 42% at 84% 0, rgb(255 160 70 / .2), transparent), var(--page); }
+
+/* ── 唱片：溝槽、反光、中間的圓標。全站都用這一套 ── */
+.vi-grooves { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, transparent 97.5%, #4b4038 98% 99%, transparent), radial-gradient(closest-side, transparent 52%, rgb(0 0 0 / .7) 52.8% 53.8%, transparent 54.6% 67%, rgb(0 0 0 / .7) 67.8% 68.8%, transparent 69.6% 82%, rgb(0 0 0 / .7) 82.8% 83.8%, transparent 84.6%), repeating-radial-gradient(circle, transparent 0 1.6px, rgb(255 240 220 / .1) 2px 2.4px, transparent 3px), radial-gradient(closest-side, #342b26 30%, #15100d); }
+.vi-sheen { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: conic-gradient(from 278deg, transparent 0, rgb(255 255 255 / .3) 4%, rgb(255 255 255 / .06) 7%, rgb(255 255 255 / .34) 9%, transparent 14% 50%, rgb(255 255 255 / .3) 54%, rgb(255 255 255 / .06) 57%, rgb(255 255 255 / .34) 59%, transparent 64%); mask: radial-gradient(closest-side, transparent var(--hole, 45%), #000 calc(var(--hole, 45%) + 1%) 97%, transparent); }
+.vi-spin, .vi-disc { position: absolute; inset: 0; border-radius: 50%; }
+.vi-label { position: absolute; inset: 28%; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 1px rgb(0 0 0 / .5), inset 0 0 0 2px rgb(255 255 255 / .3); }
+.vi-label > * { position: absolute; inset: 11%; width: 78%; height: 78%; border-radius: 50%; font-size: 1.6rem; pointer-events: none; }
+.vi-platter { position: absolute; border-radius: 50%; background: conic-gradient(#8d857b, #f3ece0, #8d857b, #f3ece0, #7c756b, #f3ece0, #8d857b); box-shadow: 0 .9rem 1.4rem rgb(0 0 0 / .55), inset 0 0 0 1px #5d564e; }
+.vi-platter > i { position: absolute; inset: 1%; border-radius: 50%; background: repeating-conic-gradient(#4a4039 0 1.2deg, transparent 0 4deg); mask: radial-gradient(closest-side, transparent 94.5%, #000 95% 98%, transparent 98.5%); opacity: .75; }
+.vi-arm-box { position: absolute; pointer-events: none; }
+.vi-arm { width: 100%; height: 100%; overflow: visible; }
+.vi-arm-turn { transform-origin: 112px 46px; transform: rotate(var(--arm, -8deg)); transition: transform .72s cubic-bezier(.45, 0, .25, 1); filter: drop-shadow(-4px 5px 3px rgb(0 0 0 / .45)); }
+html[data-skin=vinyl] [data-up] .vi-arm-turn { filter: drop-shadow(-11px 14px 7px rgb(0 0 0 / .4)); }
+
+/* ── 上方：一塊胡桃木 ── */
+html[data-skin=vinyl] .shell-top { color: var(--cream); background: linear-gradient(rgb(0 0 0 / .12), rgb(20 6 0 / .34)), var(--wood, none) 0 0 / 480px 320px, #6b3b1a; box-shadow: inset 0 -3px 0 #3d1d09, inset 0 -5px 0 rgb(255 214 150 / .28), 0 8px 16px -8px rgb(40 18 4 / .6); }
+html[data-skin=vinyl].dark .shell-top { background: linear-gradient(rgb(0 0 0 / .5), rgb(10 4 0 / .66)), var(--wood, none) 0 0 / 480px 320px, #3a2110; }
+html[data-skin=vinyl] .shell-name { letter-spacing: .1em; text-shadow: 0 2px 0 #2c1204, 0 -1px 0 rgb(255 255 255 / .2); }
+html[data-skin=vinyl] .shell-top :is(.ui-icon-btn, .shell-battery) { color: var(--cream); }
+html[data-skin=vinyl] .shell-link { color: #f0d9ae; border-radius: .5rem; }
+html[data-skin=vinyl] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .2rem; height: 7px; background: var(--stripes); scale: 0 1; transform-origin: 0 50%; transition: scale .3s cubic-bezier(.3, 1.2, .4, 1); }
+html[data-skin=vinyl] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
+html[data-skin=vinyl] .shell-link[aria-current] { color: #fff6e2; }
+.vi-logo-turn { transform-origin: 24px 24px; }
+html[data-skin=vinyl][data-playing] .vi-logo-turn { animation: vi-turn 2.6s linear infinite; }
+@keyframes vi-turn { to { transform: rotate(360deg) } }
+
+/* ── 底部：擴大機的鋁面板和旋鈕 ── */
+html[data-skin=vinyl] .shell-dock { color: var(--alu-ink); background: repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), var(--alu); border-top: 2px solid var(--alu-edge); box-shadow: 0 -8px 20px -4px rgb(58 33 19 / .42); }
+html[data-skin=vinyl] .shell-tab { min-height: 72px; font-weight: 600; gap: .25rem; }
+html[data-skin=vinyl] .shell-key { position: relative; width: min(2.6rem, 13vw); height: min(2.6rem, 13vw); border-radius: 50%; color: #f3e6cc; background: radial-gradient(closest-side, #3a302a 72%, transparent 73%), repeating-conic-gradient(#1c1511 0 6deg, #57493e 6deg 9deg); box-shadow: 0 4px 7px rgb(0 0 0 / .45), 0 0 0 2.5px #857c6e; }
+html[data-skin=vinyl] .shell-key::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 1.05rem; margin: -1.32rem -1.5px 0; border-radius: 2px; background: linear-gradient(#f3e6cc .3rem, transparent 0); transform-origin: 50% 1.32rem; transform: rotate(-130deg); transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
+html[data-skin=vinyl] :is(.shell-tab[aria-current], .shell-hot) .shell-key { color: #fff; background: radial-gradient(closest-side, transparent 72%, rgb(0 0 0 / .3) 73%), radial-gradient(circle at 35% 28%, color-mix(in oklab, var(--brand) 55%, #ffc890), var(--brand) 62%); box-shadow: 0 4px 7px rgb(0 0 0 / .4), 0 0 0 2.5px #857c6e, 0 0 16px 3px var(--glow); }
+html[data-skin=vinyl] :is(.shell-tab[aria-current], .shell-hot) .shell-key::after { transform: rotate(0deg); }
+html[data-skin=vinyl] .shell-tab-mid .shell-key { width: min(4.2rem, 20vw); height: min(4.2rem, 20vw); background: none; box-shadow: none; }
+html[data-skin=vinyl] .shell-tab-mid .shell-key::after { display: none; }
+.vi-gold-knob { width: 100%; height: 100%; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .5)); transition: rotate .5s cubic-bezier(.3, 1.6, .5, 1); }
+html[data-skin=vinyl] .shell-tab:active .vi-gold-knob { rotate: 72deg; }
+
+/* ── 共用元件 ── */
+html[data-skin=vinyl] {
+  & .card { border: 1px solid var(--line); background: linear-gradient(90deg, var(--stripes-side, transparent), transparent), var(--surface); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 2px 0 color-mix(in oklab, var(--line) 80%, transparent), 0 16px 26px -20px rgb(58 33 19 / .8); }
+  &.dark .card { box-shadow: inset 0 1px 0 rgb(255 230 180 / .1), 0 16px 26px -20px #000; }
+  & .ui-btn { border-radius: .7rem; font-weight: 700; }
+  & .ui-btn-primary { color: #fff; background: linear-gradient(rgb(255 255 255 / .1), transparent 45%), var(--brand); box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -8px 12px -8px rgb(60 14 0 / .5), 0 4px 0 color-mix(in oklab, var(--brand) 56%, #1c0800), 0 12px 16px -7px rgb(58 33 19 / .7); transition: transform .1s, box-shadow .1s, filter .2s; }
+  & .ui-btn-primary:hover { filter: brightness(1.05); }
+  & .ui-btn-primary:active { transform: translateY(3px); box-shadow: inset 0 2px 6px rgb(60 14 0 / .5), 0 1px 0 color-mix(in oklab, var(--brand) 56%, #1c0800); }
+  & .ui-btn-outline { border: 0; color: var(--ink); background: linear-gradient(rgb(255 255 255 / .16), transparent), var(--surface); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 48%, var(--line)), 0 3px 0 color-mix(in oklab, var(--ink) 42%, var(--line)); transition: transform .1s, box-shadow .1s; }
+  & .ui-btn-outline:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 48%, var(--line)), 0 1px 0 color-mix(in oklab, var(--ink) 42%, var(--line)); }
+  & .ui-btn-soft { color: var(--brand-ink); background: var(--tint); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--brand) 40%, transparent); }
+  & .ui-btn-danger { color: #fff; background: #97190f; }
+  & .ui-chip { border-radius: .4rem; border: 0; box-shadow: inset 0 0 0 1px var(--line); }
+  & .ui-chip:not(.ui-label):not([aria-pressed=true]) { background: linear-gradient(transparent calc(100% - 4px), #e0692a 0 calc(100% - 2px), #1f8a80 0), var(--surface); color: var(--ink); font-weight: 600; }
+  & .ui-chip[aria-pressed=true] { color: #fff; font-weight: 700; background: linear-gradient(rgb(255 255 255 / .12), transparent), var(--brand); box-shadow: inset 0 2px 5px rgb(60 14 0 / .45), 0 0 14px var(--glow); }
+  & .ui-tabs { border-radius: .7rem; border-color: var(--line); background: linear-gradient(rgb(0 0 0 / .14), transparent 8px), var(--sunken); }
+  & .ui-tabs [role=tab] { border-radius: .5rem; }
+  & .ui-tabs [role=tab][aria-selected=true] { color: var(--alu-ink); background: var(--alu); box-shadow: inset 0 1px 0 rgb(255 255 255 / .6), 0 3px 6px -1px rgb(0 0 0 / .4); font-weight: 700; }
+  &.dark .ui-tabs [role=tab][aria-selected=true] { box-shadow: inset 0 1px 0 rgb(255 230 180 / .3), 0 3px 6px -1px #000; color: #ffd69a; }
+  & .ui-input { border-radius: .6rem; border-color: color-mix(in oklab, var(--ink) 30%, var(--line)); }
+  & .ui-input option { background: var(--surface); color: var(--ink); }
+  & .ui-switch { background: #4a4039; box-shadow: inset 0 0 0 2px #857c6e, inset 0 3px 6px rgb(0 0 0 / .6); }
+  & :checked + .ui-switch { background: radial-gradient(circle at 24% 50%, #ffd98a, transparent 46%), var(--brand); }
+  & .ui-switch::after { background: conic-gradient(#8d857b, #fffaf0, #8d857b, #fffaf0, #8d857b); box-shadow: 0 2px 4px rgb(0 0 0 / .5); }
+  & [role=slider] > span:first-child { height: .7rem; background: repeating-linear-gradient(#17110d 0 1px, #3a302a 1px 3px); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .4); }
+  & [role=slider] > span:first-child > span { background: linear-gradient(#f59a4a, #e0692a 45%, #b84a12); }
+  & [role=slider] > span:nth-child(2) { width: 1.35rem; height: 2.1rem; border: 0; border-radius: .3rem; background: linear-gradient(90deg, transparent 44%, #c8321c 44% 56%, transparent 56%), linear-gradient(90deg, #8c8478, #fffaf0 30% 70%, #6e675d); box-shadow: 0 3px 7px rgb(0 0 0 / .5); }
+  & input[type=range] { accent-color: #e0692a; }
+  & .ui-sheet { background: var(--surface); box-shadow: 0 24px 70px -14px rgb(0 0 0 / .8); }
+  & .ui-sheet > header { color: var(--cream); border: 0; background: linear-gradient(rgb(0 0 0 / .1), rgb(20 6 0 / .36)), var(--wood, none) 0 0 / 480px 320px, #6b3b1a; box-shadow: 0 7px 0 -1px var(--surface); }
+  & .ui-sheet > header::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; z-index: 1; height: 8px; background: var(--stripes); pointer-events: none; }
+  & .ui-sheet > header .ui-icon-btn { color: var(--cream); }
+  & dialog::backdrop { background: rgb(28 12 4 / .62); }
+  & .ui-toast { border-radius: .5rem; color: #3a2113; background: linear-gradient(90deg, #e0692a 0 5px, #e3a72f 0 10px, #1f8a80 0 15px, transparent 0), #fbeccb; padding-left: 1.7rem; box-shadow: 0 18px 36px -12px rgb(30 12 2 / .8), inset 0 0 0 1px rgb(58 33 19 / .25); }
+  & .ui-toast > svg { color: #b4400c; }
+  & .ui-toast > span:last-child { background: #b4400c; }
+  & .mini-player { border: 0; border-radius: .8rem; color: var(--alu-ink); --ink: var(--alu-ink); --muted: color-mix(in oklab, var(--alu-ink) 82%, #a08a70); background: repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), var(--alu); box-shadow: inset 0 0 0 1.5px var(--alu-edge), 0 12px 24px -8px rgb(30 12 2 / .8); }
+  & .mini-player > span:first-child { background: linear-gradient(90deg, #e3a72f, #e0692a); }
+  & .play-orb { color: #fff; background: radial-gradient(closest-side, transparent 78%, rgb(0 0 0 / .28) 79%), radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 50%, #ffc890), var(--brand) 64%); box-shadow: 0 0 0 3px #857c6e, 0 0 0 4px #33291f, 0 8px 16px -4px rgb(0 0 0 / .6); }
+  & #main > :first-child:not(.sr-only) h1 { font-size: 2rem; }
+  & #main > :first-child:not(.sr-only) h1::after { content: ""; display: block; width: min(100%, 9rem); height: 11px; margin-top: .25rem; background: var(--stripes); clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%); animation: vi-draw .7s .1s cubic-bezier(.4, 0, .2, 1) both; }
+}
+@keyframes vi-draw { from { transform: translateX(-100%); opacity: 0 } }
+html[data-skin=vinyl] #main > :first-child h1 { overflow: hidden; }
+
+/* 換頁：一張大唱片從左邊滾過去 */
+.vi-veil > i { --hole: 27%; --size: calc(100vw + 100dvh); position: absolute; left: 50%; top: 50%; width: var(--size); height: var(--size); margin: calc(var(--size) / -2); border-radius: 50%; box-shadow: 0 0 60px rgb(0 0 0 / .6); }
+.vi-veil-label { position: absolute; inset: 37%; border-radius: 50%; background: radial-gradient(circle, #17110d 3%, #f3e6cc 3.4% 5%, transparent 5.4%), radial-gradient(closest-side, transparent 60%, #ffe3b0 61% 66%, transparent 67% 74%, #ffe3b0 75% 80%, transparent 81%), linear-gradient(transparent 49.4%, rgb(255 246 226 / .5) 49.5% 50.5%, transparent 50.6%), var(--brand); }
+.vi-veil[data-phase=in] > i { animation: vi-roll-in .42s cubic-bezier(.3, .1, .3, 1) both; }
+.vi-veil[data-phase=out] > i { animation: vi-roll-out .56s cubic-bezier(.6, 0, .7, .5) both; }
+@keyframes vi-roll-in { from { transform: translateX(-104%) rotate(-150deg) } }
+@keyframes vi-roll-out { to { transform: translateX(104%) rotate(150deg) } }
+
+/* ── 首頁的音響 ── */
+.vi-lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; max-width: 64rem; margin: 0 auto 1.4rem; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.vi-hifi { overflow: hidden; border-radius: .9rem; box-shadow: 0 0 0 1px rgb(40 18 4 / .7), 0 18px 28px -14px rgb(40 18 4 / .8); }
+.vi-deck { container-type: inline-size; position: relative; aspect-ratio: 390 / 330; background: linear-gradient(150deg, rgb(255 220 170 / .2), transparent 40%, rgb(10 2 0 / .4)), var(--wood, none) 0 0 / 480px 320px, #74401d; box-shadow: inset 0 2px 0 rgb(255 220 170 / .4); }
+html[data-skin=vinyl].dark .vi-deck { background: linear-gradient(150deg, rgb(255 190 110 / .16), transparent 44%, rgb(0 0 0 / .62)), linear-gradient(rgb(12 5 0 / .34) 0 0), var(--wood, none) 0 0 / 480px 320px, #4a2810; }
+.vi-deck > .vi-platter { left: 3.6cqw; top: 2.8cqw; width: 79cqw; height: 79cqw; }
+.vi-record { position: absolute; cursor: grab; touch-action: pan-y; border-radius: 50%; }
+.vi-record:active { cursor: grabbing; }
+.vi-deck > .vi-record { left: 6.7cqw; top: 5.9cqw; width: 72.8cqw; height: 72.8cqw; }
+.vi-deck .vi-disc { animation: vi-lay .56s cubic-bezier(.2, 1, .3, 1) both; }
+@keyframes vi-lay { from { transform: translate(18%, -46%) scale(1.24) rotate(24deg); opacity: 0 } }
+.vi-deck > .vi-arm-box { right: 0; top: -.4cqw; width: 38.5cqw; height: 84.6cqw; }
+.vi-amp { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .9rem; padding: .65rem .8rem .7rem; background: repeating-linear-gradient(90deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 3px), var(--alu); box-shadow: inset 0 2px 0 var(--alu-edge), 0 -4px 10px rgb(0 0 0 / .35); position: relative; }
+.vi-meter { width: 100%; max-width: 13rem; margin: auto; border-radius: .5rem; box-shadow: 0 0 0 1px rgb(255 255 255 / .3); }
+.vi-meter-face { transition: filter .5s; }
+html[data-skin=vinyl]:not([data-playing]) .vi-meter-face { filter: brightness(.86) saturate(.7); }
+.vi-needle { transform-origin: 81px 104px; transform: rotate(-46deg); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+.vi-hifi:has([data-up]) .vi-needle { animation: none; }
+html[data-skin=vinyl][data-playing] .vi-hifi:not(:has([data-up])) .vi-needle { animation: vi-vu-l 3.7s ease-in-out infinite; }
+html[data-skin=vinyl][data-playing] .vi-hifi:not(:has([data-up])) .vi-meter-R .vi-needle { animation: vi-vu-r 4.3s ease-in-out infinite; }
+@keyframes vi-vu-l { 0%, 100% { transform: rotate(-22deg) } 6% { transform: rotate(6deg) } 13% { transform: rotate(-12deg) } 19% { transform: rotate(18deg) } 27% { transform: rotate(-4deg) } 33% { transform: rotate(27deg) } 41% { transform: rotate(2deg) } 48% { transform: rotate(-20deg) } 55% { transform: rotate(12deg) } 63% { transform: rotate(-6deg) } 70% { transform: rotate(22deg) } 78% { transform: rotate(-16deg) } 86% { transform: rotate(9deg) } 93% { transform: rotate(-28deg) } }
+@keyframes vi-vu-r { 0%, 100% { transform: rotate(-16deg) } 7% { transform: rotate(12deg) } 15% { transform: rotate(-20deg) } 22% { transform: rotate(8deg) } 30% { transform: rotate(24deg) } 37% { transform: rotate(-8deg) } 46% { transform: rotate(16deg) } 54% { transform: rotate(-26deg) } 61% { transform: rotate(4deg) } 69% { transform: rotate(30deg) } 77% { transform: rotate(-2deg) } 85% { transform: rotate(14deg) } 92% { transform: rotate(-18deg) } }
+.vi-power { display: grid; place-items: center; width: 4.4rem; height: 4.4rem; border-radius: 50%; color: #fff; background: radial-gradient(closest-side, transparent 78%, rgb(0 0 0 / .28) 79%), radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 50%, #ffc890), var(--brand) 64%); box-shadow: 0 0 0 4px #857c6e, 0 0 0 6px #33291f, 0 8px 14px -2px rgb(0 0 0 / .6); transition: scale .18s cubic-bezier(.2, 1.7, .4, 1); }
+.vi-power:active { scale: .9; }
+/* 唱片箱 */
+.vi-crate { position: relative; }
+.vi-row { position: relative; height: 6.6rem; overflow: clip; overflow-clip-margin: 0px; padding-inline: 1px; mask: linear-gradient(90deg, transparent, #000 6% 94%, transparent); }
+.vi-lp { position: absolute; left: 50%; top: 1.5rem; width: 8.4rem; height: 8.4rem; margin-left: -4.2rem; overflow: hidden; border-radius: .3rem; text-align: left; color: var(--words); background: var(--paper); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25), -4px 0 12px rgb(40 18 4 / .45); transform: translateX(calc(var(--d) * var(--step, 4.7rem) + var(--drag, 0px) * .55)) translateY(calc(var(--far) * .22rem)) rotate(calc(var(--d) * 1.7deg)); transform-origin: 50% 160%; transition: transform .42s cubic-bezier(.2, 1.1, .3, 1), opacity .2s; }
+html[data-skin=vinyl] [data-drag] .vi-lp { transition: none; }
+.vi-lp[aria-pressed=true] { transform: translateX(calc(var(--drag, 0px) * .55)) translateY(-1.1rem); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3), 0 0 18px rgb(40 18 4 / .7); }
+.vi-lp > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vi-lp > b { position: absolute; inset: 0 0 auto; padding: .4rem .55rem .3rem; font: 900 .98rem/1.28 var(--song); background: linear-gradient(var(--paper) 72%, transparent); }
+.vi-board { position: relative; display: block; padding: .8rem; border-radius: .5rem; background: linear-gradient(rgb(255 220 170 / .2), transparent 30%, rgb(20 6 0 / .4)), var(--wood, none) 40px 60px / 480px 320px, #74401d; box-shadow: inset 0 2px 0 rgb(255 220 170 / .4), 0 14px 22px -12px rgb(40 18 4 / .8), 0 -5px 10px rgb(40 18 4 / .35); }
+html[data-skin=vinyl].dark .vi-board { background: linear-gradient(rgb(12 5 0 / .3), rgb(0 0 0 / .5)), var(--wood, none) 40px 60px / 480px 320px, #4a2810; }
+.vi-tag { position: relative; display: grid; gap: .1rem; padding: .65rem 1rem .75rem 2.1rem; overflow: hidden; border-radius: .25rem; color: #3a2113; background: linear-gradient(90deg, #e0692a 0 6px, transparent 0 8px, #e3a72f 0 14px, transparent 0 16px, #1f8a80 0 22px, transparent 0), #fbeccb; box-shadow: inset 0 0 0 1px rgb(58 33 19 / .3), inset 0 2px 5px rgb(58 33 19 / .3); }
+.vi-tag > * { animation: vi-slip .4s cubic-bezier(.2, 1, .3, 1) both; }
+.vi-tag > b { font: 900 1.35rem/1.32 var(--song); text-wrap: balance; }
+.vi-tag > span { font-size: .98rem; color: #67472b; }
+.vi-tag-who { font-weight: 700; color: #a03708; }
+.vi-tag > i { position: absolute; left: 22px; bottom: 0; height: 4px; background: #c4470f; }
+@keyframes vi-slip { from { opacity: 0; transform: translateX(1.2rem) } }
+@media (min-width: 60rem) {
+  .vi-lead { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 2rem; }
+  .vi-hifi { max-width: 29rem; width: 100%; justify-self: end; }
+  .vi-row { height: 11rem; }
+  .vi-lp { width: 11rem; height: 11rem; margin-left: -5.5rem; top: 2rem; --step: 5.8rem; }
+  .vi-lp > b { font-size: 1.15rem; }
+  .vi-tag { padding-block: 1rem 1.1rem; }
+  .vi-tag > b { font-size: 1.7rem; }
+}
+
+/* ── 清單上的唱片 ── */
+.vi-slot { container-type: inline-size; display: grid; padding: 2px 3px 8px; margin: -2px -3px -4px; }
+.vi-item { display: grid; grid-template-columns: 9.3rem minmax(0, 1fr); overflow: clip; border-radius: .55rem; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), 0 3px 0 color-mix(in oklab, var(--line) 86%, var(--ink)), 0 12px 18px -12px rgb(40 18 4 / .7); }
+html[data-skin=vinyl].dark .vi-item { box-shadow: inset 0 0 0 1px var(--line), 0 3px 0 #0a0502, 0 14px 20px -12px #000; }
+.vi-item-art { position: relative; min-height: 8.6rem; background: linear-gradient(90deg, rgb(40 18 4 / .16), transparent 96%); }
+.vi-item-cover { position: absolute; left: 0; top: 0; bottom: 0; width: 7.5rem; display: flex; flex-direction: column; overflow: hidden; background: var(--paper); box-shadow: 4px 0 9px rgb(20 8 0 / .5); }
+.vi-item-cover::before { content: ""; flex: none; height: 13px; background: repeating-linear-gradient(90deg, var(--print) 0 6px, transparent 6px 12px); mask: linear-gradient(#000 0 3px, transparent 0 5px, #000 0 8px, transparent 0 10px, #000 0); }
+.vi-item-cover > :not(.kc-lock) { flex: 1; min-height: 0; width: 100%; aspect-ratio: auto; object-fit: cover; }
+/* 封套放久了，唱片會在紙上磨出一圈印子 */
+.vi-item-cover::after { content: ""; position: absolute; inset: 13px 0 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 3.35rem, rgb(255 250 235 / .2) 3.42rem 3.5rem, transparent 3.6rem), linear-gradient(100deg, rgb(255 255 255 / .22), transparent 16%); }
+.vi-item-cover > .kc-lock { flex: none; color: #fff6e2; background: #2c1a0e; }
+.vi-item-disc { position: absolute; left: 1.7rem; top: 50%; width: 6.8rem; height: 6.8rem; margin-top: -3.4rem; transition: translate .55s cubic-bezier(.3, 1.3, .4, 1); }
+.vi-item-disc > i { position: absolute; inset: 31%; border-radius: 50%; background: radial-gradient(circle, #17110d 7%, #fff1cc 8% 11%, transparent 12%), conic-gradient(var(--print) 0 25%, var(--paper) 0 50%, var(--print) 0 75%, var(--paper) 0); }
+.vi-item-disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 60deg, transparent, rgb(255 255 255 / .3) 5%, transparent 12%); }
+.vi-item-on .vi-item-disc { translate: 1.4rem 0; }
+.vi-item-turn .vi-item-disc :is(.vi-grooves, i) { animation: vi-turn 2.6s linear infinite; }
+.vi-item-play { position: absolute !important; right: .55rem; bottom: .55rem; background: radial-gradient(closest-side, transparent 80%, rgb(0 0 0 / .28) 81%), radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 50%, #ffc890), var(--brand) 64%); box-shadow: 0 0 0 3px #d8cfbf, 0 0 0 4px #33291f, 0 5px 9px rgb(0 0 0 / .55); }
+.vi-item-text { display: flex; flex-direction: column; min-width: 0; padding: .7rem .7rem .15rem .75rem; }
+.vi-item .kc-title { padding-right: 2.1rem; font-family: var(--song); font-weight: 900; font-size: 1.16rem; }
+.vi-item .kc-acts { margin: auto 0 0 -.25rem; }
+.vi-heard { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--sunken); }
+.vi-heard > i { display: block; height: 100%; background: linear-gradient(90deg, #e3a72f, #e0692a); }
+@container (max-width: 17rem) { .vi-item { grid-template-columns: 6.4rem minmax(0, 1fr); } .vi-item-cover { width: 5.6rem; } .vi-item-disc { left: -.9rem; } .vi-item-on .vi-item-disc { translate: .6rem 0; } .vi-item-play { right: .4rem; } }
+.vi-in { animation: vi-flip .6s var(--wait, 0s) cubic-bezier(.2, 1.1, .3, 1) both; transform-origin: 50% 100%; }
+.vi-in .vi-item-disc { animation: vi-slide .7s calc(var(--wait, 0s) + .3s) cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes vi-flip { from { opacity: 0; transform: perspective(700px) rotateX(-52deg) translateY(2rem) } }
+@keyframes vi-slide { from { transform: translateX(-2.2rem) rotate(-120deg) } }
+html[data-skin=vinyl] .track-grid > .animate-pulse { height: 9.6rem; border-radius: .55rem; }
+
+/* ── 錄音頁：照片唱片 ── */
+html[data-skin=vinyl] .track-hero { border-radius: 1rem; background: linear-gradient(rgb(20 6 0 / .3), rgb(14 4 0 / .74)), var(--wood, none) 0 0 / 480px 320px, #4a2810; box-shadow: inset 0 2px 0 rgb(255 220 170 / .34), 0 0 0 1px #2c1204, 0 24px 36px -20px rgb(40 18 4 / .9); }
+html[data-skin=vinyl] .track-hero > img { opacity: .1; }
+html[data-skin=vinyl] .track-hero > span:nth-of-type(1) { background: radial-gradient(60% 40% at 50% 12%, rgb(255 190 110 / .24), transparent), linear-gradient(transparent, rgb(14 4 0 / .5)); }
+.vi-pic { container-type: inline-size; position: relative; width: 118%; aspect-ratio: 390 / 332; margin-inline: -9%; --hole: 64%; }
+.vi-pic > .vi-platter { left: 0; top: 2cqw; width: 82cqw; height: 82cqw; }
+.vi-pic > .vi-record { left: 3cqw; top: 5cqw; width: 76cqw; height: 76cqw; }
+.vi-pic .vi-label { inset: 19%; background: #17110d; box-shadow: 0 0 0 .25rem #e0692a, 0 0 0 .4rem #17110d; }
+.vi-pic .vi-label > * { inset: 0; width: 100%; height: 100%; font-size: 3rem; }
+.vi-pic > .vi-arm-box { left: 60.2cqw; top: -1.2cqw; width: 40cqw; height: 87.9cqw; }
+.vi-pic-ring { position: absolute; left: 0; top: 2cqw; width: 82cqw; height: 82cqw; rotate: -90deg; pointer-events: none; overflow: visible; }
+.vi-pic-ring > circle { fill: none; stroke: #ff8a3a; stroke-width: 2.4; filter: drop-shadow(0 0 1.4px #ffb45e); transition: stroke-dasharray .5s linear; }
+
+/* ── 排行榜、皇冠、真空管 ── */
+.vi-charts { margin-top: 1.8rem; }
+.vi-charts .stand-face { margin-bottom: .9rem; }
+.vi-metal { --metal: #ffe9ad, #d99a2b 30%, #fff3c9 50%, #b8740f 74%, #ffe9ad; position: absolute; inset: -15%; border-radius: 50%; background: radial-gradient(closest-side, transparent 97%, rgb(60 30 0 / .5)), repeating-radial-gradient(circle, transparent 0 2px, rgb(70 36 0 / .26) 2.6px 3px), conic-gradient(var(--metal)); box-shadow: 0 8px 14px -2px rgb(30 12 2 / .6); }
+html[data-skin=vinyl] .stand-2 .vi-metal { --metal: #ffffff, #a9b0ba 30%, #f7f9fb 50%, #858d99 74%, #ffffff; }
+html[data-skin=vinyl] .stand-3 .vi-metal { --metal: #ffdcbc, #b96f38 30%, #ffe6cf 50%, #8d4a1c 74%, #ffdcbc; }
+html[data-skin=vinyl][data-playing] .vi-metal { animation: vi-turn 5s linear infinite; }
+.vi-charts .stand-photo { inset: 6%; box-shadow: 0 0 0 3px #17110d, 0 0 0 4.5px rgb(255 255 255 / .4); }
+.vi-charts .stand-name { font-family: var(--song); font-weight: 900; }
+.vi-charts .stand-value { color: var(--ink); }
+.vi-speaker { position: absolute; inset: 0 .15rem; display: grid; place-items: center; border-radius: .5rem; background: linear-gradient(90deg, rgb(0 0 0 / .4), transparent 12% 88%, rgb(0 0 0 / .4)), linear-gradient(rgb(255 220 170 / .26), transparent 20%, rgb(14 4 0 / .5)), var(--wood, none) 0 0 / 480px 320px, #74401d; box-shadow: inset 0 0 0 2px #3d1d09, 0 10px 14px -6px rgb(30 12 2 / .8); }
+.vi-speaker > svg { grid-area: 1 / 1; width: auto; height: calc(100% - .7rem); max-width: 88%; }
+.vi-speaker[data-place="1"] { grid-template-rows: 1.7rem 1fr; }
+.vi-speaker[data-place="1"] > :is(svg, b) { grid-area: 2 / 1; }
+.vi-speaker[data-place="1"] > svg { height: 5.2rem; }
+.vi-tweeter { grid-area: 1 / 1; width: 1.4rem; height: 1.4rem; margin-top: .45rem; border-radius: 50%; background: radial-gradient(circle at 40% 34%, #8d857b, #2a211b 44%, #0f0a07); box-shadow: 0 0 0 2px #6b5c4e; }
+.vi-speaker > b { position: relative; grid-area: 1 / 1; font: 900 1.7rem/1 var(--song); color: #3a2113; }
+.vi-medal { fill: #f0c257; stroke: #7a4e10; stroke-width: 2; }
+html[data-skin=vinyl] .stand-2 .vi-medal { fill: #dfe4ea; stroke: #6f7888; }
+html[data-skin=vinyl] .stand-3 .vi-medal { fill: #e0a06c; stroke: #7a4420; }
+.vi-woofer { transform-origin: 50px 50px; }
+html[data-skin=vinyl][data-playing] .vi-woofer { animation: vi-boom .52s cubic-bezier(.1, .8, .3, 1) infinite; }
+@keyframes vi-boom { from { transform: scale(1.07) } }
+.vi-crown { width: min(100%, 24rem); }
+.vi-crown-turn { transform-origin: 150px 112px; animation: vi-turn 9s linear infinite; }
+.vi-arch { stroke-dasharray: 700; animation: vi-arch 1.1s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes vi-arch { from { stroke-dashoffset: 700 } }
+html[data-skin=vinyl] .battery-hero { container-type: inline-size; border-radius: 1rem; background: linear-gradient(100deg, rgb(20 6 0 / .62), rgb(20 6 0 / .3)), var(--wood, none) 0 0 / 480px 320px, #4a2810; box-shadow: inset 0 2px 0 rgb(255 220 170 / .34), 0 0 0 1px #2c1204, var(--shadow-float); }
+.vi-tube { position: absolute; right: 1.2rem; top: .8rem; height: calc(100% - 1.4rem); max-height: 11rem; filter: drop-shadow(0 0 18px rgb(255 140 50 / .55)); }
+.vi-tube-fire { animation: vi-flicker 3.1s ease-in-out infinite; transform-origin: 60px 122px; }
+.vi-tube-wire { filter: drop-shadow(0 0 3px #ffb45e); }
+@keyframes vi-flicker { 0%, 100% { transform: scale(1) } 22% { transform: scale(1.05, 1.03) } 47% { transform: scale(.97) } 71% { transform: scale(1.03, 1.06) } }
+@container (max-width: 17rem) { .vi-tube { opacity: .34; } }
+
+/* ── 獎章館：點唱機的燈管下面，一張慢慢轉的唱片 ── */
+.vi-hall { background: radial-gradient(70% 50% at 50% 32%, #8b3d1c, #35160b 72%, #1c0a04); color: #fbeed2; --tint: #4e2411; --brand-ink: #ffd69a; }
+.vi-hall .hall-name { font-family: var(--song); color: #ffe3b0; text-shadow: 0 2px 0 #1c0a04; }
+.vi-hall .hall-pull { translate: 0 -4%; }
+.vi-hall .hall-medal { animation-name: vi-drop; }
+@keyframes vi-drop { from { opacity: 0; transform: translateY(-70%) rotateY(calc(var(--side) * 160deg)) scale(.7) } }
+.vi-hall-back { position: absolute; inset: 0; pointer-events: none; overflow: clip; }
+.vi-hall-back > svg { position: absolute; left: 50%; top: 2cqh; width: min(100cqw, 78cqh, 32rem); aspect-ratio: 390 / 500; translate: -50% 0; overflow: visible; filter: drop-shadow(0 0 12px rgb(255 140 60 / .7)); }
+.vi-hall-back > i { position: absolute; left: 50%; bottom: -2cqh; width: min(94cqw, 82cqh, 32rem); aspect-ratio: 1; margin-bottom: calc(min(94cqw, 82cqh, 32rem) * -.32); transform: translateX(-50%) rotateX(72deg); border-radius: 50%; box-shadow: 0 0 0 .7rem #b9b1a2, 0 0 0 1rem #5d564e; }
+.vi-hall-back > i > b { inset: 0; animation: vi-turn 4s linear infinite; }
+.vi-hall-back > i > b::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; background: conic-gradient(#e0692a 0 25%, #ffe3b0 0 50%, #e0692a 0 75%, #ffe3b0 0); }
+
+html[data-skin=vinyl][data-lite] :is(.vi-logo-turn, .vi-needle, .vi-metal, .vi-woofer, .vi-crown-turn, .vi-tube-fire, .vi-item-disc *, .vi-hall-back b) { animation: none !important; }
