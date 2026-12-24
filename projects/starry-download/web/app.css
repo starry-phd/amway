@@ -755,6 +755,13 @@ body[data-picking] { padding-bottom: 220px; }
 .moves + .effects, .asking { margin-top: 13px; }
 .asking { display: grid; gap: 7px; padding: 11px 13px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--sun); }
 .asking .part-head strong { flex: 1; }
+.asking + .effects { margin-top: 13px; }
+.once input { width: 92px; min-height: 42px; margin-left: auto; padding: 4px 11px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; font-size: 18px; font-weight: 800; text-align: center; }
+.once input:focus { border-color: var(--blue); outline: 0; }
+.once { grid-template-columns: minmax(0, 1fr); }
+.once .picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.once .choice { flex: 1 1 auto; min-height: 42px; padding: 4px 8px; border: 0; border-radius: 11px; background: var(--well); color: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.once .choice[aria-pressed="true"] { background: var(--blue); color: var(--card); }
 .asking .list-chips { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); }
 
 .dialog.wide { width: min(940px, 100% - 16px); max-height: calc(100dvh - 24px); }

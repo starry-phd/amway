@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 新增單次同步：POST /api/sync/{id} {"action": "once", "count": 5}，不必打開第二階段，只傳這幾支，傳完自動停。進度在回傳的 once
 - 【要改程式】影片一定要有明確的分類才會同步到影音平台，沒有例外。settings.lists 與 settings.loose 已取消：送 lists: false 或 loose: true 會回 400，其他值不理會。excluded 多了 unsorted（還沒分類的數量），影片庫的 state 多了 unsorted；用 /api/sync/{id}/sort 放進分類以後，符合條件的會自動排進同步
 - 【要改程式】自己上傳也一定要有播放清單：POST /api/youtube 的 playlistId、/api/publish/gjw 與 /api/publish/gdrive 的 playlist 改成必填，沒有會回 400。只有 /api/publish/odysee 可以省略
 - POST /api/sync/{id}/sort 的 add 多了 send: true：這個分類也要同步（等於勾選它）。新增的分類預設不同步；「其他」「未分類」這類名稱不能用
@@ -223,8 +224,8 @@ GET    /api/sync             → {connected, sources: [{id, name, status, settin
 POST   /api/sync             {"channelId", "pay": true, "name": 帳號名稱, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
-    start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。hide、show：隱藏帳號（settings.hidden，全部暫停，紀錄都留著）、恢復。都不收費
+POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜retry｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
+    start、pause：打開、關閉第二階段，等於 settings.publish。once：單次同步，第二階段關著時才能用，{"action": "once", "count": 要傳幾支，不填就是全部}，選好現在符合條件而且還沒傳的影片，傳完就停，pause 可以中途停止，進度在 once：{total, done, failed, over: 傳完的時間，0 是還在傳}，沒有就是 null。resume：出錯停下來時馬上再試。retry：重試失敗的影片。hide、show：隱藏帳號（settings.hidden，全部暫停，紀錄都留著）、恢復。都不收費
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
         backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是和帳號同名；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾，沒有合集的放在「未分類」裡的發布月份。封面放在影片旁邊，檔名相同，多一個 -cover

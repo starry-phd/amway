@@ -66,7 +66,7 @@ export async function changePrivacy(request, env, member, id) {
   const settings = JSON.parse(row.settings);
   // 之後同步的影片原本要用什麼權限，恢復時一起還原。
   const before = action === 'hide' && settings.privacy !== 'private' ? settings.privacy : change?.state.before || settings.privacy;
-  Object.assign(settings, {privacy: action === 'hide' ? 'private' : before, publish: false});
+  Object.assign(settings, {privacy: action === 'hide' ? 'private' : before, publish: false, once: null});
   await db.batch([
     db.prepare("UPDATE downloadstarry_sync_sources SET settings = ? WHERE id = ?").bind(JSON.stringify(settings), id),
     db.prepare(`UPDATE downloadstarry_sync_videos AS v SET done = json_remove(done, ${PLATFORMS.map(name => `'$.${name}.refused'`).join()}) WHERE sourceId = ? AND (${PLATFORMS.map(name => `${at(name, 'refused')} IS NOT NULL`).join(' OR ')})`).bind(id),

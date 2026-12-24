@@ -1887,6 +1887,73 @@ test('the library filters and sorts by the real size of the file in Google Drive
   assert.deepEqual((await w.rows('SELECT size FROM downloadstarry_sync_files ORDER BY size')).map(({size}) => size), [-1, 12e6, 90e6, 200e6]);
 });
 
+test('one press sends what was picked and then stops, with the switch still off', async () => {
+  w.collection('甲');
+  for (let number = 1; number <= 5; number++) w.add(number, ['甲']);
+  w.connected = ['youtube', 'gdrive'];
+  const id = await add({targets: ['youtube', 'gjw'], perDay: 2});
+  await w.tick(); await w.tick();
+  const press = body => w.api('POST', `/api/sync/${id}`, {action: 'once', ...body}), refused = async (body, status, message) => { const {code, error} = await press(body); assert.equal(code, status); assert.match(error, message); };
+  const titles = () => w.uploads.youtube.map(({title}) => title), turn = ({once}) => once && [once.done, once.total, once.failed, Boolean(once.over)];
+  let source = await read();
+  assert.deepEqual([source.once, source.settings.publish, titles()], [null, false, []]);
+  for (const count of [0, -1, 1.5, 'x', null]) await refused({count}, 400, /整數/);
+  // 只傳一支：最新的那一支，傳完就停。
+  source = await press({count: 1});
+  assert.deepEqual([turn(source), source.settings.publish], [[0, 1, 0, false], false]);
+  await refused({}, 409, /還沒傳完/);
+  await w.tick();
+  source = await read();
+  assert.deepEqual([titles(), turn(source), source.settings.publish, source.count.waiting], [['《影片5》'], [1, 1, 0, true], false, 4]);
+  await w.tick(); await tomorrow(); await w.tick();
+  assert.equal(titles().length, 1, '沒有再按就不會再傳');
+  // 全部：照每天的上限分幾天傳完，之後才存進來的影片不會跟著傳。
+  assert.deepEqual(turn(await press({})), [0, 4, 0, false]);
+  await w.tick();
+  assert.deepEqual([titles().length, turn(await read())], [3, [2, 4, 0, false]]);
+  w.add(6, ['甲']);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick(); await tomorrow(); await w.tick();
+  source = await read();
+  assert.deepEqual([titles(), turn(source), source.count.waiting], [['《影片5》', '《影片4》', '《影片3》', '《影片2》', '《影片1》'], [4, 4, 0, true], 1]);
+  // 途中按停止；途中把分類取消，剩下的不傳也會自己停。
+  await press({}); source = await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  assert.equal(source.once, null);
+  await w.tick();
+  await press({});
+  await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
+  await w.tick();
+  source = await read();
+  assert.deepEqual([titles().length, turn(source)], [5, [0, 1, 0, true]]);
+  await refused({}, 400, /沒有要傳的影片/);
+  await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: true}]});
+  // 打開第二階段就不用單次同步了。
+  await press({});
+  source = await start(id);
+  assert.deepEqual([source.once, source.settings.publish], [null, true]);
+  await refused({}, 400, /已經打開/);
+  await w.tick();
+  assert.equal(titles().length, 6);
+});
+
+test('a single sync whose video failed can be retried, and it does not wait for ever', async () => {
+  w.collection('甲');
+  w.add(1, ['甲']); w.add(2, ['甲']);
+  w.connected = ['youtube', 'gdrive'];
+  const id = await add({targets: ['youtube'], perDay: 0});
+  await w.tick(); await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'once', count: 1});
+  w.refuse.youtube = {status: 400, error: '{"reason":"invalidTitle"}'};
+  for (let round = 0; round < 5; round++) { await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1'); await w.tick(); }
+  let {once, count} = await read();
+  assert.deepEqual([once.done, once.failed, Boolean(once.over), count.waiting], [0, 1, true, 1]);
+  w.refuse = {};
+  await w.api('POST', `/api/sync/${id}`, {action: 'retry'});
+  await w.tick();
+  ({once, count} = await read());
+  assert.deepEqual([once.done, once.failed, Boolean(once.over), count.waiting, w.uploads.youtube.length], [1, 0, true, 1, 1]);
+});
+
 test('a video that was sent stays sent when its category is unticked and ticked again', async () => {
   w.collection('甲'); w.collection('乙');
   w.add(1, ['甲', '乙'], {seconds: 100}); w.add(2, ['甲'], {seconds: 200});

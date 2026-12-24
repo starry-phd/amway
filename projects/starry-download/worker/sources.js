@@ -6,6 +6,7 @@ import {renameFolder} from './drive.js';
 import {readMine, readSample} from './fields.js';
 import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
+import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
 import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
@@ -122,7 +123,8 @@ export const owned = async (env, member, id) => {
 /** 不傳的原因，照這個順序只算第一個。 */
 const reasonOf = settings => `CASE WHEN ${unsorted} THEN 'unsorted' WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
 /** 還沒連接的平台不算，連接以後才會補傳。 */
-const sentOf = ({targets}, {connected = []}) => sent(targets.filter(name => connected.includes(name)));
+const connectedOf = ({targets}, {connected = []}) => targets.filter(name => connected.includes(name));
+const sentOf = (settings, state) => sent(connectedOf(settings, state));
 /** 影片長度分成幾段（秒），每一段算到下一個數字之前。 */
 const LENGTHS = [0, 60, 180, 600, 1e9];
 
@@ -173,7 +175,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
   const because = Object.fromEntries(reasons.results.map(({reason, total}) => [reason, total])), left = name => because[name] || 0;
   const running = row.leaseUntil > now, problem = stage => state.stuck?.[stage]?.until > now ? state.stuck[stage] : null;
   return {
-    id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
+    id: row.id, channelId: row.channelId, name: row.name, status: settings.backup || settings.publish || sending(settings) ? 'active' : 'paused', settings, indexed: Boolean(state.indexed), reading: Boolean(state.phase) || !state.indexed || !state.listed,
     listing: !state.indexed && state.pass?.total ? {read: state.pass.read, total: state.pass.total, until: settings.backup && saved.total >= (env.AHEAD || AHEAD) ? Math.ceil(saved.total * SAVED / 100) - saved.lost : 0} : null, // 第一次讀清單讀到哪裡；先停下來，存到 until 支才接著讀
     checkedAt: row.checkedAt, nextAt: settings.backup && settings.checkHours ? row.nextAt : 0, news: (state.news || []).filter(({at}) => at > now - 30 * 86400000),
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
@@ -182,7 +184,8 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, lower: saved.lower, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
-    // 第二階段
+    // 第二階段。once 是單次同步的進度，沒有就是 null
+    once: await describeOnce(env, row.id, settings, connectedOf(settings, state), now),
     count: {...Object.fromEntries(['total', 'done', 'waiting', 'filing', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
     excluded: Object.fromEntries(['unsorted', 'short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
     platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
@@ -325,8 +328,8 @@ export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
   const input = await readJson(request), {action} = input;
   const db = env.STARRY_ID_DB;
-  if (action && !['start', 'pause', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
-  // start 與 pause 是第二階段的開關。
+  if (action && !['start', 'pause', 'once', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
+  // start 與 pause 是第二階段的開關，pause 也會停止單次同步。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
   const name = input.name === undefined ? row.name : cleanName(input.name);
   if (!name) throw new HttpError(400, '請填帳號名稱');
@@ -337,6 +340,7 @@ export async function changeSource(request, env, ctx, member, id) {
     if (settings.prefix !== before.prefix && wanted.driveFolder === undefined && !before.driveFolder && JSON.parse(row.state).folder) settings.driveFolder = homeOf(before);
     await requireOwnNames(env, member, id, {name: row.name, folder: homeOf(before)}, {name, folder: homeOf(settings)});
     if (settings.publish && !before.publish) await requireSettled(env, id);
+    if (typeof wanted.publish === 'boolean') settings.once = null;
     requireCheckConsent(input, before, settings);
     const {folder} = JSON.parse(row.state);
     if (folder?.key && homeOf(settings) !== homeOf(before)) {
@@ -353,7 +357,15 @@ export async function changeSource(request, env, ctx, member, id) {
     await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, name = ?, nextAt = CASE WHEN nextAt AND ? THEN ? ELSE nextAt END, state = json_remove(state, ${forget.map(path => `'${path}'`).join()}) WHERE id = ?`)
       .bind(JSON.stringify(settings), name, Number(settings.checkHours !== before.checkHours), nextCheck(settings, row.checkedAt), id).run();
   }
+  if (action === 'once') {
+    const settings = settingsOf(row.settings);
+    await requireSettled(env, id);
+    const once = await pickOnce(env, id, settings, connectedOf(settings, JSON.parse(row.state)), input.count);
+    await db.prepare("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.once', json(?)), state = json_remove(state, '$.connectedAt', '$.stuck.upload') WHERE id = ?").bind(JSON.stringify(once), id).run();
+  }
   if (action === 'retry') {
+    // 單次同步失敗的，重試就是接著傳同一次。
+    await db.prepare("UPDATE downloadstarry_sync_sources SET settings = json_remove(settings, '$.once.over') WHERE id = ? AND json_extract(settings, '$.publish') IS NOT 1 AND json_extract(settings, '$.once.over') > 0").bind(id).run();
     // 只清掉失敗的平台，已經傳好的保留。
     const {results} = await db.prepare("SELECT videoId, done FROM downloadstarry_sync_videos WHERE sourceId = ? AND status = 'failed'").bind(id).all();
     for (let start = 0; start < results.length; start += 50) {
