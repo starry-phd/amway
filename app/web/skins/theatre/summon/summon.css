@@ -61,7 +61,7 @@
 @keyframes th-winner { 0% { opacity: 0; transform: translateY(-40%) scale(.72) } 10% { opacity: 1 } 46% { transform: translateY(-118%) scale(.74); z-index: 1 } 47% { z-index: 6 } to { opacity: 1; transform: translateY(calc(-50% - 9dvh)) scale(1) rotateY(360deg); z-index: 6 } }
 .th-winner-photo { width: 100%; aspect-ratio: 1; overflow: hidden; box-shadow: 0 0 0 2px #b57f22; }
 .th-winner-photo > * { width: 100%; height: 100%; }
-.th-winner > b { margin-top: .3rem; font: 900 1.45rem/1.3 "Echo Song", "Songti TC", serif; text-align: center; }
+.th-winner > b { --room: var(--c); margin-top: .3rem; font: 900 1.45rem/1.3 "Echo Song", "Songti TC", serif; text-align: center; }
 .th-winner-rank { display: flex; align-items: center; gap: .3rem; font-weight: 600; color: #a8122a; }
 .th-summon .show-answer { --roof: 4.4; inset-inline: 0; max-width: none; padding-inline: max(1.25rem, calc(50vw - 15rem)); padding-top: 3.5rem; background: linear-gradient(transparent, rgb(22 3 7 / .88) 3.5rem, #160307); }
 .th-summon .show-answer h1 { font-family: "Echo Song", "Songti TC", serif; font-weight: 900; color: #fff3bf; }

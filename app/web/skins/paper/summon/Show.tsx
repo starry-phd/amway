@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LuckyDraw } from '../../../../shared/catalog';
+import { Names } from '../../../features/lucky/Title';
 import { RankBadge } from '../../../features/speakers/RankBadge';
 import { Cover, cx } from '../../../ui';
 import { burst } from '../../kit/burst';
@@ -108,7 +109,7 @@ function Reply({ draw: { track }, open, onOpen }: { draw: LuckyDraw; open: boole
         <span className="pa-book-layer pa-book-lamps"><i /><i /><i /><i /></span>
         <span className="pa-book-layer pa-book-photo"><span><Cover track={track} full eager /></span></span>
         <span className="pa-book-layer pa-book-near"><i /></span>
-        <span data-prize-part className="pa-book-layer pa-book-name"><b>{track.speakers.join('・')}</b><small><RankBadge rank={track.speakerRank} size={30} />{track.speakerRank}</small></span>
+        <span data-prize-part className="pa-book-layer pa-book-name"><b><Names>{track.speakers}</Names></b><small><RankBadge rank={track.speakerRank} size={30} />{track.speakerRank}</small></span>
       </div>
     </div>
   );

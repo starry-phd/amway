@@ -44,7 +44,7 @@
 @keyframes ink-roll-shine { to { filter: brightness(1.2) drop-shadow(0 0 26px #ffd977) } }
 
 /* 打開的掛軸 */
-.ink-oracle { --w: clamp(8.5rem, min(80vw, 37dvh, 100dvh - 28.5rem), 25rem); container-type: inline-size; position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + max(4.5dvh, 4.2rem)); width: var(--w); translate: -50% 0; opacity: 0; }
+.ink-oracle { --w: clamp(8.5rem, min(80vw, 37dvh, 100dvh - 28.5rem), 25rem); container-type: inline-size; position: absolute; inset: calc(env(safe-area-inset-top) + max(4.5dvh, 4.2rem)) 0 auto; width: var(--w); margin-inline: auto; opacity: 0; }
 [data-open] .ink-oracle { opacity: 1; }
 .ink-oracle-rod { position: relative; z-index: 2; display: block; height: 15px; margin-inline: -13px; border-radius: 3px; background: linear-gradient(90deg, #d9b25f 0 11px, transparent 11px calc(100% - 11px), #d9b25f 0), linear-gradient(#a87548, #6b4527 45%, #351f0e); box-shadow: 0 7px 12px -3px rgb(30 18 0 / .6); }
 .ink-oracle-paper { position: relative; display: grid; gap: .3rem; padding: 1.1rem 1rem .8rem; background: linear-gradient(var(--silk) 0 10px, color-mix(in oklab, var(--pen) 60%, transparent) 10px 11.5px, transparent 11.5px calc(100% - 11.5px), color-mix(in oklab, var(--pen) 60%, transparent) 0 calc(100% - 10px), var(--silk) 0), linear-gradient(90deg, var(--silk) 0 6px, transparent 6px calc(100% - 6px), var(--silk) 0), var(--paper); box-shadow: 0 26px 50px -18px rgb(30 18 0 / .7), 0 0 60px color-mix(in oklab, var(--gem) 60%, transparent); }
@@ -58,7 +58,7 @@
 [data-open] .ink-oracle-ink { mask: var(--bleed) 100% 0 / 1800% 100% no-repeat; animation: ink-spread .8s .45s steps(17) both; }
 [data-open] .ink-oracle-color { mask: var(--bleed) 100% 0 / 1800% 100% no-repeat; animation: ink-spread 1.2s 1.35s steps(17) both; }
 .ink-oracle-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 .6rem; padding-inline: 2.9rem; min-height: 3.1rem; align-content: center; text-align: center; }
-.ink-oracle-name b { font: 1.55rem/1.3 var(--mao); }
+.ink-oracle-name b { --room: calc(100cqw - 7.9rem); font: 1.55rem/1.3 var(--mao); }
 .ink-oracle-name small { font-size: 1rem; color: var(--brand-ink); }
 .ink-oracle-seal { position: absolute; left: 1rem; bottom: 1.05rem; display: grid; place-items: center; width: 2.8rem; height: 2.8rem; color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font: 1.08rem/1.04 var(--mao); white-space: pre; writing-mode: vertical-rl; opacity: 0; }
 [data-open] .ink-oracle-seal { animation: ink-stamp-on .3s 1.3s cubic-bezier(.5, 0, .9, .5) both; }
@@ -69,7 +69,7 @@
 @container (max-width: 15rem) {
   .ink-oracle-paper { padding-inline: .7rem; }
   .ink-oracle-name { padding-inline: 0; min-height: 0; }
-  .ink-oracle-name b { font-size: 1.12rem; }
+  .ink-oracle-name b { font-size: 1.12rem; --room: calc(100cqw - 1.4rem); }
   .ink-oracle-seal { display: none; }
   .ink-oracle-medal { display: none; }
 }

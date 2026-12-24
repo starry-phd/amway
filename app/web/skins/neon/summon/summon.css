@@ -50,7 +50,7 @@
 .ne-win-face::before { content: ""; position: absolute; inset: 1%; border-radius: 50%; background: #12062c; box-shadow: 0 0 60px color-mix(in oklab, var(--gem) 70%, transparent); }
 .ne-win-face > :first-child { position: absolute; inset: 12.5%; width: 75%; height: 75%; border-radius: 50%; }
 .ne-win-face > svg { position: absolute; inset: 0; overflow: visible; }
-.ne-win > b { font: 400 1.75rem/1.35 "Echo Round", sans-serif; color: #fff; text-shadow: 0 0 3px #fff, 0 0 10px var(--gem), 0 0 26px var(--gem); }
+.ne-win > b { --room: calc(100vw - 2.5rem); font: 400 1.75rem/1.35 "Echo Round", sans-serif; color: #fff; text-shadow: 0 0 3px #fff, 0 0 10px var(--gem), 0 0 26px var(--gem); }
 .ne-win-rank { display: flex; align-items: center; gap: .4rem; font-size: 1.05rem; font-weight: 600; color: #ffe9b0; }
 /* 字放很大、手機又矮：名字答案區已經有了，這裡只留照片 */
 @container (max-height: 15rem) { .ne-win { --c: 66cqh; padding-top: 0; } .ne-win > b, .ne-win-rank { display: none; } }
