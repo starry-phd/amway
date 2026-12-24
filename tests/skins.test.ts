@@ -160,6 +160,9 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
 test('至尊簡約：字比別款大、只有一個重點色、每一種字都看得清楚', () => {
   const css = read('skins/simple/simple.css').replace(/\/\*[\s\S]*?\*\//g, ''), all = [css, read('skins/simple/summon/summon.css')].join();
   assert.match(css, /font-size: min\(calc\(19px \* var\(--font-zoom, 1\)\)/, '擁有者 2026-12-24 指定大字體，也要跟著使用者選的字級');
+  assert.match(css, /--spacing: min\(\.25rem, 4\.75px\)/, '字放大時只放大字；框和間距跟著變大，「播放」會被擠到畫面外（擁有者 2026-12-24 回報）');
+  assert.match(css, /\.si-lead-photo \{[^}]*aspect-ratio: 1;/, '首頁的照片不裁切，臉才會完整');
+  assert.doesNotMatch(css, /text-wrap: (?:balance|pretty|wrap)/, '要寫 text-wrap-style，不然會把「不換行」的字拆成兩行');
   assert.doesNotMatch(all, /url\(|radial-gradient|conic-gradient\(|backdrop-filter/, '不花俏：沒有背景圖和光暈');
   // WCAG 的對比：一般的字至少 7（AAA）
   const light = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);

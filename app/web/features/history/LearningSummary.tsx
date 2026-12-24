@@ -9,7 +9,7 @@ import { spent, useLearning, weekday } from './learning';
 const Stat = ({ icon: Icon, label, value, unit }: { icon: LucideIcon; label: string; value: ReactNode; unit: string }) => (
   <div className="grid justify-items-center gap-0.5 rounded-2xl bg-sunken px-1 py-3 text-center">
     <Icon className="size-6 text-brand-ink" aria-hidden />
-    <span><b className="text-2xl font-extrabold">{value}</b><span className="ml-1 text-sm">{unit}</span></span>
+    <span><b className="text-2xl font-extrabold">{value}</b><span className="stat-unit ml-1 text-sm">{unit}</span></span>
     <span className="text-sm text-muted">{label}</span>
   </div>
 );

@@ -74,7 +74,7 @@ export default function Home() {
         <>
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1 text-xl font-bold" aria-live="polite">{!ready ? '錄音' : searching ? `找到 ${found.length} 場` : `全部 ${found.length} 場`}</h2>
-            <Select aria-label="排序" className="min-h-11! rounded-full! font-semibold" value={filters.sort} onChange={event => update({ sort: event.target.value })}>{SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
+            <Select aria-label="排序" className="min-h-11! rounded-(--pill,999px)! font-semibold" value={filters.sort} onChange={event => update({ sort: event.target.value })}>{SORTS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}</Select>
           </div>
           {active.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{active.map(({ label, clear }) => <Chip key={label} icon={X} className="min-h-11 max-w-full" onClick={() => update(clear)}><span className="sr-only">取消條件：</span><span className="truncate">{label}</span></Chip>)}</div>}
           {ready && !found.length

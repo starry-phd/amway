@@ -14,7 +14,7 @@ export function mountFeel({ react, touched }: { react: (name: CueName, detail: C
   const root = document.documentElement, off = new AbortController(), options = { capture: true, passive: true, signal: off.signal };
   const hit = (event: Event) => { const target = event.target as Element | null; return target?.closest?.(TAPPABLE) && !target.closest('[data-silent]'); };
   let tap = 0;
-  addEventListener('pointerdown', event => { Object.assign(finger, { x: event.clientX, y: event.clientY, at: performance.now() }); if (touched && hit(event)) touched(event.clientX, event.clientY); }, options);
+  addEventListener('pointerdown', event => { Object.assign(finger, { x: event.clientX, y: event.clientY, at: performance.now() }); if (touched && event.isPrimary && hit(event)) touched(event.clientX, event.clientY); }, options);
   // 如果那個按鈕自己有更特別的聲音，就不重複
   addEventListener('click', event => { if (event.isTrusted && hit(event) && !tap) tap = window.setTimeout(() => { tap = 0; react('tap', {}); }); }, options);
   const stopCues = onCue((name, detail) => { clearTimeout(tap); tap = 0; react(name, detail); });
