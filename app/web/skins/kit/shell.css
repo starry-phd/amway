@@ -1,0 +1,21 @@
+/* 外框的骨架：只管位置和大小，材質由各款決定。 */
+.shell-top { container-type: inline-size; position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .4rem) .75rem .4rem; }
+.shell-bar { position: relative; z-index: 1; display: flex; align-items: center; gap: .3rem; height: 3.4rem; max-width: 80rem; margin-inline: auto; padding-inline: .35rem .1rem; }
+.shell-home { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; padding-right: .5rem; }
+.shell-logo { display: grid; place-items: center; flex-shrink: 0; width: 2.6rem; height: 2.6rem; }
+.shell-logo > svg { width: 100%; height: 100%; }
+.shell-name { white-space: nowrap; font-size: min(1.5rem, 6.4vw); line-height: 1.2; }
+@container (max-width: 17.5rem) { .shell-logo { width: 2.1rem; height: 2.1rem; } .shell-bar { gap: 0; padding-inline: 0; } .shell-battery { padding-inline: .2rem !important; } }
+.shell-link { position: relative; display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; font-size: 1.08rem; white-space: nowrap; }
+.shell-battery { display: flex; align-items: center; min-height: 2.75rem; padding-inline: .5rem; font-size: min(1.05rem, 4.6vw); }
+.shell-dock { position: fixed; inset: auto 0 0; z-index: 30; padding: 0 .35rem calc(env(safe-area-inset-bottom) + .2rem); }
+.shell-tabs { position: relative; display: flex; max-width: 36rem; margin-inline: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.shell-tab { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: .1rem; min-width: 0; min-height: 66px; white-space: nowrap; font-size: min(.82rem, 3.7vw); -webkit-touch-callout: none; transition: transform .26s cubic-bezier(.3, 1.6, .5, 1); }
+.shell-key { display: grid; place-items: center; width: 2.3rem; height: 2.1rem; transition: transform .26s cubic-bezier(.3, 1.6, .5, 1), scale .2s; }
+.shell-tab:active .shell-key { scale: .86; }
+.shell-hot { transform: translateY(-1rem) scale(1.24); }
+.shell-tab-mid { align-content: end; padding-bottom: .55rem; }
+.shell-tab-mid .shell-key { width: 4.2rem; height: 4.2rem; margin-top: -2.9rem; }
+.shell-badge { position: absolute; left: 50%; top: .2rem; margin-left: .5rem; min-width: 1.3rem; padding-inline: .28rem; border-radius: 99px; text-align: center; font: 700 .76rem/1.3rem var(--font-sans); color: #fff; background: #c2281b; }
+/* 換頁時蓋住畫面的那一層，見 veil.ts */
+.veil { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; contain: strict; }

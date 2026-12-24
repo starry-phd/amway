@@ -12,9 +12,14 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./cosmos/Preview')), load: () => import('./cosmos/index')
   },
   {
-    id: 'ink', name: '水墨丹青', tag: '全新', slogan: '走進一幅活的水墨畫。手指一劃就暈開墨，畫龍點睛召喚繁星，有古琴聲。',
+    id: 'ink', name: '水墨丹青', slogan: '走進一幅活的水墨畫。手指一劃就暈開墨，畫龍點睛召喚繁星，有古琴聲。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./ink/Preview')), load: () => import('./ink/index')
+  },
+  {
+    id: 'theatre', name: '金色劇院', tag: '全新', slogan: '走進頒獎典禮。布幕、聚光燈、入場券，拉下金繩揭曉今晚的主角。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./theatre/Preview')), load: () => import('./theatre/index')
   },
   {
     id: 'flat', name: '平面經典', slogan: '原本的樣子。乾淨、安靜，舊手機也很順。',

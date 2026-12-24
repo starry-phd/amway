@@ -1,0 +1,18 @@
+/* 清單卡片的共同骨架，材質由各款決定。 */
+.kc-card { position: relative; min-width: 0; }
+.kc-card:has(a:focus-visible) { outline: 3px solid var(--brand); outline-offset: 3px; }
+.kc-play { position: relative; z-index: 10; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; color: #fff; transition: scale .2s cubic-bezier(.2, 1.7, .4, 1); }
+.kc-play:active { scale: .86; }
+.kc-play-icon { position: relative; display: grid; place-items: center; }
+.kc-lock { display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 1.9rem; padding-inline: .4rem; font-size: .84rem; font-weight: 600; line-height: 1.2; }
+.kc-title { font-size: 1.12rem; font-weight: 700; line-height: 1.38; }
+.kc-by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; color: var(--brand-ink); font-weight: 500; }
+.kc-by > small { font-size: .85rem; color: var(--muted); }
+.kc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; font-size: .9rem; color: var(--muted); }
+.kc-acts { position: relative; z-index: 10; display: flex; font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kc-acts > * { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; min-width: 3.2rem; padding-inline: .25rem; transition: scale .2s cubic-bezier(.3, 2, .5, 1); }
+.kc-acts > :active { scale: .8; }
+.kc-acts [aria-pressed=true] { color: var(--brand-ink); }
+.kc-acts [aria-pressed=true] svg { color: var(--brand); animation: kc-press .34s cubic-bezier(.5, 0, .9, .6) both; }
+.kc-menu { position: absolute; right: .25rem; top: .25rem; z-index: 10; }
+@keyframes kc-press { from { scale: 2.4; opacity: 0 } }

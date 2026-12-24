@@ -1,0 +1,212 @@
+/*
+ * 金色劇院。只有選了這一款才會下載，全部寫在 [data-skin=theatre] 底下或用 th- 開頭的名稱。
+ * 晚上是開演中的觀眾席，白天是象牙白的劇院大廳。絨布的顏色跟著主題色，金色固定不變。
+ */
+html[data-skin=theatre] {
+  --page: #f6ecd8; --surface: #fffaf0; --sunken: rgb(120 74 20 / .09); --tint: color-mix(in oklab, var(--brand) 12%, #f7e9cd); --line: #dcc391;
+  --ink: #33100f; --muted: #6f4a3c; --brand-strong: color-mix(in oklab, var(--brand) 86%, #33100f); --brand-ink: color-mix(in oklab, var(--brand) 82%, #33100f); --star: #a87408; --good: #2b6b45; --bad: #a3221c;
+  --velvet: color-mix(in oklab, var(--brand) 84%, #3a0008); --gold: #b1812a; --gold-line: rgb(168 116 32 / .55); --glow: color-mix(in oklab, var(--brand) 26%, transparent); color-scheme: light;
+  --gilt: linear-gradient(#fff3bf, #e9bd5c 46%, #bb8527 56%, #f3d483); --song: "Echo Song", "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --bar: calc(env(safe-area-inset-bottom) + 72px); --radius-card: .6rem; --radius-xl: .5rem; --radius-2xl: .6rem; --radius-3xl: .8rem;
+}
+html[data-skin=theatre].dark, html[data-skin=theatre] .dark {
+  --page: #17060a; --surface: #2b0d13; --sunken: rgb(0 0 0 / .34); --tint: color-mix(in oklab, var(--brand) 30%, #35131a); --line: rgb(226 176 74 / .32);
+  --ink: #fbeed0; --muted: #d3b793; --brand-strong: color-mix(in oklab, var(--brand) 74%, #ffe9b8); --brand-ink: color-mix(in oklab, var(--brand) 24%, #f9dd97); --star: #ffd45e; --good: #93d8a6; --bad: #ff9f90;
+  --velvet: color-mix(in oklab, var(--brand) 80%, #33000a); --gold: #e2b04a; --gold-line: rgb(226 176 74 / .6); --glow: color-mix(in oklab, var(--brand) 45%, transparent); color-scheme: dark;
+}
+html[data-skin=theatre][data-palette=rose] { --brand: #b3122a !important; } /* 預設色在這一款是劇院紅 */
+html[data-skin=theatre] body { background: none; }
+html[data-skin=theatre] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--song); font-weight: 900; letter-spacing: .02em; }
+html[data-skin=theatre] #main { padding-top: 3.2rem; }
+
+/* ── 房子：牆、兩側布幕 ── */
+.th-house { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--page); }
+.th-wall { position: absolute; inset: 0; opacity: .5; background: radial-gradient(circle at 50% 100%, transparent 28%, var(--gold-line) 29% 30.5%, transparent 31.5% 44%, var(--gold-line) 45% 46%, transparent 47% 60%, var(--gold-line) 61% 62%, transparent 63%) 0 0 / 84px 60px, radial-gradient(circle at 50% 100%, transparent 28%, var(--gold-line) 29% 30.5%, transparent 31.5% 44%, var(--gold-line) 45% 46%, transparent 47% 60%, var(--gold-line) 61% 62%, transparent 63%) 42px 30px / 84px 60px; mask: linear-gradient(#000, rgb(0 0 0 / .3) 60%); }
+html[data-skin=theatre].dark .th-wall { opacity: .16; }
+.th-side { position: absolute; top: -20px; bottom: -20px; left: -14px; width: max(24px, calc((100vw - 82rem) / 2 + 30px)); transform-origin: 0 0; background: linear-gradient(90deg, transparent 70%, rgb(0 0 0 / .35)), linear-gradient(rgb(0 0 0 / .3), transparent 30% 75%, rgb(0 0 0 / .4)), repeating-linear-gradient(90deg, rgb(0 0 0 / .5) 0, rgb(255 255 255 / .05) 7px, rgb(255 255 255 / .24) 12px, rgb(0 0 0 / .1) 18px, rgb(0 0 0 / .5) 26px), var(--velvet); box-shadow: 4px 0 18px rgb(0 0 0 / .4); border-right: 2px solid var(--gold); }
+.th-side-right { left: auto; right: -14px; transform-origin: 50% 0; transform: scaleX(-1); }
+
+/* ── 上方：橫楣和一排半圓布幔 ── */
+html[data-skin=theatre] .shell-top { padding-bottom: .1rem; color: #fbeed0; background: linear-gradient(#2a070d, #17040a); border-bottom: 3px solid; border-image: linear-gradient(90deg, #8f6118, #fff0b5 30%, #e2b04a 50%, #fff0b5 70%, #8f6118) 1; }
+.th-pelmet { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 48px; pointer-events: none; filter: drop-shadow(0 6px 7px rgb(0 0 0 / .4)); }
+.th-pelmet::before, .th-pelmet::after { content: ""; position: absolute; inset: 0; background: var(--velvet); mask: var(--swag) 50% 0 / 130px 48px repeat-x; }
+.th-pelmet::after { background: var(--swag-trim) 50% 0 / 130px 48px repeat-x; mask: none; }
+html[data-skin=theatre] .shell-name { background: var(--gilt); background-clip: text; color: transparent; letter-spacing: .08em; }
+html[data-skin=theatre] .shell-top .ui-icon-btn, .shell-battery { color: #f7dc8c; }
+html[data-skin=theatre] .shell-link { color: #e9cf9d; }
+html[data-skin=theatre] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .35rem; height: 2px; background: #e2b04a; scale: 0 1; transition: scale .3s; }
+html[data-skin=theatre] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
+html[data-skin=theatre] .shell-link[aria-current] { color: #fff3bf; }
+
+/* ── 底部：舞台口，一排腳燈 ── */
+html[data-skin=theatre] .shell-dock { padding-top: 6px; color: #d9b56a; background: radial-gradient(circle at 50% 4px, #ffe9a8 0 2px, rgb(255 190 80 / .5) 3px, transparent 7px) 50% 0 / 26px 12px repeat-x, linear-gradient(#e2b04a, #8f6118) 0 5px / 100% 3px no-repeat, linear-gradient(transparent 6px, #3a0c13 0, #170307); }
+html[data-skin=theatre] .shell-tab[aria-current] { color: #fff3bf; }
+html[data-skin=theatre] .shell-tab[aria-current] .shell-key { filter: drop-shadow(0 0 7px #ffcf6a); }
+html[data-skin=theatre] .shell-tab[aria-current]::before { content: ""; position: absolute; inset: 4px 12% auto; height: 58px; background: linear-gradient(transparent, rgb(255 214 120 / .26)); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); }
+.th-medal { width: 100%; height: 100%; filter: drop-shadow(0 6px 10px rgb(0 0 0 / .55)) drop-shadow(0 0 10px rgb(255 200 90 / .5)); }
+.th-medal-rays { transform-origin: 48px 48px; animation: th-turn 14s linear infinite; }
+@keyframes th-turn { to { transform: rotate(360deg) } }
+
+/* ── 共用元件 ── */
+html[data-skin=theatre] {
+  & .card { border: 1px solid var(--gold-line); background: linear-gradient(color-mix(in oklab, var(--gold) 7%, transparent), transparent 5rem), var(--surface); box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px color-mix(in oklab, var(--gold) 36%, transparent), 0 14px 26px -20px rgb(0 0 0 / .8); }
+  & .ui-btn { border-radius: .5rem; font-weight: 700; }
+  & .ui-btn-primary { color: #3d0810; background: var(--gilt); box-shadow: inset 0 1px 0 #fffbe8, inset 0 0 0 1px rgb(143 97 24 / .6), 0 4px 0 -1px #7a4e10, 0 12px 18px -8px rgb(0 0 0 / .6); transition: transform .12s, box-shadow .12s, filter .2s; }
+  & .ui-btn-primary:hover { background: var(--gilt); filter: brightness(1.06); }
+  & .ui-btn-primary:active { transform: translateY(3px); box-shadow: inset 0 1px 0 #fffbe8, inset 0 0 0 1px rgb(143 97 24 / .6), 0 1px 0 -1px #7a4e10; }
+  & .ui-btn-outline { border: 1.5px solid var(--gold); background: color-mix(in oklab, var(--surface) 86%, transparent); box-shadow: inset 0 0 0 2.5px var(--surface), inset 0 0 0 3.5px color-mix(in oklab, var(--gold) 34%, transparent); }
+  & .ui-btn-soft { color: #fff3d6; background: linear-gradient(90deg, rgb(0 0 0 / .28), rgb(255 255 255 / .12) 22%, rgb(0 0 0 / .12) 40%, rgb(255 255 255 / .14) 62%, rgb(0 0 0 / .28)), var(--velvet); border: 1.5px solid var(--gold); }
+  & .ui-btn-danger { color: #fff; background: #97190f; }
+  & .ui-chip { border-radius: .35rem; border: 1px solid var(--gold-line); }
+  & .ui-chip:not(.ui-label):not([aria-pressed=true]) { background: color-mix(in oklab, var(--surface) 90%, transparent); }
+  & .ui-chip[aria-pressed=true] { color: #3d0810; background: var(--gilt); font-weight: 700; border-color: #8f6118; box-shadow: 0 0 14px rgb(255 200 90 / .45); }
+  & .ui-tabs { border-radius: .5rem; border-color: var(--gold-line); }
+  & .ui-tabs [role=tab] { border-radius: .35rem; }
+  & .ui-tabs [role=tab][aria-selected=true] { color: #3d0810; background: var(--gilt); }
+  & .ui-input { border-radius: .5rem; border-color: var(--gold-line); }
+  & .ui-input option { background: var(--surface); color: var(--ink); }
+  & .ui-switch { background: color-mix(in oklab, var(--ink) 24%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--gold-line), inset 0 2px 5px rgb(0 0 0 / .4); }
+  & :checked + .ui-switch { background: radial-gradient(circle at 70% 50%, #ffe39a, transparent 60%), var(--velvet); }
+  & .ui-switch::after { background: var(--gilt); }
+  & [role=slider] > span:first-child { height: .6rem; background: color-mix(in oklab, var(--ink) 20%, transparent); box-shadow: inset 0 0 0 1px var(--gold-line); }
+  & [role=slider] > span:first-child > span { background: linear-gradient(90deg, #b57f22, #ffe39a); }
+  & [role=slider] > span:nth-child(2) { width: 2.1rem; height: 2.1rem; border: 0; border-radius: 0; background: var(--gilt); box-shadow: none; clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); }
+  & .ui-sheet { background: linear-gradient(90deg, transparent, rgb(255 236 180 / .06), transparent), var(--surface); box-shadow: 0 -4px 0 -1px var(--gold), 0 24px 70px -14px rgb(0 0 0 / .8); }
+  & .ui-sheet > header { color: #fff3d6; border: 0; box-shadow: 0 3px 0 var(--gold); background: repeating-linear-gradient(90deg, rgb(0 0 0 / .3) 0, rgb(255 255 255 / .05) 9px, rgb(255 255 255 / .16) 15px, rgb(0 0 0 / .08) 22px, rgb(0 0 0 / .3) 34px), var(--velvet); }
+  & .ui-sheet > header .ui-icon-btn { color: #fff3d6; }
+  & dialog::backdrop { background: rgb(14 2 5 / .68); }
+  & .ui-toast { border-radius: .3rem; color: #4a1016; background: #fbeed0; box-shadow: inset 0 0 0 4px #fbeed0, inset 0 0 0 5.5px #b57f22, 0 18px 36px -12px rgb(0 0 0 / .7); }
+  & .ui-toast > svg { color: #a8122a; }
+  & .ui-toast > span:last-child { background: #b57f22; }
+  & .mini-player { border: 1.5px solid var(--gold); border-radius: .5rem; background: linear-gradient(rgb(255 236 180 / .07), transparent), var(--surface); }
+  & .mini-player > span:first-child { background: linear-gradient(90deg, #b57f22, #ffe39a); }
+  & .play-orb { color: #3d0810; background: radial-gradient(circle at 34% 26%, #fffbe8, #f0cb74 34%, #c08d2f 78%, #8f6118); box-shadow: 0 0 0 2px #5b0c19, 0 0 0 4px var(--gold), 0 8px 16px -6px rgb(0 0 0 / .7); }
+  & #main > :first-child:not(.sr-only) h1 { font-size: 2rem; }
+  & #main > :first-child:not(.sr-only) h1::after { content: ""; display: block; width: min(100%, 12rem); height: 10px; margin-top: .1rem; background: linear-gradient(90deg, var(--gold), transparent) 0 2px / 100% 2px no-repeat, linear-gradient(90deg, var(--gold), transparent) 0 7px / 70% 1px no-repeat; animation: th-draw .7s .1s cubic-bezier(.4, 0, .2, 1) both; }
+}
+@keyframes th-draw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+
+/* 換頁：布幕從兩邊拉上，再拉開 */
+.th-veil > i { position: absolute; top: 0; bottom: 0; left: -1px; width: calc(50% + 3px); transform-origin: 0 50%; }
+.th-veil > i + i { left: auto; right: -1px; transform-origin: 100% 50%; }
+.th-veil > i, .th-half, .th-big { background: linear-gradient(rgb(0 0 0 / .45), transparent 22% 70%, rgb(0 0 0 / .5)), repeating-linear-gradient(90deg, rgb(0 0 0 / .55) 0, rgb(0 0 0 / .1) 8%, rgb(255 255 255 / .22) 14.5%, rgb(255 255 255 / .04) 19%, rgb(0 0 0 / .55) 25%), var(--velvet); }
+.th-veil > i::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 7px; background: linear-gradient(90deg, #8f6118, #fff0b5, #a06f1c); }
+.th-veil > i + i::after { inset: 0 auto 0 0; }
+.th-veil[data-phase=in] > i { animation: th-shut .36s cubic-bezier(.3, 0, .3, 1) both; }
+.th-veil[data-phase=out] > i { animation: th-part .62s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes th-shut { from { transform: scaleX(0) } }
+@keyframes th-part { to { transform: scaleX(0) } }
+
+/* ── 首頁舞台 ── */
+.th-show { max-width: 58rem; margin: 0 auto 1.4rem; }
+.th-set { position: relative; height: clamp(15.5rem, 66vw, 24rem); overflow: hidden; border: 3px solid; border-image: linear-gradient(90deg, #8f6118, #fff0b5 30%, #e2b04a 50%, #fff0b5 70%, #8f6118) 1; background: radial-gradient(70% 60% at 50% 46%, #7d1a26, #3a0a12 60%, #1c0408); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.th-rays { position: absolute; left: 50%; top: 46%; width: 60rem; height: 60rem; margin: -30rem; background: repeating-conic-gradient(rgb(255 214 120 / .22) 0 3.5deg, transparent 0 10deg); mask: radial-gradient(closest-side, #000, transparent 62%); animation: th-turn 80s linear infinite; }
+.th-boards { position: absolute; inset: auto 0 0; height: 24%; background: linear-gradient(rgb(255 220 150 / .3), transparent 50%), repeating-linear-gradient(90deg, #8a4a1c 0 38px, #552a0e 38px 40px); transform: perspective(200px) rotateX(38deg) scaleX(1.4); transform-origin: 50% 100%; }
+.th-beam { position: absolute; left: -6%; top: -12%; width: 60%; height: 120%; background: linear-gradient(rgb(255 246 214 / .6), rgb(255 236 180 / .05) 92%); clip-path: polygon(16% 0, 26% 0, 100% 100%, 42% 100%); mix-blend-mode: screen; transform-origin: 20% 0; animation: th-search 7s ease-in-out infinite alternate; }
+.th-beam-right { left: auto; right: -6%; scale: -1 1; animation-delay: -3s; }
+@keyframes th-search { from { transform: rotate(-5deg) } to { transform: rotate(7deg) } }
+.th-star { position: absolute; left: 50%; top: 56%; width: min(46%, 12.5rem); aspect-ratio: 1; transform: translate(calc(-50% + var(--drag, 0px) * .5), -50%); animation: th-enter .7s .1s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes th-enter { from { opacity: 0; scale: .7 } }
+.th-star-burst { position: absolute; inset: -15%; background: conic-gradient(from 8deg, #fff3bf, #a87420, #fff0b5, #8f6118, #f7dc8c, #a87420, #fff3bf, #8f6118, #fff3bf); clip-path: polygon(50% 0, 54.5% 13%, 62.9% 1.7%, 64% 15.5%, 75% 6.7%, 72.8% 20.4%, 85.4% 14.6%, 79.8% 27.3%, 93.3% 25%, 84.6% 36%, 98.3% 37.1%, 87% 45.5%, 100% 50%, 87% 54.5%, 98.3% 62.9%, 84.6% 64%, 93.3% 75%, 79.8% 72.8%, 85.4% 85.4%, 72.8% 79.8%, 75% 93.3%, 64% 84.6%, 62.9% 98.3%, 54.5% 87%, 50% 100%, 45.5% 87%, 37.1% 98.3%, 36% 84.6%, 25% 93.3%, 27.3% 79.8%, 14.6% 85.4%, 20.4% 72.8%, 6.7% 75%, 15.5% 64%, 1.7% 62.9%, 13% 54.5%, 0 50%, 13% 45.5%, 1.7% 37.1%, 15.5% 36%, 6.7% 25%, 20.4% 27.3%, 14.6% 14.6%, 27.3% 20.4%, 25% 6.7%, 36% 15.5%, 37.1% 1.7%, 45.5% 13%); filter: drop-shadow(0 8px 12px rgb(0 0 0 / .6)); }
+.th-star-on .th-star-burst { animation: th-turn 18s linear infinite; }
+.th-star-face { position: absolute; inset: 3%; overflow: hidden; border-radius: 50%; border: 4px solid #fff0b5; box-shadow: 0 0 0 3px #8f6118, 0 0 34px rgb(255 214 120 / .7); }
+.th-star-face > * { width: 100%; height: 100%; }
+.th-star-play { position: absolute; right: -2%; bottom: -2%; display: grid; place-items: center; width: 3.9rem; height: 3.9rem; border-radius: 50%; color: #3d0810; background: radial-gradient(circle at 34% 26%, #fffbe8, #f0cb74 34%, #c08d2f 78%, #8f6118); box-shadow: 0 0 0 3px #5b0c19, 0 0 0 5px #e2b04a, 0 8px 16px -4px rgb(0 0 0 / .8); transition: scale .18s cubic-bezier(.2, 1.7, .4, 1); }
+.th-star:active .th-star-play { scale: .88; }
+.th-half { position: absolute; top: 0; bottom: 0; left: 0; width: calc(50% + 2px); transform-origin: 0 50%; transform: scaleX(.27); transition: transform .62s cubic-bezier(.4, 0, .15, 1); box-shadow: 6px 0 16px rgb(0 0 0 / .5); }
+.th-half::after { content: ""; position: absolute; left: 0; right: 0; bottom: 34%; height: 9px; background: var(--gilt); opacity: 1; transition: opacity .2s; }
+.th-half-right { left: auto; right: 0; transform-origin: 100% 50%; }
+.th-show[data-shut] .th-half { transform: none; transition: transform .36s cubic-bezier(.3, 0, .4, 1); }
+.th-show[data-shut] .th-half::after { opacity: 0; }
+.th-swags { position: absolute; inset: 0 0 auto; height: clamp(3.3rem, 14vw, 5rem); filter: drop-shadow(0 6px 7px rgb(0 0 0 / .5)); pointer-events: none; }
+.th-swags::before, .th-swags::after { content: ""; position: absolute; inset: 0; background: var(--velvet); mask: var(--swag) 50% 0 / 33.4% 100% repeat-x; }
+.th-swags::after { background: var(--swag-trim) 50% 0 / 33.4% 100% repeat-x; mask: none; }
+.th-lamps { display: flex; justify-content: center; height: 2.75rem; background: linear-gradient(#7a4e10, #3a2005) 0 0 / 100% 6px no-repeat; }
+.th-lamps > button { display: grid; place-items: start center; flex: 1; max-width: 3rem; padding-top: 2px; }
+.th-lamps i { width: 1.05rem; height: .85rem; border-radius: 0 0 1rem 1rem; background: linear-gradient(#a87420, #5b3a0c); transition: background-color .2s, box-shadow .3s; }
+.th-lamps [aria-pressed=true] i { background: radial-gradient(circle at 50% 20%, #fff, #ffe08a 60%, #ffb52e); box-shadow: 0 0 10px 3px #ffc75a, 0 -14px 26px 6px rgb(255 200 90 / .5); }
+.th-bill { position: relative; display: grid; justify-items: center; gap: .1rem; margin-top: -.7rem; padding: .9rem 1.1rem 1rem; text-align: center; color: #4a1016; background: #fbeed0; box-shadow: inset 0 0 0 5px #fbeed0, inset 0 0 0 6.5px #b57f22, 0 14px 24px -14px rgb(0 0 0 / .7); animation: th-slip .4s cubic-bezier(.2, 1, .3, 1) both; }
+.th-bill > b { font: 900 1.4rem/1.35 var(--song); text-wrap: balance; }
+.th-bill > span { font-size: .98rem; color: #7a4a35; }
+.th-bill-who { font-weight: 700; color: #a8122a; }
+.th-bill-done { position: absolute; left: 0; bottom: 0; height: 4px; background: #a8122a; }
+@keyframes th-slip { from { opacity: 0; transform: translateY(-.8rem) } }
+
+/* ── 入場券 ── */
+.th-slot { display: grid; padding: 2px 6px 14px; margin: -2px -6px -8px; }
+.th-ticket { display: grid; grid-template-columns: 7rem minmax(0, 1fr); color: #3d1210; filter: drop-shadow(0 0 1px #9a6a1e) drop-shadow(0 5px 5px rgb(60 20 0 / .3)); }
+.th-stub, .th-admit { background-color: #fdf3da; }
+html[data-skin=theatre].dark :is(.th-stub, .th-admit) { background-color: #f5e4bf; }
+.th-stub { position: relative; z-index: 1; display: grid; align-content: center; padding: .55rem .2rem .55rem .55rem; clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 4%, calc(100% - 5px) 8%, 100% 12%, calc(100% - 5px) 16%, 100% 20%, calc(100% - 5px) 24%, 100% 28%, calc(100% - 5px) 32%, 100% 36%, calc(100% - 5px) 40%, 100% 44%, calc(100% - 5px) 48%, 100% 52%, calc(100% - 5px) 56%, 100% 60%, calc(100% - 5px) 64%, 100% 68%, calc(100% - 5px) 72%, 100% 76%, calc(100% - 5px) 80%, 100% 84%, calc(100% - 5px) 88%, 100% 92%, calc(100% - 5px) 96%, 100% 100%, 0 100%); transform-origin: 0 100%; transition: transform .42s cubic-bezier(.3, 1.7, .5, 1); }
+.th-stub > img, .th-stub > span:first-child { width: 100%; box-shadow: 0 0 0 1.5px #b57f22; }
+.th-torn .th-stub { transform: translate(-5px, 3px) rotate(-3.2deg); }
+.th-stub:active { transform: rotate(-1.5deg); }
+.th-admit { position: relative; display: flex; flex-direction: column; min-width: 0; margin-left: -4px; padding: .8rem .8rem .3rem 1.1rem; background-image: linear-gradient(#b57f22, #b57f22), linear-gradient(#b57f22, #b57f22), linear-gradient(#b57f22, #b57f22); background-repeat: no-repeat; background-size: calc(100% - 1rem) 1.5px, calc(100% - 1rem) 1.5px, 1.5px calc(100% - .8rem); background-position: 100% .4rem, 100% calc(100% - .4rem), calc(100% - .4rem) 50%; mask: radial-gradient(circle .55rem at 100% 50%, transparent 96%, #000) ; }
+.th-admit::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; border-left: 2px dashed rgb(168 116 32 / .6); }
+.th-torn .th-admit::before { opacity: 0; }
+.th-slot { --brand-ink: color-mix(in oklab, var(--brand) 80%, #33100f); --muted: #6f4a3c; --good: #2b6b45; --star: #a87408; }
+.th-ticket .kc-title { padding-right: 2.2rem; font-family: var(--song); font-weight: 900; font-size: 1.16rem; }
+.th-ticket .kc-acts { margin: auto 0 -.1rem -.25rem; }
+.th-ticket .kc-menu { top: .5rem; right: .5rem; }
+.th-ticket .kc-menu .ui-icon-btn { color: #6f4a3c; }
+.th-ticket .kc-lock { margin-top: 0; color: #fff3d6; background: #4a0b14; box-shadow: 0 0 0 1.5px #b57f22; }
+.th-punch { position: absolute !important; right: .1rem; bottom: .2rem; color: #3d0810; }
+.th-punch::before { content: ""; position: absolute; inset: -.35rem; background: var(--gilt); clip-path: polygon(50% 0, 61.5% 8%, 75% 6.7%, 80% 20%, 93.3% 25%, 91.5% 38.5%, 100% 50%, 91.5% 61.5%, 93.3% 75%, 80% 80%, 75% 93.3%, 61.5% 92%, 50% 100%, 38.5% 92%, 25% 93.3%, 20% 80%, 6.7% 75%, 8.5% 61.5%, 0 50%, 8.5% 38.5%, 6.7% 25%, 20% 20%, 25% 6.7%, 38.5% 8%); }
+.th-stub-bars { position: absolute; left: .8rem; top: .8rem; padding: .35rem; color: #ffe39a; background: rgb(40 4 10 / .78); }
+.th-heard { position: absolute; left: 1.1rem; right: 1rem; bottom: 3px; height: 4px; background: rgb(168 116 32 / .3); }
+.th-heard > i { display: block; height: 100%; background: #a8122a; }
+.th-in { animation: th-deal .55s var(--wait, 0s) cubic-bezier(.2, 1.1, .3, 1) both; }
+.th-in > .th-stub { animation: th-settle .5s calc(var(--wait, 0s) + .3s) cubic-bezier(.3, 1.8, .5, 1) both; }
+@keyframes th-deal { from { opacity: 0; transform: translateX(3.5rem) rotate(2.5deg) } }
+@keyframes th-settle { from { transform: rotate(-9deg) } }
+html[data-skin=theatre] .track-grid > .animate-pulse { height: 11rem; border-radius: 0; }
+
+/* ── 錄音頁：化妝鏡 ── */
+html[data-skin=theatre] .track-hero { border-radius: .6rem; background: radial-gradient(80% 60% at 50% 10%, #7d1a26, transparent), #240509; box-shadow: 0 0 0 2px var(--gold), 0 0 0 6px #2a070d, 0 0 0 7px rgb(226 176 74 / .5), 0 24px 40px -20px rgb(0 0 0 / .8); margin: 7px; }
+html[data-skin=theatre] .track-hero > img { opacity: .2; }
+html[data-skin=theatre] .track-hero > span:nth-of-type(1) { background: conic-gradient(from 160deg at 50% -8%, transparent 12deg, rgb(255 236 180 / .22) 20deg, transparent 27deg), linear-gradient(transparent, #1c0408); }
+html[data-skin=theatre] input[type=range] { accent-color: #e2b04a; }
+.th-mirror { position: relative; display: block; width: 100%; aspect-ratio: 1; filter: drop-shadow(0 16px 22px rgb(0 0 0 / .6)); }
+.th-mirror > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.th-mirror > :not(svg) { position: absolute; inset: 8.5%; width: 83%; height: 83%; }
+.th-bulb { fill: #8d6a35; stroke: #2a0a06; stroke-width: 1; transition: fill .4s; }
+.th-lit { fill: #fff2bd; stroke: #ffc24d; stroke-width: 1.6; }
+.th-singing::before { content: ""; position: absolute; inset: -9%; background: radial-gradient(closest-side, transparent 72%, rgb(255 200 90 / .5) 78%, transparent); }
+.th-singing .th-lit { animation: th-chase .9s linear infinite; }
+@keyframes th-chase { 0%, 100% { fill: #fffbe6 } 50% { fill: #f0a83a } }
+
+/* ── 頒獎台、獎章、皇冠、獎盃 ── */
+.th-awards { margin-top: 3.4rem; }
+.th-awards .stand-photo { border: 3px solid #fff0b5; box-shadow: 0 0 0 2px #8f6118, 0 0 22px rgb(255 214 120 / .55); }
+.th-awards .stand-name { font-family: var(--song); font-weight: 900; }
+.th-awards .stand-value { color: var(--ink); }
+.th-step { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 8px 8px rgb(0 0 0 / .4)); }
+.th-awards .stand-block::after { content: counter(th-n); counter-reset: th-n var(--place); position: relative; font: 900 2.2rem/1 var(--song); color: #4a0b14; text-shadow: 0 1px 0 rgb(255 255 255 / .6); }
+.th-cone { position: absolute; left: 50%; bottom: -.6rem; z-index: -1; width: 11rem; height: 11.5rem; margin-left: -5.5rem; background: linear-gradient(transparent, rgb(255 246 214 / .5) 30%, rgb(255 226 150 / .12)); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); mix-blend-mode: screen; animation: th-lamp-on .5s calc(var(--wait) + .7s) steps(3) both; pointer-events: none; }
+html[data-skin=theatre]:not(.dark) .th-cone { mix-blend-mode: normal; opacity: .55; }
+@keyframes th-lamp-on { from { opacity: 0 } }
+html[data-skin=theatre] .hall-badge-big::before { content: ""; position: absolute; inset: -16%; z-index: -1; border-radius: 50%; background: repeating-conic-gradient(color-mix(in oklab, var(--gem) 70%, #ffe39a) 0 6deg, transparent 0 18deg); mask: radial-gradient(closest-side, #000 40%, transparent); animation: th-turn 22s linear infinite; }
+.th-crown { width: min(100%, 23rem); }
+.th-crown-rays { transform-origin: 150px 100px; animation: th-turn 50s linear infinite; }
+.th-cushion { fill: var(--velvet); }
+.th-glint { transform-box: fill-box; transform-origin: center; animation: th-glint 2.8s ease-in-out infinite; }
+@keyframes th-glint { 0%, 60%, 100% { transform: scale(0) rotate(0) } 80% { transform: scale(1) rotate(60deg) } }
+html[data-skin=theatre] .battery-hero { container-type: inline-size; border-radius: .6rem; background: conic-gradient(from 150deg at 84% -12%, transparent 14deg, rgb(255 236 180 / .34) 26deg, transparent 40deg), repeating-linear-gradient(90deg, rgb(0 0 0 / .42) 0, rgb(255 255 255 / .03) 16px, rgb(255 255 255 / .12) 26px, rgb(0 0 0 / .06) 38px, rgb(0 0 0 / .42) 58px), var(--velvet); box-shadow: inset 0 0 0 2px #e2b04a, inset 0 0 0 6px rgb(0 0 0 / .3), inset 0 0 0 7px rgb(226 176 74 / .5), var(--shadow-float); }
+.th-goblet { position: absolute; right: 1.2rem; top: 1rem; height: calc(100% - 2rem); max-height: 11rem; filter: drop-shadow(0 0 16px rgb(255 200 90 / .5)); }
+@container (max-width: 17rem) { .th-goblet { opacity: .34; } }
+.th-wine { fill: #ffd257; animation: th-wave 3.2s linear infinite; }
+.th-wine-back { fill: #c98a1c; animation-duration: 5s; animation-direction: reverse; }
+@keyframes th-wave { to { transform: translateX(60px) } }
+
+/* ── 獎章館：展示台 ── */
+.th-hall { background: radial-gradient(60% 40% at 50% 34%, #8a1f2d, #2a070d 70%, #140306); color: #fbeed0; --tint: #4a0f1a; --brand-ink: #f9dd97; }
+.th-hall .hall-name { font-family: var(--song); background: var(--gilt); background-clip: text; color: transparent; }
+.th-hall .hall-medal { animation-name: th-rise; }
+@keyframes th-rise { from { opacity: 0; transform: translateY(60%) rotateY(calc(var(--side) * 180deg)) scale(.6) } }
+.th-hall-back, .th-hall-front { position: absolute; inset: 0; pointer-events: none; }
+.th-hall-back::before { content: ""; position: absolute; left: 50%; top: -4%; width: min(110cqw, 44rem); height: 104%; translate: -50% 0; background: linear-gradient(rgb(255 246 214 / .6), rgb(255 226 150 / .06)); clip-path: polygon(46% 0, 54% 0, 88% 100%, 12% 100%); animation: th-lamp-on .4s .2s steps(3) both; }
+.th-hall-back::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: min(62cqw, 22rem); height: calc(50cqh - min(36cqw, 39cqh, 13rem) + 4px); translate: -50% 0; background: linear-gradient(90deg, #8f6118, #e2b04a 22%, #fff3bf 50%, #e2b04a 78%, #8f6118); clip-path: polygon(8% 0, 92% 0, 92% 24%, 100% 24%, 100% 100%, 0 100%, 0 24%, 8% 24%); }
+.th-hall-front > i { position: absolute; top: 0; bottom: 0; left: 0; width: 11cqw; min-width: 2.4rem; transform-origin: 0 0; }
+.th-hall-front > i + i { left: auto; right: 0; }
+
+html[data-skin=theatre][data-lite] :is(.th-rays, .th-beam, .th-medal-rays, .th-crown-rays, .th-glint, .th-star-burst, .th-lit, .th-wine), html[data-skin=theatre][data-lite] .hall-badge-big::before { animation: none; }

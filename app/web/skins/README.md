@@ -14,10 +14,16 @@ kit/            每一款都能用的工具，新的一款先看這裡有什麼
   feel            手感：按下、滑動、播放中的共用接線，later() 等閒下來才做事
   gl areas        寫 WebGL 背景的小工具；目前在哪一區（首頁、排行榜…）
   dock featured gems   底部選單的項目、首頁精選清單、獎銜的寶石色
+  （下面這些把「會動的部分」都做好了，新的一款只要負責長相，見「用共用工具做一款」）
+  shell card stand hall show     外框、錄音卡、頒獎台、獎章館、召喚的流程
+  stage veil mount               背景的畫布與省電、換頁時蓋住畫面的那一層、接聲音震動
+  swipe appear art               左右撥、第一次捲到才進場、畫圖用的小工具
+  fonts/                         圓體、粗宋、仿宋。用 scripts/skin-fonts.py 產生
 FirstChoice、Chooser、SkinPreview   選擇介面的畫面（左右滑，整頁不上下捲）
 flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
 ink/            水墨丹青
+theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光、黏土樂園、紙雕天燈
 ```
 
 ## 新增一款
@@ -34,6 +40,23 @@ ink/            水墨丹青
    ```
 3. 在 `registry.ts` 加一筆。`options` 寫這款用得到哪些設定（音效、震動、省電模式）。
 4. `npx tsc --noEmit && node --import tsx --test tests/skins.test.ts`
+
+### 用共用工具做一款
+
+照著 `theatre/` 做最快，每個檔案都不長：
+
+| 檔案 | 內容 | 用到的共用工具 |
+| --- | --- | --- |
+| `index.ts` | 把零件接起來，按讚、評分、領獎時噴什麼 | `mountSkin`、`createVeil`、`burst` |
+| `<代碼>.css` | 顏色、字型、按鈕、卡片、首頁主角、換頁 | 共用元件的類別 |
+| `Frame.tsx` | 上方與底部選單 | `createFrame` |
+| `scene.ts` | 整頁的背景，會跟著手指、捲動、播放中變化 | `createStage` |
+| `parts.tsx` | 首頁主角、錄音卡、封面、頒獎台、皇冠、電池 | `useSwipe`、`useCard`、`createStand` |
+| `hall.tsx` | 獎章館的擺設 | `createHall` |
+| `summon/Show.tsx` | 召喚繁星的玩法，用到才下載 | `useShow`、`ShowRoom`、`lazySummon` |
+| `sounds.ts` | 所有聲音，都是程式合成的 | `reactor`、`tone`、`wind`、`sample` |
+
+召喚的玩法不管多花俏，都要「點一下也能完成」、鍵盤也能操作，等太久會自動往下走。
 
 要改預設，改 `registry.ts` 的 `DEFAULT_SKIN`，再把 `public/boot.js` 裡第一次來的底色一起換掉（測試會檢查兩邊一致）。
 
@@ -55,6 +78,10 @@ ink/            水墨丹青
 - `cosmos.css`：材質與厚度。`--edge` 是東西的側面。
 - `three/`：召喚抽卡、獎章館、皇冠。獎章是把原本的圖沿邊緣長出厚度，新增獎章圖不用另外建模。
 - 裝置不支援 WebGL，或使用者要求減少動態效果時，召喚會改用平面版。
+
+## 五款用共用工具做的
+
+- **金色劇院**：兩盞聚光燈照向手指碰的地方，光裡才看得到灰塵。布幔的形狀是 `art.tsx` 的 `swag()` 畫的，只畫明暗，布的顏色跟著主題色。召喚：拉金繩 → 倒數 → 布幕拉開 → 拆信封。
 
 ## 水墨丹青怎麼做的
 

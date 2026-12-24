@@ -10,7 +10,7 @@ import { TrackMenu } from '../../features/shared/TrackMenu';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import type { SkinParts } from '../types';
-import { appear } from './appear';
+import { appear } from '../kit/appear';
 
 /** 立軸：每一場錄音是一幅掛軸。第一次看到時會從上面放下來，照片再被墨染出來。 */
 export function HangingScroll({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
@@ -18,7 +18,7 @@ export function HangingScroll({ track, menu = <TrackMenu track={track} />, eager
   const playing = status === 'playing', on = playing || status === 'loading';
   const lock = lockLabel(track);
   const progress = track.listen && !track.listen.completed ? track.listen.progress : 0;
-  const hang = useMemo(() => appear(`track-${track.id}`), [track.id]);
+  const hang = useMemo(() => appear(`track-${track.id}`, 'ink-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 352)} className="ink-slot">
       <div ref={hang} className={cx('ink-hang', on && 'ink-now')}>
