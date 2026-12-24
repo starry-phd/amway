@@ -9,6 +9,10 @@ export type Person = {
   rank: string;
 };
 
+/** 蘋果裝置的桌面 App。只記這兩種，因為其他瀏覽器會自己告訴網頁「已經裝過了」。 */
+export const HOME_APPS = ['iphone', 'ipad'] as const;
+export type HomeApp = typeof HOME_APPS[number];
+
 export type Me = Person & {
   email: string;
   role: Role;
@@ -20,6 +24,8 @@ export type Me = Person & {
   missingProfile: string[];
   batteries: number;
   unread: number;
+  /** 這個帳號在哪些蘋果裝置上用過桌面的 App。 */
+  homeApps: HomeApp[];
 };
 
 export type LinkItem = { name: string; url: string };

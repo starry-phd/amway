@@ -48,6 +48,19 @@ test('舊資料裡已經不在選單的選項，沒改到就不會擋住存檔�
   assert.deepEqual((({ zodiac, talentNumber, lifeNumber }) => ({ zodiac, talentNumber, lifeNumber }))(profileOf(app, 'silver')), { zodiac: '金牛座', talentNumber: 30, lifeNumber: 3 });
 });
 
+test('桌面 App：帳號記下用過的蘋果裝置，重複告知不會多寫，訪客不能記', async () => {
+  const app = await testApp();
+  await app.member({ id: 'silver', rank: '銀章' });
+  const known = async () => (await app.call('GET', '/api/session', { as: 'silver' })).data.me.homeApps;
+  const tell = (device: string, as?: string) => app.call('POST', '/api/me/home-app', { as, body: { device } });
+  assert.deepEqual(await known(), []);
+  for (const device of ['ipad', 'iphone', 'iphone']) assert.ok((await tell(device, 'silver')).status < 300);
+  assert.deepEqual(await known(), ['iphone', 'ipad']);
+  assert.equal(app.db.rows("SELECT homeApps FROM users WHERE id='silver'")[0].homeApps, 'ipad,iphone');
+  assert.equal((await tell('android', 'silver')).status, 400);
+  assert.equal((await tell('iphone')).status, 401);
+});
+
 test('改獎銜：立刻變成待審核，原本聽得到的錄音馬上聽不到', async () => {
   const app = await testApp();
   await app.member({ id: 'silver', rank: '銀章' });

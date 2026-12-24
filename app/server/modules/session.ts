@@ -140,7 +140,8 @@ async function toMe(env: Env, viewer: Viewer): Promise<Me> {
   ]);
   return {
     id: viewer.id, name: viewer.name, avatar: viewer.avatar, rank: viewer.rank, email: viewer.email, role: viewer.role, canUpload: viewer.canUpload,
-    claimedRank: viewer.claimedRank, rankStatus: viewer.rankApproved ? 'approved' : 'pending', missingProfile: missing, batteries: toBatteries(units), unread: Number(unread || 0)
+    claimedRank: viewer.claimedRank, rankStatus: viewer.rankApproved ? 'approved' : 'pending', missingProfile: missing, batteries: toBatteries(units), unread: Number(unread || 0),
+    homeApps: viewer.homeApps
   };
 }
 

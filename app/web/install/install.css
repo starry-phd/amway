@@ -22,6 +22,7 @@
 .install-pages p{margin:0;text-align:center;font-size:23px;font-weight:800;line-height:1.4}
 .install-pages em{font-style:normal;color:#8c3b78;padding:0 .2em}
 .install-pages svg{display:block;max-width:420px;margin:0 auto;border-radius:14px}
+.install-home svg{display:block;max-width:420px;margin:0 auto;border-radius:14px}
 .install-text{list-style:decimal;font-size:20px;line-height:2;padding-left:1.6em}
 .install-actions{display:flex;gap:10px;margin-top:16px}
 .install-actions button{flex:1;color:#fff;background:#8c3b78}
