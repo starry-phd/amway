@@ -1,7 +1,7 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, busy, clock, day, h, keepFresh, lasting, size, tip, toast} from './dom.js';
+import {$, busy, clock, day, h, keepFresh, lasting, sign, size, tip, toast} from './dom.js';
 import {buyShares} from './shares.js';
 import {LOGOS, NAMES} from './sync-card.js';
 
@@ -127,7 +127,8 @@ function library(sources, wanted) {
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
 
 setupTheme();
-$('h1').append(tip('影片庫', '每支影片下面依序是狀況、發布日期、長度和檔案大小。', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
+$('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
+  '每支影片下面依序是狀況、發布日期、長度和檔案大小。', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能看到同步的影片。', '登入', '/auth/login'));

@@ -113,6 +113,9 @@ export function tip(label, ...content) {
 /** 說明裡的一段，前面有粗體的名稱。 */
 export const term = (name, text) => h('p', {}, h('b', {}, name), text);
 
+/** 說明裡解釋顏色或圖示的一行：左邊畫出畫面上的樣子（顏色的名稱在 app.css 的 [data-look]，或直接給圖示）。畫面上有特殊意義的顏色、圖示都要這樣說明。 */
+export const sign = (looks, name, text) => h('p', {className: 'sign'}, h('span', {'aria-hidden': 'true'}, [looks].flat().map(look => typeof look === 'string' ? h('i', {dataset: {look}}) : look)), h('span', {}, h('b', {}, name), text));
+
 /** 可以收合的一列：左邊名稱，右邊是現在的狀況（value），點了才展開。about 是「!」。 */
 export function item(label, about, ...children) {
   const value = h('em', {});

@@ -23,6 +23,10 @@
 - **不可以讓 Cloudflare 在擁有者不知情時產生額外費用。** D1 照「讀到的列數」收費（每月含 250 億列）。會對每一支影片重複執行的子查詢，一定要用到含 `videoId` 的索引（見 `worker/sync.js` 的 `MEMBERS`）；2026-12-23 就因為一條查詢沒用到索引、頁面又每 5 秒查一次，一天讀了 85 億列。`tests/d1.js` 會檢查每一條查詢，而且部署前會自動執行，不可以為了通過而關掉它。新的查詢上線前，先在正式資料庫看 `rows_read`；頁面自動更新一律用 `web/js/dom.js` 的 `keepFresh()`。
 - **用量保全**（`projects/starry-guard`）每 5 分鐘檢查整個 Cloudflare 帳號的用量，異常就通知擁有者並暫停繁星捕手。它是最後一道防線，不能取代上線前的檢查；不可以關掉它、放寬門檻或拿掉繁星捕手的 `requireRunning()`、`mayRun()`，除非擁有者同意。新增會用到新計費項目的服務時，要一併加進 `projects/starry-guard/worker/usage.js` 的 `ITEMS`。
 
+## 畫面說明
+
+- **有特殊意義的顏色、圖示、符號，旁邊一定要有「!」**，點了才浮出說明，畫面上不另外寫小字（擁有者 2026-12-24 指定）。說明裡要畫出一樣的顏色或圖示，用 `projects/starry-download/web/js/dom.js` 的 `tip()` 與 `sign()`。新增任何顏色或圖示時一起補上。
+
 ## 修改設定
 
 - **網站上的任何修改都不可以一改就生效。** 先列出「原本 → 改成」，擁有者按「確認修改」才送出（`projects/starry-download/web/js/sync-card.js`）。

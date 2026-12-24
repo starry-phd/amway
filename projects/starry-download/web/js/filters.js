@@ -222,7 +222,7 @@ export function filterBox(id, apply) {
 
   const left = h('p', {className: 'left-out'}), see = h('a', {className: 'btn small', href: `/videos?source=${id}&state=excluded`}, '看不傳的影片');
   const clear = button('清除全部篩選', () => change({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, loose: true}, source.lists.map(({id: list}) => [list, true])), 'btn small');
-  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '拖動時間軸選長度，上面的長條是各種長度有幾支。', '播放清單後面的數字，是符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
+  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '拖動時間軸選長度。上面的長條是各種長度有幾支，亮的會傳，暗的不傳。', '播放清單後面的數字，是符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
     bar, span.node, titles.node, listBox, more.node, left, h('div', {className: 'acts'}, see, clear));
   node.addEventListener('toggle', () => { read(); });
 

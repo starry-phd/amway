@@ -1,6 +1,6 @@
 /** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
-import {busy, button, dialog, h, icon, toast} from './dom.js';
+import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
 import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS} from './fields.js';
 import {LOGOS} from './sync-card.js';
 
@@ -24,6 +24,7 @@ export function fieldDialog(source, settings, onsave) {
   const value = field => ({標題: sample?.title, 說明文字: sample?.caption, 標籤: sample?.tags.map(tag => `#${tag}`).join(' '), 封面圖: sample && '影片旁邊的 -cover 圖檔'}[field.name] ?? sample?.fields[field.name]);
   // 不是每支都有的欄位，標出大約多少影片有；整理好的影片太少時不標。
   const share = ({name}) => {
+    if (['標題', '說明文字', '標籤', '封面圖'].includes(name)) return ''; // 這幾項另外存，不在統計裡
     const all = have['來源'] || 0, some = have[name] || 0, part = Math.round(some / all * 100);
     if (all < 20 || part >= 95) return '';
     return some ? `${part ? `${part}%` : '不到 1%'} 的影片有` : '目前都沒有';
@@ -98,12 +99,16 @@ export function fieldDialog(source, settings, onsave) {
     if (!sample) about.replaceChildren(h('p', {}, '存好第一支影片後，這裡會顯示範例。'));
     draw();
   };
-  const node = dialog('欄位對應', about, presets, h('p', {className: 'meanings'}, h('span', {dataset: {place: 'own'}}, '平台的專屬欄位'), h('span', {dataset: {place: 'note'}}, '寫在說明裡'), h('span', {}, '不放'), h('span', {dataset: {place: 'must'}}, icon('lock'), '一定要放')), table,
+  const node = dialog('欄位對應', about, presets, table,
     h('section', {className: 'preview', 'aria-label': '各平台固定加上的內容'}, h('h3', {}, '每支影片固定加上'), h('div', {className: 'tabs', role: 'tablist'}, tabs),
       h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags), spread,
       h('h3', {}, '上傳後的樣子'), result),
     h('footer', {className: 'row ends'}, keep, button('取消', () => node.close()), button('確定', () => { onsave(chosen); node.close(); }, 'btn sun')));
   node.classList.add('wide');
+  node.querySelector('h2').append(tip('欄位對應',
+    sign(NAMES, '有顏色', '放進平台自己的欄位。三種顏色只是分辨平台：紅色 YouTube、藍色 乾淨世界、橘色 Odysee，沒有好壞之分。'),
+    sign('note', '灰色', '平台沒有這個欄位，寫在影片的說明裡。'), sign('off', '空心', '不放。'), sign(icon('lock'), '鎖頭', '平台規定一定要放，拿不掉。'),
+    '點格子就能勾選或拿掉；點欄位名稱，三個平台一起改。'));
   node.addEventListener('click', event => { if (event.target === node) event.stopImmediatePropagation(); }, true); // 點到旁邊不關閉，免得選到一半的不見
   draw();
   load(0).catch(error => { about.replaceChildren(h('p', {className: 'bad'}, error.message)); });
