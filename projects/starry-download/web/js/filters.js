@@ -186,7 +186,7 @@ export function filterBox(id, apply) {
 
   const chips = h('div', {className: 'list-chips', role: 'group', 'aria-label': '播放清單'}), listCount = h('small');
   const setAll = enabled => change({loose: enabled}, source.lists.map(({id: list}) => [list, enabled]));
-  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單'), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
+  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單'), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips, h('a', {className: 'link', href: `/sort?source=${id}`}, '幫沒有分類的影片分類'));
   const chip = (label, onpick) => {
     const input = h('input', {type: 'checkbox', onchange: () => onpick(input.checked)}), number = h('b');
     return {node: h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, found, all) {

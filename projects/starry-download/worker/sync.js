@@ -17,7 +17,7 @@ import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} f
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
-import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord} from './drive.js';
+import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord, takeOutOfDrive} from './drive.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -313,6 +313,7 @@ class Run {
 
   /** 補資料檔。lanes() 是現在可以同時寫幾個。 */
   async describe(lanes) {
+    if (this.settings.backup) await this.refile(lanes).catch(error => console.error('files not moved', error.message));
     if (this.settings.backup) await this.record('', lanes).catch(error => console.error('data files not written', error.message));
     await this.finish();
   }
@@ -620,13 +621,18 @@ class Run {
     if (await pairCovers(this.env, results, () => this.late || Date.now() > until)) this.state.paired = true;
   }
 
-  /** 影片與封面一起放進合集的資料夾。沒有合集的照發布月份放進「未分類」：一個資料夾有上千個檔案時，雲端硬碟會很難捲動。 */
-  async shelve(video, done, coverId, dataId = '') {
+  /** 影片要放在哪些資料夾。沒有合集的照發布月份放進「未分類」：一個資料夾有上千個檔案時，雲端硬碟會很難捲動。 */
+  async placesOf({videoId, publishedAt}) {
     const {results} = await this.sql(`
       SELECT l.listId, l.name AS title FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
-      WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position
-    `, this.id, video.videoId).all();
-    const places = results.length ? results : [{listId: LOOSE, title: monthOf(video.publishedAt), inside: UNSORTED}];
+      WHERE m.sourceId = ? AND m.videoId = ? ORDER BY l.position, l.name
+    `, this.id, videoId).all();
+    return results.length ? results : [{listId: LOOSE, title: monthOf(publishedAt), inside: UNSORTED}];
+  }
+
+  /** 影片與封面一起放進合集的資料夾。 */
+  async shelve(video, done, coverId, dataId = '', places = null) {
+    places ||= await this.placesOf(video);
     const left = places.filter(({listId}) => !done.gdrive.lists?.includes(listId));
     if (left.length) await this.openHome();
     for (const place of left) {
@@ -705,6 +711,53 @@ class Run {
       }
     };
     await Promise.all(Array.from({length: LANES}, lane));
+  }
+
+  /** 擁有者自己分類或移出分類以後（worker/sort.js），雲端硬碟的檔案跟著搬。還在存影片的帳號等存完才做；一次最多搬 SHELF 支，其餘的下一輪。 */
+  async refile(lanes) {
+    const started = Date.now();
+    const {results: videos} = await withDb(this.env, () => this.sql(`
+      SELECT v.*, w.coverId, w.dataId, w.gone FROM (
+        SELECT s.videoId, f.coverId, f.dataId, json_group_array(CASE WHEN s.gone THEN s.listId END) AS gone FROM downloadstarry_sync_sorted s INDEXED BY downloadstarry_sync_sorted_filed
+          CROSS JOIN downloadstarry_sync_files f ON f.sourceId = s.sourceId AND f.videoId = s.videoId AND f.fileId != ''
+        WHERE s.sourceId = ?1 AND s.filed = 0 GROUP BY s.videoId LIMIT ${SHELF}) w
+      CROSS JOIN downloadstarry_sync_videos v ON v.sourceId = ?1 AND v.videoId = w.videoId
+    `, this.id).all());
+    if (!videos.length || !await this.driveReady() || !await this.refresh('backup')) return;
+    await this.openHome();
+    await this.show({kind: 'tidy', title: ''});
+    const move = async video => {
+      const done = JSON.parse(video.done), files = done.gdrive, places = await this.placesOf(video), stay = places[0];
+      const gone = JSON.parse(video.gone).filter(id => id && files?.lists?.includes(id) && !places.some(({listId}) => listId === id));
+      if (!files?.id) return;
+      if (gone.length) {
+        for (const id of [files.id, video.coverId, video.dataId].filter(Boolean)) {
+          await takeOutOfDrive(this.env, id, gone, stay, this.home).catch(error => { if (error.status !== 404 || id === files.id) throw error; }); // 封面或資料檔被擁有者刪掉了
+        }
+        files.lists = [...files.lists.filter(id => !gone.includes(id) && id !== stay.listId), stay.listId];
+        await this.update(video, {done: JSON.stringify(done)});
+        await this.sql('UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).run();
+      }
+      await this.shelve(video, done, video.coverId, video.dataId, places);
+    };
+    const lane = async () => {
+      for (let video; !this.late && (video = videos.shift());) {
+        try { await move(video); } catch (error) {
+          if (error.status !== 404) {
+            console.error('not moved after sorting', video.videoId, error.message);
+            videos.length = 0; // 多半是 Google 忙不過來，下一輪再繼續
+            return;
+          }
+          await forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
+        }
+        // 搬的時候又改了分類的（at 比較晚），下一輪再搬。
+        await this.env.STARRY_ID_DB.batch([
+          this.sql('DELETE FROM downloadstarry_sync_sorted WHERE sourceId = ? AND videoId = ? AND gone = 1 AND at < ?', this.id, video.videoId, started),
+          this.sql('UPDATE downloadstarry_sync_sorted SET filed = 1 WHERE sourceId = ? AND videoId = ? AND gone = 0 AND at < ?', this.id, video.videoId, started),
+        ]);
+      }
+    };
+    await Promise.all(Array.from({length: lanes()}, lane));
   }
 
   /** 趁下載網址還能用，把全部影片存進雲端硬碟。不算在每天的上傳數量裡，也不影響影片的狀態。more 變成 false 就停在這裡，讓後面的步驟先做。 */

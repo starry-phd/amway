@@ -249,11 +249,12 @@ export async function readTitles(request, env, member, id) {
   return json({videos: results.map(({place, title, publishedAt, saved}) => [place, title, publishedAt, saved])});
 }
 
-/** 打開雲端硬碟裡的那支影片。標題有幾千個，不必先把每一支的網址都送到手機。 */
+/** 打開雲端硬碟裡的那支影片：video 是 readTitles 的編號，id 是影片編號。標題有幾千個，不必先把每一支的網址都送到手機。 */
 export async function watchVideo(request, env, member, id) {
   await owned(env, member, id);
-  const place = Number(new URL(request.url).searchParams.get('video'));
-  const row = Number.isSafeInteger(place) && await env.STARRY_ID_DB.prepare("SELECT json_extract(done, '$.gdrive.url') AS url FROM downloadstarry_sync_videos WHERE rowid = ? AND sourceId = ?").bind(place, id).first();
+  const wanted = new URL(request.url).searchParams, place = Number(wanted.get('video')), find = (where, value) => env.STARRY_ID_DB
+    .prepare(`SELECT json_extract(done, '$.gdrive.url') AS url FROM downloadstarry_sync_videos WHERE ${where} = ? AND sourceId = ?`).bind(value, id).first();
+  const row = wanted.get('id') ? await find('videoId', wanted.get('id')) : Number.isSafeInteger(place) && await find('rowid', place);
   if (!row?.url?.startsWith('https://drive.google.com/')) throw new HttpError(404, '這支影片還沒存到雲端硬碟');
   return new Response(null, {status: 302, headers: {Location: row.url, 'Cache-Control': 'no-store'}});
 }
@@ -262,7 +263,7 @@ export async function watchVideo(request, env, member, id) {
 const kick = (env, ctx, id) => ctx.waitUntil(tick(env, ctx, {budget: 12000, only: id, upload: false}).catch(error => console.error('sync kick failed', error)));
 
 /** 帳號名稱後面會接「-」變成播放清單的前綴詞，所以結尾不留「-」。 */
-const cleanName = value => text(value, 60).replace(/[\s-]+$/, '');
+export const cleanName = (value, limit = 60) => text(value, limit).replace(/[\s-]+$/, '');
 
 export async function addSource(request, env, ctx, member) {
   const input = await readJson(request);

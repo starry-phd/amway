@@ -18,6 +18,7 @@ import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
 import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, previewSource, readFigures, readTitles, watchVideo, readKey, readSource, readSourceFields, readSourceRepeats, readSources, readSourceTags, removeKey, saveKey} from './sources.js';
+import {changeSort, readSort} from './sort.js';
 import {readUsage} from './usage.js';
 import {checkQuality} from './quality.js';
 import {readVideos} from './videos.js';
@@ -88,9 +89,9 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch|sort))?$/) || [];
   const action = sourceId && {
-    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
+    'GET ': readSource.bind(null, env), 'GET sort': readSort.bind(null, env), 'POST sort': changeSort.bind(null, request, env), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
     'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'POST figures': readFigures.bind(null, request, env), 'POST shares': buyShares.bind(null, request, env), 'POST quality': checkQuality.bind(null, request, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);
