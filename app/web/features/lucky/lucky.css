@@ -27,7 +27,7 @@
 /* 定格：照片從光裡放大出來，光芒慢慢轉，星星往外散開 */
 .lucky-answer { position: relative; display: grid; place-items: center; }
 .lucky-rays { position: absolute; width: 30rem; height: 30rem; border-radius: 50%; background: repeating-conic-gradient(var(--glow-ink) 0 6deg, transparent 6deg 20deg); mask: radial-gradient(closest-side, #000 30%, transparent); opacity: .38; animation: lucky-turn 40s linear infinite; }
-.lucky-photo { position: relative; width: min(14.5rem, 58vw, 30vh); overflow: hidden; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 60px var(--glow-ink); animation: lucky-arrive .8s cubic-bezier(.2, 1.3, .4, 1) both; }
+.lucky-photo { position: relative; width: min(14.5rem, 58vw, 26vh); overflow: hidden; border: 4px solid #fff; border-radius: 50%; box-shadow: 0 0 60px var(--glow-ink); animation: lucky-arrive .8s cubic-bezier(.2, 1.3, .4, 1) both; }
 .lucky-flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 40%, #fff, var(--glow-ink) 35%, transparent 75%); pointer-events: none; animation: lucky-flash .7s ease-out both; }
 .lucky-spark { position: absolute; width: .9rem; height: .9rem; color: #ffe08a; animation: lucky-spark 1.3s var(--ease-out) both; }
 .lucky-late { animation: rise .5s var(--ease-out) .35s both; }

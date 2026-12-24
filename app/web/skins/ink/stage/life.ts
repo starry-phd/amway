@@ -1,4 +1,4 @@
-import { dice, INK, leaf, wash, type Pen } from '../paint/brush';
+import { dice, INK, leaf, wash, type Pen } from '../../kit/brush';
 import type { SceneName } from './land';
 
 /** 畫裡的活物：小舟、雁、鶴、錦鯉、落花、竹葉、蝴蝶。跟著手指和捲動有反應。 */

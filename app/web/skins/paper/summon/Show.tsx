@@ -102,13 +102,13 @@ function Reply({ draw: { track }, open, onOpen }: { draw: LuckyDraw; open: boole
   return (
     <div className={cx('pa-reply', open && 'pa-reply-open')} style={gemStyle(track.speakerRank)}>
       <button ref={button} type="button" data-silent disabled={open} aria-label="打開天燈" onClick={onOpen} className="pa-reply-lamp"><i /></button>
-      <div className="pa-book" aria-hidden={!open}>
-        <span className="pa-book-back"><i className="pa-book-sun" /></span><span className="pa-book-floor" />
+      <div data-prize className="pa-book" aria-hidden={!open}>
+        <span data-prize-part className="pa-book-back"><i className="pa-book-sun" /></span><span className="pa-book-floor" />
         <span className="pa-book-layer pa-book-far"><i /></span>
         <span className="pa-book-layer pa-book-lamps"><i /><i /><i /><i /></span>
         <span className="pa-book-layer pa-book-photo"><span><Cover track={track} full eager /></span></span>
         <span className="pa-book-layer pa-book-near"><i /></span>
-        <span className="pa-book-layer pa-book-name"><b>{track.speakers.join('・')}</b><small><RankBadge rank={track.speakerRank} size={30} />{track.speakerRank}</small></span>
+        <span data-prize-part className="pa-book-layer pa-book-name"><b>{track.speakers.join('・')}</b><small><RankBadge rank={track.speakerRank} size={30} />{track.speakerRank}</small></span>
       </div>
     </div>
   );

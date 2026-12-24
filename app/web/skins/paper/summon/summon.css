@@ -108,7 +108,7 @@
 @keyframes pa-floor { from { transform: rotateX(62deg) scaleY(0) } }
 .pa-summon .show-answer { inset-inline: 0; max-width: none; color: var(--ink); padding-inline: max(1.25rem, calc(50vw - 15rem)); padding-top: 2.6rem; }
 .pa-summon .show-answer::before { content: ""; position: absolute; inset: -.6rem 0 0; z-index: -1; background: var(--grain), #fdf0d8; mask: var(--hill-4) 0 0 / 100% 84px no-repeat, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 83px) no-repeat; }
-.pa-summon .show-answer { isolation: isolate; filter: drop-shadow(0 -6px 8px rgb(8 6 30 / .45)); }
+.pa-summon .show-answer { --lip: 0; isolation: isolate; filter: drop-shadow(0 -6px 8px rgb(8 6 30 / .45)); }
 .pa-summon .show-answer .ui-btn-outline { --edge: rgb(150 86 78 / .5); --under: #f3d9c1; }
 @media (max-height: 640px) { .pa-wide { --cream: 13rem; } .pa-wide[data-phase=warm] { --cream: 7rem; } .pa-wishes { gap: .45rem; bottom: 3.2rem; } .pa-wishes > button { min-height: 2.9rem; font-size: 1.3rem; } .pa-summon .show-hint { font-size: 1.3rem; } }
 @media (max-height: 640px) { .pa-reply { --b: min(60vw, 32dvh); top: 31%; } .pa-book-name > b { font-size: 1.15rem; } .pa-book-name > small { font-size: .85rem; } }

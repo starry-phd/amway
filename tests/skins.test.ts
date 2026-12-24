@@ -121,7 +121,7 @@ test('字型：有授權檔，登記的檔案都在，不連到外面', () => {
 });
 
 test('水墨款：龍盤著的時候骨架完整，接起來沒有斷開', async () => {
-  const { coiled, GAP, JOINTS } = await import('../app/web/skins/ink/summon/dragon');
+  const { coiled, GAP, JOINTS } = await import('../app/web/skins/kit/dragon');
   for (const size of [20, 60]) {
     const joints = coiled(200, 300, size);
     assert.equal(joints.length, JOINTS);

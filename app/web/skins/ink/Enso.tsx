@@ -4,7 +4,7 @@ import { player } from '../../player/engine';
 import { Cover, cx } from '../../ui';
 import type { SkinParts } from '../types';
 import { ensoPath } from './masks';
-import { stroke } from './paint/brush';
+import { stroke } from '../kit/brush';
 import { sealColor } from './stage';
 
 /** 圓相：禪畫裡一筆畫成的圓。聽了多少，這一筆就畫到哪裡；播放時墨會一圈一圈漾開。 */

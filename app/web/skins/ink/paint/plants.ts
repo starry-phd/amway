@@ -1,4 +1,4 @@
-import { dice, INK, leaf, spatter, stroke, wash, wobble, type Dot, type Pen } from './brush';
+import { dice, INK, leaf, spatter, stroke, wash, wobble, type Dot, type Pen } from '../../kit/brush';
 
 /** 每一頁的主角。畫在和螢幕一樣大的透明畫布上：w、h 是畫布大小，u 是「一筆的單位」，手機和電腦的比例才會一樣。 */
 type Paint = (pen: Pen, w: number, h: number, u: number) => void;

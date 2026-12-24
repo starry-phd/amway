@@ -110,10 +110,10 @@ function Coin({ onInsert }: { onInsert: () => void }) {
 function Winner({ draw: { track } }: { draw: LuckyDraw }) {
   const gold = gemOf(track.speakerRank).glow > 3;
   return (
-    <div className={cx('vi-winner', gold && 'vi-winner-gold')} style={gemStyle(track.speakerRank)}>
+    <div data-prize className={cx('vi-winner', gold && 'vi-winner-gold')} style={gemStyle(track.speakerRank)}>
       <span className="vi-winner-rays" />
-      <div className="vi-winner-disc"><span className="vi-winner-turn">{gold ? <span className="vi-metal" /> : <span className="vi-grooves" />}</span><span className="vi-winner-photo"><Cover track={track} full eager /></span><span className="vi-sheen" /></div>
-      <div className="vi-winner-plate"><b>{track.speakers.join('・')}</b><span><RankBadge rank={track.speakerRank} size={36} />{track.speakerRank}</span></div>
+      <div data-prize-part className="vi-winner-disc"><span className="vi-winner-turn">{gold ? <span className="vi-metal" /> : <span className="vi-grooves" />}</span><span className="vi-winner-photo"><Cover track={track} full eager /></span><span className="vi-sheen" /></div>
+      <div data-prize-part className="vi-winner-plate"><b>{track.speakers.join('・')}</b><span><RankBadge rank={track.speakerRank} size={36} />{track.speakerRank}</span></div>
     </div>
   );
 }

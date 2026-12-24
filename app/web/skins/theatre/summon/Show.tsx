@@ -77,7 +77,7 @@ function Envelope({ draw: { track }, open, onTear }: { draw: LuckyDraw; open: bo
         <span className="th-letter-front" />
         <button type="button" data-silent aria-label="拆開信封" disabled={open} onClick={onTear} className="th-seal"><i /><i /></button>
       </div>
-      <div className="th-winner">
+      <div data-prize className="th-winner">
         <span className="th-winner-photo"><Cover track={track} full eager /></span>
         <b>{track.speakers.join('・')}</b>
         <span className="th-winner-rank"><RankBadge rank={track.speakerRank} size={40} />{track.speakerRank}</span>

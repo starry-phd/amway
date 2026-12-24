@@ -89,7 +89,7 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 
 ## 水墨丹青怎麼做的
 
-- 沒有任何圖檔：山水、花木、龍、印章、筆刷邊緣都是程式畫的。`paint/brush.ts` 是毛筆引擎（`stroke` 一筆、`wash` 一團墨、`leaf` 一片葉），其他都用它畫。
+- 沒有任何圖檔：山水、花木、龍、印章、筆刷邊緣都是程式畫的。`kit/brush.ts` 是毛筆引擎（`stroke` 一筆、`wash` 一團墨、`leaf` 一片葉），其他都用它畫。
 - `masks.ts`：開場時畫好按鈕的筆觸、印章的缺角、撕開的紙邊，掛成 `--sweep`、`--chip`、`--torn` 這些變數，`ink.css` 拿來當遮罩。
 - `stage/`：背景。`shaders.ts` 是宣紙、遠山和墨在水裡暈開；`life.ts` 是會動的鶴、魚、花瓣、小船。每一頁有自己的景，25 秒沒人碰放慢，90 秒停下，跑不動會降解析度。
 - `veil.ts` 是潑墨換頁；`summon/` 是畫龍點睛（`dragon.ts` 畫龍，`scene.ts` 管飛行，`SummonShow.tsx` 管順序）；`album/` 是印譜。

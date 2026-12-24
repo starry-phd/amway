@@ -24,7 +24,7 @@ export const Logo = () => <span className="cl-tiles">{NAME.map((letter, i) => <i
 export const Icon = ({ item: { id } }: { item: DockItem }) => <Clay shape={id} />;
 
 /** 星星夥伴：會眨眼、眼睛看著手指。唱歌時嘴巴會動。 */
-export function Buddy({ className, singing, happy }: { className?: string; singing?: boolean; happy?: boolean }) {
+export function Buddy({ className, singing, happy, ...rest }: { className?: string; singing?: boolean; happy?: boolean; 'data-prize-part'?: boolean }) {
   const face = useRef<SVGGElement>(null), box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const look = (event: PointerEvent) => {
@@ -35,7 +35,7 @@ export function Buddy({ className, singing, happy }: { className?: string; singi
     return () => { removeEventListener('pointermove', look); removeEventListener('pointerdown', look); };
   }, []);
   return (
-    <span ref={box} className={cx('cl-buddy', singing && 'cl-singing', className)} aria-hidden>
+    <span {...rest} ref={box} className={cx('cl-buddy', singing && 'cl-singing', className)} aria-hidden>
       <Clay shape="buddy" />
       <svg viewBox="0 0 200 200"><g ref={face} className="cl-look">
         {happy ? <path d="M70 114q8-11 16 0M114 114q8-11 16 0" fill="none" stroke="#4a2a45" strokeWidth="6.5" strokeLinecap="round" /> : <g className="cl-eyes">{[79, 121].map(x => <g key={x}><ellipse cx={x} cy="112" rx="8.5" ry="11" fill="#4a2a45" /><circle cx={x - 3} cy="107.5" r="3.4" fill="#fff" /><circle cx={x + 3} cy="116" r="1.5" fill="#fff" opacity=".7" /></g>)}</g>}

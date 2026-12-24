@@ -1,5 +1,5 @@
 import { BatteryCharging, Play, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type { LuckyDraw } from '../../../shared/catalog';
 import { formatBatteries } from '../../../shared/battery';
@@ -11,7 +11,9 @@ import { part } from '../../skins/runtime';
 import { Button, Cover } from '../../ui';
 import { afterSheet } from '../shared/urlState';
 import { RankBadge } from '../speakers/RankBadge';
+import { Again } from './Again';
 import { Ask, Center } from './Ask';
+import { Title } from './Title';
 import { useFullscreen, useSummon } from './summon';
 import './lucky.css';
 
@@ -69,14 +71,14 @@ function Stage({ onClose }: { onClose: () => void }) {
       </div>}
       {phase === 'ask' && <Ask summon={summon} problem={problem} onSummon={() => void start()}
         art={<span className="relative grid size-32 place-items-center"><span className="lucky-core left-0! top-0! m-0! size-full!" aria-hidden /><Sparkles className="relative size-14 text-[#3a1230]" aria-hidden /></span>} onEarn={() => leave(() => navigate(to.battery))} />}
-      {phase === 'answer' && draw && <Answer draw={draw} again={cost > 0 ? `再召喚（${formatBatteries(cost)} 顆）` : '再召喚一次'} onAgain={again}
+      {phase === 'answer' && draw && <Answer draw={draw} again={<Again cost={cost} />} onAgain={again}
         onPlay={() => { onClose(); void play(draw.track); }} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />}
       <button type="button" aria-label="關閉" onClick={onClose} className="fixed right-3 top-[calc(env(safe-area-inset-top)+.75rem)] grid size-12 place-items-center rounded-full bg-white/15 backdrop-blur transition active:scale-90"><X className="size-6" aria-hidden /></button>
     </dialog>
   );
 }
 
-function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: string; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
+function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   return (
@@ -89,14 +91,14 @@ function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { 
       </div>
       <div className="lucky-late relative grid w-full justify-items-center gap-2">
         <p className="font-bold tracking-[.2em] text-[#ffe08a]">宇宙繁星回應你</p>
-        <h1 ref={title} tabIndex={-1} className="text-2xl font-extrabold outline-none">{track.title}</h1>
+        <h1 ref={title} tabIndex={-1} className="text-2xl font-extrabold outline-none"><Title>{track.title}</Title></h1>
         <p className="flex items-center justify-center gap-2 text-lg"><RankBadge rank={track.speakerRank} size={40} />{track.speakers.join('、')}{track.speakerRank && <span className="text-white/75">{track.speakerRank}</span>}</p>
         <p className="text-white/75">{minutesLabel(track.duration)}</p>
-        {bonus > 0 && <p className="mt-1 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-semibold"><BatteryCharging className="size-5 text-[#ffe08a]" aria-hidden />今天聽完，再送你 {formatBatteries(bonus)} 顆電池</p>}
+        {bonus > 0 && <p className="mt-1 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-semibold"><BatteryCharging className="size-5 text-[#ffe08a]" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
         <Button size="lg" block icon={Play} className="mt-3" onClick={onPlay}>現在就聽</Button>
         <div className="grid w-full grid-cols-2 gap-3">
-          <Button variant="ghost" className="bg-white/15! px-3! text-white!" onClick={onDetail}>看詳細內容</Button>
-          <Button variant="ghost" className="bg-white/15! px-3! text-white!" onClick={onAgain}>{again}</Button>
+          <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onDetail}>看詳細內容</Button>
+          <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onAgain}>{again}</Button>
         </div>
       </div>
     </Center>
