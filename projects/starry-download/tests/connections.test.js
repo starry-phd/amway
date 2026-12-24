@@ -464,7 +464,7 @@ test('playlists: create, add on top, and fall back to the end when YouTube sorts
 
 test('a video already in the playlist is recognised', async t => {
   const calls = answers(t, Response.json({items: [{id: 'x'}]}), Response.json({items: []}), new Response('no', {status: 500}));
-  assert.deepEqual([await api.inPlaylist('tok', 'PL1', 'v1'), await api.inPlaylist('tok', 'PL1', 'v1'), await api.inPlaylist('tok', 'PL1', 'v1')], [true, false, false]);
+  assert.deepEqual([await api.inPlaylist('tok', 'PL1', 'v1'), await api.inPlaylist('tok', 'PL1', 'v1'), (await api.inPlaylist('tok', 'PL1', 'v1')).status], [true, false, 500]); // 查不到不等於不在裡面
   assert.deepEqual([calls[0].query.get('playlistId'), calls[0].query.get('videoId')], ['PL1', 'v1']);
 });
 

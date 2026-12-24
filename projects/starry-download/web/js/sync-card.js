@@ -523,7 +523,7 @@ export function sourceCard(source, reload, redraw) {
     targets.node, pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node));
-  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
+  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '在 YouTube 刪掉的清單，新影片上傳時會重新建立；以前傳的影片，到「更新已上傳的影片」勾「播放清單」就會放回去。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),

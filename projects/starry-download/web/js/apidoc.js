@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 更新影片資訊可以一起放回播放清單：POST /api/sync/{id}/rewrite 多了 lists 與 info。/api/sync 的 lists 多了 playlistId：YouTube 播放清單的 id，空字串是還沒建立
 - 新增更新影片資訊：GET、POST /api/sync/{id}/rewrite，把已經上傳的影片換成最新的欄位對應，不重新上傳、不收費
 - 新增單次同步：POST /api/sync/{id} {"action": "once", "count": 5}，不必打開第二階段，只傳這幾支，傳完自動停。進度在回傳的 once
 - 【要改程式】影片一定要有明確的分類才會同步到影音平台，沒有例外。settings.lists 與 settings.loose 已取消：送 lists: false 或 loose: true 會回 400，其他值不理會。excluded 多了 unsorted（還沒分類的數量），影片庫的 state 多了 unsorted；用 /api/sync/{id}/sort 放進分類以後，符合條件的會自動排進同步
@@ -253,8 +254,9 @@ POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → 
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
 GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
 POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。送出前請先讓擁有者確認
-GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
+GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note, elsewhere: true 是傳在別的 YouTube 頻道，不是現在設定的那個}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
 POST   /api/sync/{id}/rewrite {"videos": ["影片 id"], "platforms": ["youtube", "gjw", "odysee"], "cover": true} 把已經上傳的影片換成最新的欄位對應：標題、說明、標籤、封面、日期。platforms 省略是傳過的都換，cover: false 是不換封面。
+    "lists": true 是一起放進現在分類的播放清單：平台上沒有就建立（例如在 YouTube 刪掉了），已經在裡面的不重複放，不會移出別的清單。再加上 "info": false 就只放播放清單，標題等內容與封面都不動
     影片不重新上傳，網址、觀看次數、誰看得到、播放清單都不變，也不收費。平台上自己改過的內容會被蓋掉，送出前請先讓擁有者確認。在背景一支一支改；YouTube 一天大約 90 支（不換封面約 180 支），和上傳共用額度，用完會自動接著改
     {"action": "stop"} 停止還沒改的，{"action": "retry"} 重試失敗的
 GET    /api/sync/{id}/watch?video=影片編號（titles 的編號，或用 ?id=影片 id） → 302，轉到雲端硬碟裡的那支影片；還沒存的回 404

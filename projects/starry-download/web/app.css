@@ -755,7 +755,9 @@ a.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font
 .seen [data-result="working"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--sun); }
 .seen [data-result="failed"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--coral); }
 .renewing .effects { margin: 12px 0; }
-.renewing .check { margin-top: 10px; }
+.renewing .parts { margin: 14px 0 0; padding: 0; border: 0; }
+.renewing .parts legend { margin-bottom: 2px; padding: 0; font-weight: 700; }
+.renewing .parts .check { min-height: 38px; }
 .renewing .preview .sum-line strong { min-width: 0; overflow-wrap: anywhere; }
 .renewing .preview .btn { flex: none; justify-self: auto; }
 .renewing > .row.ends { position: sticky; bottom: -20px; margin: 14px -20px -20px; padding: 12px 20px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }

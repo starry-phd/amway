@@ -56,7 +56,8 @@ export class YouTube {
   /** once 為 true 時先查影片是不是已經在清單裡，避免重複加入。 */
   async addToPlaylist({playlistId, videoId, first, once, channel}) {
     const {access} = await this.#open(channel);
-    return once && await api.inPlaylist(access, playlistId, videoId) ? {ok: true} : api.insertPlaylistItem(access, playlistId, videoId, first);
+    const found = once && await api.inPlaylist(access, playlistId, videoId);
+    return found === true ? {ok: true} : found || api.insertPlaylistItem(access, playlistId, videoId, first);
   }
 
   async setPrivacy({videos, channel}) {
