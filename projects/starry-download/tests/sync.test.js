@@ -34,7 +34,7 @@ function world() {
     return video;
   };
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
-  const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》#健康","mediaType":${video.type || 4},
+  const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》${video.tags ?? '#健康'}","mediaType":${video.type || 4},
     "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},${video.md5 ? `"md5Sum":"${video.md5}",` : ''}"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111","width":1280,"height":720,"codingFormat":"h264","bypass":"{\\\"video_play_len\\\":9;\\\"size_ps\\\":${video.best || 40};\\\"duration_ps\\\":9.5}"}]}]}}`;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
@@ -1127,6 +1127,90 @@ test('files saved before are moved into the folders of their collections, withou
   await w.tick(); await w.tick();
   assert.deepEqual(['video', 'cover'].map(kind => w.drive.path(w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(1))).split('/')[1]), ['健康', '健康']);
   assert.ok(!w.drive.files.some(({shortcutDetails}) => shortcutDetails));
+});
+
+test('videos without a collection get three suggestions: hashtags first, then the title', async () => {
+  for (const name of ['纽崔莱', '体重管理', '节气养生', '小故事']) w.collection(name);
+  let number = 0;
+  const some = (count, lists, title, tags) => Array.from({length: count}, () => w.add(++number, lists, {title: `${title}${number}`, tags})).at(-1).id;
+  some(4, ['纽崔莱'], '蛋白粉怎麼吃', '#安利#蛋白粉'); some(4, ['体重管理'], '運動之後要吃什麼', '#安利#控糖'); some(4, ['节气养生'], '立春喝什麼茶', '#安利#節氣');
+  const byTag = some(1, [], '立春喝什麼茶', '#安利#控糖'), byTitle = some(1, [], '蛋白粉怎麼吃', '#安利'), byName = some(1, [], '今天的小故事', '#別的'), nothing = some(1, [], '？', '#安利');
+  w.page = 50;
+  const id = await add({lists: true});
+  const {code, lists, videos, sorted, loose} = await w.api('GET', `/api/sync/${id}/sort`), name = new Map(lists.map(list => [list.id, list.name])), found = new Map(videos.map(video => [video.id, video]));
+  const picks = video => found.get(video).picks.map(({list, by}) => [name.get(list), by]);
+  assert.deepEqual([code, loose, lists.map(({name: list, total, own, enabled}) => [list, total, own, enabled]), sorted], [200, true, [['紐崔萊', 4, false, true], ['体重管理', 4, false, true], ['节气养生', 4, false, true], ['小故事', 0, false, true]], []]);
+  assert.deepEqual([...found.keys()].sort(), [byTag, byTitle, byName, nothing].sort(), '只列沒有分類的');
+  assert.deepEqual(picks(byTag).slice(0, 2), [['体重管理', 'tags'], ['节气养生', 'title']], '標籤優先於標題');
+  assert.deepEqual([found.get(byTag).tags, found.get(byTag).picks[0].tags], [['控糖', '安利'], [0]], '標出對得上的標籤；每支都有的 #安利 不算');
+  assert.deepEqual(picks(byTitle)[0], ['紐崔萊', 'title']);
+  assert.deepEqual(picks(byName)[0], ['小故事', 'title'], '還沒有影片的分類，標題寫到名稱也會建議');
+  assert.deepEqual([found.get(nothing).level, picks(nothing)], ['', []], '看不出來就不亂猜');
+  assert.equal(w.calls.filter(call => call === 'fetch_collection_videos').length, 3 + 0, '建議不查 TikHub');
+});
+
+test('the owner files videos into old and new categories, and Google Drive, the data file and the playlists follow', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  w.collection('健康说');
+  for (let number = 1; number <= 5; number++) w.add(number, number === 1 ? ['健康说'] : []);
+  const id = await add({publish: true}), sort = body => w.api('POST', `/api/sync/${id}/sort`, body), look = () => w.api('GET', `/api/sync/${id}/sort`);
+  const where = number => ['video', 'cover', 'data'].flatMap(kind => w.drive.files.filter(({appProperties, trashed}) => appProperties?.[kind] === idOf(number) && !trashed)).map(file => w.drive.path(file).split('/').slice(1, -1).join('/'));
+  const inside = number => JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(number)).bytes.toString())['分類'] ?? JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(number)).bytes.toString());
+  await w.tick(); await w.tick();
+  assert.deepEqual([where(2), w.uploads.youtube.length, w.items.length], [Array(3).fill('未分類/2026-08'), 5, 1]);
+  const old = (await look()).lists[0].id, calls = w.calls.length;
+
+  for (const [body, code] of [[{}, 400], [{add: [{list: 'x', videos: [idOf(2)]}]}, 404], [{add: [{name: ' ', videos: [idOf(2)]}]}, 400], [{add: [{list: old, videos: []}]}, 400], [{add: [{list: old, videos: ['a']}]}, 400]]) assert.equal((await sort(body)).code, code, JSON.stringify(body));
+  const done = await sort({add: [{list: old, videos: [idOf(2), idOf(1), '999']}, {name: '小故说', videos: [idOf(3), idOf(4)]}, {name: '小 故說', videos: [idOf(5)]}]});
+  assert.deepEqual([done.code, done.added, done.to[1] === done.to[2]], [200, 4, true], '本來就在裡面的、不存在的不算；同名的是同一個分類');
+  let state = await look();
+  assert.deepEqual([state.videos, state.lists.map(({name, total, own, enabled}) => [name, total, own, enabled])], [[], [['健康說', 2, false, true], ['小故說', 3, true, true]]]);
+  assert.deepEqual(state.sorted.map(({id: video, filed}) => [video, filed]), [5, 4, 3, 2].map(number => [idOf(number), false]));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await w.tick(); await w.tick();
+  state = await look();
+  assert.deepEqual([where(2), where(3), state.sorted.every(({filed}) => filed)], [Array(3).fill('健康說'), Array(3).fill('小故說'), true]);
+  assert.match(JSON.stringify(inside(3)), /小故說/);
+  assert.ok(!w.drive.files.some(({shortcutDetails}) => shortcutDetails));
+  // 已經上傳的不重傳，只補播放清單。
+  assert.deepEqual([w.uploads.youtube.length, w.items.length, w.playlists.map(({title}) => title)], [5, 5, ['微信安利君｜紐崔萊', '微信安利君-健康說', '微信安利君-小故說']]);
+
+  // 重讀微信的清單：自己分的還在，也不會拿自己的分類去付費查詢。
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.listedAt', 1) RETURNING 1");
+  assert.equal(w.calls.length, calls);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick();
+  assert.deepEqual([(await look()).lists.map(({name, total}) => [name, total]), w.calls.slice(calls).filter(call => call === 'fetch_collection_videos').length], [[['健康說', 2], ['小故說', 3]], 0]);
+
+  // 移出來：檔案搬回「未分類」。微信分的不能動；同一支放在兩個分類時，留在另一個。
+  await sort({add: [{list: old, videos: [idOf(3)]}]});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await w.tick();
+  assert.equal(w.drive.files.filter(({shortcutDetails, trashed}) => shortcutDetails && !trashed).length, 3, '第二個分類放捷徑');
+  const mine = state.lists[1].id, back = await sort({remove: [{list: old, videos: [idOf(1), idOf(2)]}, {list: mine, videos: [idOf(3)]}]});
+  assert.deepEqual([back.code, back.removed], [200, 2]);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await w.tick(); await w.tick();
+  state = await look();
+  assert.deepEqual([where(1), where(2), where(3), where(4)], [Array(3).fill('健康說'), Array(3).fill('未分類/2026-08'), Array(3).fill('健康說'), Array(3).fill('小故說')]);
+  assert.equal(w.drive.files.filter(({shortcutDetails, trashed}) => shortcutDetails && !trashed).length, 0);
+  assert.deepEqual([state.videos.map(({id: video}) => video), (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_sorted WHERE gone = 1'))[0].n], [[idOf(2)], 0]);
+  assert.equal(w.drive.videos().length, 5, '沒有重新上傳');
+});
+
+test('a new category that ends up empty disappears, and it is only sent when videos without a category are', async () => {
+  w.collection('健康说');
+  for (let number = 1; number <= 3; number++) w.add(number, number === 1 ? ['健康说'] : []);
+  const id = await add({loose: false}), sort = body => w.api('POST', `/api/sync/${id}/sort`, body), lists = async () => (await w.api('GET', `/api/sync/${id}/sort`)).lists.map(({name, total, enabled}) => [name, total, enabled]);
+  const [mine] = (await sort({add: [{name: '我的', videos: [idOf(2), idOf(3)]}]})).to;
+  assert.deepEqual([await lists(), (await read()).count.total], [[['健康說', 1, true], ['我的', 2, false]], 1], '原本不傳的，分類以後也不會自己開始傳');
+  await sort({remove: [{list: mine, videos: [idOf(2)]}]});
+  assert.equal((await lists()).length, 2);
+  await sort({remove: [{list: mine, videos: [idOf(3)]}]});
+  assert.deepEqual(await lists(), [['健康說', 1, true]]);
+  assert.equal((await sort({add: [{name: '我的', videos: [idOf(3)]}]})).to[0], mine, '同名的用回同一個編號，硬碟才不會多一個資料夾');
+  await w.api('POST', `/api/sync/${id}`, {settings: {lists: false}});
+  assert.equal((await sort({add: [{list: mine, videos: [idOf(2)]}]})).code, 409);
 });
 
 test('the same file is saved and uploaded once, and the first copy is shown', async () => {

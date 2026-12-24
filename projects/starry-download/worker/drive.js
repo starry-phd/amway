@@ -125,13 +125,20 @@ export async function pairCovers(env, videos, late, lanes = 3) {
   return !queue.length;
 }
 
+/** 合集的資料夾，或「未分類」裡面的月份。 */
+const placeOf = async (env, top, {title, listId, inside}) => inside
+  ? folder(env, title, await folder(env, inside, top, `${top}/${inside}`), `${top}/${inside}/${title}`) : folder(env, title, top, listId && `${top}/${listId}`);
+const shortcutsOf = async (env, id, target) => {
+  const shortcut = (await sha256(`${target}/${id}`)).slice(0, 40);
+  return {shortcut, ...await call(env, '', {q: marked('shortcut', shortcut), pageSize: 1, fields: 'files(id)'})};
+};
+
 /**
  * 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑（move 是 true 時一律搬）。
  * 同步的合集用 listId 認，不怕對方改名或兩個帳號有同名的合集。inside 是中間還有一層資料夾。
  */
-export async function fileInDrive(env, id, {title, listId, inside, move}, home) {
-  const top = await topOf(env, home);
-  const target = inside ? await folder(env, title, await folder(env, inside, top, `${top}/${inside}`), `${top}/${inside}/${title}`) : await folder(env, title, top, listId && `${top}/${listId}`);
+export async function fileInDrive(env, id, {move, ...place}, home) {
+  const top = await topOf(env, home), target = await placeOf(env, top, place);
   const {name, parents = []} = await call(env, `/${id}`, {fields: 'name,parents'});
   if (parents.includes(target)) return;
   if (move || parents.includes(top)) {
@@ -139,8 +146,22 @@ export async function fileInDrive(env, id, {title, listId, inside, move}, home) 
     return;
   }
   // 不能用 shortcutDetails.targetId 查，正式環境的 Google 會拒絕，所以和影片、資料夾一樣用記號認。
-  const shortcut = (await sha256(`${target}/${id}`)).slice(0, 40), {files} = await call(env, '', {q: marked('shortcut', shortcut), pageSize: 1, fields: 'files(id)'});
+  const {shortcut, files} = await shortcutsOf(env, id, target);
   if (!files.length) await call(env, '', {method: 'POST', fields: 'id', body: {name, mimeType: SHORTCUT, parents: [target], shortcutDetails: {targetId: id}, appProperties: {shortcut}}});
+}
+
+/** 從合集（gone 是合集編號）的資料夾拿出來：裡面放的是捷徑就丟掉捷徑，是檔案本身就搬到 stay（還在的合集，或「未分類」）。 */
+export async function takeOutOfDrive(env, id, gone, stay, home) {
+  const top = await topOf(env, home), {parents = []} = await call(env, `/${id}`, {fields: 'parents'});
+  const dropShortcut = async target => { for (const file of (await shortcutsOf(env, id, target)).files) await call(env, `/${file.id}`, {method: 'PATCH', fields: 'id', body: {trashed: true}}); };
+  for (const listId of gone) {
+    const {id: from} = await lookUp(env, `${top}/${listId}`);
+    if (!from) continue; // 擁有者把整個資料夾刪掉了
+    if (!parents.includes(from)) { await dropShortcut(from); continue; }
+    const target = await placeOf(env, top, stay);
+    await dropShortcut(target);
+    await call(env, `/${id}`, {method: 'PATCH', addParents: target, removeParents: parents.join(), fields: 'id', body: {}});
+  }
 }
 
 /** 分段上傳；中斷時問 Google 收到哪裡，再從那裡接著傳。有 id 時換掉那個檔案的內容。 */

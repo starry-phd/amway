@@ -2,7 +2,7 @@
 import {DatabaseSync} from 'node:sqlite';
 
 /** 影片多的表。D1 照讀到的列數收費，所以每一支影片都不可以再把整個帳號的資料讀一遍。 */
-const BIG = 'members|videos|files|links|raw|marks|repeats|shares';
+const BIG = 'members|videos|files|links|raw|marks|repeats|shares|sorted';
 
 /** 查詢計畫裡重複執行的部分（子查詢，或 JOIN 的內層）如果會讀整個帳號，就說出是哪一段。 */
 export function wasteful(db, sql) {
