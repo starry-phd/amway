@@ -7,9 +7,14 @@ import type { SkinInfo } from './types';
  */
 export const SKINS: readonly SkinInfo[] = [
   {
-    id: 'cosmos', name: '3D 星際', tag: '全新', slogan: '飛進銀河裡聽演講。立體翻牌、會轉的獎章，有音效和震動。',
+    id: 'cosmos', name: '3D 星際', slogan: '飛進銀河裡聽演講。立體翻牌、會轉的獎章，有音效和震動。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./cosmos/Preview')), load: () => import('./cosmos/index')
+  },
+  {
+    id: 'ink', name: '水墨丹青', tag: '全新', slogan: '走進一幅活的水墨畫。手指一劃就暈開墨，畫龍點睛召喚繁星，有古琴聲。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./ink/Preview')), load: () => import('./ink/index')
   },
   {
     id: 'flat', name: '平面經典', slogan: '原本的樣子。乾淨、安靜，舊手機也很順。',

@@ -1,7 +1,7 @@
 import { lively } from './prefs';
 
 /** 從某個點噴出立體的小東西：會翻轉、有遠近、會往下掉。畫在最上層，視窗開著也看得到，噴完就把畫布收掉。 */
-export type BurstKind = 'heart' | 'star' | 'coin' | 'spark' | 'gem';
+export type BurstKind = 'heart' | 'star' | 'coin' | 'spark' | 'gem' | 'petal' | 'blot';
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; spin: number; turn: number; roll: number; size: number; color: string; kind: BurstKind; life: number; age: number };
 
 const PATHS: Record<BurstKind, Path2D> = {
@@ -9,8 +9,12 @@ const PATHS: Record<BurstKind, Path2D> = {
   star: new Path2D('M0-8 2-2 8 0 2 2 0 8-2 2-8 0-2-2Z'),
   spark: new Path2D('M0-9 1-1 9 0 1 1 0 9-1 1-9 0-1-1Z'),
   coin: new Path2D('M-7 0A7 7 0 1 0 7 0 7 7 0 1 0-7 0Z'),
+  petal: new Path2D('M0 8C-9 3-7-8 0-5 7-8 9 3 0 8Z'),
+  blot: new Path2D('M-6-2C-7-7 0-8 3-6 8-6 8 0 6 3 5 8-1 8-3 6-8 6-7 1-6-2Z'),
   gem: new Path2D('M-7-3-4-7H4L7-3 0 8Z')
 };
+/** 紙和墨沒有反光。 */
+const FLAT = new Set<BurstKind>(['petal', 'blot']);
 let canvas: HTMLCanvasElement | null = null;
 let bits: Bit[] = [];
 let frame = 0, last = 0;
@@ -21,7 +25,7 @@ export function burst({ x, y, kind, count = 18, colors, power = 1, up = .4 }: { 
     const angle = Math.random() * Math.PI * 2, tilt = Math.random() * Math.PI, speed = (180 + Math.random() * 420) * power;
     bits.push({
       x, y, z: 0, vx: Math.cos(angle) * Math.sin(tilt) * speed, vy: Math.sin(angle) * Math.sin(tilt) * speed - speed * up, vz: Math.cos(tilt) * speed,
-      spin: (Math.random() - .5) * 14, turn: Math.random() * 6, roll: Math.random() * 6, size: .7 + Math.random() * .9, color: colors[i % colors.length], kind: Math.random() < .3 ? 'spark' : kind, life: .7 + Math.random() * .7, age: 0
+      spin: (Math.random() - .5) * 14, turn: Math.random() * 6, roll: Math.random() * 6, size: .7 + Math.random() * .9, color: colors[i % colors.length], kind: !FLAT.has(kind) && Math.random() < .3 ? 'spark' : kind, life: .7 + Math.random() * .7, age: 0
     });
   }
   if (!canvas) {
@@ -56,8 +60,7 @@ function draw(now: number) {
     pen.scale(Math.cos(bit.turn) * bit.size * near, bit.size * near); // 左右壓扁就像在空中翻轉
     pen.fillStyle = bit.color;
     pen.fill(PATHS[bit.kind]);
-    pen.globalAlpha *= .55 * Math.abs(Math.cos(bit.turn));
-    pen.fillStyle = '#fff'; pen.scale(.45, .45); pen.translate(-3, -4); pen.fill(PATHS[bit.kind]);
+    if (!FLAT.has(bit.kind)) { pen.globalAlpha *= .55 * Math.abs(Math.cos(bit.turn)); pen.fillStyle = '#fff'; pen.scale(.45, .45); pen.translate(-3, -4); pen.fill(PATHS[bit.kind]); }
     pen.restore();
   }
   if (bits.length) frame = requestAnimationFrame(draw);

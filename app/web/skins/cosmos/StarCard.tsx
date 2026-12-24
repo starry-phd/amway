@@ -9,7 +9,7 @@ import { TrackMenu } from '../../features/shared/TrackMenu';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import type { SkinParts } from '../types';
-import { gemStyle } from './gems';
+import { gemStyle } from '../kit/gems';
 
 /** 星卡：每一場錄音都是一張有厚度的收藏卡，邊框是講師獎銜的寶石色，傾斜時會反光。 */
 export function StarCard({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {

@@ -62,28 +62,56 @@ test('零件：有做的用自己的，沒做的用平面版', () => {
   assert.equal(html(), '<i>平面</i>');
 });
 
-test('換成別款後，3D 的樣式不會留下影響', () => {
+test('換成別款後，原本那款的樣式不會留下影響', () => {
   const files = readdirSync(WEB, { recursive: true }).map(String).filter(name => name.endsWith('.css'));
   const names = files.flatMap(file => [...read(file).matchAll(/@keyframes ([\w-]+)/g)].map(match => match[1]));
   assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), [], '兩個動畫同名會互相蓋掉');
-  // 每一條規則不是寫在 [data-skin=cosmos] 底下，就是只有 3D 款自己的類別
-  const own = /^(?:html\[data-(?:skin=cosmos|lite)\]|\.(?:cosmos|star|ring|orb|orbit|medal|podium|cell|crown-art|tilting)\b)/;
-  const css = read('skins/cosmos/cosmos.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  let depth = 0, text = '';
-  const selectors: string[] = [], stack: string[] = [];
-  for (const letter of css) {
-    if (letter === '{') { const head = text.trim(); if (!stack.some(item => !item.startsWith('@media') && !item.startsWith('@supports') && !item.startsWith('@layer'))) selectors.push(head); stack.push(head); depth += 1; text = ''; }
-    else if (letter === '}') { stack.pop(); depth -= 1; text = ''; }
-    else if (letter === ';') text = '';
-    else text += letter;
+  // 每一條規則不是寫在自己的 [data-skin] 底下，就是只有自己那一款的類別
+  const own: Record<string, RegExp> = {
+    cosmos: /^(?:html\[data-(?:skin=cosmos|lite)\]|\.(?:cosmos|star|ring|orb|orbit|medal|podium|cell|crown-art|tilting)\b)/,
+    ink: /^(?:html\[data-skin=ink\]|(?:html\[data-lite\] |\[data-open\] )?\.(?:ink|ip)-?)/
+  };
+  for (const [file, id] of [['cosmos/cosmos.css', 'cosmos'], ...files.filter(name => name.startsWith('skins/ink/') && !name.includes('/fonts/')).map(name => [name.slice(6), 'ink'])]) {
+    const css = read(`skins/${file}`).replace(/\/\*[\s\S]*?\*\//g, '');
+    let depth = 0, text = '';
+    const selectors: string[] = [], stack: string[] = [];
+    for (const letter of css) {
+      if (letter === '{') { const head = text.trim(); if (!stack.some(item => !/^@(media|supports|layer|container)/.test(item))) selectors.push(head); stack.push(head); depth += 1; text = ''; }
+      else if (letter === '}') { stack.pop(); depth -= 1; text = ''; }
+      else if (letter === ';') text = '';
+      else text += letter;
+    }
+    assert.equal(depth, 0, file);
+    assert.deepEqual(selectors.filter(head => !head.startsWith('@') && !head.split(/,(?![^(]*\))/).every(one => own[id].test(one.trim()))), [], file);
   }
-  assert.equal(depth, 0);
-  const loose = selectors.filter(head => !head.startsWith('@') && !head.split(/,(?![^(]*\))/).every(one => own.test(one.trim())));
-  assert.deepEqual(loose, []);
+});
+
+test('水墨款的字型：有授權檔，大小在合理範圍，登記的檔案都在', () => {
+  const folder = new URL('skins/ink/fonts/', WEB), files = readdirSync(folder), css = read('skins/ink/fonts/fonts.css');
+  assert.ok(files.includes('OFL.txt'));
+  const listed = [...css.matchAll(/url\(["']?\.\/([^"')]+)/g)].map(match => match[1]);
+  assert.deepEqual([...new Set(listed)].sort(), files.filter(name => name.endsWith('.woff2')).sort());
+  assert.doesNotMatch(css, /https?:/, '字型不能連到外面');
+});
+
+test('水墨款：龍盤著的時候骨架完整，接起來沒有斷開', async () => {
+  const { coiled, GAP, JOINTS } = await import('../app/web/skins/ink/summon/dragon');
+  for (const size of [20, 60]) {
+    const joints = coiled(200, 300, size);
+    assert.equal(joints.length, JOINTS);
+    for (let i = 1; i < joints.length; i += 1) { const far = Math.hypot(joints[i].x - joints[i - 1].x, joints[i].y - joints[i - 1].y); assert.ok(far > size * GAP * .7 && far < size * GAP * 1.4, `${size} 第 ${i} 節：${far}`); }
+  }
+});
+
+test('每一區都認得出來，背景和換頁才會跟著換', async () => {
+  const { areaOf } = await import('../app/web/skins/kit/areas');
+  const areas = ['/', '/rankings', '/track/abc', '/speakers', '/me', '/settings'].map(areaOf);
+  assert.equal(areas[0], 'home');
+  assert.ok(areas.every(Boolean) && new Set(areas).size >= 5, areas.join());
 });
 
 test('每個獎銜都有寶石色', async () => {
-  const { gemOf } = await import('../app/web/skins/cosmos/gems');
+  const { gemOf } = await import('../app/web/skins/kit/gems');
   for (const rank of SPEAKER_RANKS.filter(name => name !== '無')) assert.notEqual(gemOf(rank).name, '星辰', rank);
   assert.equal(gemOf('創辦人執行專才鑽石').name, '執行專才鑽石');
   assert.equal(gemOf('').name, '星辰');

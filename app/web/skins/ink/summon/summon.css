@@ -1,0 +1,91 @@
+/* 畫龍點睛。 */
+.ink-summon { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--ink); background: var(--page); }
+.ink-summon[open] { animation: ink-unroll .55s cubic-bezier(.3, .75, .2, 1) both; }
+.ink-summon-stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ink-summon-room { container-type: size; position: absolute; inset: 0; pointer-events: none; }
+.ink-summon-room :is(button, a, label, .ink-summon-ask > *) { pointer-events: auto; }
+.ink-summon-close { position: absolute; right: .8rem; top: calc(env(safe-area-inset-top) + .8rem); z-index: 9; isolation: isolate; display: grid; place-items: center; width: 3.1rem; height: 3.1rem; color: var(--ink); }
+.ink-summon-close::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--pen) 16%, var(--paper)); mask: var(--blot) center / 100% 100% no-repeat; }
+
+/* 問要不要用電池：共用的那一段是給深色背景寫的，這裡換成墨色 */
+.ink-summon-ask { position: absolute; inset: 0; overflow-y: auto; pointer-events: auto; --sky: max(24dvh, 100dvh - 27.5rem); background: linear-gradient(transparent calc(var(--sky) - 5dvh), color-mix(in oklab, var(--page) 92%, transparent) calc(var(--sky) + 9dvh)); animation: ink-surface .6s .5s both; }
+.ink-summon-ask :is(p, h1, label) { color: var(--ink) !important; }
+.ink-summon-ask h1 { font-size: 2.3rem; }
+.ink-summon-ask div > div { border-radius: 3px; border-color: color-mix(in oklab, var(--pen) 34%, transparent); background: color-mix(in oklab, var(--paper) 86%, transparent); }
+.ink-summon-ask b { color: var(--brand-ink) !important; }
+.ink-summon-ask [role=alert] { color: #7a1410 !important; }
+.ink-summon-ask .gap-5 { gap: .8rem; }
+
+.ink-summon-hint { position: absolute; inset: auto 0 calc(env(safe-area-inset-bottom) + 6.5dvh); display: grid; gap: .1rem; justify-items: center; text-align: center; font: 1.6rem/1.5 var(--mao); text-shadow: 0 0 12px var(--page), 0 0 5px var(--page), 0 0 2px var(--page); animation: ink-surface .6s .15s both; }
+.ink-summon-hint::before { content: ""; position: absolute; inset: -2.2rem 0 -2rem; z-index: -1; background: radial-gradient(closest-side, color-mix(in oklab, var(--page) 86%, transparent), transparent); }
+.ink-summon-hint small { font: 1.1rem/1.6 var(--kai); }
+.ink-summon-hint-big { font-size: 2.6rem; letter-spacing: .14em; }
+.ink-summon-hint-big small { letter-spacing: 0; }
+
+.ink-eye-target { position: absolute; left: var(--x, 50%); top: var(--y, 40%); display: grid; place-items: center; width: max(6.6rem, calc(var(--eye, 20px) * 4)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline-offset: -4px; animation: ink-surface .5s 1.6s both; }
+.ink-eye-target i { position: absolute; width: calc(var(--eye, 20px) * 1.9); aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--brand); animation: ink-call 1.7s ease-out infinite; }
+.ink-eye-target i:nth-child(2) { animation-delay: .85s; }
+@keyframes ink-call { from { transform: scale(.8); opacity: .95 } to { transform: scale(2.5); opacity: 0 } }
+
+/* 五卷畫從天上垂下來 */
+.ink-rolls { position: absolute; inset: 0 0 auto; display: flex; justify-content: center; gap: clamp(.5rem, 3vw, 1.6rem); height: 74dvh; perspective: 900px; }
+.ink-roll { position: relative; width: clamp(3.3rem, 15.5vw, 5.6rem); height: 100%; transform-origin: 50% 0; animation: ink-roll-drop .85s calc(.1s + var(--i) * .13s) cubic-bezier(.3, 1.5, .45, 1) backwards, ink-roll-sway 3.4s calc(1s + var(--i) * -.6s) ease-in-out infinite alternate; }
+.ink-roll::before { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: calc(22dvh + (2 - max(var(--i) - 2, 2 - var(--i))) * 3.4dvh); margin-left: -1px; background: color-mix(in oklab, var(--brand) 70%, #1b1713); }
+.ink-roll-body { position: absolute; left: 0; right: 0; top: calc(22dvh + (2 - max(var(--i) - 2, 2 - var(--i))) * 3.4dvh); height: 38dvh; display: grid; place-items: center; border-radius: 4px; background: linear-gradient(#d9b25f 0 9px, #4a2e18 9px 24px, transparent 24px calc(100% - 24px), #4a2e18 0 calc(100% - 9px), #d9b25f 0), linear-gradient(90deg, rgb(40 24 6 / .6), transparent 26%, rgb(255 255 255 / .55) 42%, transparent 64%, rgb(40 24 6 / .62)), linear-gradient(transparent 46%, var(--brand) 46% 54%, transparent 54%), #efe2c2; box-shadow: 0 18px 24px -8px rgb(30 18 0 / .55); transition: scale .25s cubic-bezier(.2, 1.6, .4, 1), filter .25s; }
+.ink-roll-body b { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 16dvh; font: 1.9rem/1 var(--mao); color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; rotate: -3deg; }
+.ink-roll:is(:hover, :focus-visible) .ink-roll-body { scale: 1.08; filter: drop-shadow(0 0 12px #e3b64c); }
+@keyframes ink-roll-drop { from { transform: translateY(-80dvh) } }
+@keyframes ink-roll-sway { from { rotate: -1.6deg } to { rotate: 1.6deg } }
+.ink-roll-gone { transition: transform .6s calc(var(--i) * .05s) cubic-bezier(.6, 0, .8, .4); transform: translateY(-90dvh); }
+.ink-roll-chosen { z-index: 2; transition: transform .7s cubic-bezier(.3, .8, .3, 1); transform: translate(calc((2 - var(--i)) * (100% + clamp(.5rem, 3vw, 1.6rem))), -3dvh) scale(1.16); }
+.ink-roll-chosen .ink-roll-body { animation: ink-roll-shiver .11s linear 8 alternate, ink-roll-shine 1.1s ease-in both; }
+[data-open] .ink-roll-chosen { opacity: 0; transition: opacity .16s; }
+@keyframes ink-roll-shiver { from { translate: -2px 0 } to { translate: 2px 0 } }
+@keyframes ink-roll-shine { to { filter: brightness(1.2) drop-shadow(0 0 26px #ffd977) } }
+
+/* 打開的掛軸 */
+.ink-oracle { --w: clamp(8.5rem, min(80vw, 37dvh, 100dvh - 28.5rem), 25rem); container-type: inline-size; position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + max(4.5dvh, 4.2rem)); width: var(--w); translate: -50% 0; opacity: 0; }
+[data-open] .ink-oracle { opacity: 1; }
+.ink-oracle-rod { position: relative; z-index: 2; display: block; height: 15px; margin-inline: -13px; border-radius: 3px; background: linear-gradient(90deg, #d9b25f 0 11px, transparent 11px calc(100% - 11px), #d9b25f 0), linear-gradient(#a87548, #6b4527 45%, #351f0e); box-shadow: 0 7px 12px -3px rgb(30 18 0 / .6); }
+.ink-oracle-paper { position: relative; display: grid; gap: .3rem; padding: 1.1rem 1rem .8rem; background: linear-gradient(var(--silk) 0 10px, color-mix(in oklab, var(--pen) 60%, transparent) 10px 11.5px, transparent 11.5px calc(100% - 11.5px), color-mix(in oklab, var(--pen) 60%, transparent) 0 calc(100% - 10px), var(--silk) 0), linear-gradient(90deg, var(--silk) 0 6px, transparent 6px calc(100% - 6px), var(--silk) 0), var(--paper); box-shadow: 0 26px 50px -18px rgb(30 18 0 / .7), 0 0 60px color-mix(in oklab, var(--gem) 60%, transparent); }
+[data-open] .ink-oracle-paper { animation: ink-oracle-open 1.05s cubic-bezier(.35, .1, .25, 1) both; }
+[data-open] .ink-oracle-weight { animation: ink-oracle-rod 1.05s cubic-bezier(.35, .1, .25, 1) both; }
+@keyframes ink-oracle-open { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0 -70px -70px -70px) } }
+@keyframes ink-oracle-rod { from { transform: translateY(calc(var(--w) * -1.3)) } }
+.ink-oracle-photo { position: relative; display: block; width: 100%; aspect-ratio: 1; mask: var(--torn) center / 100% 100% no-repeat; background: color-mix(in oklab, var(--pen) 12%, var(--paper)); }
+.ink-oracle-photo > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ink-oracle-ink { filter: grayscale(1) contrast(1.55) brightness(1.08); }
+[data-open] .ink-oracle-ink { mask: var(--bleed) 100% 0 / 1800% 100% no-repeat; animation: ink-spread .8s .45s steps(17) both; }
+[data-open] .ink-oracle-color { mask: var(--bleed) 100% 0 / 1800% 100% no-repeat; animation: ink-spread 1.2s 1.35s steps(17) both; }
+.ink-oracle-name { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 .6rem; padding-inline: 2.9rem; min-height: 3.1rem; align-content: center; text-align: center; }
+.ink-oracle-name b { font: 1.55rem/1.3 var(--mao); }
+.ink-oracle-name small { font-size: 1rem; color: var(--brand-ink); }
+.ink-oracle-seal { position: absolute; left: 1rem; bottom: 1.05rem; display: grid; place-items: center; width: 2.8rem; height: 2.8rem; color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font: 1.08rem/1.04 var(--mao); white-space: pre; writing-mode: vertical-rl; opacity: 0; }
+[data-open] .ink-oracle-seal { animation: ink-stamp-on .3s 1.3s cubic-bezier(.5, 0, .9, .5) both; }
+.ink-oracle-medal { position: absolute !important; right: .8rem; bottom: .95rem; opacity: 0; }
+[data-open] .ink-oracle-medal { animation: ink-stamp-on .3s 1.55s cubic-bezier(.5, 0, .9, .5) both; }
+
+/* 小螢幕的掛軸很窄：名字用小一點的字，放不下的印章和獎章就不放，才不會蓋到臉 */
+@container (max-width: 15rem) {
+  .ink-oracle-paper { padding-inline: .7rem; }
+  .ink-oracle-name { padding-inline: 0; min-height: 0; }
+  .ink-oracle-name b { font-size: 1.12rem; }
+  .ink-oracle-seal { display: none; }
+  .ink-oracle-medal { display: none; }
+}
+
+.ink-answer { position: absolute; inset: auto 0 0; display: grid; justify-items: center; gap: .3rem; max-width: 27rem; margin-inline: auto; padding: 3.4rem 1.5rem calc(env(safe-area-inset-bottom) + 1.4rem); text-align: center; pointer-events: auto; animation: ink-surface .6s .5s both; }
+.ink-answer::before { content: ""; position: absolute; inset: 0 -50vw; z-index: -1; background: linear-gradient(transparent, var(--page) 4.4rem); }
+.ink-answer h1 { font-size: 1.65rem; line-height: 1.35; }
+@media (max-height: 700px) { .ink-summon-hint-big { font-size: 2rem; } .ink-answer h1 { font-size: 1.35rem; } }
+/* 又矮又放大字：先讓人看得到臉和按鈕 */
+@container (max-height: 34rem) {
+  .ink-oracle { --w: 8.4rem; top: .7rem; }
+  .ink-oracle-paper { padding: .8rem .6rem .4rem; }
+  .ink-oracle-name { display: none; }
+  .ink-answer { gap: .1rem; padding: 1.4rem 1rem .8rem; font-size: .84rem; }
+  .ink-answer::before { background: linear-gradient(transparent, var(--page) 1.6rem); }
+  .ink-answer h1 { font-size: 1.2rem; -webkit-line-clamp: 1; }
+  .ink-answer .ui-btn { min-height: 2.5rem; padding-block: .3rem; font-size: .9rem; }
+  .ink-summon-hint { bottom: 2.2rem; }
+}

@@ -40,11 +40,13 @@ function Skins({ current }: { current: string }) {
       <div role="radiogroup" aria-label="介面" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         {SKINS.map(item => (
           <button key={item.id} type="button" role="radio" aria-checked={item.id === current} onClick={() => void choose(item.id)}
-            className={cx('grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition active:scale-[.98]', item.id === current ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
+            className={cx('skin-option grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition active:scale-[.98]', item.id === current ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
             <SkinPreview info={item} />
+            <span className="grid content-center gap-2">
             <b className="flex items-center justify-center gap-1.5 text-lg">{item.id === current && <Check className="size-5 text-brand-ink" strokeWidth={3} aria-hidden />}{item.name}</b>
             <span className="text-pretty px-1 text-sm leading-snug text-muted">{item.slogan}</span>
             <span className="font-semibold text-brand-ink">{item.id === current ? '使用中' : loading === item.id ? '下載中…' : '換成這款'}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -61,11 +63,11 @@ function Effects({ options }: { options: NonNullable<SkinInfo['options']> }) {
         {options.sound && <div className="grid gap-2">
           <Switch label="音效" hint="播放錄音時會自動變小聲" checked={sound} onChange={on => { setPref('sound', on); if (on) cue('ok'); }} />
           {sound && <label className="flex min-h-11 items-center gap-3"><Volume1 className="size-6 text-muted" aria-hidden /><span className="sr-only">音效大小</span>
-            <input type="range" min={.1} max={1} step={.1} value={volume} onChange={event => { setPref('volume', Number(event.target.value)); cue('tick', { level: Number(event.target.value) }); }} className="h-11 min-w-0 flex-1 accent-brand" /><Volume2 className="size-6 text-muted" aria-hidden /></label>}
+            <input type="range" min={.1} max={1} step={.1} value={volume} style={{ '--at': `${(volume - .1) / .9 * 100}%` } as React.CSSProperties} onChange={event => { setPref('volume', Number(event.target.value)); cue('tick', { level: Number(event.target.value) }); }} className="h-11 min-w-0 flex-1 accent-brand" /><Volume2 className="size-6 text-muted" aria-hidden /></label>}
         </div>}
         {options.haptics && canBuzz() && <Switch label="震動" hint="按按鈕、抽卡時手機會震一下。部分 iPhone 不支援" checked={haptics} onChange={on => { setPref('haptics', on); if (on) buzz([20, 40, 30]); }} />}
         {options.motion && <Switch label="省電模式" hint="減少背景動畫和粒子，手機覺得熱或卡時打開" checked={lite} onChange={on => setPref('motion', on ? 'lite' : 'full')} />}
-        {options.motion && !lite && matchMedia('(pointer: coarse)').matches && <Switch label="體感" hint="轉動手機，星空會跟著動" checked={gyro} onChange={on => void setGyro(on)} />}
+        {options.motion && !lite && matchMedia('(pointer: coarse)').matches && <Switch label="體感" hint="轉動手機，背景會跟著動" checked={gyro} onChange={on => void setGyro(on)} />}
       </div>
     </Card>
   );

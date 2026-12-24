@@ -1,7 +1,7 @@
 import { player } from '../../player/engine';
 import { Cover, cx } from '../../ui';
 import type { SkinParts } from '../types';
-import { gemStyle } from './gems';
+import { gemStyle } from '../kit/gems';
 
 /** 講師照片像一顆星球浮在中間，兩道光環真的從前面繞到後面；播放時轉得更快、更亮。 */
 export function Orbit({ track, place }: SkinParts['Artwork']) {

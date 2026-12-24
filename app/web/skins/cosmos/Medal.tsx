@@ -5,7 +5,7 @@ import { plainRank } from '../../features/speakers/speakers';
 import { cx } from '../../ui';
 import { Safe } from '../Safe';
 import type { SkinParts } from '../types';
-import { gemStyle } from './gems';
+import { gemStyle } from '../kit/gems';
 import { canRender } from './three/support';
 
 const MedalHall = lazy(() => import('./three/MedalHall'));

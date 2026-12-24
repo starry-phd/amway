@@ -1,5 +1,5 @@
-import { BarChart3, Bell, House, Menu, Sparkles, User, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { Menu } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { to } from '../../core/links';
 import { askLogin } from '../../core/login';
@@ -10,7 +10,7 @@ import { PlayerSheet } from '../../player/PlayerSheet';
 import { player } from '../../player/engine';
 import { MainMenu } from '../../shell/MainMenu';
 import { Avatar, Batteries, Button, IconButton, cx } from '../../ui';
-import { cue } from '../cue';
+import { useDockItems, useSlide, type DockItem } from '../kit/dock';
 import type { SkinParts } from '../types';
 import { arrive } from './stage';
 
@@ -52,49 +52,17 @@ export function Frame({ children, onLucky }: SkinParts['Frame']) {
 
 /** 底座。可以點，也可以按住左右滑，經過的按鈕會浮起來，放開就進去。 */
 function Dock({ onLucky }: { onLucky: () => void }) {
-  const me = useMe();
-  const dock = useRef<HTMLDivElement>(null);
-  const slide = useRef<{ x: number; moved: boolean; hot: number } | null>(null);
-  const [hot, setHot] = useState(-1);
-  const under = (x: number) => {
-    const { left, width } = dock.current!.getBoundingClientRect(), count = dock.current!.children.length;
-    return Math.max(0, Math.min(count - 1, Math.floor((x - left) / width * count)));
-  };
-  const move = (event: PointerEvent) => {
-    const state = slide.current;
-    if (!state) return;
-    if (!state.moved && Math.abs(event.clientX - state.x) < 12) return;
-    if (!state.moved) { state.moved = true; dock.current!.setPointerCapture(event.pointerId); }
-    const next = under(event.clientX);
-    if (next !== state.hot) { state.hot = next; setHot(next); cue('tick', { level: next / 5 }); }
-  };
-  const up = (event: PointerEvent) => {
-    const state = slide.current;
-    setHot(-1);
-    const box = dock.current!.getBoundingClientRect();
-    // 滑到底座外面放開就是反悔
-    if (state?.moved && event.type === 'pointerup' && event.clientY > box.top - 60) (dock.current!.children[state.hot] as HTMLElement).click();
-    setTimeout(() => { slide.current = null; });
-  };
-  const keys: { label: string; icon: LucideIcon; href?: string; run?: () => void; badge?: number }[] = [
-    { label: '首頁', icon: House, href: to.home }, { label: '排行榜', icon: BarChart3, href: to.rankings }, { label: '召喚繁星', icon: Sparkles, run: onLucky },
-    { label: '通知', icon: Bell, href: me ? to.notifications : undefined, run: () => askLogin('登入後就能收到留言回覆和獎勵通知。'), badge: me?.unread },
-    { label: '我的', icon: User, href: me ? to.me : undefined, run: () => askLogin() }
-  ];
+  const items = useDockItems(onLucky), { hot, slide } = useSlide();
   return (
     <nav aria-label="底部選單" className="cosmos-dock lg:hidden">
-      <div ref={dock} onPointerDown={event => { slide.current = { x: event.clientX, moved: false, hot: -1 }; }} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDragStart={event => event.preventDefault()}
-        onClickCapture={event => { if (event.isTrusted && slide.current?.moved) { event.preventDefault(); event.stopPropagation(); } }}>
-        {keys.map((key, i) => <DockKey key={key.label} {...key} orb={i === 2} hot={hot === i} />)}
-      </div>
+      <div {...slide}>{items.map((item, i) => <DockKey key={item.id} {...item} hot={hot === i} />)}</div>
     </nav>
   );
 }
 
-function DockKey({ href, run, icon: Icon, label, badge, orb, hot }: { href?: string; run?: () => void; icon: LucideIcon; label: string; badge?: number; orb: boolean; hot: boolean }) {
-  const [path] = useLocation();
-  const active = Boolean(href) && (href === '/' ? path === '/' || path.startsWith('/track/') : path.startsWith(href!));
-  const inside: ReactNode = (
+function DockKey({ id, href, run, icon: Icon, label, badge, active, hot }: DockItem & { hot: boolean }) {
+  const orb = id === 'lucky';
+  const inside = (
     <>
       {orb ? <span className="cosmos-orb" aria-hidden><i /><i /><Icon className="size-7" /></span> : <span className="cosmos-key"><Icon className="size-6" strokeWidth={active ? 2.6 : 2.1} aria-hidden /></span>}
       <span>{label}</span>

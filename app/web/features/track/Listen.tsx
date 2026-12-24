@@ -34,7 +34,7 @@ export function Listen({ track }: { track: TrackDetail }) {
       {status === 'error' && <p role="alert" className="text-center text-bad">{state.error}</p>}
       <div>
         <input ref={slider} type="range" aria-label="播放位置" aria-valuetext={`${clock(shown)}，全長 ${clock(duration)}`} min={0} max={Math.max(1, Math.floor(duration))} step={1} value={Math.floor(shown)}
-          onChange={event => setDrag(Number(event.target.value))} className="h-11 w-full accent-star" />
+          onChange={event => setDrag(Number(event.target.value))} style={{ '--at': `${duration ? shown / duration * 100 : 0}%` } as React.CSSProperties} className="h-11 w-full accent-star" />
         <div className="-mt-1 flex justify-between text-sm font-semibold text-muted tabular-nums"><span>{clock(shown)}</span><span>{clock(duration)}</span></div>
         <div className="-mt-4 flex items-center justify-center gap-1 text-sm font-semibold text-muted">
           <IconButton label="倒退 10 秒" icon={RotateCcw} disabled={status === 'idle'} onClick={() => skip(-10)} />

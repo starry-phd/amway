@@ -1,0 +1,295 @@
+/*
+ * 水墨丹青。只有選了這一款才會下載，全部寫在 [data-skin=ink] 底下，不會影響別款。
+ * 白天是宣紙和墨，晚上是磁青紙和泥金。筆觸、印章、邊框的形狀都是 masks.ts 當場畫的（--sweep、--dab……），顏色在這裡決定。
+ */
+html[data-skin=ink], html[data-skin=ink]:not(.dark) .track-hero.dark {
+  --page: #f4ecdb; --surface: #fcf7ea; --sunken: rgb(96 74 38 / .09); --tint: color-mix(in oklab, var(--brand) 11%, #f3e8d2); --line: #d3c5a6;
+  --ink: #1b1713; --muted: #5c5142; --brand-strong: color-mix(in oklab, var(--brand) 88%, #1b1713); --brand-ink: color-mix(in oklab, var(--brand) 80%, #1b1713); --star: #a87408; --good: #2f6b4a; --bad: #a32a1c;
+  --pen: #1b1713; --paper: #fbf5e6; --silk: #cdbb95; --gild: #a8802f; --frame: var(--frame-day); --glow: color-mix(in oklab, var(--brand) 24%, transparent); color-scheme: light;
+}
+html[data-skin=ink] {
+  --bar: calc(env(safe-area-inset-bottom) + 82px); --radius-card: 4px;
+  --radius-md: 2px; --radius-lg: 3px; --radius-xl: 3px; --radius-2xl: 4px; --radius-3xl: 5px;
+  --kai: "Ink Kai", "Kaiti TC", "BiauKai", "DFKai-SB", "PingFang TC", "Microsoft JhengHei", serif; --mao: "Ink Brush", "Ink Kai", "Kaiti TC", "BiauKai", "DFKai-SB", serif;
+}
+html[data-skin=ink].dark, html[data-skin=ink] .dark {
+  --page: #111828; --surface: #1c2740; --sunken: rgb(4 8 20 / .42); --tint: color-mix(in oklab, var(--brand) 30%, #22304d); --line: rgb(214 190 128 / .3);
+  --ink: #f4ecd6; --muted: #c2b89d; --brand-strong: color-mix(in oklab, var(--brand) 74%, #ffe9b8); --brand-ink: color-mix(in oklab, var(--brand) 30%, #f7dfa6); --star: #ecc867; --good: #8fcfa4; --bad: #ff9d8d;
+  --pen: #dcc384; --paper: #1a2439; --silk: #6d5d38; --gild: #dcbb6c; --frame: var(--frame-night); --glow: color-mix(in oklab, var(--brand) 45%, transparent); color-scheme: dark;
+}
+html[data-skin=ink][data-palette=rose] { --brand: #b5342a !important; } /* 預設色在這一款是朱砂 */
+html[data-skin=ink] body { background: none; font-family: var(--kai); }
+html[data-skin=ink] :is(h1, h2, .ink-mao) { font-family: var(--mao); font-weight: 400; letter-spacing: .02em; }
+.ink-stage { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100lvh; pointer-events: none; }
+@layer base { html[data-skin=ink] :is(.card, .ui-btn, .ui-chip, .ui-icon-btn, .play-orb) { position: relative; } }
+
+/* ── 紙、筆、印 ── */
+html[data-skin=ink] {
+  & .card { border-color: transparent; background: var(--surface); box-shadow: 0 1px 2px rgb(50 34 8 / .12), 0 16px 28px -22px rgb(50 34 8 / .6); }
+  & .card::after { content: ""; position: absolute; inset: 0; border: 11px solid transparent; border-image: var(--frame) 22 stretch; pointer-events: none; opacity: .72; }
+  & .card:hover { border-color: transparent; }
+
+  & .ui-btn { isolation: isolate; border-color: transparent; background: none; box-shadow: none; font-size: 1.06em; transition: transform .16s, filter .16s; }
+  & .ui-btn::before { content: ""; position: absolute; z-index: -1; pointer-events: none; transition: scale .22s cubic-bezier(.2, 1.6, .4, 1), background-color .2s; }
+  & .ui-btn:is(.ui-btn-primary, .ui-btn-danger, .ui-btn-soft)::before { inset: -5px -9px -5px -7px; mask: var(--sweep) center / 100% 100% no-repeat; }
+  & .ui-btn-primary::before { background: linear-gradient(100deg, var(--brand), color-mix(in oklab, var(--brand) 84%, #1b1713) 70%, var(--brand)); }
+  & .ui-btn-danger { color: #fff; }
+  & .ui-btn-danger::before { background: #8f2418; }
+  & .ui-btn-soft::before { background: color-mix(in oklab, var(--brand) 20%, var(--paper)); }
+  & .ui-btn-outline::before { inset: -2px; background: color-mix(in oklab, var(--paper) 78%, transparent); border: 11px solid transparent; border-image: var(--frame) 22 stretch; }
+  & .ui-btn:hover::before { scale: 1.02 1.05; }
+  & .ui-btn:active { transform: scale(.96); }
+  & .ui-btn:active::before { scale: 1.05 .86; transition-duration: .05s; }
+
+  & .ui-chip:not(.ui-label) { isolation: isolate; background: none; font-size: .95rem; transition: transform .16s, color .2s; }
+  & .ui-chip:not(.ui-label)::before { content: ""; position: absolute; inset: 0 -3px; z-index: -1; background: color-mix(in oklab, var(--pen) 13%, var(--paper)); mask: var(--dab) center / 100% 100% no-repeat; transition: background-color .25s, scale .25s cubic-bezier(.2, 1.7, .4, 1); }
+  & .ui-chip:not(.ui-label)[aria-pressed=true]::before { background: var(--brand); scale: 1.04 1.12; }
+  & .ui-chip:active { transform: scale(.93); }
+  & .ui-chip:not([aria-pressed=true]) { color: var(--ink); }
+  & .ui-label { border-radius: 2px; border: 1.5px solid color-mix(in oklab, var(--brand) 70%, transparent); background: color-mix(in oklab, var(--brand) 7%, transparent); color: var(--brand-ink) !important; }
+
+  & .ui-icon-btn { isolation: isolate; background: none; color: var(--ink); }
+  & .ui-icon-btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--brand) 22%, var(--paper)); mask: var(--blot) center / 100% 100% no-repeat; scale: 0; transition: scale .28s cubic-bezier(.2, 1.4, .4, 1); }
+  & .ui-icon-btn:is(:hover, :active, [aria-pressed=true])::before { scale: 1; }
+
+  & .ui-tabs { border: 0; border-radius: 0; background: none; box-shadow: 0 -1.5px 0 color-mix(in oklab, var(--pen) 34%, transparent) inset; }
+  & .ui-tabs [role=tab] { position: relative; border-radius: 0; background: none; box-shadow: none; font: 1.12rem/1.4 var(--mao); }
+  & .ui-tabs [role=tab]::after { content: ""; position: absolute; inset: auto .3rem -.1rem; height: .5rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .34s cubic-bezier(.3, .7, .2, 1); }
+  & .ui-tabs [role=tab][aria-selected=true]::after { clip-path: inset(0 -5% 0 0); }
+
+  & .ui-input { border: 1.5px solid color-mix(in oklab, var(--pen) 42%, transparent); border-radius: 3px 5px 3px 4px; background: color-mix(in oklab, var(--paper) 88%, transparent); }
+  & .ui-input option { background: var(--surface); color: var(--ink); }
+  & .ui-switch { background: none; }
+  & .ui-switch::before { content: ""; position: absolute; inset: 8px 0; background: color-mix(in oklab, var(--pen) 40%, transparent); mask: var(--rule) center / 100% 100% no-repeat; scale: 1 1.6; }
+  & .ui-switch::after { top: 0; left: 0; width: 2rem; height: 2rem; border-radius: 0; background: var(--pen); box-shadow: none; mask: var(--blot) center / 100% 100% no-repeat; transition: transform .34s cubic-bezier(.3, 1.5, .5, 1), background-color .3s; }
+  & :checked + .ui-switch::before, & :checked + .ui-switch::after { background: var(--brand); }
+
+  /* 播放進度：一條墨線畫過去，筆尖是一滴墨 */
+  & [role=slider] > span:first-child { height: 1.05rem; border-radius: 0; background: color-mix(in oklab, var(--pen) 24%, transparent); mask: var(--rule) center / 100% 100% no-repeat; }
+  & [role=slider] > span:first-child > span { border-radius: 0; background: var(--brand); }
+  & [role=slider] > span:nth-child(2) { width: 1.9rem; height: 1.9rem; border: 0; border-radius: 0; background: var(--brand); box-shadow: none; mask: var(--blot) center / 100% 100% no-repeat; }
+
+  /* 視窗：手卷從中間往兩邊打開，左右各一根木軸 */
+  & .ui-sheet { --radius: 0; border-radius: 0; background: radial-gradient(140% 9rem at 50% 0, color-mix(in oklab, var(--silk) 34%, transparent), transparent), var(--paper); box-shadow: 0 24px 70px -14px rgb(20 12 0 / .6); animation: ink-unroll .46s cubic-bezier(.3, .75, .2, 1) both; }
+  & .ui-sheet::before, & .ui-sheet::after { content: ""; position: absolute; inset-block: 0; z-index: 5; width: 9px; background: linear-gradient(#c9a35a 0 12px, transparent 12px calc(100% - 12px), #c9a35a 0), linear-gradient(90deg, #3a2414, #8b5e37 45%, #5a3a20 70%, #2c1a0d); pointer-events: none; animation: ink-rod-left .46s cubic-bezier(.3, .75, .2, 1) both; }
+  & .ui-sheet::before { left: 0; }
+  & .ui-sheet::after { right: 0; animation-name: ink-rod-right; }
+  & .ui-sheet > header { border-color: color-mix(in oklab, var(--pen) 26%, transparent); }
+  & .ui-sheet > header > h2 { font-size: 1.4rem; }
+  & dialog::backdrop { background: rgb(28 22 14 / .5); }
+  &.dark dialog::backdrop { background: rgb(4 7 16 / .68); }
+
+  & .ui-toast { border-radius: 2px; padding-left: 1.5rem; color: #1b1713; background: linear-gradient(90deg, var(--brand) 0 9px, #cdbb95 9px 13px, transparent 13px), #fbf4e2; box-shadow: 0 0 0 1px rgb(60 40 10 / .2), 0 18px 36px -12px rgb(30 18 0 / .6); animation: ink-slip .42s cubic-bezier(.2, 1, .3, 1) both; }
+  & .ui-toast > svg { color: var(--brand); }
+  & .ui-toast > span:last-child { background: var(--brand); opacity: .5; }
+
+  & .mini-player { border: 0; border-radius: 3px; background: var(--paper); box-shadow: 0 0 0 1px color-mix(in oklab, var(--pen) 24%, transparent), 0 14px 30px -12px rgb(30 18 0 / .55); }
+  & .mini-player > span:first-child { height: .55rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; }
+  & .play-orb { isolation: isolate; background: none; }
+  & .play-orb::before { content: ""; position: absolute; inset: -4px; z-index: -1; background: var(--brand); mask: var(--blot) center / 100% 100% no-repeat; transition: scale .2s cubic-bezier(.2, 1.7, .4, 1); }
+  & .play-orb:active::before { scale: 1.16; }
+  & .playing-bars i { border-radius: 0; }
+}
+@keyframes ink-unroll { from { clip-path: inset(-30px 50%) } to { clip-path: inset(-30px -30px) } }
+@keyframes ink-rod-left { from { left: calc(50% - 9px) } }
+@keyframes ink-rod-right { from { right: calc(50% - 9px) } }
+@keyframes ink-slip { from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateY(10px) } to { clip-path: inset(-30px) } }
+
+/* ── 頁面標題：一筆寫下來 ── */
+html[data-skin=ink] #main > :first-child:not(.sr-only) :is(h1) { font-size: 2.1rem; }
+html[data-skin=ink] #main > :first-child:not(.sr-only) h1::after { content: ""; display: block; width: min(100%, 13rem); height: .7rem; margin-top: -.1rem; background: var(--pen); mask: var(--rule) center / 100% 100% no-repeat; animation: ink-write .7s .15s cubic-bezier(.4, .1, .2, 1) both; }
+/* 直接寫在畫上的字，背後襯一圈紙色，壓到山也看得清楚；有自己底色的地方不用 */
+html[data-skin=ink] #main { text-shadow: 0 0 2px var(--page), 0 0 5px var(--page), 0 0 9px var(--page), 0 0 14px var(--page); }
+html[data-skin=ink] #main :is(.card, .ink-hang, .ui-btn, .ui-chip, .track-hero, .ink-strip, .ink-colophon, .battery-hero, .bg-tint, .bg-brand, dialog) { text-shadow: none; }
+html[data-skin=ink] :is(button, a).rounded-full:is(.bg-tint, .bg-brand):not(.ui-btn, .ui-chip, .ui-icon-btn, .play-orb) { border-radius: 14px 22px 16px 24px / 20px 14px 24px 16px; }
+html[data-skin=ink] #main > h2, html[data-skin=ink] #main > section > h2 { font-size: 1.5rem; }
+@keyframes ink-write { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+
+/* ── 上方題款 ── */
+.ink-top { container-type: inline-size; position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .5rem) .75rem .85rem; background: linear-gradient(var(--page) 70%, color-mix(in oklab, var(--page) 70%, transparent) 84%, transparent); }
+.ink-bar { display: flex; align-items: center; gap: .3rem; height: 3.4rem; max-width: 80rem; margin-inline: auto; padding-inline: .35rem .1rem; }
+.ink-logo { display: grid; place-items: center; flex-shrink: 0; width: 2.75rem; height: 2.75rem; color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font: 1.06rem/1.03 var(--mao); writing-mode: vertical-rl; letter-spacing: 0; transform: rotate(-2deg); }
+.ink-name { white-space: nowrap; font: min(1.6rem, 6.6vw)/1.2 var(--mao); letter-spacing: .06em; }
+@container (max-width: 17.5rem) { .ink-logo { width: 2.2rem; height: 2.2rem; font-size: .84rem; } .ink-bar { gap: 0; padding-inline: 0; } .ink-gourd { padding-inline: .2rem; } }
+.ink-link { position: relative; display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; font: 1.2rem/1.2 var(--mao); white-space: nowrap; }
+.ink-link::after { content: ""; position: absolute; inset: auto .55rem .2rem; height: .5rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .32s cubic-bezier(.3, .7, .2, 1); }
+.ink-link:hover::after, .ink-link[aria-current]::after { clip-path: inset(0 -5% 0 0); }
+.ink-link[aria-current] { color: var(--brand-ink); }
+.ink-gourd { display: flex; align-items: center; min-height: 2.75rem; padding-inline: .5rem; font-size: min(1.05rem, 4.6vw); color: var(--gild); filter: saturate(1.1); }
+html[data-skin=ink]:not(.dark) .ink-gourd { color: #7d5a12; }
+
+/* ── 底部：濃墨橫掃一筆，選到的蓋上朱印 ── */
+.ink-dock { position: fixed; inset: auto .35rem calc(env(safe-area-inset-bottom) + .35rem); z-index: 30; }
+.ink-dock > div { position: relative; isolation: isolate; display: flex; max-width: 36rem; margin-inline: auto; padding-inline: 1.1rem 1.4rem; touch-action: none; user-select: none; -webkit-user-select: none; color: #f7efdc; }
+.ink-dock > div::before { content: ""; position: absolute; inset: -4px -6px -5px; z-index: -1; background: linear-gradient(94deg, #0f0c0a, #29231d 45%, #14100d 80%); mask: var(--sweep) center / 100% 100% no-repeat; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .3)); animation: ink-write .6s cubic-bezier(.4, .1, .2, 1) both; }
+html[data-skin=ink].dark .ink-dock > div { color: #1b1713; }
+html[data-skin=ink].dark .ink-dock > div::before { background: linear-gradient(94deg, #b9974c, #ead39a 40%, #c5a55c 75%, #e2c987); }
+.ink-tab { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: .05rem; min-height: 70px; white-space: nowrap; font-size: min(.82rem, 3.7vw); -webkit-touch-callout: none; transition: transform .26s cubic-bezier(.3, 1.6, .5, 1); }
+.ink-tab > span:last-of-type { opacity: .92; }
+.ink-key { position: relative; isolation: isolate; display: grid; place-items: center; width: 2.25rem; height: 2.1rem; font: 1.6rem/1 var(--mao); transition: transform .26s cubic-bezier(.3, 1.6, .5, 1); }
+.ink-key::before { content: ""; position: absolute; inset: -.12rem -.02rem; z-index: -1; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; opacity: 0; scale: 1.9; transition: none; }
+.ink-tab[aria-current] .ink-key { color: #fff6e4; transform: rotate(-3deg); }
+.ink-tab[aria-current] .ink-key::before { opacity: 1; scale: 1; transition: scale .2s cubic-bezier(.5, 0, .9, .6), opacity .12s; }
+.ink-tab:active .ink-key { transform: scale(.86); }
+.ink-hot { transform: translateY(-1rem) scale(1.28); }
+.ink-badge { position: absolute; left: 50%; top: .25rem; margin-left: .7rem; min-width: 1.3rem; padding-inline: .28rem; border-radius: 99px; text-align: center; font: 700 .76rem/1.3rem var(--kai); color: #fff; background: #c2281b; box-shadow: 0 0 0 2px #1a1512; }
+/* 中間：圓相裡的一個「召」字，墨圈一直在轉 */
+.ink-tab-eye { align-content: end; padding-bottom: .72rem; }
+.ink-eye { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; margin-top: -2.95rem; font: 2rem/1 var(--mao); color: var(--brand); }
+.ink-eye::before { content: ""; position: absolute; inset: .28rem; z-index: -1; border-radius: 50%; background: radial-gradient(circle at 40% 32%, #fffaf0, #f2e6cc); box-shadow: 0 5px 12px rgb(0 0 0 / .35); }
+.ink-eye::after { content: ""; position: absolute; inset: -.16rem; background: #14100d; mask: var(--enso) center / 100% 100% no-repeat; animation: ink-spin 16s linear infinite; }
+html[data-skin=ink].dark .ink-eye::after { background: #ecd59b; }
+html[data-skin=ink].dark .ink-eye::before { background: radial-gradient(circle at 40% 32%, #2b3a5c, #131c30); }
+html[data-skin=ink].dark .ink-eye { color: #ffd98a; }
+.ink-tab-eye:active .ink-eye { scale: .9; }
+@keyframes ink-spin { to { transform: rotate(360deg) } }
+
+/* 手指點下去的墨暈 */
+.ink-tapped { position: fixed; inset: auto; margin: -70px; padding: 0; border: 0; width: 140px; height: 140px; pointer-events: none; background: var(--pen); mask: var(--bleed) 0 0 / 1800% 100% no-repeat; opacity: 0; animation: ink-bleed .4s steps(7) both, ink-dry .62s ease-in both; }
+@keyframes ink-bleed { from { mask-position: 0 0 } to { mask-position: 41.176% 0 } }
+@keyframes ink-dry { 0%, 30% { opacity: .3 } to { opacity: 0 } }
+@keyframes ink-spread { from { mask-position: 0 0 } to { mask-position: 100% 0 } }
+
+/* ── 首頁手卷 ── */
+.ink-scroll { --roll: 0px; --part: 0; position: relative; margin: .1rem -.75rem .4rem; container-type: inline-size; user-select: none; -webkit-user-select: none; }
+.ink-strip { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: 1rem; padding: 1.35rem .9rem 1.25rem; cursor: grab; background: linear-gradient(var(--silk) 0 11px, color-mix(in oklab, var(--pen) 60%, transparent) 11px 12.5px, transparent 12.5px calc(100% - 12.5px), color-mix(in oklab, var(--pen) 60%, transparent) 0 calc(100% - 11px), var(--silk) 0), repeating-linear-gradient(45deg, color-mix(in oklab, var(--silk) 13%, transparent) 0 3px, transparent 3px 7px), var(--paper); box-shadow: 0 14px 26px -16px rgb(40 26 0 / .7); animation: ink-unfurl 1.05s .1s cubic-bezier(.35, .1, .15, 1) both; }
+.ink-strip:active { cursor: grabbing; }
+@keyframes ink-unfurl { from { clip-path: inset(-9px 50% -30px) } to { clip-path: inset(-9px 0 -30px) } }
+/* 木軸：收起來的紙愈多，軸就愈粗；木紋跟著捲動的距離走，看起來就像在滾 */
+.ink-rod { --thick: calc(15px + var(--part) * 9px); position: absolute; inset-block: -8px; left: 0; z-index: 4; width: var(--thick); border-radius: 3px; background: linear-gradient(90deg, rgb(0 0 0 / .55), transparent 28%, rgb(255 236 200 / .38) 44%, transparent 62%, rgb(0 0 0 / .6)), repeating-linear-gradient(90deg, #6b4527 0 5px, #7d5230 5px 9px, #5c3a1f 9px 13px) calc(var(--roll) * -.55) 0; box-shadow: 3px 4px 9px rgb(30 18 0 / .45); animation: ink-roll-left 1.05s .1s cubic-bezier(.35, .1, .15, 1) both; }
+.ink-rod-end { --thick: calc(24px - var(--part) * 9px); left: auto; right: 0; animation-name: ink-roll-right; }
+.ink-rod::before, .ink-rod::after { content: ""; position: absolute; left: 2px; right: 2px; height: 9px; background: linear-gradient(90deg, #6e4d12, #f0d48a 45%, #8a6420); border-radius: 3px 3px 0 0; top: -7px; }
+.ink-rod::after { top: auto; bottom: -7px; border-radius: 0 0 3px 3px; }
+@keyframes ink-roll-left { from { transform: translateX(calc(50cqw - 16px)) } }
+@keyframes ink-roll-right { from { transform: translateX(calc(-50cqw + 16px)) } }
+.ink-portrait { position: relative; flex: none; display: flex; align-items: center; gap: .55rem; height: 11.4rem; padding-inline: .5rem .75rem; text-align: left; animation: ink-surface .7s calc(.55s + var(--i) * .1s) ease-out both; }
+@keyframes ink-surface { from { opacity: 0; filter: blur(7px) } }
+.ink-portrait + .ink-portrait { border-left: 1px solid color-mix(in oklab, var(--pen) 20%, transparent); }
+.ink-face { position: relative; width: 8.2rem; aspect-ratio: 1; transition: scale .4s cubic-bezier(.2, 1.4, .4, 1); }
+.ink-face::before { content: ""; position: absolute; inset: -.5rem; background: color-mix(in oklab, var(--pen) 78%, transparent); mask: var(--enso) center / 100% 100% no-repeat; rotate: calc(var(--i) * 73deg); transition: background-color .3s; }
+.ink-face > :is(img, span) { position: absolute; inset: 0; width: 100%; height: 100%; mask: var(--blot) center / 100% 100% no-repeat; pointer-events: none; }
+.ink-portrait[aria-current] .ink-face::before, .ink-portrait.ink-now .ink-face::before { background: var(--brand); }
+.ink-now .ink-face::before { animation: ink-spin 9s linear infinite; }
+.ink-portrait:active .ink-face { scale: .93; }
+.ink-face > .ink-face-on { display: grid; place-items: center; color: #fff; background: rgb(18 12 6 / .5); }
+.ink-column { writing-mode: vertical-rl; display: flex; flex-direction: column; align-items: flex-start; height: 10rem; }
+.ink-column b { max-inline-size: 100%; block-size: 3.2em; overflow: hidden; font: 1.24rem/1.6rem var(--mao); }
+.ink-column > span { max-inline-size: 100%; overflow: hidden; white-space: nowrap; font-size: .95rem; line-height: 1.5rem; color: var(--muted); }
+.ink-stamp { position: absolute; left: .35rem; bottom: .3rem; z-index: 1; padding: .26rem .16rem; writing-mode: vertical-rl; font: 1rem/1.05 var(--mao); color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; rotate: -3deg; }
+.ink-arrow { position: absolute !important; top: 50%; z-index: 5; display: none; margin-top: -1.4rem; }
+.ink-arrow::before { scale: 1 !important; }
+@media (pointer: fine) { .ink-arrow { display: inline-grid; } }
+.ink-colophon { display: flex; align-items: center; gap: .9rem; min-height: 5.6rem; max-width: 36rem; margin: .7rem auto 0; padding: .3rem .4rem .3rem 1rem; background: radial-gradient(closest-side, var(--page) 55%, transparent) center / 112% 170% no-repeat; }
+.ink-written { animation: ink-write .5s cubic-bezier(.4, .1, .2, 1) both; }
+.ink-play { position: relative; isolation: isolate; display: grid; flex: none; place-items: center; width: 4.7rem; height: 4.7rem; color: #fff; transition: scale .2s cubic-bezier(.2, 1.7, .4, 1); }
+.ink-play > svg { filter: none; }
+.ink-play::before { content: ""; position: absolute; inset: .62rem; z-index: -1; background: var(--brand); mask: var(--blot) center / 100% 100% no-repeat; }
+.ink-play::after { content: ""; position: absolute; inset: 0; z-index: -1; background: conic-gradient(var(--gild) var(--done), color-mix(in oklab, var(--pen) 34%, transparent) 0); mask: var(--enso) center / 100% 100% no-repeat; }
+.ink-play:active { scale: .9; }
+
+/* ── 立軸 ── */
+html[data-skin=ink] .track-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.3rem), 1fr)); gap: 1.1rem .95rem; }
+@media (min-width: 640px) { html[data-skin=ink] .track-grid { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 1.6rem 1.5rem; } }
+html[data-skin=ink] .track-grid > .animate-pulse { height: 21rem; }
+/* 捲到才畫的卡片，影子超出外框會被切掉，所以外框留大一點再用負的邊界拉回來 */
+.ink-slot { display: grid; padding: 2px 10px 24px; margin: -2px -10px -20px; pointer-events: none; }
+.ink-hang { position: relative; display: flex; flex-direction: column; min-width: 0; padding-top: 16px; pointer-events: auto; transform-origin: 50% 0; transition: rotate .5s cubic-bezier(.2, 1.8, .4, 1); }
+.ink-hang:active { rotate: .7deg; }
+.ink-hang:has(a:focus-visible) { outline: 3px solid var(--brand); outline-offset: 3px; }
+.ink-cord { position: absolute; left: 50%; top: 0; width: 46%; height: 17px; translate: -50% 0; background: linear-gradient(to bottom right, transparent calc(50% - .9px), var(--silk) 0 calc(50% + .9px), transparent 0) left / 50% 100% no-repeat, linear-gradient(to bottom left, transparent calc(50% - .9px), var(--silk) 0 calc(50% + .9px), transparent 0) right / 50% 100% no-repeat; }
+.ink-cord { background: linear-gradient(to top left, transparent calc(50% - .9px), color-mix(in oklab, var(--pen) 60%, var(--silk)) 0 calc(50% + .9px), transparent 0) left / 50% 100% no-repeat, linear-gradient(to top right, transparent calc(50% - .9px), color-mix(in oklab, var(--pen) 60%, var(--silk)) 0 calc(50% + .9px), transparent 0) right / 50% 100% no-repeat; }
+.ink-mount { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 1rem .6rem .2rem; background: linear-gradient(var(--silk) 0 8px, color-mix(in oklab, var(--pen) 55%, transparent) 8px 9px, transparent 9px calc(100% - 9px), color-mix(in oklab, var(--pen) 55%, transparent) 0 calc(100% - 8px), var(--silk) 0), linear-gradient(90deg, var(--silk) 0 3px, transparent 3px calc(100% - 3px), var(--silk) 0), var(--surface); box-shadow: 0 -4px 0 #6b4527, 0 -5px 0 rgb(0 0 0 / .4), 0 12px 24px -14px rgb(40 26 0 / .6); }
+.ink-weight { position: relative; z-index: 1; height: 10px; margin-inline: -5px; border-radius: 2px; background: linear-gradient(90deg, #d9b25f 0 6px, transparent 6px calc(100% - 6px), #d9b25f 0), linear-gradient(#9a6a40, #6b4527 45%, #3c2411); box-shadow: 0 9px 12px -5px rgb(30 18 0 / .6); }
+.ink-photo { position: relative; margin: 0 -.12rem; }
+.ink-print { position: relative; display: block; mask: var(--torn) center / 100% 100% no-repeat; }
+.ink-dot { position: absolute; right: .1rem; bottom: .1rem; z-index: 10; isolation: isolate; display: grid; place-items: center; width: 2.95rem; height: 2.95rem; color: #fff; transition: scale .2s cubic-bezier(.2, 1.7, .4, 1); }
+.ink-dot::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--brand); mask: var(--blot) center / 100% 100% no-repeat; }
+.ink-dot:active { scale: 1.18; }
+.ink-lock { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 2.1rem; padding: 0 .4rem .3rem; font-size: .88rem; color: #fff; background: rgb(18 13 8 / .84); }
+.ink-progress { display: block; height: .5rem; margin: .1rem .1rem -.15rem; background: color-mix(in oklab, var(--pen) 22%, transparent); mask: var(--rule) center / 100% 100% no-repeat; }
+.ink-progress > span { display: block; height: 100%; background: var(--brand); }
+.ink-title { margin-top: .4rem; font-size: 1.1rem; font-weight: 700; line-height: 1.4; }
+.ink-by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; margin-top: .1rem; color: var(--brand-ink); }
+.ink-by > small { font-size: .85rem; color: var(--muted); }
+.ink-acts { position: relative; z-index: 10; display: flex; margin: 0 -.1rem .3rem; font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ink-acts > * { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; min-width: 3.2rem; padding-inline: .25rem; transition: scale .2s cubic-bezier(.3, 2, .5, 1); }
+.ink-acts > :active { scale: .8; }
+.ink-acts [aria-pressed=true] { color: var(--brand-ink); }
+.ink-acts [aria-pressed=true] svg { color: var(--brand); animation: ink-press .34s cubic-bezier(.5, 0, .9, .6) both; }
+@keyframes ink-press { from { scale: 2.4; opacity: 0 } }
+.ink-menu { position: absolute; right: .4rem; top: 1.9rem; z-index: 10; }
+html[data-skin=ink] .ink-menu .ui-icon-btn { color: #fff; }
+html[data-skin=ink] .ink-menu .ui-icon-btn::before { scale: .92; background: rgb(18 13 8 / .6); }
+.ink-hang.ink-now .ink-mount { background: linear-gradient(var(--brand) 0 8px, transparent 8px calc(100% - 8px), var(--brand) 0), linear-gradient(90deg, var(--brand) 0 3px, transparent 3px calc(100% - 3px), var(--brand) 0), var(--surface); }
+.ink-hang.ink-in { animation: ink-hang-in .7s var(--wait, 0s) cubic-bezier(.25, .7, .3, 1) both; }
+.ink-in > .ink-mount { animation: ink-drop-open .6s var(--wait, 0s) cubic-bezier(.3, .6, .3, 1) both; }
+.ink-in > .ink-weight { animation: ink-drop-rod .6s var(--wait, 0s) cubic-bezier(.3, .6, .3, 1) both; }
+.ink-in .ink-print > img { mask: var(--bleed) 100% 0 / 1800% 100% no-repeat; animation: ink-spread .9s calc(var(--wait, 0s) + .3s) steps(17) both; }
+@keyframes ink-hang-in { from { rotate: 0deg } 70% { rotate: 1deg } 86% { rotate: -.5deg } to { rotate: 0deg } }
+@keyframes ink-drop-open { from { clip-path: inset(-6px -8px 92% -8px) } to { clip-path: inset(-6px -30px -30px -30px) } }
+@keyframes ink-drop-rod { from { transform: translateY(-18rem) } }
+
+/* ── 錄音頁：圓相 ── */
+html[data-skin=ink] .track-hero { border-radius: 4px; background: var(--paper); box-shadow: 0 20px 44px -26px rgb(40 26 0 / .7); }
+html[data-skin=ink] .track-hero::after { content: ""; position: absolute; inset: 0; border: 16px solid transparent; border-image: var(--frame) 26 stretch; opacity: .8; pointer-events: none; }
+html[data-skin=ink] .track-hero > img { opacity: .2; }
+html[data-skin=ink] .track-hero > span:nth-of-type(1) { background: radial-gradient(90% 60% at 50% 20%, transparent, color-mix(in oklab, var(--paper) 88%, transparent) 80%); }
+html[data-skin=ink] .track-hero .border-t { border-color: color-mix(in oklab, var(--pen) 24%, transparent); }
+html[data-skin=ink] .track-hero .text-line { color: color-mix(in oklab, var(--pen) 42%, transparent); }
+html[data-skin=ink] .track-hero h2 { font-size: 2.05rem; }
+/* 進度條：淡墨一筆，聽過的地方是朱砂，手把是一滴墨 */
+html[data-skin=ink] input[type=range] { appearance: none; background: none; --rail: linear-gradient(90deg, var(--brand) var(--at, 0%), color-mix(in oklab, var(--pen) 26%, transparent) 0); }
+html[data-skin=ink] input[type=range]::-webkit-slider-runnable-track { height: .5rem; border-radius: 40% 12% 30% 8% / 90% 60% 90% 50%; background: var(--rail); }
+html[data-skin=ink] input[type=range]::-moz-range-track { height: .5rem; border-radius: 40% 12% 30% 8% / 90% 60% 90% 50%; background: var(--rail); }
+html[data-skin=ink] input[type=range]::-webkit-slider-thumb { appearance: none; width: 1.5rem; height: 1.5rem; margin-top: -.5rem; border-radius: 47% 53% 44% 56% / 52% 45% 55% 48%; background: radial-gradient(circle at 36% 30%, color-mix(in oklab, var(--pen) 45%, var(--paper)) 0 9%, var(--pen) 26%); box-shadow: 0 0 0 3px var(--paper), 0 0 0 4.5px color-mix(in oklab, var(--brand) 80%, transparent); transition: scale .2s; }
+html[data-skin=ink] input[type=range]::-moz-range-thumb { width: 1.5rem; height: 1.5rem; border: 0; border-radius: 47% 53% 44% 56% / 52% 45% 55% 48%; background: var(--pen); box-shadow: 0 0 0 3px var(--paper), 0 0 0 4.5px color-mix(in oklab, var(--brand) 80%, transparent); }
+html[data-skin=ink] input[type=range]:active::-webkit-slider-thumb { scale: 1.25; }
+.ink-circle { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.ink-moon { position: absolute; inset: 9.5%; mask: var(--bleed) 100% 0 / 1800% 100% no-repeat, var(--blot) center / 100% 100% no-repeat; mask-composite: intersect; animation: ink-spread 1.1s .25s steps(17) both; }
+.ink-moon > * { height: 100%; }
+.ink-round { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ink-singing .ink-round { animation: ink-breathe 3.4s ease-in-out infinite; }
+@keyframes ink-breathe { 50% { transform: scale(1.018) rotate(1.4deg) } }
+.ink-ripples i { position: absolute; inset: 3%; border-radius: 50%; border: 3px solid var(--pen); opacity: 0; }
+.ink-singing .ink-ripples i { animation: ink-ripple 4.2s linear infinite; }
+.ink-ripples i:nth-child(2) { animation-delay: -1.4s !important; }
+.ink-ripples i:nth-child(3) { animation-delay: -2.8s !important; }
+@keyframes ink-ripple { from { transform: scale(.95); opacity: .42; border-width: 4px } to { transform: scale(1.38); opacity: 0; border-width: .5px } }
+
+/* ── 獎章、三山、皇冠、葫蘆 ── */
+.ink-badge-art { position: relative; isolation: isolate; display: inline-block; flex-shrink: 0; }
+.ink-badge-art img { width: 100%; height: 100%; object-fit: contain; }
+.ink-badge-big img { scale: 1.22; filter: drop-shadow(0 2px 2px rgb(40 26 0 / .4)); }
+.ink-badge-big { margin-inline: .35rem; }
+.ink-badge-big::before { content: ""; position: absolute; inset: -14%; z-index: -1; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 74%, transparent), color-mix(in oklab, var(--gem2) 42%, transparent)); mask: var(--blot) center / 100% 100% no-repeat; opacity: .6; animation: ink-halo 5s ease-in-out infinite; }
+@keyframes ink-halo { 50% { rotate: 24deg; scale: 1.09; opacity: .85 } }
+.ink-peaks { display: grid; grid-template-columns: 1fr 1.16fr 1fr; align-items: end; max-width: 33rem; margin: 6.6rem auto 1.7rem; }
+.ink-peak { position: relative; display: grid; justify-items: center; min-width: 0; text-align: center; }
+.ink-peak-1 { z-index: 1; }
+.ink-peak-hill { position: relative; display: block; width: 118%; margin-inline: -9%; }
+.ink-peak-hill canvas { display: block; width: 100%; height: auto; }
+.ink-peak-face { position: absolute; left: 50%; bottom: calc(100% * var(--tall) - 1.1rem); z-index: 2; width: 5.4rem; height: 5.4rem; margin-left: -2.7rem; animation: ink-surface .6s calc(var(--wait) + .9s) both; }
+.ink-peak-1 .ink-peak-face { width: 6.6rem; height: 6.6rem; margin-left: -3.3rem; }
+.ink-peak-face::before { content: ""; position: absolute; inset: -.5rem; background: var(--pen); mask: var(--enso) center / 100% 100% no-repeat; }
+.ink-peak-1 .ink-peak-face::before { background: #c99a35; animation: ink-spin 14s linear infinite; }
+.ink-peak-face > * { width: 100% !important; height: 100% !important; mask: var(--blot) center / 100% 100% no-repeat; }
+.ink-peak-place { position: absolute; left: 50%; bottom: 13%; translate: -50% 0; font: 3rem/1 var(--mao); color: #fdf3e0; padding: .3rem .42rem; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font-size: 1.7rem; animation: ink-stamp-on .3s calc(var(--wait) + 1.15s) cubic-bezier(.5, 0, .9, .5) both; }
+.ink-peak-name { max-width: 100%; padding-inline: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 1.3rem/1.5 var(--mao); }
+.ink-peak-value { color: var(--ink); font-size: .95rem; }
+.ink-peaks { background: radial-gradient(closest-side, color-mix(in oklab, var(--page) 88%, transparent), transparent) 50% 100% / 112% 6.5rem no-repeat; }
+.ink-crown { width: min(100%, 23rem); height: auto; cursor: pointer; }
+html[data-skin=ink] .battery-hero { border-radius: 4px; background: radial-gradient(50% 90% at 88% 30%, #5a4c38, transparent), radial-gradient(60% 80% at 20% 90%, #39312a, transparent), linear-gradient(120deg, #15110e, #2c2620 60%, #1a1512); }
+html[data-skin=ink].dark .battery-hero { background: radial-gradient(50% 90% at 88% 30%, #3c4f7a, transparent), linear-gradient(120deg, #0d1424, #23304f 60%, #131c31); box-shadow: 0 0 0 1px rgb(214 190 128 / .4); }
+.ink-flask { position: absolute; right: .9rem; top: .5rem; height: calc(100% - 1rem); max-height: 11rem; }
+html[data-skin=ink] .battery-hero { container-type: inline-size; }
+@container (max-width: 17rem) { .ink-flask { opacity: .36; } }
+.ink-flask-wave { fill: #e3b64c; animation: ink-wave 3.2s linear infinite; }
+.ink-flask-back { fill: #a87820; animation-duration: 5s; animation-direction: reverse; }
+@keyframes ink-wave { from { transform: translateX(0) } to { transform: translateX(60px) } }
+.ink-flask-bubble { fill: #fff3cf; animation: ink-bubble 3s linear infinite; }
+@keyframes ink-bubble { from { transform: translateY(0); opacity: 0 } 20% { opacity: .8 } to { transform: translateY(-96px); opacity: 0 } }
+
+html[data-skin=ink][data-lite] :is(.ink-eye::after, .ink-ripples i, .ink-badge-big::before) { animation: none; }
+/* 蓋章（印譜和召喚都會用） */
+@keyframes ink-stamp-on { from { opacity: 0; transform: scale(2.4) rotate(9deg) } to { opacity: 1; transform: rotate(-4deg) } }
+.ink-wait { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: var(--page); }

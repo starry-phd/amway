@@ -11,7 +11,7 @@ import { afterSheet } from '../../../features/shared/urlState';
 import { play } from '../../../player/engine';
 import { Button, cx } from '../../../ui';
 import { onLean, prefs } from '../../kit/prefs';
-import { gemOf, gemStyle } from '../gems';
+import { gemOf, gemStyle } from '../../kit/gems';
 import { summonSounds } from '../sounds';
 import { paintFront } from './cards';
 import { createSummonScene, type SummonScene } from './summonScene';

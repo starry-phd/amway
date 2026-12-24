@@ -1,21 +1,13 @@
 import { theme, PALETTES } from '../../../core/theme';
+import { areaOf } from '../../kit/areas';
 import { onLean } from '../../kit/prefs';
-import { createStage, type SectorName, type Stage } from './stage';
+import { createStage, type Stage } from './stage';
 
 let stage: Stage = null;
 
-/** 哪一頁在哪一區。 */
-export function sectorOf(path: string): SectorName {
-  if (path === '/') return 'home';
-  if (path.startsWith('/track/') || path.startsWith('/share/')) return 'track';
-  if (path.startsWith('/rankings')) return 'rankings';
-  if (/^\/(?:speaker|crowns)/.test(path)) return 'people';
-  if (/^\/(?:me|battery|notifications|upline)/.test(path)) return 'me';
-  return 'quiet';
-}
 let here = '';
 /** 出發：曲速飛到那一頁所在的區域。 */
-export function warpTo(path: string) { here = path; stage?.warp(sectorOf(path)); }
+export function warpTo(path: string) { here = path; stage?.warp(areaOf(path)); }
 /** 已經到了：從返回鍵過來的還沒飛過，補飛一次。 */
 export function arrive(path: string) { if (here !== path) warpTo(path); }
 
@@ -31,7 +23,7 @@ export function mountStage(): () => void {
   const paint = () => mine.theme(PALETTES.find(([id]) => id === theme.get().palette)?.[2] || PALETTES[0][2], !theme.get().dark);
   paint();
   here = location.pathname;
-  mine.jump(sectorOf(here));
+  mine.jump(areaOf(here));
   mine.scroll(scrollY / innerHeight);
   addEventListener('pointermove', event => { if (event.pointerType === 'mouse') mine.look(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2); }, passive);
   addEventListener('scroll', () => mine.scroll(scrollY / innerHeight), passive);
