@@ -6,9 +6,10 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, button, clock, day, dialog, h, icon, sign, term, tip, toast} from './dom.js';
 
-const LEVELS = {high: '很像', maybe: '可能', low: '沒把握'};
+const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
+const levelOf = video => video.level || 'none';
 const BY = {tags: '看標籤', title: '看標題', caption: '看說明'};
-const LOOKS = {high: 'done', maybe: 'working', low: 'waiting', '': 'waiting'};
+const LOOKS = {high: 'done', maybe: 'working', low: 'waiting', none: 'failed'};
 const PAGE = 60;
 const plain = name => name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
 const count = number => number.toLocaleString();
@@ -74,9 +75,10 @@ function sorter(sources, wanted) {
     const on = all.checked;
     for (const video of shown) tick(video, on, true);
     const left = on ? shown.filter(({id}) => !ticked.has(id)).length : 0;
-    if (left) toast(`有 ${left} 支看不出來，請按「其他…」自己選`);
+    if (left) toast(`有 ${left} 支看不出來，請按「自己選分類…」`);
     draw(false);
   }}), allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
+  const lost = h('p', {className: 'lost', hidden: true}); // 看不出來的不多，另外提醒，免得埋在後面
   const list = h('ul', {className: 'sorting'}), empty = h('p', {hidden: true}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
 
   // ---------- 下面固定的一條 ----------
@@ -117,8 +119,8 @@ function sorter(sources, wanted) {
     return h('li', {dataset: {video: video.id, level: video.level ?? '', ...(on && {on: '1'})}},
       h('label', {className: 'what'}, box, h('span', {}, h('strong', {}, video.title || '未命名影片'), h('small', {}, about))),
       video.saved && h('a', {className: 'watch', href: `/api/sync/${source.id}/watch?id=${video.id}`, target: '_blank', rel: 'noopener', 'aria-label': `在雲端硬碟看「${video.title}」`}, h('img', {src: '/platforms/googledrive.svg', alt: '', width: 20, height: 20})),
-      !old() && h('p', {className: 'why'}, h('em', {dataset: {look: LOOKS[video.level]}}, video.level ? `${LEVELS[video.level]}・${BY[first.by]}` : '看不出來'), video.tags.map((tag, index) => h('span', hits.has(index) ? {dataset: {hit: '1'}} : {}, `#${tag}`))),
-      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && button('其他…', () => choose([video], on ? where : []))));
+      !old() && h('p', {className: 'why'}, h('em', {dataset: {look: LOOKS[levelOf(video)]}}, first ? `${LEVELS[video.level]}・${BY[first.by]}` : LEVELS.none), !first && h('strong', {}, '標題、標籤、說明都沒有線索'), video.tags.map((tag, index) => h('span', hits.has(index) ? {dataset: {hit: '1'}} : {}, `#${tag}`))),
+      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && button(video.picks.length ? '其他…' : '自己選分類…', () => choose([video], on ? where : []))));
   }
   const redraw = video => { list.querySelector(`[data-video="${video.id}"]`)?.replaceWith(row(video)); drawBar(); };
 
@@ -130,13 +132,16 @@ function sorter(sources, wanted) {
     if (drawn >= shown.length) end.remove(); else watcher.observe(end); // 重新觀察，捲得很快時才不會停在半路
   }
   function drawTabs() {
-    const totals = Object.fromEntries(Object.keys(LEVELS).map(level => [level, data.videos.filter(video => (video.level || 'low') === level).length]));
+    const totals = Object.fromEntries(Object.keys(LEVELS).map(level => [level, data.videos.filter(video => levelOf(video) === level).length]));
     tabs.replaceChildren(...[['', '沒有分類', data.videos.length], ...Object.entries(LEVELS).map(([level, label]) => [level, label, totals[level]]), ['sorted', '我放好的', data.sorted.length]]
-      .map(([name, label, total]) => h('button', {type: 'button', dataset: {level: name}, 'aria-pressed': String(view === name), onclick: () => {
-        if (old() !== (name === 'sorted')) { ticked.clear(); places.clear(); drafts = []; group.value = ''; }
-        view = name;
-        draw();
-      }}, h('strong', {}, count(total)), label)));
+      .map(([name, label, total]) => h('button', {type: 'button', dataset: {level: name}, 'aria-pressed': String(view === name), onclick: () => show(name)}, h('strong', {}, count(total)), label)));
+    lost.hidden = !totals.none || Boolean(view);
+    lost.replaceChildren(h('span', {}, `${count(totals.none)} 支看不出來，要請你自己選`), button('列出來', () => { words.value = ''; group.value = ''; show('none'); }, 'btn small'));
+  }
+  function show(name) {
+    if (old() !== (name === 'sorted')) { ticked.clear(); places.clear(); drafts = []; group.value = ''; }
+    view = name;
+    draw();
   }
   function drawGroups() {
     const totals = new Map(), before = group.value;
@@ -145,7 +150,7 @@ function sorter(sources, wanted) {
     group.value = before;
     if (group.selectedIndex < 0) group.value = '';
   }
-  const inView = () => old() ? data.sorted : data.videos.filter(video => !view || (video.level || 'low') === view);
+  const inView = () => old() ? data.sorted : data.videos.filter(video => !view || levelOf(video) === view);
   const matches = video => {
     const wantedWords = words.value.replace(/[#＃]/g, ' ').trim().toLowerCase().split(/\s+/).filter(Boolean), text = `${video.title} ${(video.tags || []).join(' ')}`.toLowerCase();
     const mine = old() ? video.lists : video.picks.slice(0, 1).map(({list: id}) => id);
@@ -188,8 +193,8 @@ function sorter(sources, wanted) {
     const notes = ['雲端硬碟裡的影片、封面、.json 會自動搬到分類的資料夾，不花錢。'], enabled = new Set(lists().filter(one => one.enabled).map(({id}) => id));
     const changed = videos.filter(video => video.fits && placesOf(video).some(id => enabled.has(id)) !== data.loose);
     const names = [...new Set(changed.flatMap(placesOf))].map(nameOf).slice(0, 3).join('、');
-    if (changed.length && data.loose) notes.push(`其中 ${count(changed.length)} 支原本會傳到影音平台，放進去以後就不會傳，因為「${names}」沒有勾在「要傳哪些影片」裡。要傳的話，到「微信帳號」把這個分類勾起來。`);
-    if (changed.length && !data.loose) notes.push(`其中 ${count(changed.length)} 支原本不傳，放進去以後會傳到影音平台，因為「${names}」有勾在「要傳哪些影片」裡。`);
+    if (changed.length && data.loose) notes.push(`有 ${count(changed.length)} 支放進去以後，不會傳到影音平台：「要傳哪些影片」有勾「沒有分類的」，沒有勾「${names}」。想繼續傳，要到「微信帳號」把「${names}」也勾起來。`);
+    if (changed.length && !data.loose) notes.push(`有 ${count(changed.length)} 支原本不傳，放進去以後會傳到影音平台：「要傳哪些影片」有勾「${names}」，沒有勾「沒有分類的」。`);
     return notes;
   }
   const send = async (body, text) => {
@@ -273,7 +278,7 @@ function sorter(sources, wanted) {
     } catch (error) { if (turn === asked) list.replaceChildren(h('li', {className: 'wait'}, `沒有讀到：${error.message}`, button('再試一次', () => load(keep), 'link'))); }
   }
   void load();
-  return [h('section', {className: 'box'}, account, tabs, h('div', {className: 'filters'}, words, group), allRow, list, empty), bar];
+  return [h('section', {className: 'box'}, account, tabs, lost, h('div', {className: 'filters'}, words, group), allRow, list, empty), bar];
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
@@ -282,7 +287,7 @@ setupTheme();
 $('h1').append(tip('整理分類',
   '微信那邊沒有分類的影片，每支列出最適合的前三個分類，1 最適合。點分類就是選它，再按下面的「放進分類」。',
   term('依據', '先看 # 標籤，再看標題，最後看說明，和已經分好的影片比對。全部用已經存好的資料算，不查微信、不花錢。'),
-  sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。寫「看不出來」的是標題和標籤都沒有線索。'),
+  sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，沒有建議，要請你自己選。'),
   sign('hit', '藍色的標籤', '和選的分類裡的影片一樣的標籤。'),
   term('一次放很多支', '上面先選「很像」或某一個分類，再按「全選」。「改放到…」可以一起改成別的分類，或新增分類。'),
   term('放好以後', '雲端硬碟的檔案會搬到分類的資料夾；帳號還在存影片時，存完才搬。上傳到影音平台時，會放進「帳號名稱-分類」這個播放清單。放錯了，到「我放好的」移出來。')));
