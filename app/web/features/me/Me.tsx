@@ -25,6 +25,7 @@ export default function Me() {
       <MembersOnly reason="登入後，收聽進度、收藏和電池都在這裡">
         {me && (
           <div className="grid grid-cols-1 gap-4">
+            <nav aria-label="設定" className="card overflow-hidden"><Row href={to.settings} icon={Boxes} value={SKINS.find(({ id }) => id === current)?.name}>介面設定</Row></nav>
             <Identity me={me} motto={profile?.values.motto || ''} />
             <nav aria-label="我的功能" className="card grid divide-y divide-line overflow-hidden">
               <Row href={to.battery} icon={BatteryCharging} value={`${formatBatteries(me.batteries)} 顆`}>我的電池</Row>
@@ -35,7 +36,6 @@ export default function Me() {
             </nav>
             <LearningSummary />
             {profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
-            <nav aria-label="設定" className="card overflow-hidden"><Row href={to.settings} icon={Boxes} value={SKINS.find(({ id }) => id === current)?.name}>介面設定</Row></nav>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" icon={LogOut} className="flex-1" onClick={() => void logout().catch(toast.error)}>登出</Button>
               <Button variant="ghost" icon={MonitorSmartphone} className="flex-1" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>
