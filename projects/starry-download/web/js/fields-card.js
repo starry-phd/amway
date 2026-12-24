@@ -1,6 +1,6 @@
 /** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
-import {busy, button, dialog, h, icon, toast} from './dom.js';
+import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
 import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS} from './fields.js';
 import {LOGOS} from './sync-card.js';
 
@@ -24,23 +24,37 @@ export function fieldDialog(source, settings, onsave) {
   const value = field => ({標題: sample?.title, 說明文字: sample?.caption, 標籤: sample?.tags.map(tag => `#${tag}`).join(' '), 封面圖: sample && '影片旁邊的 -cover 圖檔'}[field.name] ?? sample?.fields[field.name]);
   // 不是每支都有的欄位，標出大約多少影片有；整理好的影片太少時不標。
   const share = ({name}) => {
+    if (['標題', '說明文字', '標籤', '封面圖'].includes(name)) return ''; // 這幾項另外存，不在統計裡
     const all = have['來源'] || 0, some = have[name] || 0, part = Math.round(some / all * 100);
     if (all < 20 || part >= 95) return '';
     return some ? `${part ? `${part}%` : '不到 1%'} 的影片有` : '目前都沒有';
   };
   const cells = [], values = [];
+  // 內容太長時只顯示一行，點一下看完整的。
+  const reveal = (one, on) => { one.toggleAttribute('data-open', on); one.setAttribute('aria-expanded', String(on)); };
+  const opened = () => values.some(([text]) => text.hasAttribute('data-open'));
+  const measure = () => {
+    for (const [text] of values) {
+      const cut = text.hasAttribute('data-open') || text.scrollWidth > text.clientWidth;
+      text.toggleAttribute('data-cut', cut);
+      text.disabled = !cut;
+    }
+    full.hidden = !values.some(([text]) => text.hasAttribute('data-cut'));
+    full.textContent = opened() ? '收起內容' : '看完整內容';
+  };
+  const full = button('看完整內容', () => { const on = !opened(); for (const [text] of values) reveal(text, on && text.hasAttribute('data-cut')); measure(); }, 'btn small');
 
   const set = (target, field, on) => { const {fields} = chosen; chosen = {...chosen, fields: cleanFields({[target]: on ? [...fields[target], field.id] : fields[target].filter(id => id !== field.id)}, fields)}; };
   const row = field => {
-    const text = h('small', {}), often = h('i', {}), free = NAMES.filter(target => !must(field, target));
+    const text = h('button', {className: 'value', type: 'button', 'aria-expanded': 'false', onclick: () => { reveal(text, !text.hasAttribute('data-open')); measure(); }}), often = h('i', {}), free = NAMES.filter(target => !must(field, target));
     values.push([text, often, field]);
-    const label = [h('strong', {}, field.name, often), text];
-    return h('li', {},
+    const label = h('strong', {}, field.name, often);
+    return h('li', {}, h('div', {className: 'what'},
       free.length ? h('button', {type: 'button', title: `「${field.name}」三個平台一起勾選或拿掉`, onclick: () => {
         const on = !free.every(target => chosen.fields[target].includes(field.id));
         for (const target of free) set(target, field, on);
         draw();
-      }}, label) : h('div', {}, label),
+      }}, label) : label, text),
       NAMES.map(target => {
         const input = h('input', {type: 'checkbox', disabled: Boolean(must(field, target)), 'aria-label': `${field.name}放進 ${TARGETS[target]}的${placeOf(field, target)}`, onchange: () => { set(target, field, input.checked); draw(); }});
         cells.push([input, target, field]);
@@ -50,7 +64,7 @@ export function fieldDialog(source, settings, onsave) {
   // 播放清單由別的設定決定，這裡只顯示會不會放，點了就說明在哪裡改。
   const listed = target => settings.lists && (target !== 'odysee' || settings.privacy === 'public');
   const why = target => toast(target === 'odysee' && settings.lists && !listed(target) ? 'Odysee 的播放清單只收公開的影片，現在的設定不是公開' : '要不要照合集分播放清單，在「平台與上傳設定」裡改');
-  const lists = h('li', {}, h('div', {}, h('strong', {}, '分類'), h('small', {}, '照微信的合集放進播放清單')),
+  const lists = h('li', {}, h('div', {className: 'what'}, h('strong', {}, '分類'), h('span', {className: 'value'}, '照微信的合集放進播放清單')),
     NAMES.map(target => h('label', {className: 'cell', dataset: {place: 'own', target}, onclick: () => why(target)}, h('input', {type: 'checkbox', disabled: true, checked: listed(target), 'aria-label': `分類放進 ${TARGETS[target]}的播放清單`}), h('span', {}, icon('check'), '播放清單'))));
 
   const heads = h('div', {className: 'heads'}, h('span', {}, '欄位'), NAMES.map(target => h('span', {}, logo(target), TARGETS[target])));
@@ -78,6 +92,7 @@ export function fieldDialog(source, settings, onsave) {
   function draw() {
     for (const [input, target, field] of cells) input.checked = chosen.fields[target].includes(field.id);
     for (const [text, often, field] of values) { text.textContent = value(field) || (sample ? '這支沒有' : ''); often.textContent = share(field); }
+    measure();
     mineButton.hidden = !mine;
     for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.value === shown));
     const extra = chosen.extras[shown];
@@ -85,7 +100,7 @@ export function fieldDialog(source, settings, onsave) {
     if (document.activeElement !== tags) tags.value = extra.tags.join(' ');
     result.hidden = !sample;
     if (!sample) return;
-    about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), source.backup.done > 1 ? other : '');
+    about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
     const {title, description, tags: put, cover, cut, published, recordingDate, containsSyntheticMedia} = fill(shown, chosen.fields[shown], sample, extra);
     const rows = [['標題', title], ['封面', cover ? '放上去' : '不放，平台自己選一張畫面'], shown !== 'gjw' && ['標籤', put.join('、')], shown === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], shown === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
     result.replaceChildren(...rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短')))));
@@ -98,12 +113,17 @@ export function fieldDialog(source, settings, onsave) {
     if (!sample) about.replaceChildren(h('p', {}, '存好第一支影片後，這裡會顯示範例。'));
     draw();
   };
-  const node = dialog('欄位對應', about, presets, h('p', {className: 'meanings'}, h('span', {dataset: {place: 'own'}}, '平台的專屬欄位'), h('span', {dataset: {place: 'note'}}, '寫在說明裡'), h('span', {}, '不放'), h('span', {dataset: {place: 'must'}}, icon('lock'), '一定要放')), table,
+  const node = dialog('欄位對應', about, presets, table,
     h('section', {className: 'preview', 'aria-label': '各平台固定加上的內容'}, h('h3', {}, '每支影片固定加上'), h('div', {className: 'tabs', role: 'tablist'}, tabs),
       h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags), spread,
       h('h3', {}, '上傳後的樣子'), result),
     h('footer', {className: 'row ends'}, keep, button('取消', () => node.close()), button('確定', () => { onsave(chosen); node.close(); }, 'btn sun')));
   node.classList.add('wide');
+  node.querySelector('h2').append(tip('欄位對應',
+    sign(NAMES, '有顏色', '放進平台自己的欄位。三種顏色只是分辨平台：紅色 YouTube、藍色 乾淨世界、橘色 Odysee，沒有好壞之分。'),
+    sign('note', '灰色', '平台沒有這個欄位，寫在影片的說明裡。'), sign('off', '空心', '不放。'), sign(icon('lock'), '鎖頭', '平台規定一定要放，拿不掉。'),
+    '點格子就能勾選或拿掉；點欄位名稱，三個平台一起改；點後面的內容，看完整的文字。'));
+  new ResizeObserver(measure).observe(table);
   node.addEventListener('click', event => { if (event.target === node) event.stopImmediatePropagation(); }, true); // 點到旁邊不關閉，免得選到一半的不見
   draw();
   load(0).catch(error => { about.replaceChildren(h('p', {className: 'bad'}, error.message)); });

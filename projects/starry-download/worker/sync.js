@@ -54,7 +54,7 @@ const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
-  skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '微信安利君', // maxSeconds 0 是不限
+  skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
   listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
   fields: FACTORY, extras: NOTHING, // 每個平台要放哪些欄位、固定加上什麼，見 web/js/fields.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
@@ -71,8 +71,10 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const failure = (message, kind = {}) => Object.assign(new Error(message), {expected: true, ...kind});
 /** 比對名稱時忽略空白、符號與大小寫：「微信安利君 紐崔萊」和「微信安利君｜紐崔萊」是同一份。 */
 export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
-/** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就用播放清單的開頭。 */
-export const homeOf = settings => settings.driveFolder || settings.prefix || HOME;
+/** 播放清單的前綴詞一定是「帳號名稱-」，沒有另外的設定（擁有者 2026-12-24 指定）。 */
+export const prefixOf = name => `${name}-`;
+/** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就和帳號同名。 */
+export const homeOf = settings => settings.driveFolder || settings.prefix.replace(/-$/, '') || HOME;
 /** 開頭用符號結尾時（例如「微信安利君-」）直接接上名稱，不加空格。 */
 export const listTitle = ({prefix}, list) => (list.title || `${prefix}${/[\p{L}\p{N}]$/u.test(prefix) ? ' ' : ''}${list.name}`).trim().slice(0, 150);
 

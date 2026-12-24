@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
-import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {cleanSettings} from '../worker/sources.js';
+import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING} from '../web/js/fields.js';
-import {tally} from '../web/js/tally.js';
+import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
@@ -199,7 +200,7 @@ beforeEach(async () => {
 const expire = () => { w.broken = () => true; return w.rows('UPDATE downloadstarry_sync_links SET linkAt = linkAt - 200000000 RETURNING 1'); };
 const tomorrow = () => w.rows('UPDATE downloadstarry_sync_videos SET uploadedAt = 1, nextAt = 0 WHERE uploadedAt > 0 RETURNING 1');
 const add = async (settings = {}) => {
-  const added = await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', targets: ['youtube'], pay: true, ...settings});
+  const added = await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', name: '微信安利君', targets: ['youtube'], pay: true, ...settings});
   assert.equal(added.code, 200, added.error);
   return added.id;
 };
@@ -211,8 +212,8 @@ test('an account is indexed first, and nothing goes to the platforms before the 
   w.add(1, ['纽崔莱']); w.add(2, ['纽崔莱', '健康说']); w.add(3, ['纽崔莱']); w.add(4); w.add(5, [], {type: 2});
   const id = await add();
   let source = await read();
-  assert.deepEqual([source.name, source.settings.backup, source.settings.publish, source.indexed, source.count.total], ['安利', true, false, true, 4]); // 圖文不算
-  assert.deepEqual(source.lists.map(list => [list.title, list.total]), [['微信安利君 紐崔萊', 3], ['微信安利君 健康說', 1]]);
+  assert.deepEqual([source.name, source.settings.backup, source.settings.publish, source.indexed, source.count.total], ['微信安利君', true, false, true, 4]); // 圖文不算
+  assert.deepEqual(source.lists.map(list => [list.title, list.total]), [['微信安利君-紐崔萊', 3], ['微信安利君-健康說', 1]]);
   const calls = w.calls.length;
   await w.tick();
   assert.equal(w.calls.length, calls); // 讀完就不再花錢查詢
@@ -224,7 +225,7 @@ test('an account is indexed first, and nothing goes to the platforms before the 
   assert.deepEqual([source.count.done, source.count.waiting, source.problems], [4, 0, {read: null, backup: null, upload: null}]);
   assert.deepEqual(w.uploads.youtube.map(({title, privacy}) => [title, privacy]), [4, 3, 2, 1].map(number => [`《影片${number}》`, 'unlisted']));
   // 名稱相同的清單沿用，沒有的才建立；從新到舊補傳，每支都放最前面。
-  assert.deepEqual(w.playlists.map(({title}) => title), ['微信安利君｜紐崔萊', '微信安利君 健康說']);
+  assert.deepEqual(w.playlists.map(({title}) => title), ['微信安利君｜紐崔萊', '微信安利君-健康說']);
   assert.deepEqual(w.items.map(({playlistId, videoId, first}) => [playlistId, videoId, first]), [['PLold', 'yt2', true], ['PLold', 'yt3', true], ['PL1', 'yt3', true], ['PLold', 'yt4', true]]);
   assert.equal(source.recent[0].links[0].url, 'https://youtu.be/yt4');
 });
@@ -534,14 +535,14 @@ test('by default an account goes to every platform, unlisted and in prefixed pla
   await start(id);
   await w.tick();
   const {settings, count, recent} = await read();
-  assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw', 'odysee'], 'unlisted', '微信安利君', 1]);
+  assert.deepEqual([settings.targets, settings.privacy, settings.prefix, count.done], [['youtube', 'gjw', 'odysee'], 'unlisted', '微信安利君-', 1]);
   // 封面和影片在同一個資料夾，檔名相同，多一個 -cover。
   for (const end of ['.mp4', '-cover.jpg']) assert.ok(w.drive.tree().includes(`微信安利君/健康說/${stamp(at(1)).slice(0, 10)} 07.00 《影片1》${end}`));
   assert.deepEqual([w.uploads.youtube[0].privacy, w.uploads.gjw[0].privacy, w.uploads.odysee[0].tags.at(-1)], ['unlisted', 'unlisted', 'c:unlisted']);
-  assert.deepEqual(w.filed, [['gj1', '微信安利君 健康說', 'unlisted']]);
+  assert.deepEqual(w.filed, [['gj1', '微信安利君-健康說', 'unlisted']]);
   // 指定的頻道同時用在發布與分享連結；不公開的影片不碰清單，也不囉嗦。
   assert.deepEqual([w.uploads.odysee[0].channel_id, w.rpc], ['wechat', [['channel_sign', 'wechat']]]);
-  assert.deepEqual([w.playlists.at(-1).title, w.playlists.at(-1).privacy, recent[0].notes], ['微信安利君 健康說', 'unlisted', []]);
+  assert.deepEqual([w.playlists.at(-1).title, w.playlists.at(-1).privacy, recent[0].notes], ['微信安利君-健康說', 'unlisted', []]);
   const changed = await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['odysee', 'youtube', 'facebook', 'gdrive']}});
   assert.deepEqual([changed.settings.targets, changed.settings.odyseeChannel], [['youtube', 'odysee'], 'wechat']);
 });
@@ -552,7 +553,7 @@ test('an account can be added from the share link of any of its videos', async (
   assert.equal((await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/Gone12345', pay: true})).code, 404);
   assert.equal((await w.api('POST', '/api/sync', {channelId: 'https://example.com/sph/ADmz0tSGbz'})).code, 400);
   const added = await w.api('POST', '/api/sync', {channelId: '看看這支影片 https://weixin.qq.com/sph/ADmz0tSGbz', pay: true});
-  assert.deepEqual([added.code, added.name, added.channelId], [200, '安利', 'https://weixin.qq.com/sph/ADmz0tSGbz']);
+  assert.deepEqual([added.code, added.name, added.channelId], [200, '微信安利', 'https://weixin.qq.com/sph/ADmz0tSGbz']);
   // 換一種方式加入同一個帳號，不會變成兩份。
   assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', pay: true})).code, 409);
 });
@@ -591,7 +592,7 @@ test('a collection opened later is announced once and synced by itself', async (
     await w.tick();
   }
   const source = await read();
-  assert.deepEqual([source.news.map(({title}) => title), source.lists.map(({title, enabled}) => [title, enabled])], [['微信安利君 紐崔萊'], [['微信安利君 健康說', true], ['微信安利君 紐崔萊', true]]]);
+  assert.deepEqual([source.news.map(({title}) => title), source.lists.map(({title, enabled}) => [title, enabled])], [['微信安利君-紐崔萊'], [['微信安利君-健康說', true], ['微信安利君-紐崔萊', true]]]);
   assert.equal(w.items.at(-1).playlistId, 'PLold'); // 放進同名的清單
 });
 
@@ -660,7 +661,7 @@ test('every paid query is booked by purpose and checked against the official num
     return [Object.fromEntries(rows.map(row => [row.kind, [row.count, row.usd]])), today.usd];
   };
   assert.deepEqual(await spent(), [{add: [1, 0.01], lists: [2, 0.02], videos: [3, 0.03]}, 1.23]);
-  assert.equal((await w.api('GET', '/api/sync/usage')).rows.find(({kind}) => kind === 'lists').account, '安利');
+  assert.equal((await w.api('GET', '/api/sync/usage')).rows.find(({kind}) => kind === 'lists').account, '微信安利君');
 
   // 記帳功能上線以前的、逾時但已扣款的，以及同一把金鑰的其他用途；重看幾次都不會重複累加。
   w.official = {'/api/v1/wechat_channels/v2/fetch_collection_videos': 89, '/api/v1/wechat_channels/v2/fetch_video_detail': 2, '/api/v1/douyin/web/fetch_one_video': 4};
@@ -802,7 +803,7 @@ test('a playlist Gan Jing World could not update is tried again without a new up
   await w.tick();
   let source = await read();
   assert.deepEqual([w.uploads.gjw.length, source.count.waiting], [2, 2]);
-  assert.match(source.recent[0].notes[0], /沒有加入播放清單「微信安利君 健康說」/);
+  assert.match(source.recent[0].notes[0], /沒有加入播放清單「微信安利君-健康說」/);
   w.refuse = {};
   await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
   await w.tick();
@@ -903,7 +904,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   source = await read();
   assert.deepEqual([w.uploads.youtube.map(({title, fileSize}) => [title, fileSize]), w.uploads.gjw.length, source.count.done], [[['《影片5》', 40], ['《影片4》', 40]], 2, 2]);
   assert.match(w.uploads.youtube[1].description, /原發布時間：/);
-  assert.deepEqual([w.filed.at(-1).slice(1), w.jobs.length, w.calls.length, w.drive.videos().length], [['微信安利君 健康說', 'unlisted'], jobs, calls, 5]);
+  assert.deepEqual([w.filed.at(-1).slice(1), w.jobs.length, w.calls.length, w.drive.videos().length], [['微信安利君-健康說', 'unlisted'], jobs, calls, 5]);
   // YouTube 額度用完時，補傳照樣進行。
   await w.api('POST', `/api/sync/${id}`, {settings: {perDay: 0}});
   w.refuse = {youtube: {status: 403, error: 'quotaExceeded'}, gjw: {error: '乾淨世界暫時無法使用'}};
@@ -1023,11 +1024,11 @@ test('changing names never opens a second folder, even while a round is running'
   assert.deepEqual(w.drive.files.filter(({mimeType}) => mimeType.endsWith('folder')).map(({name}) => name).sort(), ['健康說', '未分類', '2026-08', '改好了'].sort());
   assert.ok(w.drive.videos().length === 6 && w.drive.videos().every(file => w.drive.path(file).startsWith('改好了/')));
 
-  // 改播放清單的開頭不會動到資料夾。
-  await rename({driveFolder: '', prefix: '微信安利君'});
+  // 沒有取名的資料夾和帳號同名；資料夾建立以後，只改帳號名稱不會動到它，播放清單的開頭會跟著變。
+  await rename({driveFolder: ''});
   assert.equal((await read()).folder.name, '微信安利君');
-  const {settings} = await rename({prefix: '微信安利-'});
-  assert.deepEqual([settings.prefix, settings.driveFolder, (await read()).folder.name], ['微信安利-', '微信安利君', '微信安利君']);
+  const {settings, lists} = await w.api('POST', `/api/sync/${id}`, {name: ' 微信安利- '});
+  assert.deepEqual([(await read()).name, settings.prefix, settings.driveFolder, (await read()).folder.name, lists.map(({title}) => title)], ['微信安利', '微信安利-', '微信安利君', '微信安利君', ['微信安利-健康說']]);
 });
 
 test('covers saved in one big folder are moved next to their videos and named after them, without downloading again', async () => {
@@ -1142,7 +1143,7 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   const found = await repeats(id), [skipped] = await statuses(), first = [idOf(1), idOf(2)].find(video => video !== skipped);
   assert.deepEqual(found.map(({id: video, same, url}) => [video, same, Boolean(url)]), [[skipped, true, false], [found[1].id, false, true]]);
   const file = w.drive.videos().find(({appProperties}) => appProperties.video === first);
-  assert.deepEqual([found[0].first.account, found[0].first.folder, found[0].first.url.includes(file.id)], ['安利', `微信安利君／${w.drive.path(file).split('/')[1]}`, true]);
+  assert.deepEqual([found[0].first.account, found[0].first.folder, found[0].first.url.includes(file.id)], ['微信安利君', `微信安利君／${w.drive.path(file).split('/')[1]}`, true]);
   // 兩份在不同的合集：檔案放一個，另一個放捷徑；兩份播放清單都有。
   assert.equal(w.drive.files.filter(({shortcutDetails}) => shortcutDetails?.targetId === file.id).length, 1);
   assert.equal(w.items.length, 2);
@@ -1175,7 +1176,7 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   const other = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
   await w.tick(); await w.tick();
   const copies = (await repeats(other)).filter(({same}) => same);
-  assert.deepEqual([copies.length, copies.every(item => !item.url && item.account === '纽崔莱' && item.first.account === '安利' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
+  assert.deepEqual([copies.length, copies.every(item => !item.url && item.account === '微信紐崔萊' && item.first.account === '微信安利君' && item.first.folder.startsWith('微信安利君／'))], [6, true]);
 });
 
 test('failed backups never hold back the uploads, and are given up after three tries', async () => {
@@ -1498,7 +1499,7 @@ test('every saved video has a data file next to it, which is what the platforms 
   const of = (kind, number) => w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(number)), data = number => JSON.parse(of('data', number).bytes);
   for (const number of [1, 2, 3]) assert.equal(w.drive.path(of('data', number)), w.drive.path(of('video', number)).replace(/mp4$/, 'json'), '同一個資料夾、同樣的檔名');
   const {中文欄位: fields, video, wechat} = data(1);
-  assert.deepEqual([fields.標題, fields.微信合集, video.id, video.account, video.lists, video.file.isBest, wechat.contact.nickname, wechat.objectDesc.media[0].spec.length], ['《影片1》', '健康說', idOf(1), '安利', ['健康說'], true, '安利', 1]);
+  assert.deepEqual([fields.標題, fields.微信合集, video.id, video.account, video.lists, video.file.isBest, wechat.contact.nickname, wechat.objectDesc.media[0].spec.length], ['《影片1》', '健康說', idOf(1), '微信安利君', ['健康說'], true, '安利', 1]);
   assert.deepEqual([fields.原發布時間, fields.原作者, fields.來源, fields.影片編號], [stamp(at(1)), '安利', '微信視頻號', idOf(1)]);
   assert.match(fields.畫質, /^1280×720（H\.264）$/);
   assert.doesNotMatch(of('data', 1).bytes.toString(), /token=|decodeKey|encfilekey/i, '下載授權不可以寫進檔案');
@@ -1797,6 +1798,22 @@ test('the numbers worked out in the browser while dragging are the same as the d
     }
   }
   assert.equal(checked, 175);
+  // 預覽的標題：和第二階段真的會傳的影片相同，順序也相同；清單以外的影片不在裡面。
+  const settings = {batches, rest: true, skipSeconds: 40, maxSeconds: 0, without: '抽獎', loose: false, lists: true, order: 'old'}, on = new Set([lists[0].id, lists[2].id]);
+  const figures = await w.api('POST', `/api/sync/${id}/figures`, {settings}), titles = new Map((await w.api('GET', `/api/sync/${id}/titles`)).videos.map(([key, ...about]) => [key, about]));
+  assert.deepEqual([...titles.keys()].sort((one, other) => one - other), [...figures.keys].sort((one, other) => one - other));
+  const {picked} = tally(figures, settings, on), named = lineUp(figures, titles, 'old').filter(index => picked.includes(index)).map(index => titles.get(figures.keys[index])[0]);
+  const wanted = {...settings, batches: cleanSettings({batches}).batches, on: [...on]};
+  assert.deepEqual(named, (await w.rows(`SELECT v.title FROM downloadstarry_sync_videos v WHERE v.status != 'skipped' AND ${chosen(wanted)} ORDER BY v.status = 'done', ${batchOf(wanted)}, v.publishedAt, v.rowid`)).map(({title}) => title));
+  assert.ok(named.length > 5);
+  const keys = [...figures.keys].sort((one, other) => one - other);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/titles?after=${keys.at(-3)}`)).videos.map(([key]) => key).sort((one, other) => one - other), keys.slice(-2));
+  // 點標題會到雲端硬碟；還沒存的、別人的都打不開。
+  const watch = async (key, source = id) => { const response = await handle(new Request(`https://download.starry.phd/api/sync/${source}/watch?video=${key}`, {headers: {Cookie: `downloadstarry_session=${SESSION}`}}), w.env, {waitUntil() {}}); return [response.status, response.headers.get('Location')]; };
+  await w.rows(`UPDATE downloadstarry_sync_videos SET done = CASE rowid WHEN ${keys[0]} THEN '{"gdrive":{"id":"D1","url":"https://drive.google.com/file/d/D1/view"}}' WHEN ${keys[1]} THEN '{"gdrive":{"url":"https://other.test/"}}' ELSE '{}' END RETURNING 1`);
+  assert.deepEqual(await watch(keys[0]), [302, 'https://drive.google.com/file/d/D1/view']);
+  for (const key of [keys[1], keys[2], 999999, 'x', '']) assert.deepEqual(await watch(key), [404, null]);
+  assert.equal((await watch(keys[0], '99999999-2222-3333-4444-555555555555'))[0], 404);
   assert.equal((await w.api('POST', `/api/sync/${id}/figures`, {settings: {}})).videos.length, 48); // 圖文與略過的不算
 });
 
@@ -1852,7 +1869,7 @@ test('another app can read every video and where it was uploaded, with an API ke
   assert.doesNotMatch(JSON.stringify(raw), /token|decodeKey|nonce/i);
   assert.equal(all.videos[0].raw, undefined);
   assert.equal((await call(`/api/sync/${id}/videos?status=x`)).code, 400);
-  assert.equal((await call(`/api/sync/${id}`)).name, '安利');
+  assert.equal((await call(`/api/sync/${id}`)).name, '微信安利君');
   // 全部改成私人只有本人登入能做，金鑰不行。
   const hide = await handle(new Request(`https://download.starry.phd/api/sync/${id}/privacy`, {method: 'POST', headers: {Authorization: `Bearer ${key}`}, body: JSON.stringify({action: 'hide', confirm: '全部改成私人'})}), w.env, {waitUntil: () => {}});
   assert.deepEqual([hide.status, w.changes], [403, []]);
@@ -1895,8 +1912,10 @@ test('input is checked', async () => {
   const id = await add();
   assert.equal((await w.api('POST', '/api/sync', {channelId: 'sph1cdO3ajXT03x', pay: true})).code, 409);
   assert.equal((await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['x']}})).code, 400);
-  const {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {perDay: 500, checkHours: 9999, prefix: '  微信<b> 安利君 ', privacy: 'all', hours: 3}, pay: true});
-  assert.deepEqual([settings.perDay, settings.checkHours, settings.hours, settings.prefix, settings.privacy], [80, 720, undefined, '微信 b> 安利君'.replace('b> ', 'b '), 'unlisted']);
+  const {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {perDay: 500, checkHours: 9999, prefix: '自訂的開頭', privacy: 'all', hours: 3}, pay: true});
+  assert.deepEqual([settings.perDay, settings.checkHours, settings.hours, settings.prefix, settings.privacy], [80, 720, undefined, '微信安利君-', 'unlisted']); // 前綴詞不能自訂，一定是「帳號名稱-」
+  const renamed = await w.api('POST', `/api/sync/${id}`, {name: '  微信<b> 安利君 '});
+  assert.deepEqual([renamed.name, renamed.settings.prefix], ['微信 b 安利君', '微信 b 安利君-']);
   assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'toString'})).code, 400);
   assert.equal((await w.api('POST', '/api/sync/00000000-0000-0000-0000-000000000000', {action: 'start'})).code, 404);
   assert.deepEqual(await w.api('GET', '/api/sync/key'), {code: 200, connected: true, balance: 4.5});
@@ -1915,13 +1934,13 @@ test('several accounts share the time, and never share a name', async () => {
   await add();
   const join = more => w.api('POST', '/api/sync', {lists: false, pay: true, ...more});
   const calls = w.calls.length;
-  assert.match((await join({channelId: 'https://weixin.qq.com/sph/OTHER1', prefix: '微信安利君'})).error, /已經有帳號用「微信安利君」/);
+  assert.match((await join({channelId: 'https://weixin.qq.com/sph/OTHER1', name: '微信安利君'})).error, /已經有帳號叫「微信安利君」/);
   assert.equal(w.calls.length, calls, '付費之前就擋下');
   const names = [];
-  for (const [number, more] of [[1, {}], [2, {prefix: ''}]]) names.push((await join({channelId: `https://weixin.qq.com/sph/OTHER${number}`, ...more})).settings.prefix);
-  assert.deepEqual(names, ['微信紐崔萊', '微信紐崔萊 2']);
+  for (const [number, more] of [[1, {}], [2, {name: '', prefix: '自訂的開頭'}]]) names.push(await join({channelId: `https://weixin.qq.com/sph/OTHER${number}`, ...more}));
+  assert.deepEqual(names.map(({name, settings}) => [name, settings.prefix]), [['微信紐崔萊', '微信紐崔萊-'], ['微信紐崔萊 2', '微信紐崔萊 2-']]);
   const [first, second] = (await w.api('GET', '/api/sync')).sources;
-  for (const body of [{name: second.name}, {settings: {prefix: second.settings.prefix}}, {settings: {driveFolder: second.settings.prefix}}]) assert.match((await w.api('POST', `/api/sync/${first.id}`, body)).error, /已經有別的帳號在用/);
+  for (const body of [{name: second.name}, {settings: {driveFolder: second.name}}]) assert.match((await w.api('POST', `/api/sync/${first.id}`, body)).error, /已經有別的帳號在用/);
   assert.equal((await w.api('POST', `/api/sync/${first.id}`, {name: ' '})).code, 400);
   await w.tick();
   const {sources} = await w.api('GET', '/api/sync');
@@ -1939,7 +1958,7 @@ test('the full cover is used, and every other one is kept when there is none', (
 });
 
 test('helpers', () => {
-  assert.deepEqual(['微信安利君', '微信安利君-', ''].map(prefix => listTitle({prefix}, {name: '紐崔萊'})), ['微信安利君 紐崔萊', '微信安利君-紐崔萊', '紐崔萊']);
+  for (const name of [prefix => listTitle({prefix}, {name: '紐崔萊'}), prefix => autoTitle(prefix, '紐崔萊')]) assert.deepEqual(['微信安利君', '微信安利君-', ''].map(name), ['微信安利君 紐崔萊', '微信安利君-紐崔萊', '紐崔萊']); // 網頁預覽的名稱要和伺服器取的一樣
   assert.equal(parse('{"id":14690000000000000001,"small":5,"s":"1"}').id, '14690000000000000001');
   assert.equal(parse('{"small":5}').small, 5);
   assert.equal(plain('微信安利君｜紐崔萊 #1'), plain('微信安利君 紐崔萊1'));
