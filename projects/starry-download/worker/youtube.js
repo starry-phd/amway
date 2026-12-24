@@ -1,4 +1,5 @@
 /** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權的保管見 connections.js，不會送到瀏覽器。 */
+import {cleanFixed, fixedOf} from '../web/js/fields.js';
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {readPins} from './pins.js';
@@ -33,7 +34,8 @@ export function cleanMetadata(input, now = Date.now()) {
     description += char;
   }
 
-  const metadata = {title, description, privacy: PRIVACY.has(input.privacy) ? input.privacy : 'private'};
+  const fixed = cleanFixed(input.fixed);
+  const metadata = {title, description, ...(fixedOf(fixed) && {fixed}), privacy: PRIVACY.has(input.privacy) ? input.privacy : 'private'};
   const tags = cleanTags(input.tags);
   if (tags.length) metadata.tags = tags;
   if (input.publishAt) {

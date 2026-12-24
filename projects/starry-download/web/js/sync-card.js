@@ -3,6 +3,7 @@ import {api} from './api.js';
 import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
+import {fixedDialog, fixedRow} from './fixed-card.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
 import {askOnce} from './once.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
@@ -440,7 +441,7 @@ export function sourceCard(source, reload, redraw) {
     if (changes.length) { const next = await api(`${path}/lists`, {changes}); listDraft = new Map(); update(next); }
     update(source);
     if (renamed) await reload(); // 上面那一列的名稱也要換
-    toast((settings.fields || settings.extras) && source.privacy.videos ? '修改已經生效。已上傳的影片不會自己變，要換的到「更新已上傳的影片」選' : '修改已經生效');
+    toast((settings.fields || settings.extras || settings.fixed) && source.privacy.videos ? '修改已經生效。已上傳的影片不會自己變，要換的到「更新已上傳的影片」選' : '修改已經生效');
   }, drop);
   const showChanges = () => {
     const {lists} = source, changes = Object.entries(draft).filter(([name]) => SETTINGS[name]).map(([name, value]) => [SETTINGS[name], tell(name, saved(name)), tell(name, value)]);
@@ -519,6 +520,11 @@ export function sourceCard(source, reload, redraw) {
   // 欄位對應改過以後，已經上傳的影片要自己選哪些要跟著換。
   const renewCount = h('em'), renewing = h('a', {className: 'fields-row', href: `/rewrite?source=${source.id}`}, h('strong', {}, '更新已上傳的影片'), renewCount, icon('next'));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
+  // 固定欄位有自己的確認視窗，可以同時寫進已經上傳的影片，所以不放進 draft。
+  const pinned = fixedRow(() => {
+    if (Object.keys(draft).length || listDraft.size) return toast('還有修改沒確認，請先按下面的「確認修改」或「取消」', 'bad');
+    return fixedDialog(source, async next => { if (next) update(next); await reload(); });
+  });
   const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
     targets.node, pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
@@ -527,7 +533,7 @@ export function sourceCard(source, reload, redraw) {
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
-    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, renewing, options.node, listsBox, recentBox));
+    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, pinned.node, renewing, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
@@ -606,6 +612,8 @@ export function sourceCard(source, reload, redraw) {
     targets.update(wanted.targets);
     privacy.update(wanted.privacy);
     fieldList.update(wanted.fields);
+    pinned.update(wanted.fixed);
+    pinned.node.hidden = !wanted.targets.includes('youtube') && !source.privacy.uploaded.youtube;
     const sentOut = source.privacy.videos, {rewrite} = source;
     renewing.hidden = !sentOut;
     renewCount.textContent = rewrite?.left ? `更新中 ${rewrite.done + rewrite.failed}／${rewrite.total}` : rewrite?.failed ? `${rewrite.failed} 項失敗` : `${sentOut.toLocaleString()} 支`;

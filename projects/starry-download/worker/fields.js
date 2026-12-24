@@ -1,12 +1,12 @@
 /** 欄位對應：每個平台要放哪些欄位，以及擁有者的預設。欄位的定義與實際填入的內容在 web/js/fields.js，網頁和伺服器共用。 */
-import {cleanExtras, cleanFields, FACTORY, FIELDS, GROUPS, must, NOTHING, placeOf, TARGETS} from '../web/js/fields.js';
+import {cleanExtras, cleanFields, cleanFixed, FACTORY, FIELDS, FIXED, GROUPS, must, NOTHING, placeOf, TARGETS, UNFIXED} from '../web/js/fields.js';
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {enrich} from './record.js';
 import {ABOUT, aboutOf} from './sync.js';
 
-const whole = ({fields, extras}) => ({fields: cleanFields(fields, FACTORY), extras: cleanExtras(extras, NOTHING)});
-/** 擁有者存的預設 {fields, extras}，新加入的帳號都用這一份；沒有存過就是 null。 */
+const whole = ({fields, extras, fixed}) => ({fields: cleanFields(fields, FACTORY), extras: cleanExtras(extras, NOTHING), fixed: cleanFixed(fixed)});
+/** 擁有者存的預設 {fields, extras, fixed}，新加入的帳號都用這一份；沒有存過就是 null。 */
 export async function readMine(env, member) {
   const saved = await withDb(env, db => db.prepare("SELECT value FROM downloadstarry_preferences WHERE userId = ? AND name = 'fields'").bind(member.id).first());
   return saved && whole(JSON.parse(saved.value));
@@ -14,16 +14,17 @@ export async function readMine(env, member) {
 
 /** 有哪些欄位、各平台放到哪裡，給其他 App 用。 */
 export async function readFields(env, member) {
-  return json({targets: TARGETS, groups: GROUPS, factory: {fields: FACTORY, extras: NOTHING}, mine: await readMine(env, member), fields: FIELDS.map(field => ({
+  return json({targets: TARGETS, groups: GROUPS, factory: {fields: FACTORY, extras: NOTHING, fixed: UNFIXED}, mine: await readMine(env, member), fields: FIELDS.map(field => ({
     id: field.id, name: field.name, group: field.group, places: Object.fromEntries(Object.keys(TARGETS).map(target => [target, placeOf(field, target)])), must: Object.keys(TARGETS).filter(target => must(field, target)),
-  }))});
+  })), fixed: FIXED.map(({id, name, options, blank}) => ({id, name, options, blank}))});
 }
 
 export async function saveMine(request, env, member) {
   const input = await readJson(request);
-  if (!input.fields || typeof input.fields !== 'object') throw new HttpError(400, '缺少 fields');
+  if (![input.fields, input.fixed].some(part => part && typeof part === 'object')) throw new HttpError(400, '缺少 fields 或 fixed');
+  const before = await readMine(env, member); // 沒有送的部分照舊
   await withDb(env, db => db.prepare("INSERT INTO downloadstarry_preferences (userId, name, value) VALUES (?, 'fields', ?) ON CONFLICT(userId, name) DO UPDATE SET value = excluded.value")
-    .bind(member.id, JSON.stringify(whole(input))).run());
+    .bind(member.id, JSON.stringify(whole({...before, ...input}))).run());
   return json({mine: await readMine(env, member)});
 }
 
