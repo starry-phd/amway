@@ -1557,6 +1557,20 @@ test('each platform gets the fields that were chosen, in its own fields when it 
   assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['', at(1), ['健康', 'c:unlisted'], undefined]);
 });
 
+test('YouTube is told when WeChat says a video is made with AI', async () => {
+  w.connected = ['gdrive', 'youtube', 'odysee'];
+  w.add(1); w.add(2);
+  const id = await add({perDay: 0, lists: false, targets: ['youtube', 'odysee'], odyseeChannel: 'main'});
+  await w.tick();
+  await w.rows(`UPDATE downloadstarry_sync_raw SET data = json_set(data, '$.objectExtend', json('{"dynamicReason":{"dynamicReason":"Creator''s prompt: Contains AI-generated content"}}')) WHERE videoId = '${idOf(1)}'`);
+  await w.rows('UPDATE downloadstarry_sync_files SET recordedAt = 0');
+  await w.api('POST', `/api/sync/${id}`, {action: 'start'});
+  await w.tick();
+  const told = Object.fromEntries(w.uploads.youtube.map(video => [video.title, video.containsSyntheticMedia]));
+  assert.deepEqual(told, {'《影片1》': true, '《影片2》': undefined});
+  assert.ok([...w.uploads.youtube, ...w.uploads.odysee].every(({description}) => !description.includes('AI 標示')), '其他平台沒有勾就不寫');
+});
+
 test('the choice of fields can be kept as the default, which new accounts start with', async () => {
   const mine = {youtube: ['caption'], gjw: ['caption', 'music'], odysee: []};
   const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {odysee: {ending: '再見'}}});

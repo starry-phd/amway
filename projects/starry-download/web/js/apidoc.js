@@ -89,6 +89,7 @@ export function guide(origin, key) {
 最近更新：
 - 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的「中文欄位」為準；檔案的「說明」只給人看
 - settings 多了 fields：每個平台要放哪些欄位，{youtube: [欄位 id], gjw: […], odysee: […]}，只送要改的平台就好。有哪些欄位、放到各平台的哪裡，用 GET /api/sync/fields 查。parts 已取消
+- 微信標示為 AI 內容的影片，自動同步到 YouTube 時會填進官方的 AI 聲明（containsSyntheticMedia）；自己上傳時也可以帶這個欄位
 - settings 多了 extras：每個平台固定加上的內容，{youtube: {ending: 說明最後的一段文字, tags: [標籤]}, …}
 - 帳號不能再移除，改成隱藏：POST /api/sync/{id} {"action": "hide"}，用 show 恢復。settings.hidden 是 true 的帳號請不要顯示
 - 影片庫多了 share（微信視頻號的公開連結）、better（存到的不是最高畫質，值是微信最高的大小）與 refetch（true 是會自動重抓）；?low=1 只列出不是最高畫質的
@@ -187,9 +188,9 @@ GET  /api/youtube            → {connected, channelName, playlists: [{id, title
 GET  /api/youtube/channels   → {channels: [{id, name, connected}], default}，id 是空字串的是主要頻道；default 是擁有者選的預設頻道。上傳時沒有帶 channelId 就用主要頻道，主要頻道中斷後用清單的第一個。加入、中斷頻道與更換預設請用網站的設定頁
 POST /api/youtube/pins       {"add": [id], "remove": [id]} → {pins}，釘選的播放清單，所有裝置同步
 POST /api/youtube/playlists  {"title", "privacy", "channelId"} → {id, title, privacy}
-POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "channelId"}
+POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "containsSyntheticMedia", "channelId"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）
-    privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD
+    privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD；containsSyntheticMedia：true 是向 YouTube 聲明內容經過 AI 變造或合成
     channelId（選填）：要傳到哪個 YouTube 頻道，省略就是主要頻道（不是 default）；playlistId 要屬於同一個頻道
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。

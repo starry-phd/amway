@@ -47,6 +47,7 @@ export function cleanMetadata(input, now = Date.now()) {
     }
     metadata.recordingDate = input.recordingDate;
   }
+  if (input.containsSyntheticMedia === true) metadata.containsSyntheticMedia = true; // YouTube Studio 的「變造或合成內容」
   return metadata;
 }
 

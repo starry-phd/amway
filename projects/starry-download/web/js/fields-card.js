@@ -86,8 +86,8 @@ export function fieldDialog(source, settings, onsave) {
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), source.backup.done > 1 ? other : '');
-    const {title, description, tags: put, cover, cut, published, recordingDate} = fill(shown, chosen.fields[shown], sample, extra);
-    const rows = [['標題', title], ['封面', cover ? '放上去' : '不放，平台自己選一張畫面'], shown !== 'gjw' && ['標籤', put.join('、')], shown === 'youtube' && ['拍攝日期', recordingDate], shown === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
+    const {title, description, tags: put, cover, cut, published, recordingDate, containsSyntheticMedia} = fill(shown, chosen.fields[shown], sample, extra);
+    const rows = [['標題', title], ['封面', cover ? '放上去' : '不放，平台自己選一張畫面'], shown !== 'gjw' && ['標籤', put.join('、')], shown === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], shown === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
     result.replaceChildren(...rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短')))));
   }
 

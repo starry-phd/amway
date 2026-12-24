@@ -9,7 +9,7 @@ export const NOTE = '說明';
 const every = place => Object.fromEntries(Object.keys(TARGETS).map(name => [name, place]));
 /**
  * own 是平台的專屬欄位，沒有列的平台寫進說明；also 是專屬欄位以外，說明也要寫一次的平台。
- * must 是一定要放的平台與原因，on 是原廠設定要不要放。
+ * must 是一定要放的平台與原因，on 是原廠設定要不要放，只有某些平台要放時列出平台。
  */
 export const FIELDS = [
   {id: 'title', name: '標題', group: 'main', own: every('標題'), must: every('每支影片都要有標題')},
@@ -29,7 +29,7 @@ export const FIELDS = [
   {id: 'mentions', name: '提到的帳號', group: 'origin'},
   {id: 'music', name: '背景音樂', group: 'origin'},
   {id: 'reading', name: '延伸閱讀', group: 'origin'},
-  {id: 'ai', name: 'AI 標示', group: 'origin'},
+  {id: 'ai', name: 'AI 標示', group: 'origin', on: ['youtube'], own: {youtube: 'AI 聲明'}},
   {id: 'likes', name: '讚', group: 'stats'},
   {id: 'hearts', name: '愛心', group: 'stats'},
   {id: 'stars', name: '收藏', group: 'stats'},
@@ -65,7 +65,7 @@ export const cleanFields = (input, current) => Object.fromEntries(Object.keys(TA
   return [target, FIELDS.filter(field => must(field, target) || wanted.includes(field.id)).map(({id}) => id)];
 }));
 /** 原廠設定。 */
-export const FACTORY = cleanFields({}, every(FIELDS.filter(({on}) => on).map(({id}) => id)));
+export const FACTORY = cleanFields({}, Object.fromEntries(Object.keys(TARGETS).map(target => [target, FIELDS.filter(({on}) => on === true || on?.includes(target)).map(({id}) => id)])));
 
 /** 每個平台固定加上的內容：說明最後的一段文字，以及標籤。input 沒有寫的用 current。 */
 const words = input => [...new Set((Array.isArray(input) ? input : String(input ?? '').split(/[\s,，、#＃]+/)).map(tag => String(tag).replace(/[<>#＃,，"\s]/g, '').slice(0, 30)).filter(Boolean))].slice(0, 15);
@@ -102,6 +102,7 @@ export function fill(target, picked, {title, caption = '', tags = [], fields = {
   return {
     title, description: [kept, rest].filter(Boolean).join('\n\n'), cut: kept !== text, tags: own ? all : [], cover: has('cover'),
     published, recordingDate: target === 'youtube' && has('published') ? published.slice(0, 10) || day : '',
+    containsSyntheticMedia: target === 'youtube' && has('ai') && Boolean(fields['AI 標示']), // YouTube 自己會在影片上標示，不必再寫進說明
   };
 }
 

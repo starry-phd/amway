@@ -66,7 +66,7 @@ const written = (title, fields, wanted) => {
   const rows = LINES.filter(field => wanted(field) && fields[field.name]).map(({name}) => `${name}：${fields[name]}`);
   return rows.length ? `【${title}】\n${rows.join('\n')}` : '';
 };
-const basic = ({id, group, on}) => on && (id === 'published' || group !== 'main');
+const basic = ({id, group, on}) => on === true && (id === 'published' || group !== 'main');
 
 /**
  * 把每個欄位補齊。before 是我們上次寫的，draft 可能是從資料檔讀回來、擁有者改過的：改過或刪掉的欄位記在 own，之後更新時不會蓋掉。
