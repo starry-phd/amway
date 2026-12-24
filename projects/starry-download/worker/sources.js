@@ -8,7 +8,7 @@ import {readRepeats} from './repeats.js';
 import {HttpError, json, readJson} from './http.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, SAVED, settingsOf, short, tick, toTraditional, unsaved, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -219,6 +219,25 @@ export async function previewSource(request, env, member, id) {
   const on = [...enabled].filter(([, chosen]) => chosen).map(([list]) => list);
   const {count, excluded, lists, batches, platforms} = await describe(env, row, {...settings, on});
   return json({settings, count, excluded, lists: lists.map(list => ({...list, enabled: enabled.get(list.id)})), batches, platforms});
+}
+
+/**
+ * 每支影片的長度、合集與狀況，讓網頁自己算數量：拖動時間軸、勾清單時馬上看得到剩幾支，不必每動一下就查一次資料庫。
+ * 每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
+ * 怎麼算在 web/js/tally.js，結果要和 describe 相同。
+ */
+export async function readFigures(request, env, member, id) {
+  const row = await owned(env, member, id), settings = cleanSettings((await readJson(request)).settings || {}, settingsOf(row.settings)), db = env.STARRY_ID_DB;
+  const [{results: lists}, {results}] = await db.batch([
+    db.prepare('SELECT listId FROM downloadstarry_sync_lists WHERE sourceId = ? ORDER BY position, name').bind(id),
+    db.prepare(`
+      SELECT v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
+        (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
+      FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'
+    `).bind(id),
+  ]);
+  const places = new Map(lists.map(({listId}, index) => [listId, index]));
+  return json({lists: [...places.keys()], videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */

@@ -1,28 +1,19 @@
 /** 一個同步帳號的卡片，分兩個階段：先全部存到雲端硬碟，再由擁有者決定要把哪些傳到影音平台。 */
 import {api} from './api.js';
-import {dialog, h, icon, item, lasting, size, term, tip, toast} from './dom.js';
+import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
-import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, range, readingLists} from './pay.js';
+import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
+import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, readingLists} from './pay.js';
 import {buyShares} from './shares.js';
 
-export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 export const NAMES = {...PLATFORMS, gdrive: 'Google 雲端硬碟'};
 export const LOGOS = {youtube: 'youtube', gjw: 'ganjingworld', odysee: 'odysee', gdrive: 'googledrive'};
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
-const ORDER = {new: '從最新的開始', old: '從最舊的開始'};
+const ORDER = {new: '最新的', old: '最舊的'};
 const CHECKS = {0: '不自動檢查', 6: '每 6 小時', 12: '每 12 小時', 24: '每天', 48: '每 2 天', 168: '每週'};
 const PER_DAY = [1, 5, 10, 20, 30, 50, 80, 0]; // 1 用來測試；0 是不限
-const MOST = 80; // 不限時，YouTube 一天大約也只能傳這麼多
 const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'});
-export const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
-
-/** 執行期間鎖住按鈕，錯誤直接告訴使用者。 */
-export async function busy(target, run) {
-  target.disabled = true;
-  try { return await run(); } catch (error) { toast(error.message, 'bad'); } finally { target.disabled = false; }
-}
-
 /** 到 Google 選帳號登入，完成後會回到設定頁。按鈕的 value 是 /api/platforms/gdrive 或 /api/youtube/channels。 */
 export const googleLogin = target => busy(target, async () => location.assign((await api(target.value, {})).url));
 
@@ -55,7 +46,7 @@ function targetPicker(picked, onpick) {
     toast('至少要選一個平台', 'bad');
   }}));
   const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
-  return {update: names => inputs.forEach(input => { input.checked = names.includes(input.value); }), node: h('fieldset', {className: 'chips'}, h('legend', {}, '同步到哪些平台'),
+  return {update: names => inputs.forEach(input => { input.checked = names.includes(input.value); }), node: h('fieldset', {className: 'chips even'}, h('legend', {}, '同步到哪些平台'),
     inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PLATFORMS[input.value]))))};
 }
 
@@ -67,7 +58,7 @@ const CHANNELS = {
 function channelPicker(platform, onpick) {
   const {label, setting, list, more} = CHANNELS[platform];
   const select = h('select', {'aria-label': label, onchange: () => onpick({[setting]: select.value})});
-  const node = h('div', {className: 'field'}, h('span', {}, label), select, h('div', {className: 'row'}, more()));
+  const node = h('div', {className: 'field'}, h('div', {className: 'field-head'}, h('span', {}, label), more()), select);
   let shown = '';
   return {node, update({targets, [setting]: picked}) {
     node.hidden = !targets.includes(platform) || !known.linked?.[platform]?.connected;
@@ -86,184 +77,13 @@ let count = 0;
 function choices(title, options, value, onpick) {
   const name = `sync-choice-${++count}`, inputs = Object.keys(options).map(key => h('input', {type: 'radio', name, value: key, checked: key === String(value), onchange: () => onpick(key)}));
   return {update: picked => inputs.forEach(input => { input.checked = input.value === String(picked); }),
-    node: h('fieldset', {className: 'chips'}, h('legend', {}, title), inputs.map(input => h('label', {className: 'chip'}, input, h('span', {}, options[input.value]))))};
+    node: h('fieldset', {className: 'chips side'}, h('legend', {}, title), inputs.map(input => h('label', {className: 'chip'}, input, h('span', {}, options[input.value]))))};
 }
 
 /** 階段的開關。onflip 收到要不要打開；沒有真的改變時由 update 撥回來。 */
 function toggle(label, onflip) {
   const input = h('input', {type: 'checkbox', role: 'switch', 'aria-label': label, onchange: () => busy(input, () => onflip(input.checked))});
   return {input, node: h('label', {className: 'switch'}, input, h('i', {'aria-hidden': 'true'}))};
-}
-
-// ---------- 要傳哪些影片 ----------
-
-const minutes = seconds => Math.round(seconds / 6) / 10;
-/** 把一批的條件寫成一句話。 */
-function sentence({list, seconds, most, from, to, words, tags}, lists) {
-  const date = value => value.replaceAll('-', '/');
-  return [
-    list && (lists.find(({id}) => id === list)?.name || '已經不在的清單'),
-    seconds && most ? `${minutes(seconds)}～${minutes(most)} 分鐘` : seconds ? `${minutes(seconds)} 分鐘以上` : most ? `不到 ${minutes(most)} 分鐘` : '',
-    from && to ? `${date(from)}～${date(to)}` : from ? `${date(from)} 以後` : to ? `${date(to)} 以前` : '',
-    words && `標題有「${words}」`,
-    tags && `標籤有「${tags.replaceAll(' ', '」或「')}」`,
-  ].filter(Boolean).join('・') || '全部影片';
-}
-
-/** 對全部影片都有效的限制，寫成一句話。 */
-const limits = ({skipSeconds, maxSeconds, without, withoutTags}) => [
-  skipSeconds && `${skipSeconds} 秒以下不傳`, maxSeconds && `${minutes(maxSeconds)} 分鐘以上不傳`, without && `標題有「${without.replaceAll(' ', '」或「')}」不傳`, withoutTags && `標籤有「${withoutTags.replaceAll(' ', '」或「')}」不傳`,
-].filter(Boolean).join('、');
-
-/** 停下來一會兒才執行，而且只留最後一次的結果。cancel 之後，還在路上的結果也不算。 */
-function settle(run, apply) {
-  let timer, turn = 0;
-  const cancel = () => { clearTimeout(timer); turn++; };
-  return {cancel, ask(...values) {
-    cancel();
-    const mine = turn;
-    timer = setTimeout(async () => {
-      const result = await run(...values).catch(error => ({error: error.message}));
-      if (mine === turn) apply(result);
-    }, 300);
-  }};
-}
-
-/** 填 # 標籤的欄位：下面列出這個帳號用過的標籤，點一下就加進去，再點一次拿掉。「中國」是標籤裡有這些字，「#中國」是剛好就是這個標籤。 */
-function tagField(id, label, value, {oninput = () => {}, onchange = () => {}} = {}) {
-  const input = h('input', {type: 'text', maxLength: 200, value, placeholder: '例如：中國 #抽獎', oninput: () => { oninput(input.value); look(); }, onchange: () => onchange(input.value), onfocus: () => look()});
-  const note = h('p', {}), row = h('div', {className: 'row'}), found = h('div', {className: 'tags', hidden: true}, note, row);
-  const words = () => input.value.split(/\s+/).filter(Boolean);
-  const typing = () => /\s$/.test(input.value) || (words().at(-1) || '#').startsWith('#') ? '' : words().at(-1); // 打到一半、還沒選標籤的字
-  const paint = () => [...row.children].forEach(item => item.setAttribute('aria-pressed', String(words().includes(item.value))));
-  const asking = settle(word => api(`/api/sync/${id}/tags?q=${encodeURIComponent(word)}`), ({tags = [], videos}) => {
-    const word = typing();
-    found.hidden = !tags.length;
-    note.textContent = word ? `標籤裡有「${word}」的共 ${videos.toLocaleString()} 支。只要其中幾個標籤的話，點下面：` : '常用的標籤：';
-    row.replaceChildren(...tags.map(({name, total}) => h('button', {className: 'btn small', type: 'button', value: `#${name}`,
-      onmousedown: event => event.preventDefault(), // 焦點留在欄位裡，不會先把打到一半的字送出去
-      onclick: event => {
-        const tag = event.currentTarget.value, half = typing(), now = words();
-        input.value = (now.includes(tag) ? now.filter(item => item !== tag) : [...half ? now.slice(0, -1) : now, tag]).join(' ');
-        paint();
-        oninput(input.value);
-        onchange(input.value);
-      }}, `#${name}`, h('small', {}, String(total)))));
-    paint();
-  });
-  const look = () => asking.ask(typing());
-  return {input, node: h('div', {className: 'field'}, h('label', {className: 'field'}, h('span', {}, label), input), found)};
-}
-
-/** 設定一批的條件，每一項都可以空著。preview 會算出符合幾支。 */
-function batchDialog(id, title, batch, lists, preview, onsave) {
-  const list = h('select', {}, h('option', {value: ''}, '全部清單'), lists.map(({id, name}) => h('option', {value: id}, name)));
-  list.value = batch.list;
-  const number = (label, value) => h('input', {type: 'number', min: 0, max: 600, step: 'any', inputMode: 'decimal', 'aria-label': label, placeholder: '不限', value: value ? minutes(value) : ''});
-  const [least, most] = [number('至少幾分鐘', batch.seconds), number('不到幾分鐘', batch.most)];
-  const [from, to] = [['從哪一天', batch.from], ['到哪一天', batch.to]].map(([label, value]) => h('input', {type: 'date', 'aria-label': label, value}));
-  const words = h('input', {type: 'text', maxLength: 60, value: batch.words, placeholder: '例如：早餐'}), tags = tagField(id, '# 標籤有其中一個', batch.tags || '', {onchange: () => asking.ask()});
-  const save = h('button', {className: 'btn sun', type: 'submit'}, '確定'), found = h('p', {className: 'found', role: 'status'}, '計算中…');
-  const values = () => ({list: list.value, seconds: Math.round(least.value * 60), most: Math.round(most.value * 60), from: from.value, to: to.value, words: words.value, tags: tags.input.value});
-  const asking = settle(() => preview({batches: [values()], rest: false}), ({error, count: matched}) => { found.textContent = error || `符合 ${matched.total.toLocaleString()} 支${matched.total ? `，共 ${lasting(matched.seconds)}` : '，請放寬條件'}`; });
-  asking.ask();
-  const node = dialog(title, h('form', {oninput: () => asking.ask(), onsubmit: event => {
-    event.preventDefault();
-    void busy(save, async () => {
-      await onsave(values());
-      node.close();
-    });
-  }},
-  h('label', {className: 'field'}, h('span', {}, '播放清單'), list),
-  h('div', {className: 'field'}, h('span', {}, '影片長度（分鐘）'), h('div', {className: 'span'}, least, '～', most)),
-  h('div', {className: 'field'}, h('span', {}, '發布日期'), h('div', {className: 'span dates'}, from, '～', to)),
-  h('label', {className: 'field'}, h('span', {}, '標題有這些字'), words), tags.node, found,
-  h('div', {className: 'row ends'}, button('取消', () => node.close()), save)));
-}
-
-/** 常用的長度：[名稱, 幾秒以下不傳, 幾秒以上不傳]，順序和伺服器的 lengths 相同，最前面多一個全部。 */
-const LENGTHS = [['全部長度', 0, 0], ['不到 1 分鐘', 0, 60], ['1～3 分鐘', 59, 180], ['3～10 分鐘', 179, 600], ['10 分鐘以上', 599, 0]];
-const REASONS = {short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾選', batches: '不符合條件'};
-
-/** 要傳哪些影片：先用長度與標題篩掉不要的，再一批一批由上往下傳；沒有任何一批時就是全部。
-    ontry 收到還沒儲存的設定，用來先算給使用者看；null 是不改了。 */
-function filterBox(id, save, preview, ontry) {
-  const rows = h('ol', {className: 'batches'}), rest = h('input', {type: 'checkbox', onchange: () => save({rest: rest.checked})}), restText = h('span');
-  const restField = h('label', {className: 'check'}, rest, restText);
-  let batches = [], lists = [];
-  const add = button('加條件', () => batchDialog(id, '要傳哪些影片', {list: '', seconds: 0, most: 0, from: '', to: '', words: '', tags: ''}, lists, preview, batch => save({batches: [...batches, batch]})));
-
-  const total = h('strong'), detail = h('p'), left = h('p');
-  const see = (label, state) => h('a', {className: 'btn small', href: `/videos?source=${id}&state=${state}`}, label), leftLink = see('看不傳的影片', 'excluded');
-  const clear = button('清除全部篩選', () => save({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false}), 'btn small');
-  const summary = h('div', {className: 'sum', role: 'status'}, h('p', {}, '會傳 ', total), detail, left, h('div', {className: 'row'}, leftLink, clear));
-  const line = item('要傳哪些影片', tip('要傳哪些影片', '改了先看數量，按「確認修改」才生效。', '已經傳出去的影片不會撤下來，只影響還沒傳的。', term('標題', '用空格分開，有其中一個就不傳。'), term('# 標籤', '「中國」是標籤裡有這些字的都算；「#中國」是剛好就是這個標籤。'), term('條件', '一批一批由上往下傳，每一批可以選日期、播放清單、長度、標題和標籤。')));
-
-  const field = (label, max, step, input) => {
-    const node = h('input', {type: 'number', min: 0, max, step, inputMode: step === 1 ? 'numeric' : 'decimal', placeholder: '不限', 'aria-label': label,
-      oninput: () => { if (node.checkValidity()) ontry(input(node.value)); },
-      onchange: () => {
-        if (node.checkValidity()) return save(input(node.value));
-        node.value = node.defaultValue;
-        ontry(null);
-        return toast(`請填 0 到 ${max} 的${step === 1 ? '整數' : '數字'}`, 'bad');
-      }});
-    return node;
-  };
-  const skip = field('幾秒以下的短影片不傳', 3600, 1, value => ({skipSeconds: Number(value)}));
-  const longest = field('幾分鐘以上的長影片不傳', 600, 'any', value => ({maxSeconds: Math.round(value * 60)}));
-  const without = h('input', {type: 'text', maxLength: 100, placeholder: '例如：抽獎 直播', oninput: () => ontry({without: without.value}), onchange: () => save({without: without.value})});
-  const unwanted = tagField(id, '# 標籤有這些的不傳（用空格分開）', '', {oninput: withoutTags => ontry({withoutTags}), onchange: withoutTags => save({withoutTags})});
-  const presets = h('div', {className: 'presets', role: 'group', 'aria-label': '影片長度'}, LENGTHS.map(([label, skipSeconds, maxSeconds]) =>
-    h('button', {type: 'button', onclick: () => save({skipSeconds, maxSeconds})}, label, h('span'))));
-
-  const {node, value} = line;
-  node.lastChild.append(h('fieldset', {className: 'batch-box', 'aria-label': '要傳哪些影片'}, summary, presets, h('div', {className: 'limits'}, h('label', {className: 'inline'}, skip, '秒以下不傳'), h('label', {className: 'inline'}, longest, '分鐘以上不傳')),
-    h('label', {className: 'field'}, h('span', {}, '標題有這些字的不傳（用空格分開）'), without), unwanted.node, rows, restField, h('div', {className: 'row'}, add)));
-  const row = (batch, index) => {
-    const others = batches.filter((_, place) => place !== index);
-    return h('li', {}, h('strong', {}, `第 ${index + 1} 批`), h('span', {}, sentence(batch, lists)), h('p', {className: 'batch-count'}),
-      h('div', {className: 'row'},
-        button('改條件', () => batchDialog(id, `第 ${index + 1} 批`, batch, lists, preview, next => save({batches: batches.map((item, place) => place === index ? next : item)})), 'link'),
-        index > 0 && button('往前移', () => save({batches: [...others.slice(0, index - 1), batch, ...others.slice(index - 1)]}), 'link'),
-        button('刪掉', () => save({batches: others}), 'link')));
-  };
-  let drawn = '';
-  /** 第一個是要顯示的設定（含還沒確認的），view 是數量：正在改的時候是試算的結果。error 是試算不出來的原因。 */
-  return {node, update({settings: saved, lengths, lists: known}, view, error) {
-    const {settings, lists: found, batches: counts, count, excluded} = view;
-    ({batches} = saved);
-    lists = saved.lists ? known : [];
-    const next = JSON.stringify([batches, lists.map(({id: list, name}) => [list, name])]);
-    if (next !== drawn) rows.replaceChildren(...batches.map(row));
-    drawn = next;
-    rows.querySelectorAll('.batch-count').forEach((item, index) => {
-      const {total: size, platforms} = counts[index] || {}; // 剛改好，還沒算出來
-      item.textContent = !platforms ? '計算中…' : `共 ${size} 支。已傳好：${Object.entries(platforms).map(([name, done]) => `${PLATFORMS[name]} ${done}`).join('、')}`;
-    });
-    restField.hidden = !batches.length;
-    rest.checked = saved.rest;
-    restText.textContent = counts.length > batches.length ? `不符合的 ${counts.at(-1).total} 支，最後也要傳` : '';
-    add.textContent = batches.length ? '再加一批' : '加條件（日期、清單、標題、標籤）';
-    add.disabled = batches.length >= 20;
-
-    const none = Object.entries(excluded).filter(([, number]) => number), missed = none.reduce((sum, [, number]) => sum + number, 0);
-    total.textContent = `${count.total.toLocaleString()} 支`;
-    value.textContent = `${total.textContent}${count.waiting ? `・約 ${daysFor({count, settings})} 天` : ''}`;
-    detail.className = error ? 'bad' : '';
-    detail.textContent = error || (count.waiting ? `共 ${lasting(count.seconds)}。還沒傳的 ${count.waiting.toLocaleString()} 支，照每天 ${settings.perDay || MOST} 支，大約 ${daysFor({count, settings})} 天傳完。` : `共 ${lasting(count.seconds)}。`);
-    left.textContent = missed ? `不傳 ${missed.toLocaleString()} 支：${none.map(([name, number]) => `${REASONS[name]} ${number.toLocaleString()}`).join('、')}` : '';
-    left.hidden = leftLink.hidden = !missed;
-    clear.hidden = !limits(saved) && !batches.length;
-    [...presets.children].forEach((item, index) => {
-      item.setAttribute('aria-pressed', String(settings.skipSeconds === LENGTHS[index][1] && settings.maxSeconds === LENGTHS[index][2]));
-      item.lastChild.textContent = (index ? lengths[index - 1] : lengths.reduce((sum, number) => sum + number, 0)).toLocaleString();
-    });
-    if (document.activeElement !== skip) skip.value = skip.defaultValue = saved.skipSeconds || '';
-    if (document.activeElement !== longest) longest.value = longest.defaultValue = saved.maxSeconds ? minutes(saved.maxSeconds) : '';
-    if (document.activeElement !== without) without.value = saved.without;
-    if (document.activeElement !== unwanted.input) unwanted.input.value = saved.withoutTags;
-  }};
 }
 
 // ---------- 現在的狀況 ----------
@@ -354,7 +174,7 @@ async function showLower(source) {
     return h('li', {}, h('div', {}, h('strong', {}, video.title || '未命名影片'), h('span', {}, `${at(Date.parse(video.publishedAt) / 1000)} 發布・長 ${clock(video.duration || 0)}`),
       h('b', {}, `目前存到 ${size(video.size)}，微信最高 ${size(video.better)}`),
       h('span', {}, video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : '試了 3 次，微信都只給這個版本，先保留。'),
-      h('p', {}, open('打開雲端硬碟', video.platforms.gdrive?.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy)));
+      h('p', {}, open('雲端硬碟', video.platforms.gdrive?.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy)));
   }));
   draw();
   dialog('不是最高畫質的影片', h('div', {}, videos.length ? list : h('p', {}, '現在每一支都是最高畫質。'), more && h('p', {}, '只列出最新的 100 支。')));
@@ -371,7 +191,7 @@ async function showRepeats(source) {
   const side = (label, video, kept) => h('div', {}, h('b', {}, label), !video ? h('p', {}, '原本的帳號已經移除，檔案還在你的雲端硬碟。') : [
     h('strong', {}, video.title), h('span', {}, `${at(video.publishedAt)} 發布・長 ${clock(video.duration)}${video.source === source.id ? '' : `・${video.account}`}`),
     kept && h('span', {}, video.folder ? `位置：${video.folder}` : '還沒存好，存好後這裡會有雲端硬碟連結。'),
-    h('p', {}, open('打開雲端硬碟', video.url), open('打開視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && one(video))]);
+    h('p', {}, open('雲端硬碟', video.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && one(video))]);
   const part = (title, note, labels, found, kept = true) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 組）`, tip(title, note)), h('ul', {className: 'repeats'}, found.map(item =>
     h('li', {}, side(labels[0], item.first, true), side(labels[1], item, kept))))];
   const missing = found => [...new Map(found.filter(video => video?.share === null).map(video => [`${video.source}/${video.id}`, video])).values()].slice(0, MOST_SHARES);
@@ -480,18 +300,17 @@ function platformLane(name, source) {
 // ---------- 確認視窗 ----------
 
 const perPlatform = counts => Object.entries(counts).filter(([, total]) => total).map(([name, total]) => `${PLATFORMS[name]} ${total} 支`).join('、');
-const daysFor = ({count: {waiting}, settings: {perDay}}) => Math.ceil(waiting / (perDay || MOST));
 
 /** 打開第二階段之前，把會發生的事一次說清楚。 */
 function confirmPublish(source, run) {
-  const {settings, platforms, lists, count: {total}} = source;
+  const {settings, platforms, lists, count: {total}} = source, ticked = lists.filter(({enabled}) => enabled).length;
   const left = Object.fromEntries(Object.entries(platforms).map(([name, {done}]) => [name, total - done]));
   const yes = button('開始同步', () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
   const node = dialog('開始同步到影音平台', h('ul', {className: 'effects'},
-    h('li', {}, `會傳：${settings.batches.length ? settings.batches.map(batch => sentence(batch, lists)).join('，再傳 ') + (settings.rest ? '，最後傳剩下的' : '') : '全部影片'}${limits(settings) && `（${limits(settings)}）`}，共 ${total.toLocaleString()} 支。`),
+    h('li', {}, `會傳：${settings.batches.length ? settings.batches.map(batch => sentence(batch, lists)).join('，再傳 ') + (settings.rest ? '，最後傳剩下的' : '') : '全部影片'}${limits(settings) && `（${limits(settings)}）`}${settings.lists && ticked < lists.length ? `，只傳勾選的 ${ticked} 個播放清單` : ''}，共 ${total.toLocaleString()} 支。`),
     h('li', {}, `還沒傳的：${perPlatform(left) || '沒有'}。`),
     h('li', {}, `影片會是「${PRIVACY[settings.privacy]}」。`),
-    h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source)} 天傳完。` : `每天不限支數，大約 ${daysFor(source)} 天傳完。`),
+    h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。`),
     h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')),
   h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
@@ -543,19 +362,16 @@ const agreeToChecks = hours => agree({
 // ---------- 還沒確認的修改 ----------
 
 const SETTINGS = {
-  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭', skipSeconds: '太短的不傳', maxSeconds: '太長的不傳', without: '標題有這些字的不傳', withoutTags: '標籤有這些的不傳', batches: '條件', rest: '不符合條件的也傳',
-  targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單', loose: '沒有放進合集的影片也要傳',
+  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單名稱的開頭',
+  targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單',
 };
 /** 一項設定的內容寫成看得懂的字。 */
-function tell(name, value, lists) {
+function tell(name, value) {
   if (typeof value === 'boolean') return value ? '是' : '否';
   const channels = {youtubeChannel: known.linked?.channels, odyseeChannel: known.channels}[name];
   if (channels) return channels.find(({id}) => id === value)?.name || '沒有選';
-  if (name === 'skipSeconds') return value ? `${value} 秒以下` : '不限';
-  if (name === 'maxSeconds') return value ? `${minutes(value)} 分鐘以上` : '不限';
   if (name === 'perDay') return value ? `${value} 支` : '不限';
   if (name === 'targets') return value.map(target => PLATFORMS[target]).join('、');
-  if (name === 'batches') return value.map((batch, index) => `第 ${index + 1} 批 ${sentence(batch, lists)}`).join('；') || '沒有';
   return {privacy: PRIVACY, order: ORDER}[name]?.[value] || value || '沒有';
 }
 
@@ -584,49 +400,37 @@ function confirmBar(onconfirm, oncancel) {
 /** reload 重新讀取，redraw 重畫整張卡片：瀏覽權限改變時，設定裡的選項也要跟著變。 */
 export function sourceCard(source, reload, redraw) {
   const path = `/api/sync/${source.id}`;
-  // 正在改篩選時，數量先顯示試算的結果，存好才算數。
-  let tried = null, wrong = '';
-  const preview = settings => api(`${path}/preview`, body(settings));
-  const trial = settle(wanted => api(`${path}/preview`, wanted), result => { wrong = result.error || ''; tried = result.error ? null : result; update(source); });
-  const stopTrying = () => { trial.cancel(); tried = null; wrong = ''; };
-  const post = async body => { stopTrying(); const next = await api(path, body); stopTrying(); update(next); };
-  // 修改先記在 draft 與 listDraft，確認後才送出。
+  const post = async body => update(await api(path, body));
+  // 修改先記在 draft 與 listDraft，確認後才送出。「要傳哪些影片」例外，改了就自動儲存（filters.js）。
   let draft = {}, listDraft = new Map();
   const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
   const saved = name => name === 'name' ? source.name : name === 'driveFolder' ? folderOf(source.settings) : source.settings[name];
   const folderOf = settings => settings.driveFolder || settings.prefix;
-  const body = (more = {}) => { const {name, ...settings} = {...draft, ...more}; return {settings, changes: [...listDraft].map(([id, change]) => ({id, ...change})), ...(name !== undefined && {name})}; };
-  const refigure = () => { if (Object.keys(draft).length || listDraft.size) trial.ask(body()); else stopTrying(); update(source); };
   const stage = changes => {
     for (const [name, value] of Object.entries(changes)) if (same(value, saved(name))) delete draft[name]; else draft[name] = value;
-    refigure();
+    update(source);
   };
   const stageLists = changes => {
     for (const {id, ...change} of changes) {
       const now = source.lists.find(list => list.id === id), next = Object.fromEntries(Object.entries({...listDraft.get(id), ...change}).filter(([name, value]) => value !== now[name]));
       if (Object.keys(next).length) listDraft.set(id, next); else listDraft.delete(id);
     }
-    refigure();
+    update(source);
   };
-  const drop = () => { draft = {}; listDraft = new Map(); refigure(); };
+  const drop = () => { draft = {}; listDraft = new Map(); update(source); };
   const bar = confirmBar(async () => {
-    const {changes, ...wanted} = body(), renamed = draft.name !== undefined;
-    if (Object.keys(draft).length) await post(wanted);
+    const {name, ...settings} = draft, renamed = name !== undefined, changes = [...listDraft].map(([id, change]) => ({id, ...change}));
+    if (Object.keys(draft).length) await post({settings, ...(renamed && {name})});
     draft = {};
-    if (changes.length) { stopTrying(); const next = await api(`${path}/lists`, {changes}); listDraft = new Map(); stopTrying(); update(next); }
+    if (changes.length) { const next = await api(`${path}/lists`, {changes}); listDraft = new Map(); update(next); }
     update(source);
     if (renamed) await reload(); // 上面那一列的名稱也要換
     toast('修改已經生效');
   }, drop);
   const showChanges = () => {
-    const {lists} = source, changes = Object.entries(draft).filter(([name]) => SETTINGS[name]).map(([name, value]) => [SETTINGS[name], tell(name, saved(name), lists), tell(name, value, lists)]);
+    const {lists} = source, changes = Object.entries(draft).filter(([name]) => SETTINGS[name]).map(([name, value]) => [SETTINGS[name], tell(name, saved(name)), tell(name, value)]);
     changes.push(...difference(source.settings, {...source.settings, ...draft})); // 欄位對應
-    const flips = [...listDraft].filter(([, {enabled}]) => enabled !== undefined), nameOf = id => lists.find(list => list.id === id);
-    if (flips.length > 3) for (const enabled of [true, false]) {
-      const many = flips.filter(([, change]) => change.enabled === enabled);
-      if (many.length) changes.push([`${many.length} 個播放清單`, enabled ? '不勾' : '勾選', enabled ? '勾選' : '不勾']);
-    } else for (const [id, {enabled}] of flips) changes.push([`播放清單「${nameOf(id).name}」`, enabled ? '不勾' : '勾選', enabled ? '勾選' : '不勾']);
-    for (const [id, {title}] of listDraft) if (title !== undefined) changes.push(['播放清單改名', nameOf(id).title, title]);
+    for (const [id, {title}] of listDraft) changes.push(['播放清單改名', lists.find(list => list.id === id).title, title]);
     bar.show(source.name, changes);
   };
   const act = (event, body, message) => busy(event.currentTarget, async () => { await post(body); if (message) toast(message); });
@@ -669,11 +473,12 @@ export function sourceCard(source, reload, redraw) {
     update(source); // 確認之前先不要顯示成改好了
     if (!on) return confirm('關閉同步？已經傳好的都會保留，打開就從那裡接著傳。') ? flip({settings: {publish: false}}) : null;
     if (Object.keys(draft).length || listDraft.size) throw new Error('還有修改沒確認，請先按下面的「確認修改」或「取消」');
+    await filters.flush();
     return confirmPublish(source, () => post({settings: {publish: true}}));
   });
   const publishAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始')), retry = button('', retryAct);
   const publishPanel = panel(publishAgain, retry), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
-  const filters = filterBox(source.id, stage, preview, settings => { if (settings) trial.ask(body(settings)); else refigure(); });
+  const filters = filterBox(source.id, next => update(next));
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, stage));
   const perDay = h('select', {onchange: () => stage({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => (a || Infinity) - (b || Infinity)).map(value => h('option', {value}, value ? `${value} 支` : '不限')));
@@ -688,44 +493,30 @@ export function sourceCard(source, reload, redraw) {
     return null;
   }});
   const [listsLabel, listsFee] = paid('微信的合集變成播放清單');
-  const loose = h('input', {type: 'checkbox', checked: source.settings.loose, onchange: () => stage({loose: loose.checked})});
   const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
-  const looseField = h('label', {className: 'check'}, loose, '沒有放進合集的影片也要傳');
   const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。'), h('div', {className: 'sync-settings'},
     targets.node, pickers.map(({node}) => node), privacy.node,
-    h('label', {className: 'field'}, h('span', {}, '每天最多傳幾支'), perDay),
+    h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node,
-    h('label', {className: 'check'}, useLists, listsLabel, listsFee), naming.prefix.node, looseField));
-  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單', tip('播放清單', '沒勾的清單不會傳。', '點名稱可以改名；已經在平台上建立的，要到平台上改。'));
-  const setAll = enabled => stageLists(source.lists.map(({id}) => ({id, enabled})));
-  listsBox.lastChild.append(h('div', {className: 'acts'}, button('全部勾選', () => setAll(true), 'btn small'), button('全部不勾', () => setAll(false), 'btn small')), lists);
+    h('label', {className: 'check'}, useLists, listsLabel, listsFee), naming.prefix.node));
+  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '傳到各平台時用的名稱，點一下就能改。已經在平台上建立的，要到平台上改。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
     publishPanel.node, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
-    const shown = (tried || source).lists.map(list => ({...list, ...listDraft.get(list.id)}));
-    listsCount.textContent = `${shown.filter(list => list.enabled).length}／${source.lists.length}`;
+    const shown = source.lists.map(list => ({...list, ...listDraft.get(list.id)}));
+    listsCount.textContent = `${shown.length} 個`;
     // 正在打字時不重畫，才不會把輸入到一半的名稱蓋掉。
-    const key = JSON.stringify(shown.map(({id, title, total, all, done, enabled, made}) => [id, title, total, all, done, enabled, made]));
-    if (key === drawn || (lists.contains(document.activeElement) && document.activeElement.type === 'text')) return;
+    const key = JSON.stringify(shown.map(({id, title, total, done, made}) => [id, title, total, done, made]));
+    if (key === drawn || lists.contains(document.activeElement)) return;
     drawn = key;
     lists.replaceChildren(...shown.map(list => {
-      const change = body => stageLists([{id: list.id, ...body}]);
-      // 點名稱就能改；已經在平台上建立的清單，要到平台上改。
-      const rename = event => {
-        const input = h('input', {type: 'text', value: list.title, maxLength: 150, 'aria-label': `「${list.name}」的播放清單名稱`,
-          onkeydown: key => key.key === 'Enter' && input.blur(),
-          onblur: () => { drawn = ''; change({title: input.value.trim() || list.title}); }});
-        event.currentTarget.replaceWith(input);
-        input.focus();
-      };
-      return h('li', {},
-        h('input', {type: 'checkbox', checked: list.enabled, 'aria-label': `同步合集「${list.name}」`, onchange: event => change({enabled: event.target.checked})}),
-        list.made ? h('strong', {}, list.title) : h('button', {type: 'button', title: '點一下改名', onclick: rename}, list.title),
-        h('span', {}, h('b', {}, `${list.done}／${list.total}`), list.total !== list.all && h('small', {}, `原本 ${list.all}`)));
+      const input = !list.made && h('input', {type: 'text', value: list.title, maxLength: 150, 'aria-label': `「${list.name}」的播放清單名稱`,
+        onkeydown: key => key.key === 'Enter' && input.blur(), onchange: () => { input.value = input.value.trim() || list.title; stageLists([{id: list.id, title: input.value}]); }});
+      return h('li', {}, input || h('strong', {}, list.title), h('span', {}, `已傳 ${list.done}／${list.total}`));
     }));
   };
 
@@ -782,7 +573,7 @@ export function sourceCard(source, reload, redraw) {
     lanes.replaceChildren(...Object.keys(source.platforms).map(name => platformLane(name, source)));
     lanes.hidden = !total;
     options.value.textContent = `${PRIVACY[wanted.privacy]}・每天${wanted.perDay ? ` ${wanted.perDay} 支` : '不限'}`;
-    filters.update({...source, settings: wanted}, tried || source, wrong);
+    filters.update(source, draft);
     for (const picker of pickers) picker.update(wanted);
     targets.update(wanted.targets);
     privacy.update(wanted.privacy);
@@ -790,8 +581,7 @@ export function sourceCard(source, reload, redraw) {
     order.update(wanted.order);
     if (document.activeElement !== perDay) perDay.value = wanted.perDay;
     useLists.checked = wanted.lists;
-    loose.checked = wanted.loose;
-    for (const node of [naming.prefix.node, looseField, listsBox]) node.hidden = !wanted.lists;
+    for (const node of [naming.prefix.node, listsBox]) node.hidden = !wanted.lists;
     draw();
     recentBox.hidden = !source.recent.length;
     recent.replaceChildren(...source.recent.map(video => h('li', {dataset: {status: video.status}},
@@ -806,5 +596,5 @@ export function sourceCard(source, reload, redraw) {
   const node = h('article', {className: 'sync'}, first, second, hiding,
     h('div', {className: 'items'}, item('帳號名稱與資料夾', tip('帳號名稱與資料夾', '改資料夾的名稱，裡面的影片都不會動。'), h('div', {className: 'sync-settings'}, naming.name.node, naming.driveFolder.node)).node, danger),
     button('隱藏這個帳號', () => confirmPutAway(source, async () => { await api(path, {action: 'hide'}); toast('已隱藏，隨時可以恢復'); reload(); }), 'link'));
-  return {node, update, refresh: () => update(source), close: bar.close, id: source.id};
+  return {node, update, refresh: () => update(source), close() { bar.close(); filters.close(); }, id: source.id};
 }

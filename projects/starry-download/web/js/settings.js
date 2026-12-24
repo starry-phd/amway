@@ -151,8 +151,8 @@ function platformSection(returned) {
     if (others.odysee.connected) login.hidden = true;
   };
   const enable = h('a', {href: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', target: '_blank', rel: 'noopener'}, 'Google Drive API');
-  const another = h('button', {className: 'btn', type: 'button', value: '/api/youtube/channels', hidden: true, onclick: () => googleLogin(another)}, '加入另一個 YouTube 頻道');
-  const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '更新狀態');
+  const another = h('button', {className: 'btn small', type: 'button', value: '/api/youtube/channels', hidden: true, onclick: () => googleLogin(another)}, '加入另一個 YouTube 頻道');
+  const refresh = h('button', {className: 'btn small', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '更新狀態');
   const node = section('platforms', '上傳平台', ['連接後，「一鍵上傳」會同時傳到這些平台，微信帳號的自動同步也用這裡的連接。'], true,
     list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh, another),
     h('details', {}, h('summary', {}, 'Google 雲端硬碟怎麼連接？'),

@@ -1,9 +1,9 @@
 /** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
-import {h, item, keepFresh, tip, toast} from './dom.js';
+import {busy, button, h, item, keepFresh, tip, toast} from './dom.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
-import {busy, button, known, sourceCard, summaryOf} from './sync-card.js';
+import {known, sourceCard, summaryOf} from './sync-card.js';
 
 export const TIKHUB = 'https://user.tikhub.io/';
 
@@ -42,8 +42,8 @@ export function syncSection() {
       });
     }}, key, connect));
 
-  const balance = h('span', {});
-  const {node: service, value} = item('TikHub', null, h('div', {className: 'acts'}, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
+  const balance = h('span', {}), funds = h('p', {});
+  const {node: service, value} = item('TikHub', null, funds, h('div', {className: 'acts'}, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
     button('中斷', async event => {
       if (!confirm('中斷 TikHub？所有帳號都會停止同步，進度會保留。')) return;
       await busy(event.target, async () => { await api('/api/sync/key', {}, 'DELETE'); await load(); });
@@ -65,7 +65,7 @@ export function syncSection() {
       if (!links.length) throw new Error('請貼上影片的分享連結，開頭是 https://weixin.qq.com/sph/');
       if (links.length > MOST) throw new Error(`一次最多加入 ${MOST} 個帳號`);
       const answer = await agree({title: several ? `加入 ${links.length} 個帳號` : '加入帳號', every: several ? '每個帳號，每 1,000 支影片' : '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '讀取清單', notes: [
-        several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${balance.textContent}。`, '一邊讀清單，一邊把影片存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
+        several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${funds.textContent}。`, '一邊讀清單，一邊把影片存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
       ]});
       if (answer !== 'pay') return;
       const left = [];
@@ -89,7 +89,7 @@ export function syncSection() {
     });
   }}, h('strong', {}, '貼上影片的分享連結', tip('貼上影片的分享連結', `每個帳號貼一支影片就好，一行一個，一次最多 ${MOST} 個。`, '讀清單會付費，按下按鈕會先顯示金額，同意才開始。')), channel, naming,
   h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
-  const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入微信視頻號'), add);
+  const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入視頻號'), add);
   const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要刪掉雲端硬碟裡的影片', tip('請不要刪掉雲端硬碟裡的影片', '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。', '改名、搬資料夾沒關係。')));
   const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn small', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
   /** 每個帳號那一列的狀況。 */
@@ -156,7 +156,8 @@ export function syncSection() {
     show(data);
     if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, cards, putAway, bell].filter(Boolean));
     if (data.connected) {
-      api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
+      const tell = (short, long) => { balance.textContent = short; funds.textContent = long; };
+      api('/api/sync/key').then(({balance: left}) => left === null ? tell('已連接', '已連接') : left < PRICE ? tell('沒有餘額', '還沒儲值，要先到 TikHub 儲值才能使用') : tell(money(left), `餘額 ${money(left)}`), error => tell('有問題', error.message));
     }
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));

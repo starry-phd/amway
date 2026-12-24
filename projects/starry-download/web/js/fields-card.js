@@ -1,8 +1,8 @@
 /** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
-import {dialog, h, icon, toast} from './dom.js';
+import {busy, button, dialog, h, icon, toast} from './dom.js';
 import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS} from './fields.js';
-import {busy, button, LOGOS} from './sync-card.js';
+import {LOGOS} from './sync-card.js';
 
 const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING};
 const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 22, height: 22});

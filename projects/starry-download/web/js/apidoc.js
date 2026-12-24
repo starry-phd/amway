@@ -87,6 +87,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 新增 POST /api/sync/{id}/figures：每支影片的長度、清單與狀態，可以在自己的畫面上即時算出符合條件的數量，不必每改一次就查詢
 - 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的「中文欄位」為準；檔案的「說明」只給人看
 - settings 多了 fields：每個平台要放哪些欄位，{youtube: [欄位 id], gjw: […], odysee: […]}，只送要改的平台就好。有哪些欄位、放到各平台的哪裡，用 GET /api/sync/fields 查。parts 已取消
 - 微信標示為 AI 內容的影片，自動同步到 YouTube 時會填進官方的 AI 聲明（containsSyntheticMedia）；自己上傳時也可以帶這個欄位
@@ -240,6 +241,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry�
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）
 POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
+POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
     state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）

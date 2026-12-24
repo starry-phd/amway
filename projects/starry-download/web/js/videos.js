@@ -1,9 +1,9 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, clock, h, keepFresh, lasting, size, tip, toast} from './dom.js';
+import {$, busy, clock, h, keepFresh, lasting, size, tip, toast} from './dom.js';
 import {buyShares} from './shares.js';
-import {busy, LOGOS, NAMES} from './sync-card.js';
+import {LOGOS, NAMES} from './sync-card.js';
 
 const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};
@@ -11,8 +11,12 @@ const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', 
 const LENGTHS = {'': '全部長度', '0-60': '不到 1 分鐘', '60-180': '1～3 分鐘', '180-600': '3～10 分鐘', '600-0': '10 分鐘以上', own: '自訂長度…'};
 /** 雲端硬碟裡實際檔案大小的選項：從幾 MB 到不滿幾 MB。 */
 const SIZES = {'': '全部大小', '0-10': '不到 10 MB', '10-30': '10～30 MB', '30-100': '30～100 MB', '100-0': '100 MB 以上', own: '自訂大小…', low: '不是最高畫質的'};
-const SORTS = {new: '最新的在前', old: '最舊的在前', longest: '最長的在前', shortest: '最短的在前', largest: '檔案最大的在前', smallest: '檔案最小的在前'};
-const day = value => value ? new Date(value).toLocaleDateString('zh-TW', {year: 'numeric', month: 'numeric', day: 'numeric'}) : '';
+const SORTS = {new: '最新優先', old: '最舊優先', longest: '最長優先', shortest: '最短優先', largest: '檔案大優先', smallest: '檔案小優先'};
+/** 今年的只寫月和日，其他的年份寫兩位數，手機上才放得進一行。 */
+const day = value => {
+  const date = new Date(value || NaN), year = date.getFullYear();
+  return Number.isNaN(year) ? '' : `${year === new Date().getFullYear() ? '' : `${String(year).slice(2)}/`}${date.getMonth() + 1}/${date.getDate()}`;
+};
 
 /** 分享給別人看得到的網址：私人的影片和雲端硬碟只有自己打得開。 */
 function shareable({platforms}) {
@@ -43,7 +47,7 @@ function row(video, source) {
     url && h('a', {className: 'line', href: `https://line.me/R/share?text=${encodeURIComponent(`${video.title}\n${url}`)}`, target: '_blank', rel: 'noopener', 'aria-label': `把「${video.title}」分享到 LINE`}, 'LINE'),
     h('div', {className: 'about'},
       h('span', {className: 'state'}, STATES[video.state]),
-      h('span', {className: 'when'}, [day(video.publishedAt), video.duration && clock(video.duration), video.size && size(video.size).replace(/(\d\d)\.\d/, '$1')].filter(Boolean).join('・')),
+      h('span', {className: 'when'}, [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, ''), video.size && size(video.size).replace(/(\d\d)\.\d/, '$1').replace(' ', '')].filter(Boolean).join(' ')),
       h('ul', {className: 'results'}, wechat(video, source), results.map(([name, item]) => {
         const label = `${NAMES[name]}：${name === 'gdrive' && item.state === 'done' ? '已存好' : RESULTS[item.state]}`, logo = h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: label, title: label, width: 20, height: 20});
         return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, logo) : logo);
@@ -111,7 +115,7 @@ function library(sources, wanted) {
       if (next === 1) videos.replaceChildren(...rows); else videos.append(...rows);
       more.hidden = !data.more;
       empty.hidden = videos.children.length > 0;
-      sum.textContent = `${data.counts[state || 'all'].toLocaleString()} 支，共 ${lasting(data.seconds)}${data.bytes ? `・${size(data.bytes)}` : ''}`;
+      sum.textContent = `${data.counts[state || 'all'].toLocaleString()} 支・${lasting(data.seconds)}${data.bytes ? `・${size(data.bytes)}` : ''}`;
       empty.textContent = words.value.trim() || min || max || weight.value ? '找不到符合的影片，換個條件試試看。' : '這裡沒有影片。';
       retry.hidden = state !== 'failed' || !data.counts.failed;
       query.delete('page');
@@ -123,12 +127,13 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, sort, own, ownSize), h('div', {className: 'sum-line'}, sum, tip('影片庫', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。')), h('div', {className: 'row'}, retry), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
 
 setupTheme();
+$('h1').append(tip('影片庫', '每支影片下面依序是狀況、發布日期、長度和檔案大小。', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能看到同步的影片。', '登入', '/auth/login'));

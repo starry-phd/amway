@@ -4,6 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING} from '../web/js/fields.js';
+import {tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
@@ -1772,6 +1773,31 @@ test('the library filters and sorts by the real size of the file in Google Drive
   assert.deepEqual(await find('minMB=100'), [[['3', 200e6]], 200e6, 1]);
   assert.deepEqual(await find('maxMB=20'), [[['1', 12e6]], 12e6, 1]);
   assert.deepEqual((await w.rows('SELECT size FROM downloadstarry_sync_files ORDER BY size')).map(({size}) => size), [-1, 12e6, 90e6, 200e6]);
+});
+
+test('the numbers worked out in the browser while dragging are the same as the database', async () => {
+  const names = ['甲', '乙', '丙'];
+  for (const name of names) w.collection(name);
+  for (let index = 1; index <= 60; index++) w.add(index, names.filter((_, place) => (index * 7 + place * 5) % 4 === 0), {seconds: [0, 12, 40, 41, 59, 60, 61, 179, 180, 181, 599, 600, 601, 4000][index % 14], title: index % 9 ? `影片 ${index}` : `抽獎 ${index}`});
+  const id = await add({skipSeconds: 0});
+  const db = w.env.STARRY_ID_DB, {results} = await db.prepare('SELECT videoId FROM downloadstarry_sync_videos WHERE sourceId = ? ORDER BY videoId').bind(id).all();
+  for (const [index, {videoId}] of results.entries()) await db.prepare('UPDATE downloadstarry_sync_videos SET status = ?, tags = ? WHERE sourceId = ? AND videoId = ?').bind(['waiting', 'done', 'failed', 'working', 'skipped'][index % 5], JSON.stringify(index % 7 ? [] : ['中國']), id, videoId).run();
+  await db.prepare("INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, 'gone', ?)").bind(id, results[0].videoId).run(); // 已經不在的合集
+  const {lists} = await read(), batches = [{list: lists[1].id}, {seconds: 60, most: 600}, {words: '1'}];
+  const ranges = [[0, 0], [40, 0], [0, 180], [59, 600], [179, 600], [599, 0], [3600, 0]];
+  let checked = 0;
+  for (const more of [{}, {without: '抽獎'}, {withoutTags: '中國'}, {batches}, {batches, rest: true}]) {
+    const figures = await w.api('POST', `/api/sync/${id}/figures`, {settings: more});
+    for (const [skipSeconds, maxSeconds] of ranges) for (const [picked, loose, useLists] of [[[0, 1, 2], true, true], [[0], false, true], [[1, 2], true, true], [[], false, true], [[], true, false]]) {
+      const settings = {...more, skipSeconds, maxSeconds, loose, lists: useLists}, on = new Set(picked.map(place => lists[place].id));
+      const server = await w.api('POST', `/api/sync/${id}/preview`, {settings, changes: lists.map(list => ({id: list.id, enabled: on.has(list.id)}))}), mine = tally(figures, server.settings, on);
+      const {today, short, ...count} = server.count;
+      assert.deepEqual([mine.count, mine.excluded, mine.lists, mine.batches.slice(0, server.batches.length)], [count, server.excluded, server.lists.map(({total}) => total), server.batches.map(({total}) => total)], JSON.stringify(settings));
+      checked++;
+    }
+  }
+  assert.equal(checked, 175);
+  assert.equal((await w.api('POST', `/api/sync/${id}/figures`, {settings: {}})).videos.length, 48); // 圖文與略過的不算
 });
 
 test('long videos and unwanted titles are left out, counts follow, and trying settings changes nothing', async () => {

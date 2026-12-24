@@ -14,6 +14,14 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
+export const button = (label, onclick, className = 'btn') => h('button', {className, type: 'button', onclick}, label);
+
+/** 執行期間鎖住按鈕，錯誤直接告訴使用者。 */
+export async function busy(target, run) {
+  target.disabled = true;
+  try { return await run(); } catch (error) { toast(error.message, 'bad'); } finally { target.disabled = false; }
+}
+
 export function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
