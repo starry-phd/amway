@@ -32,6 +32,11 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./vinyl/Preview')), load: () => import('./vinyl/index')
   },
   {
+    id: 'clay', name: '黏土樂園', tag: '全新', slogan: '走進手捏的黏土世界。星星夥伴陪你聽，按鈕軟軟的，轉扭蛋機召喚繁星。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./clay/Preview')), load: () => import('./clay/index')
+  },
+  {
     id: 'paper', name: '紙雕天燈', tag: '全新', slogan: '走進一本立體書。層層紙山、平溪小火車，寫下心願放一盞天燈。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./paper/Preview')), load: () => import('./paper/index')

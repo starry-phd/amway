@@ -1,0 +1,83 @@
+/* 黏土扭蛋機。--mw 是機器的寬，其他都照它的比例。 */
+.cl-summon { --show-bg: #ffe0dd; --show-ask: rgb(66 26 70 / .8); color: var(--ink); font-family: "Echo Round", "PingFang TC", sans-serif; }
+html[data-skin=clay].dark .cl-summon { --show-bg: #2f2761; --show-ask: rgb(24 14 56 / .82); }
+.cl-summon .show-ask { color: #fff; }
+.cl-summon .show-ask-art { width: 7rem; height: 7rem; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 50%; border-radius: 50%; background: linear-gradient(var(--brand) 47%, #c9a7b8 47% 50%, #fffdf8 50%); box-shadow: 0 .9rem 1.2rem -.2rem rgb(20 6 40 / .6); animation: cl-tilt 1.6s ease-in-out infinite alternate; }
+@keyframes cl-tilt { from { transform: rotate(-14deg) } to { transform: rotate(14deg) } }
+.cl-gacha { --mw: min(84vw, 49dvh, 25rem); --top: calc(env(safe-area-inset-top) + 5.5dvh); position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#ffcfe2, #fff0cd 74%); }
+html[data-skin=clay].dark .cl-gacha { background: linear-gradient(#241d55, #6a4a8c 74%); }
+.cl-gacha > .cl-piece { position: absolute; left: 3%; top: 14%; width: 6rem; opacity: .95; animation: cl-drift 9s ease-in-out infinite alternate; }
+.cl-gacha > .cl-piece:nth-child(2) { left: auto; right: 2%; top: 7%; width: 7.5rem; animation-delay: -4s; } .cl-gacha > .cl-piece:nth-child(3) { left: 62%; top: 60%; width: 4rem; animation-delay: -7s; }
+@keyframes cl-drift { from { transform: translateX(-.7rem) } to { transform: translateX(1rem) } }
+.cl-gacha-hill { position: absolute; left: -12%; right: -12%; top: calc(var(--top) + var(--mw) * 1.49); bottom: -3rem; border-radius: 50% 50% 0 0 / 5rem 5rem 0 0; background: var(--cl-skin), #b9e283; box-shadow: inset 0 .8rem .7rem rgb(255 255 255 / .55); }
+html[data-skin=clay].dark .cl-gacha-hill { background: var(--cl-skin), #2f6262; box-shadow: inset 0 .8rem .7rem rgb(255 255 255 / .16); }
+.cl-machine { position: absolute; left: 50%; top: var(--top); width: var(--mw); height: calc(var(--mw) * 1.66); margin-left: calc(var(--mw) / -2); transform-origin: 50% 100%; animation: cl-arrive .8s cubic-bezier(.3, 0, .3, 1) both; transition: transform .7s cubic-bezier(.4, 0, .2, 1), opacity .5s .1s; }
+@keyframes cl-arrive { 0% { transform: translateY(-110%) scale(.94, 1.08) } 50% { transform: scale(1.09, .84) } 72% { transform: scale(.965, 1.05) } 88% { transform: scale(1.015, .985) } }
+.cl-gacha[data-phase=drop] .cl-machine { animation: cl-shake .24s linear infinite; }
+@keyframes cl-shake { 25% { transform: rotate(-1.4deg) scale(1.012, .985) } 75% { transform: rotate(1.4deg) scale(.99, 1.012) } }
+.cl-gacha:is([data-phase=egg], [data-phase=open], [data-phase=answer]) .cl-machine { animation: none; }
+.cl-gacha:is([data-phase=open], [data-phase=answer]) .cl-machine { transform: translateY(30%) scale(.7); opacity: 0; }
+.cl-dome { position: absolute; left: 8%; top: 8%; width: 84%; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: rgb(255 255 255 / .5); }
+.cl-dome > canvas { width: 100%; height: 100%; }
+.cl-dome::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: calc(var(--mw) * .018) solid rgb(255 255 255 / .85); background: radial-gradient(circle at 26% 22%, rgb(255 255 255 / .9) 0 5%, transparent 12%), radial-gradient(60% 40% at 34% 20%, rgb(255 255 255 / .5), transparent), radial-gradient(circle, transparent 60%, rgb(120 190 230 / .35)); }
+.cl-cap { position: absolute; left: 32%; top: 3.6%; width: 36%; }
+.cl-cap > :last-child { position: absolute; left: 36%; bottom: 62%; width: 28%; }
+.cl-body { position: absolute; left: 0; top: 52%; }
+.cl-mouthbox { position: absolute; left: 60.5%; top: 70.5%; width: 32%; }
+.cl-mouthbox > i { position: absolute; inset: 11%; border-radius: 1rem; background: radial-gradient(90% 70% at 50% 20%, #2a0f2c, #5c2447); }
+.cl-mouthbox > .cl-piece { position: relative; }
+.cl-arrow { position: absolute; left: 8.65%; top: 60.8%; width: 48.5%; overflow: visible; fill: none; stroke: var(--brand); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: 0; }
+.cl-gacha[data-phase=turn] .cl-arrow { animation: cl-hint 1.5s .9s ease-in-out infinite; }
+@keyframes cl-hint { 0% { opacity: 0; transform: rotate(-26deg) } 30%, 70% { opacity: 1 } 100% { opacity: 0; transform: rotate(34deg) } }
+.cl-arrow { transform-origin: 50% 50%; }
+.cl-knob { position: absolute; left: 16.2%; top: 65.3%; width: 33.5%; aspect-ratio: 1; border-radius: 50%; touch-action: none; transform: rotate(var(--turn, 0deg)); filter: drop-shadow(0 .3rem .3rem rgb(74 26 74 / .4)); }
+.cl-knob::before { content: ""; position: absolute; inset: -9%; border-radius: 50%; }
+.cl-gacha[data-phase=turn] .cl-knob > .cl-piece { animation: cl-invite 1.5s .9s ease-in-out infinite; }
+.cl-knob:active > .cl-piece { animation: none !important; scale: .95; }
+.cl-knob-go { transition: transform var(--long, .5s) cubic-bezier(.3, .1, .3, 1); }
+@keyframes cl-invite { 0%, 60%, 100% { transform: none } 20% { transform: rotate(16deg) } 40% { transform: rotate(-5deg) } }
+.cl-knob:focus-visible { outline: 4px solid #fff; outline-offset: 4px; border-radius: 50%; }
+
+/* 提示放在一塊小黏土板上，天亮天黑都看得清楚 */
+.cl-summon .show-hint { width: max-content; max-width: calc(100% - 2rem); margin-inline: auto; padding: .5rem 1.6rem .6rem; color: var(--ink); text-shadow: none; font-weight: 400; font-size: min(1.35rem, 3.7dvh); -webkit-text-stroke: .3px currentColor; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 1.7rem; border-radius: 1.7rem; background: var(--cl-skin), var(--surface); box-shadow: var(--soft); }
+.cl-summon .show-hint > small { font-size: min(1rem, 2.8dvh); -webkit-text-stroke: 0; }
+
+/* 扭蛋：--e 是大小。從出口掉下來、滾到中間、變大 */
+.cl-egg { --e: min(56vw, 31dvh, 17rem); position: absolute; left: 50%; top: 40dvh; width: 0; height: 0; }
+.cl-shell { position: absolute; left: calc(var(--e) / -2); top: calc(var(--e) / -2); width: var(--e); height: var(--e); outline: none !important; filter: drop-shadow(0 1rem .9rem rgb(74 26 74 / .35)); animation: cl-tumble 1.35s linear both, cl-peek 1.3s 1.9s ease-in-out infinite; }
+@keyframes cl-tumble {
+  0% { transform: translate(calc(var(--mw) * .265), calc(var(--top) + var(--mw) * 1.2 - 40dvh)) scale(.1); opacity: 0; animation-timing-function: ease-in }
+  8% { opacity: 1 }
+  24% { transform: translate(calc(var(--mw) * .265), calc(var(--top) + var(--mw) * 1.4 - 40dvh)) scale(.36, .28); animation-timing-function: ease-out }
+  38% { transform: translate(calc(var(--mw) * .22), calc(var(--top) + var(--mw) * 1.22 - 40dvh)) scale(.36) rotate(-40deg); animation-timing-function: ease-in }
+  52% { transform: translate(calc(var(--mw) * .1), calc(var(--top) + var(--mw) * 1.46 - 40dvh)) scale(.46, .4) rotate(-150deg); animation-timing-function: cubic-bezier(.3, 0, .3, 1) }
+  84% { transform: translate(0, -3dvh) scale(1.06) rotate(-360deg) }
+  92% { transform: scale(1.1, .88) rotate(-360deg) }
+  100% { transform: rotate(-360deg) }
+}
+@keyframes cl-peek { 0%, 40%, 100% { rotate: 0deg; scale: 1 } 8% { rotate: -9deg } 16% { rotate: 9deg } 24% { rotate: -7deg; scale: 1.05 .95 } 32% { rotate: 5deg } }
+.cl-half { position: absolute; left: 0; top: 0; width: 100%; height: auto; transition: transform .7s .22s cubic-bezier(.2, .7, .5, 1), opacity .3s .55s; }
+.cl-half-low { top: auto; bottom: 0; }
+.cl-shell > i { position: absolute; left: 41%; top: 41%; width: 18%; height: 18%; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 50%; border-radius: 50%; background: #ffc533; transition: opacity .1s .22s; }
+.cl-shell:focus-visible > i { box-shadow: 0 0 0 .3rem #fff; }
+.cl-egg-open .cl-shell { animation: cl-crack .26s ease-in both; }
+@keyframes cl-crack { 60% { transform: scale(1.22, .72) } 100% { transform: scale(.94, 1.12) } }
+.cl-egg-open .cl-half { transform: translate(-34%, -150%) rotate(-70deg); opacity: 0; }
+.cl-egg-open .cl-half-low { transform: translate(6%, 150%) rotate(24deg); }
+.cl-egg-open .cl-shell > i { opacity: 0; }
+.cl-prize { --c: min(60vw, 33dvh, 19rem); position: absolute; left: calc(var(--c) / -2); top: calc(var(--c) * -.62); width: var(--c); visibility: hidden; }
+.cl-egg-open .cl-prize { visibility: visible; animation: cl-spring .85s .26s cubic-bezier(.3, 0, .3, 1) both; transform-origin: 50% 70%; }
+@keyframes cl-spring { 0% { opacity: 0; transform: scale(.1) } 34% { opacity: 1; transform: scale(.88, 1.22) } 56% { transform: scale(1.12, .87) } 76% { transform: scale(.96, 1.05) } }
+.cl-rays { position: absolute; left: 50%; top: 50%; width: 200vmax; height: 200vmax; margin: -100vmax; background: repeating-conic-gradient(color-mix(in oklab, var(--gem) 65%, #fff) 0 10deg, transparent 0 20deg); mask: radial-gradient(closest-side, rgb(0 0 0 / .7), transparent 62%); animation: cl-spin 26s linear infinite; pointer-events: none; }
+@keyframes cl-spin { to { transform: rotate(1turn) } }
+.cl-prize-buddy { position: absolute !important; left: 21%; top: calc(var(--c) * -.46); width: 58%; }
+.cl-prize-card { position: relative; display: grid; justify-items: center; gap: .1rem; padding: .75rem .75rem .65rem; color: #43203f; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 2rem; border-radius: 2rem; background: var(--cl-skin), #fffdf8; box-shadow: 0 1.2rem 1.8rem -.4rem rgb(74 26 74 / .5); }
+.cl-prize-photo { width: 100%; aspect-ratio: 1.12; overflow: hidden; border-radius: 1.4rem; box-shadow: 0 0 0 .22rem var(--gem); }
+.cl-prize-photo > * { width: 100%; height: 100%; }
+.cl-prize-card > b { margin-top: .4rem; font-size: 1.45rem; line-height: 1.3; text-align: center; }
+.cl-prize-rank { display: flex; align-items: center; gap: .3rem; color: #a02746; }
+.cl-summon .show-answer { inset: auto .7rem calc(env(safe-area-inset-bottom) + .7rem); padding: 1rem 1.1rem 1.1rem; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 2.1rem; border-radius: 2.1rem; background: var(--cl-skin), var(--surface); box-shadow: 0 1rem 1.6rem -.3rem var(--edge); }
+.cl-summon .show-answer h1 { font-weight: 400; }
+.cl-summon .show-answer .grid > .ui-btn { border-image: var(--cl-slab) 80 fill / 1.5rem; border-radius: 1.5rem; }
+@media (max-height: 640px) { .cl-summon .show-hint { bottom: .5rem; padding: .3rem 1rem .4rem; } .cl-gacha { --mw: min(84vw, 45dvh); --top: 4dvh; } }
+@media (max-height: 700px) { .cl-prize { --c: min(54vw, 28dvh); top: calc(var(--c) * -.78); } .cl-prize-card > b { font-size: 1.15rem; } }

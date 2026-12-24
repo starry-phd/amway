@@ -1,0 +1,14 @@
+/* 黏土片和星星夥伴。選擇畫面的預覽也會用到，所以和 clay.css 分開。 */
+.cl-piece { display: block; width: 100%; height: auto; pointer-events: none; }
+.cl-buddy { position: relative; display: block; aspect-ratio: 1; pointer-events: none; transform-origin: 50% 92%; animation: cl-breathe 3.2s ease-in-out infinite; }
+.cl-buddy:not(:has([data-ready])) > svg { opacity: 0; } /* 身體捏好了臉才出現 */
+.cl-buddy > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.cl-look { transition: transform .18s ease-out; }
+.cl-eyes { transform-box: fill-box; transform-origin: center; animation: cl-blink 4.6s linear infinite; }
+.cl-mouth { transform-box: fill-box; transform-origin: 50% 0; animation: cl-sing .42s ease-in-out infinite alternate; }
+.cl-buddy.cl-singing { animation: cl-groove 1.04s ease-in-out infinite; }
+@keyframes cl-breathe { 50% { transform: scale(1.02, .975) } }
+@keyframes cl-blink { 0%, 93%, 100% { transform: none } 96% { transform: scaleY(.08) } }
+@keyframes cl-sing { from { transform: scaleY(.45) } }
+@keyframes cl-groove { 0%, 100% { transform: rotate(-6deg) scale(1.03, .96) } 25% { transform: rotate(0) scale(.97, 1.04) translateY(-3%) } 50% { transform: rotate(6deg) scale(1.03, .96) } 75% { transform: rotate(0) scale(.97, 1.04) translateY(-3%) } }
+@media (prefers-reduced-motion: reduce) { .cl-buddy, .cl-eyes, .cl-mouth { animation: none !important; } }
