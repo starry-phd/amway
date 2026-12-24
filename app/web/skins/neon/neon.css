@@ -16,20 +16,15 @@ html[data-skin=neon].dark, html[data-skin=neon] .dark {
 }
 html[data-skin=neon][data-palette=rose] { --brand: #d81b7f !important; } /* 預設色在這一款是霓虹粉紅 */
 html[data-skin=neon] body { background: none; }
-html[data-skin=neon] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--round); font-weight: 400; letter-spacing: .03em; }
-html[data-skin=neon] #main { padding-top: 3.6rem; }
+html[data-skin=neon] :is(h1, h2) { font-family: var(--round); font-weight: 400; letter-spacing: .03em; }
+html[data-skin=neon] #main { padding-top: 2.6rem; }
 
 /* ── 街景：天空用樣式畫，其他在 scene.ts ── */
 .ne-street { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(#c9e8ff, #ffe9dc 48%, #ffdcea 74%, #fdeee6 74%); }
 html[data-skin=neon].dark .ne-street { background: linear-gradient(#08041c, #331058 52%, #5a1670 74%, #0d0624 74%); }
 
-/* ── 上方與底部：一條亮著的燈管 ── */
-html[data-skin=neon] .shell-top { color: #fff4fb; background: linear-gradient(#0d0528, #1a0b3c); box-shadow: 0 0 22px color-mix(in oklab, var(--tube) 55%, transparent); }
-html[data-skin=neon] .shell-top::after, html[data-skin=neon] .shell-dock::before { content: ""; position: absolute; inset: auto 0 -2px; height: 4px; border-radius: 4px; background: linear-gradient(var(--tube), #fff 50%, var(--tube)); box-shadow: 0 0 8px var(--tube), 0 0 20px var(--tube); pointer-events: none; }
-html[data-skin=neon] .shell-name { letter-spacing: .1em; color: #fff; text-shadow: 0 0 3px #fff, 0 0 9px #ff4fae, 0 0 22px #ff4fae; }
-html[data-skin=neon] .shell-top :is(.ui-icon-btn, .shell-battery) { color: #fff0c9; }
-html[data-skin=neon] .shell-link { color: #cbbbec; transition: color .2s, text-shadow .2s; }
-html[data-skin=neon] .shell-link:is(:hover, [aria-current]) { color: #fff; text-shadow: 0 0 8px #29d9ff, 0 0 18px #29d9ff; }
+/* ── 底部：一條亮著的燈管 ── */
+html[data-skin=neon] .shell-dock::before { content: ""; position: absolute; height: 4px; border-radius: 4px; background: linear-gradient(var(--tube), #fff 50%, var(--tube)); box-shadow: 0 0 8px var(--tube), 0 0 20px var(--tube); pointer-events: none; }
 html[data-skin=neon] .shell-dock { padding-top: 6px; color: #c3b0ea; background: linear-gradient(rgb(20 9 50 / .94), #0a0420 50%); box-shadow: 0 -4px 26px rgb(41 217 255 / .36); }
 html[data-skin=neon] .shell-dock::before { inset: -2px 0 auto; --tube: #29d9ff; }
 .ne-glyph { width: 1.75rem; height: 1.75rem; }

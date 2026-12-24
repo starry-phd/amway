@@ -3,7 +3,7 @@ import { FONT_ZOOMS, PALETTES, setDark, setPalette, setZoom, surprisePalette, th
 import { Button, cx } from '../ui';
 import { toast } from '../ui/feedback';
 
-/** 外觀：深淺色、字級、主題色。設定頁和選單共用，每一款介面都適用。 */
+/** 外觀：深淺色、字級、主題色。介面設定和「我的」共用，每一款介面都適用。 */
 export function Appearance() {
   const { palette, dark, zoom } = theme.use(state => state);
   return (

@@ -10,7 +10,7 @@ function element(html: string) {
   return box.firstElementChild as HTMLElement;
 }
 
-/** 按「安裝」：先試一鍵安裝，不行就顯示圖解。選單裡的安裝按鈕也用這個。 */
+/** 按「安裝」：先試一鍵安裝，不行就顯示圖解。「我的」裡的安裝按鈕也用這個。 */
 export async function install(): Promise<void> {
   if (await installNow() === null) showSteps();
 }

@@ -12,7 +12,6 @@ export const Tube = ({ d, color, w = 4, className }: { d: string; color: string;
 /** 星星的外框，頂點用圓角接起來。 */
 export const starLine = (x: number, y: number, r: number, inner = .5) => `M${starText(x, y, r, inner).split(' ').join('L')}Z`;
 
-export const Logo = () => <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="#1a0b38" stroke="#4b2a86" strokeWidth="2" /><Tube d="M24 5.500a18.5 18.5 0 1 1-.1 0Z" color={NEON.cyan} w={2.2} /><Tube d={starLine(24, 25, 11.5)} color={NEON.gold} w={2.6} /></svg>;
 
 /** 底部選單的燈管圖。中間是掛著一圈燈泡的星星招牌。 */
 export function Icon({ item }: { item: DockItem }) {

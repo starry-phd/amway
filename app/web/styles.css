@@ -103,21 +103,8 @@
 .ui-tip-bubble[data-side=above]::before { bottom: calc(-.4rem - 1px); rotate: 180deg; }
 @keyframes tip { from { opacity: 0; transform: scale(.9) } }
 
-/*
- * 頁首那一列，每一款介面共用。這一列的大小都用 --unit：平常等於 1rem，螢幕窄、字級又放大時停在寬度的 5%，
- * 所以字級再大，也不會比寬 320 的一般字級更擠。網站名稱佔 4.4 個字寬（四個字加字距），空間還是不夠就自己縮小，不換行、不超出畫面。
- * 寬 1024 以上會多出一排快速選單，改成不比寬 1024 的一般字級更擠。
- */
-.top-bar { --unit: min(1rem, 5vw); --spacing: calc(var(--unit) * .25); --text-sm: calc(var(--unit) * .875); font-size: var(--unit); }
-@media (width >= 64rem) { .top-bar { --unit: min(1rem, 1.5625vw); } }
-.top-bar > * { flex-shrink: 0; }
-.top-bar > a:first-child { flex-shrink: 1; min-width: 0; }
-.top-bar > nav { flex-shrink: 1; }
-.top-bar .ui-btn { min-height: max(44px, var(--unit) * 2.75); white-space: nowrap; }
-.top-bar .ui-icon-btn { min-width: 44px; min-height: 44px; }
-.top-bar .ui-icon-btn > svg { width: calc(var(--unit) * 1.35); height: calc(var(--unit) * 1.35); }
-.site-name { container-type: inline-size; flex: 0 1 auto; min-width: 0; width: calc(var(--name, var(--unit) * 1.25) * 4.4); }
-.site-name > span { display: block; white-space: nowrap; font-size: calc(100cqi / 4.4); }
+/* 沒有上方工具列，頁面會捲到手機的狀態列底下；那一小條鋪上底色，時間和電量才看得清楚 */
+.app-frame::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 25; height: env(safe-area-inset-top); background: var(--page); }
 
 @utility card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 @utility scroll-row { display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; user-select: none; }

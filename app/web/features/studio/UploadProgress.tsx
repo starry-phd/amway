@@ -33,7 +33,7 @@ export function FormUpload({ form, saving, children }: { form: string; saving: b
   return <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center text-left" aria-label="看錄音檔的上傳狀況" onClick={() => document.getElementById('form-audio')?.scrollIntoView({ behavior: 'smooth' })}><Line state={state} sending={saving ? '傳完自動儲存' : '上傳中'} done={saving ? '正在儲存' : '錄音傳好了'} error="上傳中斷" /></button>;
 }
 
-/** 上傳到一半去看別頁：進度掛在最上面，點一下回到表單。 */
+/** 上傳到一半去看別頁：進度停在畫面最上面，點一下回到表單。沒有在上傳就不會出現，也不佔位置。 */
 export function UploadElsewhere() {
   const state = upload.use(value => value);
   const [path] = useLocation();
@@ -41,8 +41,8 @@ export function UploadElsewhere() {
   const back = state.form === 'new' ? to.newTrack : to.editTrack(state.form);
   if (path === back || path === to.studio) return null; // 音檔管理頁自己有一張上傳卡片
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-full px-3 pt-2 sm:px-6">
-      <Link href={back} className="pointer-events-auto mx-auto flex max-w-md animate-rise items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 shadow-float">
+    <div className="pointer-events-none sticky top-[calc(env(safe-area-inset-top)+.5rem)] z-20 px-3 pt-2 sm:px-6">
+      <Link href={back} className="pointer-events-auto mx-auto flex max-w-md animate-rise items-center gap-2 rounded-2xl border border-line [background:linear-gradient(var(--surface),var(--surface)),var(--page)] px-4 py-2.5 shadow-float">
         <Line state={state} sending="錄音上傳中" done="錄音傳好了，回去儲存" error="上傳中斷，點這裡繼續" /><ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
       </Link>
     </div>

@@ -16,5 +16,5 @@ export const useBatteryHistory = (type: BatteryFilter) => useInfiniteQuery({
   queryFn: ({ pageParam }) => api.get<BatteryHistory>(url`/api/batteries/history?type=${type}&before=${pageParam}`), getNextPageParam: page => page.next || undefined
 });
 
-/** 餘額變動後，右上角、電池頁、收支紀錄一起更新。 */
+/** 餘額變動後，「我的」、電池頁、收支紀錄一起更新。 */
 export const refreshBatteries = () => Promise.all([refreshSession(), queryClient.invalidateQueries({ queryKey: ['batteries'] })]);
