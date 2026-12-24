@@ -57,7 +57,7 @@ export function Hero({ track }: { track: TrackDetail }) {
             {track.access === 'play' && <span className="font-semibold">{track.myRating ? '我的評分' : '給個評分'}</span>}
             <Stars value={track.rating} count={track.ratingCount} mine={track.myRating} size={28} onRate={track.access === 'play' ? score => void rate(track, score) : undefined} />
           </div>
-          <div className="-mx-2 -mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(3.75rem,15.5vw),1fr))]">
+          <div className="track-actions -mx-2 -mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(3.75rem,15.5vw),1fr))]">
             <Action icon={Heart} active={track.liked} label={`喜歡，目前 ${track.likes}`} onClick={() => void toggleLike(track)}>{track.likes || '喜歡'}</Action>
             <Action icon={track.favorited ? BookmarkCheck : BookmarkPlus} label={track.favorited ? '取消收藏' : '收藏'} onClick={() => void toggleFavorite(track)}>{track.favorited ? '已收藏' : '收藏'}</Action>
             {offline && <span className="relative grid">

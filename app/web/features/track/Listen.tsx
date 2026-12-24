@@ -36,7 +36,7 @@ export function Listen({ track }: { track: TrackDetail }) {
         <input ref={slider} type="range" aria-label="播放位置" aria-valuetext={`${clock(shown)}，全長 ${clock(duration)}`} min={0} max={Math.max(1, Math.floor(duration))} step={1} value={Math.floor(shown)}
           onChange={event => setDrag(Number(event.target.value))} style={{ '--at': `${duration ? shown / duration * 100 : 0}%` } as React.CSSProperties} className="h-11 w-full accent-star" />
         <div className="-mt-1 flex justify-between text-sm font-semibold text-muted tabular-nums"><span>{clock(shown)}</span><span>{clock(duration)}</span></div>
-        <div className="-mt-4 flex items-center justify-center gap-1 text-sm font-semibold text-muted">
+        <div className="listen-keys -mt-4 flex items-center justify-center gap-1 text-sm font-semibold text-muted">
           <IconButton label="倒退 10 秒" icon={RotateCcw} disabled={status === 'idle'} onClick={() => skip(-10)} />
           <button type="button" aria-label={`播放速度 ${state.rate} 倍，點一下換下一種`} onClick={() => setRate(RATES[(RATES.indexOf(state.rate) + 1) % RATES.length])} className="min-h-11 rounded-full px-3 tabular-nums transition hover:bg-tint active:scale-95">{state.rate} 倍速</button>
           <IconButton label="快轉 10 秒" icon={RotateCw} disabled={status === 'idle'} onClick={() => skip(10)} />

@@ -16,7 +16,7 @@ import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
 import type { SkinParts } from '../types';
 
-/** 首頁最上面：一次只看一場。大照片、大字、一顆寫著「播放」的大按鈕，左右換下一場。 */
+/** 首頁最上面：一次只看一場。照片完整不裁切，標題自己一整行，「播放」一定在第一眼的範圍裡；左右換下一場。 */
 export function Lead({ tracks }: SkinParts['HomeLead']) {
   const { list, resume } = useFeatured(tracks);
   return list.length ? <Now key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
@@ -28,15 +28,15 @@ function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
   const track = list[at], { on, loading, left, done, press } = usePlaying(track), resumed = resume.has(track.id);
   return (
     <section aria-label="繼續收聽與最新錄音" className={cx('si-lead', on && 'si-lead-on')} style={{ '--way': way } as React.CSSProperties}>
-      <p className="si-lead-top"><b>{on ? '正在播放' : resumed ? '接著聽' : '最新錄音'}</b>{list.length > 1 && <span aria-label={`第 ${at + 1} 場，共 ${list.length} 場`}>{at + 1}／{list.length}</span>}</p>
       <div className="si-lead-body" {...swipe}>
         <Link href={to.track(track.id)} key={track.id} className="si-lead-link">
-          <span className="si-lead-photo"><Cover track={track} full eager /></span>
-          <span className="si-lead-text">
-            <b className="line-clamp-2">{track.title}</b>
-            <span>{track.speakers.join('、')}</span>
+          <span className="si-lead-photo"><Cover track={track} full eager />{list.length > 1 && <span className="si-lead-count" aria-label={`第 ${at + 1} 場，共 ${list.length} 場`}>{at + 1}／{list.length}</span>}</span>
+          <span className="si-lead-side">
+            <b className="si-lead-top">{on ? '正在播放' : resumed ? '接著聽' : '最新錄音'}</b>
+            <span className="si-lead-by">{track.speakers.join('、')}</span>
             <span className="si-lead-time">{resumed || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
           </span>
+          <b className="si-lead-title">{track.title}</b>
         </Link>
       </div>
       <span className="si-line" aria-hidden><i style={{ width: `${done * 100}%` }} /></span>
