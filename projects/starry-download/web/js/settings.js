@@ -22,11 +22,12 @@ const copyButton = (label, text, message, className = 'btn') => h('button', {cla
 
 /** 從 Google 登入回來時，網址上帶著的結果。 */
 const RETURNED = {
-  drive: {new: '已連接 Google 雲端硬碟', ok: '已重新連接 Google 雲端硬碟', denied: '沒有完成 Google 雲端硬碟的授權，請再按一次「連接」並同意權限', failed: 'Google 雲端硬碟連接失敗，請再試一次'},
-  youtube: {main: '這是原本就連接的頻道。請再按一次「加入另一個 YouTube 頻道」，改選另一個 Google 帳號', none: '這個 Google 帳號還沒有 YouTube 頻道，請先到 YouTube 建立一個',
+  drive: {new: '已連接 Google 雲端硬碟', ok: '已重新連接 Google 雲端硬碟', denied: '沒有完成 Google 雲端硬碟的授權，請再按一次「連接」並同意權限', failed: 'Google 雲端硬碟連接失敗，請再試一次', late: '登入逾時了，請重新按一次「連接」'},
+  youtube: {first: '已連接 YouTube 頻道', main: '已重新連接原本的主要頻道。要加入另一個頻道，請再按一次「加入另一個 YouTube 頻道」，改選另一個 Google 帳號', none: '這個 Google 帳號還沒有 YouTube 頻道，請先到 YouTube 建立一個',
     denied: '沒有完成授權：權限要全部打勾才能上傳，請再按一次「加入另一個 YouTube 頻道」', failed: 'YouTube 頻道連接失敗，請再試一次'},
+  gjw: {ok: '已連接乾淨世界', denied: '沒有完成乾淨世界的授權，請再按一次「連接」', failed: '乾淨世界連接失敗，請再試一次', late: '登入逾時了，請重新按一次「連接」'},
 };
-const outcome = returned => RETURNED.drive[returned.get('drive')] || RETURNED.youtube[returned.get('youtube')] || (/^UC/.test(returned.get('youtube')) ? '已加入新的 YouTube 頻道，之後預設傳到這裡' : '');
+const outcome = returned => RETURNED.drive[returned.get('drive')] || RETURNED.youtube[returned.get('youtube')] || RETURNED.gjw[returned.get('gjw')] || (/^UC/.test(returned.get('youtube')) ? '已加入新的 YouTube 頻道，之後預設傳到這裡' : '');
 
 function platformSection(returned) {
   const list = h('ul', {className: 'keys'}, h('li', {className: 'hint'}, '讀取中…'));
@@ -88,14 +89,14 @@ function platformSection(returned) {
   const developers = path => h('a', {href: `https://www.ganjingworld.com/developers${path}`, target: '_blank', rel: 'noopener'}, '乾淨世界開發者平台');
   const gjwSetup = h('details', {id: 'gjw-app'}, h('summary', {}, '乾淨世界怎麼設定、換帳號？'),
     h('ol', {},
-      h('li', {}, '登入要用的乾淨世界帳號，打開 ', developers('/apps'), '，按「Create App」，名稱填 StarsVideoSync，按「Next」。'),
-      h('li', {}, 'Redirect URL 貼上：', code('https://sync.starry.phd/api/auth/gjw/callback')),
-      h('li', {}, 'Redirect Domain Allow List 貼上後按鍵盤的 Enter：', code('https://sync.starry.phd')),
+      h('li', {}, '登入要用的乾淨世界帳號，打開 ', developers('/apps'), '，按「Create App」，名稱填「繁星捕手」，按「Next」。'),
+      h('li', {}, 'Redirect URL 貼上：', code(`${location.origin}/auth/gjw`)),
+      h('li', {}, 'Redirect Domain Allow List 貼上後按鍵盤的 Enter：', code(location.origin)),
       h('li', {}, '按「Create App」，把畫面上的 App ID 和 App Secret 貼到這裡，按「儲存」。Secret 只會出現這一次。',
         h('form', {className: 'row', onsubmit: event => { event.preventDefault(); void saveApp(); }}, appId, appSecret, appSave), appNote),
       h('li', {}, '按「Go to Settings」，Scopes 勾 user.read、content.read、content.write、media.read、media.write、playlist.read、playlist.write，按「Update」。'),
       h('li', {}, '捲到最下面按「Submit for review」，再按「Submit」送審。旁邊紅色的「Delete app」不要按。'),
-      h('li', {}, '通過審核後，在同一個瀏覽器登入要收影片的乾淨世界帳號，打開 ', h('a', {href: 'https://sync.starry.phd/', target: '_blank', rel: 'noopener'}, '繁星共振'), '，在 Gan Jing World 按「重新授權」。')),
+      h('li', {}, '通過審核後，在同一個瀏覽器登入要收影片的乾淨世界帳號，回到這一頁，按上面乾淨世界旁邊的「連接」。')),
     h('p', {}, '只想換頻道帳號，不必重新建立應用程式：通過審核後，任何乾淨世界帳號都能用它登入，做最後一步就好。沒通過審核之前，任何帳號都會看到「Invalid Request」。'));
 
   // 一鍵上傳預設的頻道；上傳時還是可以改選。
@@ -130,11 +131,11 @@ function platformSection(returned) {
       h('span', {}, state.note || (state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接'))), action);
     list.replaceChildren(
       ...channels.length ? channels.map(channel => row('YouTube', channel, h('div', {className: 'row'},
-        !channel.connected && (channel.id ? google('重新連接', '/api/youtube/channels') : link('https://sync.starry.phd/', '重新連接')),
-        channels.length > 1 && remove(channel.name, leaving(channel), '/api/youtube/channels', {id: channel.id})))) : [row('YouTube', {}, link('https://sync.starry.phd/', '去連接'))],
+        !channel.connected && google('重新連接', '/api/youtube/channels'),
+        channels.length > 1 && remove(channel.name, leaving(channel), '/api/youtube/channels', {id: channel.id})))) : [row('YouTube', {}, google('連接', '/api/youtube/channels'))],
       row('乾淨世界', {...others.gjw, note: app?.approved === false && '應用程式還沒通過審核，通過後才能連接'}, app?.approved === false
         ? h('button', {className: 'btn small', type: 'button', onclick: () => { gjwSetup.open = true; gjwSetup.scrollIntoView({behavior: 'smooth'}); }}, '怎麼做？')
-        : link('https://sync.starry.phd/', others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : '去連接')),
+        : google(others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : others.gjw.name ? '重新連接' : '連接', '/api/platforms/gjw/login')),
       row('Odysee', others.odysee, others.odysee.connected
         ? remove('Odysee', '中斷 Odysee 連接？之後上傳就不會包含 Odysee。', '/api/platforms/odysee')
         : h('button', {className: 'btn small', type: 'button', onclick: () => { login.hidden = false; token.focus(); }}, '連接')),
@@ -153,11 +154,11 @@ function platformSection(returned) {
   const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
   return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
-    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。YouTube 和乾淨世界要到繁星共振授權。'),
+    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。'),
     list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh, another),
     h('details', {}, h('summary', {}, 'Google 雲端硬碟怎麼連接？'),
       h('ol', {},
-        h('li', {}, '打開 ', enable, '，用建立 YouTube 授權的那個 Google 帳號登入，按「啟用」。只要做一次。'),
+        h('li', {}, '打開 ', enable, '，用建立 Google Cloud 專案的那個帳號登入，按「啟用」。只要做一次。'),
         h('li', {}, '回到這裡，在 Google 雲端硬碟旁邊按「連接」。'),
         h('li', {}, '選要存影片的 Google 帳號，按「繼續」。如果出現「Google 尚未驗證這個應用程式」，按「進階」再按「前往」。')),
       h('p', {}, '繁星捕手只看得到自己存進去的影片，看不到你原本的檔案。存進去的影片只有你自己看得到。')),
@@ -257,7 +258,6 @@ const PROVIDERS = [
   ['乾淨世界開發者平台', '乾淨世界上傳', 'https://www.ganjingworld.com/developers/apps'],
   ['Odysee', 'Odysee 上傳', 'https://odysee.com/'],
   ['Google 雲端硬碟', '看存好的影片、加買空間', 'https://drive.google.com/'],
-  ['繁星共振', '連接 YouTube、乾淨世界帳號', 'https://sync.starry.phd/'],
   ['Cloudflare', '網站主機與帳單', 'https://dash.cloudflare.com/'],
 ];
 
@@ -300,7 +300,7 @@ function detailsSection() {
 }
 
 const returned = new URLSearchParams(location.search);
-if (returned.has('drive') || returned.has('youtube')) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
+if (['drive', 'youtube', 'gjw'].some(name => returned.has(name))) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
 
 /** 頁面很長，用按鈕直接跳過去。「微信帳號」和影片庫是另外的頁面。 */
 const PLACES = {platforms: '上傳平台', cloudflare: 'Cloudflare 用量', spend: 'TikHub 花費', providers: '服務商網址', keys: 'API 串接'};

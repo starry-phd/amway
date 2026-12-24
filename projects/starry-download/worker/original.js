@@ -86,7 +86,7 @@ async function fromSync(env, member, {publishedAt, channel, title}, attempt) {
 /** 回傳和 /api/info 相同的內容；source 是下載時要用的網址（有時效、帶授權）。不適用時回傳 null。 */
 export async function originalInfo(request, env, {url, original}, member) {
   const share = String(url || '').trim().match(SHARE)?.[0];
-  const key = share && await env.PLATFORMS?.tikhubKey();
+  const key = share && await env.PLATFORMS.tikhubKey();
   if (!key) return null;
   const read = async address => {
     const response = await callContainer(new Request(request.url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: address})}), env);

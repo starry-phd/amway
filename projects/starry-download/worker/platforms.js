@@ -1,4 +1,4 @@
-/** 把同一支影片上傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星共振保管，不會送到瀏覽器。 */
+/** 把同一支影片上傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權的保管見 connections.js，不會送到瀏覽器。 */
 import {withDb} from './db.js';
 import {fileInDrive, saveToDrive} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
@@ -96,7 +96,7 @@ export function odyseeName(title, now = Date.now()) {
   return `${odyseeSlug(title) || 'video'}-${Math.floor(now / 1000).toString(36)}`;
 }
 
-async function odyseeCall(token, method, params) {
+export async function odyseeCall(token, method, params) {
   const response = await fetch(`${ODYSEE}/proxy?m=${method}`, {
     method: 'POST', headers: {'Content-Type': 'application/json', 'X-Lbry-Auth-Token': token}, body: JSON.stringify({jsonrpc: '2.0', method, params, id: Date.now()}),
   });
@@ -277,13 +277,10 @@ const UPLOADERS = {gjw: toGjw, odysee: toOdysee, gdrive: toDrive};
 export const isPlatform = name => Object.hasOwn(UPLOADERS, name);
 
 export async function platformStatus(env) {
-  const none = {connected: false, name: ''};
-  if (!env.PLATFORMS) return json({gjw: none, odysee: none, gdrive: none});
   return json(await env.PLATFORMS.status());
 }
 
 export async function odyseeChannels(env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   try {
     return json(await env.PLATFORMS.odyseeChannels());
   } catch (error) {
@@ -293,7 +290,6 @@ export async function odyseeChannels(env) {
 }
 
 export async function connectOdysee(request, env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   const text = name => String(input[name] ?? '').trim().slice(0, 500);
   if (text('channelId')) {
@@ -308,7 +304,7 @@ export async function connectOdysee(request, env) {
 }
 
 export async function disconnectOdysee(env) {
-  await env.PLATFORMS?.disconnectOdysee();
+  await env.PLATFORMS.disconnectOdysee();
   return json({ok: true});
 }
 
@@ -316,13 +312,11 @@ export async function disconnectOdysee(env) {
 const gjwAppStatus = ({id, approved}) => json({appId: id, approved});
 
 export async function gjwApp(env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   return gjwAppStatus(await env.PLATFORMS.gjwApp());
 }
 
-/** 換成在乾淨世界開發者平台建立的另一個應用程式。Secret 只存進繁星共振的加密授權庫，不會再傳回來。 */
+/** 換成在乾淨世界開發者平台建立的另一個應用程式。Secret 加密保存，不會再傳回來。 */
 export async function saveGjwApp(request, env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   const id = String(input.appId ?? '').trim(), secret = String(input.appSecret ?? '').trim();
   if (!/^\d{10,30}$/.test(id)) throw new HttpError(400, 'App ID 格式不正確，應該是一長串數字');
@@ -330,18 +324,22 @@ export async function saveGjwApp(request, env) {
   return gjwAppStatus(await env.PLATFORMS.saveGjwApp({id, secret}));
 }
 
+export async function connectGjw(env) {
+  const url = await env.PLATFORMS.gjwLogin();
+  if (!url) throw new HttpError(409, '乾淨世界還沒核准這個應用程式，通過審核後才能連接');
+  return json({url});
+}
+
 export async function connectDrive(env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   return json({url: await env.PLATFORMS.driveLogin()});
 }
 
 export async function disconnectDrive(env) {
-  await env.PLATFORMS?.disconnectDrive();
+  await env.PLATFORMS.disconnectDrive();
   return json({ok: true});
 }
 
 export async function publish(request, env, ctx, platform) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   if (!/^[a-f0-9]{32}$/.test(input.jobId)) throw new HttpError(400, '缺少下載工作編號，請重新下載影片');
   const coverJobId = String(input.coverJobId || '');

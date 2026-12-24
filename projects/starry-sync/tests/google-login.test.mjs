@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DriveDisabled,driveAccount,enableUrl} from '../worker/googleDrive.ts';
-import {granted,loginUrl,settingsUrl} from '../worker/googleLogin.ts';
+import {forwardToCatcher,granted,loginUrl,settingsUrl} from '../worker/googleLogin.ts';
 
 test('Drive login asks only for files made by this app, and lets the owner choose the account',()=>{
   const q=new URL(loginUrl('123-abc.apps.googleusercontent.com','state1','gdrive')).searchParams;
@@ -33,4 +33,10 @@ test('the remaining space is read; accounts without a limit have none',async()=>
 test('a project without the Drive API is told apart from a lost authorization',async()=>{
   await assert.rejects(driveAccount('tok',async()=>Response.json({error:{errors:[{reason:'accessNotConfigured'}]}},{status:403})),DriveDisabled);
   await assert.rejects(driveAccount('tok',async()=>Response.json({error:{errors:[{reason:'authError'}]}},{status:401})),error=>!(error instanceof DriveDisabled)&&/401/.test(error.message));
+});
+test('only logins started by the catcher are passed on, unchanged',()=>{
+  const url=new URL('https://sync.starry.phd/api/auth/youtube/callback?state=catcher.abc&code=4%2Fx');
+  assert.equal(forwardToCatcher(url,'google'),'https://download.starry.phd/auth/google?state=catcher.abc&code=4%2Fx');
+  assert.equal(forwardToCatcher(url,'gjw'),'https://download.starry.phd/auth/gjw?state=catcher.abc&code=4%2Fx');
+  assert.equal(forwardToCatcher(new URL('https://sync.starry.phd/api/auth/gjw/callback?state=abc'),'gjw'),'');
 });

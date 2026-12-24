@@ -2,6 +2,7 @@
  * 只有 /api、/auth 與不存在的頁面會進到這裡；網頁檔案由 Cloudflare 直接從最近的節點送出。
  */
 import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
+import {connectCallback} from './connections.js';
 import {callContainer, containerRoute} from './container.js';
 import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
@@ -10,7 +11,7 @@ import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
-import {connectDrive, connectOdysee, disconnectDrive, disconnectOdysee, gjwApp, isPlatform, odyseeChannels, platformStatus, publish, saveGjwApp} from './platforms.js';
+import {connectDrive, connectGjw, connectOdysee, disconnectDrive, disconnectOdysee, gjwApp, isPlatform, odyseeChannels, platformStatus, publish, saveGjwApp} from './platforms.js';
 import {originalInfo, SHARE} from './original.js';
 import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
@@ -48,6 +49,7 @@ const API = {
   'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
   'GET /api/platforms/gjw': async (request, env) => { await requireOwner(request, env); return gjwApp(env); },
   'POST /api/platforms/gjw': async (request, env) => { await requireOwnerLogin(request, env); return saveGjwApp(request, env); },
+  'POST /api/platforms/gjw/login': async (request, env) => { await requireOwnerLogin(request, env); return connectGjw(env); },
   'GET /api/platforms/odysee': async (request, env) => { await requireOwner(request, env); return odyseeChannels(env); },
   'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },
   'DELETE /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return disconnectOdysee(env); },
@@ -129,6 +131,8 @@ export async function handle(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === '/auth/login') return login();
   if (url.pathname === '/auth/callback') return loginCallback(request, env);
+  const connecting = url.pathname.match(/^\/auth\/(google|gjw)$/)?.[1];
+  if (connecting && request.method === 'GET') return connectCallback(request, env, connecting);
   if (url.pathname.startsWith('/api/')) {
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
     // 串接說明的固定網址，內容和設定頁相同，沒有金鑰，任何人都能讀。

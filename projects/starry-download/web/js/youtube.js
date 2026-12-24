@@ -56,7 +56,7 @@ export function youtubePanel(url, info, onUploaded) {
       const name = list.find(item => item.id === id)?.name;
       body.replaceChildren(h('p', {}, `YouTube${name ? `「${name}」` : ''} 授權已失效，需要重新連接一次。`),
         h('div', {className: 'row'},
-          id ? h('a', {className: 'btn sun', href: '/settings#platforms'}, '到設定頁重新連接') : h('a', {className: 'btn sun', href: 'https://sync.starry.phd', target: '_blank', rel: 'noopener'}, '到繁星共振重新授權'),
+          h('a', {className: 'btn sun', href: '/settings#platforms'}, '到設定頁重新連接'),
           h('button', {className: 'btn', type: 'button', onclick: () => load(id)}, '我授權好了'),
           list.filter(item => item.id !== id && item.connected).map(item => h('button', {className: 'btn', type: 'button', onclick: () => load(item.id)}, `改傳到「${item.name}」`))));
     } catch (error) {

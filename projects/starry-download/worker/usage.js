@@ -35,7 +35,7 @@ export async function reconcile(env, key) {
 }
 
 export async function readUsage(env) {
-  const key = await env.PLATFORMS?.tikhubKey();
+  const key = await env.PLATFORMS.tikhubKey();
   // 官方查詢不收費；暫時查不到時仍顯示自己記的。
   const official = key ? await reconcile(env, key).catch(error => { console.error('usage not reconciled', error); return null; }) : null;
   const {results} = await withDb(env, db => db.prepare(`

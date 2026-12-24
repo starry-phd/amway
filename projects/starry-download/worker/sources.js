@@ -88,19 +88,18 @@ async function checked(env, settings, before = DEFAULTS) {
 const explain = error => { throw error instanceof tikhub.TikhubError ? new HttpError(error.status === 401 ? 400 : 502, error.message) : error; };
 
 async function tikhubKey(env) {
-  const key = await env.PLATFORMS?.tikhubKey();
+  const key = await env.PLATFORMS.tikhubKey();
   if (!key) throw new HttpError(400, '請先貼上 TikHub 金鑰');
   return key;
 }
 
 export async function readKey(env) {
-  const key = await env.PLATFORMS?.tikhubKey();
+  const key = await env.PLATFORMS.tikhubKey();
   if (!key) return json({connected: false, balance: null});
   return json({connected: true, balance: await tikhub.balance(key).catch(explain)});
 }
 
 export async function saveKey(request, env) {
-  if (!env.PLATFORMS) throw new HttpError(503, '尚未連接繁星共振');
   const key = String((await readJson(request)).key ?? '').trim().replace(/^Bearer\s+/i, '');
   if (!/^[\x21-\x7e]{16,300}$/.test(key)) throw new HttpError(400, '這不像 TikHub 金鑰，請到 TikHub 後台重新複製');
   const balance = await tikhub.balance(key).catch(explain);
@@ -110,7 +109,7 @@ export async function saveKey(request, env) {
 }
 
 export async function removeKey(env) {
-  await env.PLATFORMS?.removeTikhub();
+  await env.PLATFORMS.removeTikhub();
   return json({connected: false, balance: null});
 }
 
@@ -202,7 +201,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
 export async function readSources(env, member) {
   const [{results}, key] = await Promise.all([
     withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_sources WHERE userId = ? ORDER BY createdAt').bind(member.id).all()),
-    env.PLATFORMS?.tikhubKey(),
+    env.PLATFORMS.tikhubKey(),
   ]);
   return json({connected: Boolean(key), sources: await Promise.all(results.map(row => describe(env, row)))});
 }

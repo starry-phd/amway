@@ -58,6 +58,12 @@ const TABLES = [
     sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,
   // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
   `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
+  // 各平台的帳號連線（worker/vault.js），access 與 refresh 是加密後的權杖；logins 是登入到一半的狀態，10 分鐘後失效。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_connections (
+    provider TEXT PRIMARY KEY, accountId TEXT NOT NULL DEFAULT '', accountName TEXT NOT NULL DEFAULT '', access TEXT NOT NULL DEFAULT '', refresh TEXT NOT NULL DEFAULT '',
+    expiresAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_logins (
+    state TEXT PRIMARY KEY, kind TEXT NOT NULL, details TEXT NOT NULL, expiresAt INTEGER NOT NULL) WITHOUT ROWID`,
   // TikHub 付費查詢的次數。kind 是用途，空白是只有 TikHub 官方記到的；day 是美國西岸的日期。
   `CREATE TABLE IF NOT EXISTS downloadstarry_tikhub_usage (
     day TEXT NOT NULL, endpoint TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', sourceId TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0,
