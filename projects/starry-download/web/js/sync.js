@@ -53,10 +53,10 @@ export function syncSection() {
 
   const channel = h('textarea', {rows: 3, required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, paid('加入帳號'));
-  const prefix = h('input', {type: 'text', maxLength: 60, placeholder: '留空就用帳號名稱'});
+  const nameInput = h('input', {type: 'text', maxLength: 60, placeholder: '例如：微信安利'});
   const useLists = h('input', {type: 'checkbox', checked: true}), results = h('ul', {className: 'added', role: 'status'});
   const linksIn = () => [...new Set(channel.value.match(/https?:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+|\bsph[A-Za-z0-9_-]{6,40}\b/g) || [])];
-  const naming = h('label', {className: 'field'}, h('span', {}, '前綴詞（資料夾與播放清單名稱的開頭）'), prefix);
+  const naming = h('label', {className: 'field'}, h('span', {}, '帳號名稱', tip('帳號名稱', '雲端硬碟的資料夾用這個名稱，播放清單的開頭是「帳號名稱-」。', '留空就用「微信＋視頻號的名稱」。')), nameInput);
   channel.addEventListener('input', () => { naming.hidden = linksIn().length > 1; }); // 一次加好幾個時，各用自己的帳號名稱
   const add = h('form', {className: 'sync-settings', onsubmit: event => {
     event.preventDefault();
@@ -74,7 +74,7 @@ export function syncSection() {
         const line = h('li', {}, `${link}：加入中…`);
         results.append(line);
         try {
-          const {name} = await api('/api/sync', {channelId: link, prefix: several ? '' : prefix.value, lists: useLists.checked, youtubeChannel: known.linked?.defaultChannel, pay: true});
+          const {name} = await api('/api/sync', {channelId: link, name: several ? '' : nameInput.value, lists: useLists.checked, youtubeChannel: known.linked?.defaultChannel, pay: true});
           line.textContent = `「${name}」已加入，開始讀清單並存到雲端硬碟`;
         } catch (error) {
           left.push(link);
@@ -84,7 +84,7 @@ export function syncSection() {
       }
       channel.value = left.join('\n');
       naming.hidden = left.length > 1;
-      if (!left.length) prefix.value = '';
+      if (!left.length) nameInput.value = '';
       await load();
     });
   }}, h('strong', {}, '貼上影片的分享連結', tip('貼上影片的分享連結', `每個帳號貼一支影片就好，一行一個，一次最多 ${MOST} 個。`, '讀清單會付費，按下按鈕會先顯示金額，同意才開始。')), channel, naming,

@@ -363,7 +363,7 @@ const agreeToChecks = hours => agree({
 // ---------- 還沒確認的修改 ----------
 
 const SETTINGS = {
-  name: '帳號名稱', driveFolder: '雲端硬碟資料夾', prefix: '播放清單的前綴詞',
+  name: '帳號名稱', driveFolder: '雲端硬碟資料夾',
   targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些', lists: '微信的合集變成播放清單',
 };
 /** 一項設定的內容寫成看得懂的字。 */
@@ -406,7 +406,7 @@ export function sourceCard(source, reload, redraw) {
   let draft = {}, listDraft = new Map();
   const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
   const saved = name => name === 'name' ? source.name : name === 'driveFolder' ? folderOf(source.settings) : source.settings[name];
-  const folderOf = settings => settings.driveFolder || settings.prefix;
+  const folderOf = settings => settings.driveFolder || settings.prefix.replace(/-$/, '');
   const stage = changes => {
     for (const [name, value] of Object.entries(changes)) if (same(value, saved(name))) delete draft[name]; else draft[name] = value;
     update(source);
@@ -431,6 +431,7 @@ export function sourceCard(source, reload, redraw) {
   const showChanges = () => {
     const {lists} = source, changes = Object.entries(draft).filter(([name]) => SETTINGS[name]).map(([name, value]) => [SETTINGS[name], tell(name, saved(name)), tell(name, value)]);
     changes.push(...difference(source.settings, {...source.settings, ...draft})); // 欄位對應
+    if (draft.name) changes.push(['播放清單的開頭', source.settings.prefix, `${draft.name}-`]);
     for (const [id, {title}] of listDraft) changes.push(['播放清單改名', lists.find(list => list.id === id).title, title]);
     bar.show(source.name, changes);
   };
@@ -483,8 +484,13 @@ export function sourceCard(source, reload, redraw) {
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, stage));
   const perDay = h('select', {onchange: () => stage({perDay: Number(perDay.value)})},
     [...new Set([...PER_DAY, source.settings.perDay])].sort((a, b) => (a || Infinity) - (b || Infinity)).map(value => h('option', {value}, value ? `${value} 支` : '不限')));
-  const typed = (name, label) => { const input = h('input', {type: 'text', maxLength: 60, onchange: () => stage({[name]: input.value.trim()})}); return {input, node: h('label', {className: 'field'}, h('span', {}, label), input)}; };
-  const naming = {name: typed('name', '帳號名稱'), driveFolder: typed('driveFolder', '雲端硬碟資料夾'), prefix: typed('prefix', '前綴詞')};
+  const typed = (name, label, changed = value => ({[name]: value})) => { const input = h('input', {type: 'text', maxLength: 60, onchange: () => stage(changed(input.value.trim()))}); return {input, node: h('label', {className: 'field'}, h('span', {}, label), input)}; };
+  // 名稱結尾的「-」會自動加，不必打。資料夾原本和帳號同名時，跟著一起改。
+  const rename = typing => {
+    const name = typing.replace(/[\s-]+$/, ''), before = draft.name ?? source.name, together = (draft.driveFolder ?? folderOf(source.settings)) === before;
+    return name ? {name, ...(together && {driveFolder: name})} : {};
+  };
+  const naming = {name: typed('name', '帳號名稱', rename), driveFolder: typed('driveFolder', '雲端硬碟資料夾')};
   const useLists = h('input', {type: 'checkbox', checked: source.settings.lists, onchange: async () => {
     // 加入時沒有讀過播放清單，現在才要讀，就要付費。
     const unread = useLists.checked && !source.lists.length;
@@ -501,24 +507,25 @@ export function sourceCard(source, reload, redraw) {
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node,
     h('label', {className: 'check'}, useLists, listsLabel, listsFee)));
-  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單前綴詞與名稱', tip('播放清單前綴詞與名稱', '前綴詞會加在每個清單名稱的前面，改了以後下面的名稱會一起變，按「確認修改」才生效。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), h('div', {className: 'sync-settings'}, naming.prefix.node), lists);
+  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
     publishPanel.node, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
-    // 前綴詞改了還沒確認時，先給看改完的名稱；自己取過名字的和已經建立的不會變。
-    const {prefix} = source.settings, moves = list => draft.prefix !== undefined && !list.made && list.title === autoTitle(prefix, list.name);
-    const shown = source.lists.map(list => ({...list, ...(moves(list) && {title: autoTitle(draft.prefix, list.name)}), ...listDraft.get(list.id)}));
-    listsCount.textContent = (draft.prefix ?? prefix) || `${shown.length} 個`;
+    // 帳號名稱改了還沒確認時，先給看改完的名稱；自己取過名字的和已經建立的不會變。
+    const {prefix} = source.settings, moves = list => draft.name && !list.made && list.title === autoTitle(prefix, list.name);
+    const shown = source.lists.map(list => ({...list, ...(moves(list) && {title: autoTitle(`${draft.name}-`, list.name)}), ...listDraft.get(list.id)}));
+    listsCount.textContent = `${shown.length} 個`;
     // 正在打字時不重畫，才不會把輸入到一半的名稱蓋掉。
     const key = JSON.stringify(shown.map(({id, title, total, done, made}) => [id, title, total, done, made]));
     if (key === drawn || lists.contains(document.activeElement)) return;
     drawn = key;
     lists.replaceChildren(...shown.map(list => {
-      const input = !list.made && h('input', {type: 'text', value: list.title, maxLength: 150, 'aria-label': `「${list.name}」的播放清單名稱`,
-        onkeydown: key => key.key === 'Enter' && input.blur(), onchange: () => { input.value = input.value.trim() || list.title; stageLists([{id: list.id, title: input.value}]); }});
+      const input = !list.made && h('textarea', {rows: 1, value: list.title, maxLength: 150, // 名稱長的自動換行，才看得到全部
+        'aria-label': `「${list.name}」的播放清單名稱`,
+        onkeydown: key => { if (key.key === 'Enter') { key.preventDefault(); input.blur(); } }, onchange: () => { input.value = input.value.replace(/\s+/g, ' ').trim() || list.title; stageLists([{id: list.id, title: input.value}]); }});
       return h('li', {}, input || h('strong', {}, list.title), h('span', {}, `已傳 ${list.done}／${list.total}`));
     }));
   };
@@ -564,7 +571,7 @@ export function sourceCard(source, reload, redraw) {
     listsFee.hidden = source.lists.length > 0; // 已經讀過的，打開不用再付費
     checkNow.disabled = source.reading;
     news.replaceChildren(...source.news.map(({title, at}) => h('p', {}, `${when(at)} 新的播放清單：`, h('strong', {}, title))));
-    const names = {name: draft.name ?? source.name, driveFolder: draft.driveFolder ?? folderOf(settings), prefix: wanted.prefix};
+    const names = {name: draft.name ?? source.name, driveFolder: draft.driveFolder ?? folderOf(settings)};
     for (const [name, {input}] of Object.entries(naming)) if (document.activeElement !== input) input.value = names[name];
 
     publish.input.checked = on;
@@ -597,7 +604,7 @@ export function sourceCard(source, reload, redraw) {
   update(source);
 
   const node = h('article', {className: 'sync'}, first, second, hiding,
-    h('div', {className: 'items'}, item('帳號名稱與資料夾', tip('帳號名稱與資料夾', '改資料夾的名稱，裡面的影片都不會動。'), h('div', {className: 'sync-settings'}, naming.name.node, naming.driveFolder.node)).node, danger),
+    h('div', {className: 'items'}, item('帳號名稱與資料夾', tip('帳號名稱與資料夾', '播放清單的開頭一定是「帳號名稱-」，改了帳號名稱會一起變。', '資料夾和帳號同名時也會一起改，裡面的影片都不會動。'), h('div', {className: 'sync-settings'}, naming.name.node, naming.driveFolder.node)).node, danger),
     button('隱藏這個帳號', () => confirmPutAway(source, async () => { await api(path, {action: 'hide'}); toast('已隱藏，隨時可以恢復'); reload(); }), 'link'));
   return {node, update, refresh: () => update(source), close() { bar.close(); filters.close(); }, id: source.id};
 }
