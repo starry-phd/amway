@@ -197,7 +197,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
     privacy: await describePrivacy(env, row.id, now),
     rewrite: await describeRewrites(env, row.id, state, now), // 「更新影片資訊」的進度，沒有就是 null
-    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: state.indexed ? list.found || 0 : list.total, all: state.indexed ? list.everything || 0 : list.total, done: list.done || 0, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
+    lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: state.indexed ? list.found || 0 : list.total, all: state.indexed ? list.everything || 0 : list.total, done: list.done || 0, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId), playlistId: list.youtubeId || ''})),
     recent: recent.results.map(video => ({
       id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
       links: linksOf(video.done), notes: Object.values(JSON.parse(video.done)).filter(item => item.note).map(item => item.note),

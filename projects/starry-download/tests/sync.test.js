@@ -112,7 +112,13 @@ function world() {
         return {ok: true, uploadUrl: `https://upload.test/${w.uploads.youtube.length}`, accessToken: 'tok'};
       },
       createPlaylist: async ({title, privacy, channel}) => { const playlist = {id: `PL${++made}`, title, privacy, ...(channel && {channel})}; w.playlists.push(playlist); return {ok: true, playlist}; },
-      addToPlaylist: async item => { if (w.refuse.items) return {ok: false, ...w.refuse.items}; w.items.push(item); return {ok: true}; },
+      addToPlaylist: async item => {
+        if (w.refuse.items) return {ok: false, ...w.refuse.items};
+        if (w.strict && !w.playlists.some(({id}) => id === item.playlistId)) return {ok: false, status: 404, error: '{"reason":"playlistNotFound"}'};
+        if (item.once && w.items.some(({playlistId, videoId}) => playlistId === item.playlistId && videoId === item.videoId)) return {ok: true};
+        w.items.push(item);
+        return {ok: true};
+      },
       setThumbnail: async () => ({ok: true}),
       rewrite: async video => {
         if (w.refuse.rewrite && w.quota-- <= 0) return {ok: false, ...w.refuse.rewrite};
@@ -2451,6 +2457,82 @@ test('what is on the platforms is never replaced with incomplete data', async ()
   await w.tick();
   page = await w.api('GET', `/api/sync/${id}/rewrite`);
   assert.deepEqual([w.renewed.length, page.progress.done], [1, 1]);
+});
+
+test('videos go back into the right playlists after the owner deletes the wrong ones on YouTube', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive'], strict: true, playlists: []});
+  w.collection('健康说'); w.collection('日常');
+  w.add(1, ['健康说']); w.add(2, ['健康说', '日常']);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat'});
+  await start(id);
+  await w.tick();
+  const inside = title => w.items.filter(({playlistId}) => playlistId === w.playlists.find(item => item.title === title)?.id).map(({videoId}) => videoId).sort(), names = () => w.playlists.map(({title}) => title).sort();
+  const daily = inside('微信安利君-日常'), before = w.items.length;
+  assert.deepEqual([names(), inside('微信安利君-健康說')], [['微信安利君-健康說', '微信安利君-日常'], ['yt1', 'yt2']]);
+
+  // 刪掉一個以後，自己不會重建；選了「播放清單」才放回去，而且名稱用現在的帳號名稱。
+  w.playlists = w.playlists.filter(({title}) => title !== '微信安利君-健康說');
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.made') RETURNING 1");
+  await w.api('POST', `/api/sync/${id}`, {name: '安利新名'});
+  await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  await w.tick();
+  assert.equal(w.items.length, before);
+  assert.equal((await renew(id, {videos: [idOf(1)], info: false})).code, 400);
+  let page = await renew(id, {videos: [idOf(1), idOf(2)], platforms: ['youtube'], info: false, lists: true});
+  assert.deepEqual([page.progress.done, page.progress.failed, w.renewed.length], [2, 0, 0]); // 標題與封面都不動
+  assert.deepEqual([names(), inside('安利新名-健康說'), inside('微信安利君-日常')], [['安利新名-健康說', '微信安利君-日常'], ['yt1', 'yt2'], daily]);
+  assert.deepEqual(page.videos.map(({platforms}) => platforms.youtube.note), ['已放進「安利新名-健康說」「微信安利君-日常」', '已放進「安利新名-健康說」']);
+  const {lists} = await read();
+  assert.deepEqual(lists.map(({title, playlistId}) => [title, w.playlists.find(item => item.id === playlistId)?.title]), [['安利新名-健康說', '安利新名-健康說'], ['微信安利君-日常', '微信安利君-日常']]);
+
+  // 再做一次不會重複放，也不會再建一份；YouTube 還沒列出剛建立的清單時也一樣。
+  const total = w.items.length, all = w.playlists;
+  const {status} = w.env.YOUTUBE;
+  w.env.YOUTUBE.status = async options => ({...await status(options), playlists: all.filter(({title}) => title !== '安利新名-健康說')});
+  page = await renew(id, {videos: [idOf(1), idOf(2)], platforms: ['youtube'], lists: true, cover: false});
+  w.env.YOUTUBE.status = status;
+  assert.deepEqual([w.items.length, w.playlists.length, renewed('youtube').map(({cover}) => cover)], [total, 2, [null, null]]);
+  // 不公開的影片進不了 Odysee 的清單，不算失敗。
+  page = await renew(id, {videos: [idOf(1)], platforms: ['odysee'], info: false, lists: true});
+  assert.deepEqual([page.progress.failed, page.videos.at(-1).platforms.odysee.note], [0, 'Odysee 只有公開的影片能放進播放清單']);
+  // 後來被移出分類的也不算失敗，但會寫出來。
+  await w.rows(`DELETE FROM downloadstarry_sync_members WHERE videoId = '${idOf(1)}' RETURNING 1`);
+  page = await renew(id, {videos: [idOf(1)], platforms: ['youtube'], info: false, lists: true});
+  assert.deepEqual([page.progress.failed, page.videos.at(-1).platforms.youtube.note, w.items.length], [0, '還沒有分類，沒有放進播放清單', total]);
+});
+
+test('putting videos back into playlists waits for the quota and for a readable list of playlists', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive'], strict: true, playlists: []});
+  w.collection('健康说');
+  w.add(1, ['健康说']);
+  const id = await add();
+  await start(id);
+  await w.tick();
+  w.playlists = [];
+  const clear = () => w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.made', '$.rests', '$.pauses') RETURNING 1"), body = {videos: [idOf(1)], info: false, lists: true};
+  await clear();
+  w.playlistsDown = true; // 讀不到時不能當成沒有，否則會重複建立
+  let page = await renew(id, body);
+  assert.deepEqual([w.playlists.length, page.progress.left, page.progress.pauses[0].reason], [0, 1, '暫時讀不到 YouTube 的播放清單，會自動再試']);
+  w.playlistsDown = false;
+  w.refuse.items = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  await clear(); await w.tick();
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([w.playlists.length, page.progress.left, page.progress.pauses[0].platform], [1, 1, 'youtube']);
+  delete w.refuse.items;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.pauses') RETURNING 1"); await w.tick();
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([w.playlists.length, page.progress.left, page.progress.failed], [1, 0, 0]);
+
+  // 排隊時又選了別的內容：兩次選的都做。
+  await w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1');
+  await renew(id, body);
+  await renew(id, {videos: [idOf(1)], cover: false});
+  assert.deepEqual((await w.rows('SELECT cover FROM downloadstarry_sync_rewrites')).map(({cover}) => cover), [2]);
+  await renew(id, body);
+  assert.deepEqual((await w.rows('SELECT cover FROM downloadstarry_sync_rewrites')).map(({cover}) => cover), [2]);
+  await w.open(); await w.tick();
+  assert.deepEqual(renewed('youtube').map(({cover}) => cover), [null]);
 });
 
 test('no query may read a whole account again for every video, because D1 bills every row it reads', async () => {

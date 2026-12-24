@@ -563,7 +563,7 @@ class Run {
   async connect() {
     const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(this.channel), this.env.PLATFORMS.status()]);
     if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
-    this.playlists = youtube.playlists;
+    this.playlists = this.withNew(youtube.playlists);
     this.channelName = youtube.channelName;
     this.mainChannel = others.odysee?.channel;
     // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
@@ -860,11 +860,11 @@ class Run {
       ...names.map(name => fields[name]), Date.now(), this.id, video.videoId).run();
   }
 
-  /** 這支影片要放進哪些播放清單。 */
-  async listsOf(video) {
+  /** 這支影片要放進哪些播放清單。all 是連沒有勾選的分類也算。 */
+  async listsOf(video, all = false) {
     return (await this.sql(`
       SELECT l.* FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
-      WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position
+      WHERE m.sourceId = ? AND m.videoId = ? ${all ? '' : 'AND l.enabled = 1'} ORDER BY l.position
     `, this.id, video.videoId).all()).results;
   }
 
@@ -1121,22 +1121,39 @@ class Run {
     }
   }
 
-  async fileYouTube(list, playlist, state, video) {
-    let id = this.playlists.some(item => item.id === list.youtubeId) ? list.youtubeId : this.playlists.find(item => plain(item.title) === plain(playlist.title))?.id;
+  /** 剛建立的播放清單，YouTube 可能過一會兒才列出來，先補上，才不會再建一份。 */
+  withNew(playlists, channel = this.settings.youtubeChannel) {
+    this.state.made = (this.state.made || []).filter(({at}) => at > Date.now() - 30 * MINUTE);
+    return [...playlists, ...this.state.made.filter(item => item.channel === channel && !playlists.some(({id}) => id === item.id))];
+  }
+
+  /** shelf 是影片所在的頻道和那個頻道的播放清單；again 是已經傳過的影片重新放，先查在不在裡面。 */
+  async fileYouTube(list, playlist, state, video, {channel, playlists} = {channel: this.settings.youtubeChannel, playlists: this.playlists}, again = false) {
+    const here = channel === this.settings.youtubeChannel;
+    let id = here && playlists.some(item => item.id === list.youtubeId) ? list.youtubeId : '', fresh = false;
+    // 原本的清單在 YouTube 上被刪掉了：重建時用現在的帳號名稱，不沿用當時的。
+    const title = !id && list.youtubeId && list.title.endsWith(list.name) ? listTitle(this.settings, {...list, title: ''}) : playlist.title;
+    id ||= playlists.find(item => plain(item.title) === plain(title))?.id;
     const refuse = result => {
       if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
-      throw new Error(result.error);
+      throw Object.assign(new Error(result.error), {status: result.status});
     };
     if (!id) {
-      const made = await this.env.YOUTUBE.createPlaylist({...playlist, ...this.channel});
+      const made = await this.env.YOUTUBE.createPlaylist({...playlist, title, channel});
       if (!made.ok) refuse(made);
       id = made.playlist.id;
-      this.playlists.push(made.playlist);
+      fresh = true;
+      playlists.push(made.playlist);
+      (this.state.made ||= []).push({...made.playlist, channel, at: Date.now()});
     }
     // 名稱在建立後固定下來：之後改前綴，不會再多建一份。
-    if (id !== list.youtubeId) await this.sql('UPDATE downloadstarry_sync_lists SET youtubeId = ?, title = ? WHERE sourceId = ? AND listId = ?', id, playlist.title, this.id, list.listId).run();
+    if (here && id !== list.youtubeId) await this.sql('UPDATE downloadstarry_sync_lists SET youtubeId = ?, title = ? WHERE sourceId = ? AND listId = ?', id, title, this.id, list.listId).run();
     // 從新到舊補傳時放到最前面，清單裡就會是由舊到新，和微信的合集一樣。
-    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: this.settings.order === 'new' && !video.fresh, once: Boolean(state.before || state.filing), ...this.channel});
-    if (!result.ok) refuse(result);
+    const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: again || this.settings.order === 'new' && !video.fresh, once: !fresh && (again || Boolean(state.before || state.filing)), channel});
+    if (!result.ok) {
+      if (/playlistNotFound/i.test(result.error)) this.state.made = this.state.made?.filter(item => item.id !== id);
+      refuse(result);
+    }
+    return playlists.find(item => item.id === id).title; // 擁有者可能在 YouTube 改過名稱
   }
 }
