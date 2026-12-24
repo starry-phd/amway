@@ -9,8 +9,8 @@ import { SkinPreview } from '../../skins/SkinPreview';
 import { useRules } from '../battery/data';
 import '../../skins/chooser.css';
 
-/** 插圖用和真正畫面一樣的樣子畫，但只是圖，不能按，也不念給螢幕閱讀器聽。 */
-const Picture = ({ children }: { children: ReactNode }) => <div aria-hidden className="grid min-h-44 content-center gap-3 rounded-2xl bg-tint p-4 font-semibold select-none">{children}</div>;
+/** 插圖用和真正畫面一樣的樣子畫，但只是圖，不能按，也不念給螢幕閱讀器聽。窄手機把字放大時也要放得下，不能撐寬整頁。 */
+const Picture = ({ children }: { children: ReactNode }) => <div aria-hidden className="grid min-h-44 grid-cols-1 content-center gap-3 rounded-2xl bg-tint p-[min(1rem,5vw)] font-semibold select-none">{children}</div>;
 const Pill = ({ icon: Icon, children, on }: { icon?: LucideIcon; children?: ReactNode; on?: boolean }) => <span className={`inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 ${on ? 'bg-brand text-white' : 'border border-line bg-surface'}`}>{Icon && <Icon className="size-5" />}{children}</span>;
 const Menu = ({ icon: Icon, children, on }: { icon: LucideIcon; children: ReactNode; on?: boolean }) => <span className={`flex min-h-11 items-center gap-3 rounded-xl px-3 ${on ? 'bg-tint ring-2 ring-brand' : ''}`}><Icon className="size-5 text-brand-ink" />{children}</span>;
 
@@ -24,15 +24,15 @@ const FindPicture = () => (
 const PlayPicture = () => (
   <Picture>
     <span className="relative mx-2 h-2 rounded-full bg-line"><span className="absolute inset-y-0 left-0 w-2/5 rounded-full bg-brand" /><span className="absolute left-[40%] top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand ring-4 ring-surface" /></span>
-    <span className="flex items-center justify-center gap-6"><RotateCcw className="size-9" strokeWidth={1.5} /><span className="grid size-16 place-items-center rounded-full bg-brand text-white"><Play className="size-7 translate-x-0.5" fill="currentColor" /></span><RotateCw className="size-9" strokeWidth={1.5} /></span>
-    <span className="flex justify-center gap-2"><Pill>1x</Pill><Pill on>1.5x</Pill><Pill icon={MoonStar}>30 分</Pill></span>
+    <span className="flex items-center justify-center gap-[min(1.5rem,4vw)]"><RotateCcw className="size-9 min-w-0" strokeWidth={1.5} /><span className="grid size-16 shrink-0 place-items-center rounded-full bg-brand text-white"><Play className="size-7 translate-x-0.5" fill="currentColor" /></span><RotateCw className="size-9 min-w-0" strokeWidth={1.5} /></span>
+    <span className="flex flex-wrap justify-center gap-2"><Pill>1x</Pill><Pill on>1.5x</Pill><Pill icon={MoonStar}>30 分</Pill></span>
   </Picture>
 );
 
 const UnlockPicture = () => (
   <Picture>
     {([[LogIn, '登入後可聽', '免費註冊'], [Lock, '白金以上', '填獎銜、通過審核'], [BatteryCharging, '3 顆解鎖', '解鎖一次一直聽'], [KeyRound, '私密分享', '輸入對方給的密碼']] as const).map(([Icon, label, how]) => (
-      <span key={label} className="flex items-center gap-2"><span className="inline-flex min-h-9 w-32 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#10142a]/85 text-sm text-white"><Icon className="size-4" />{label}</span><span className="min-w-0 text-sm font-normal">{how}</span></span>
+      <span key={label} className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="inline-flex min-h-9 w-32 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#10142a]/85 text-sm text-white"><Icon className="size-4" />{label}</span><span className="min-w-0 flex-1 basis-20 text-sm font-normal">{how}</span></span>
     ))}
   </Picture>
 );
@@ -54,7 +54,7 @@ const SharePicture = () => (
 
 const OfflinePicture = () => (
   <Picture>
-    <span className="mx-auto grid w-44 gap-3 rounded-[1.75rem] border-4 border-ink/70 bg-surface p-3">
+    <span className="mx-auto grid w-44 max-w-full grid-cols-1 gap-3 rounded-[1.75rem] border-4 border-ink/70 bg-surface p-3">
       <span className="mx-auto h-1.5 w-14 rounded-full bg-line" />
       <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-tint text-brand-ink"><Download className="size-5" />離線播放</span>
       <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-good text-white"><Check className="size-5" />已下載</span>

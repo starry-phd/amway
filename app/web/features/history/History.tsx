@@ -138,7 +138,7 @@ function Listening() {
   return (
     <Page title="收聽紀錄" subtitle={data && data.entries.length > 0 ? `聽完 ${data.summary.completed} 場，總共聽了 ${spent(data.summary.seconds)}` : undefined}
       actions={<ButtonLink href={to.card} size="sm" variant="soft" icon={ImageDown}>學習卡</ButtonLink>}>
-      <div className="mb-5 grid gap-3">
+      <div className="mb-5 grid grid-cols-1 gap-3">
         <Tabs label="篩選收聽紀錄" value={filter} onChange={setFilter} options={[{ value: 'all', label: '全部' }, { value: 'half', label: '聽一半' }, { value: 'done', label: '聽完了' }, ...(canSaveOffline ? [{ value: 'saved' as const, label: '離線播放' }] : [])]} />
         <SearchBox label="搜尋聽過的錄音、講師" value={search} onSearch={setSearch} />
       </div>
