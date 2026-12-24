@@ -17,6 +17,13 @@ export const usd = value => `US$${value.toFixed(2)}`;
 export const money = value => `${usd(value)}（約 NT$${Math.round(value * TWD).toLocaleString('en-US')}）`;
 const many = value => value >= 1e8 ? `${(value / 1e8).toFixed(1)} 億` : `${Math.round(value / 1e4).toLocaleString('en-US')} 萬`;
 
+/** 用得特別多時，先講清楚現在有沒有真的要付錢：金額只是照速度換算的，還在免費額度裡就不會收。 */
+function rush({id, share, daily, days}) {
+  if (share >= 1) return `免費額度已經用完，照這個速度，一天會多收 ${money(daily)}。`;
+  const when = days === null || days === undefined ? '' : `，照這個速度大約 ${days >= 1 ? `${Math.floor(days)} 天` : `${Math.max(1, Math.round(days * 24))} 小時`}後會用完`;
+  return `目前還不用多付錢：${id === 'ai' ? '今天' : '這期'}的免費額度用了 ${Math.floor(share * 100)}%${when}。用完以後，一天大約要多付 ${money(daily)}。`;
+}
+
 /**
  * sent 記著每件事通知過沒有：{[key]: {at, tries, ok}}。沒送成功的最多試 3 次。
  * 回傳要送的事 due（key、text、again）與 stop（要暫停的原因，沒有就是空字串）。
@@ -43,10 +50,11 @@ export function judge({items, extra, apps: {download}}, {sent = {}, cycle, now, 
     else if (level && !sent[`${cycle}:stop-extra:${level}`]) { stop = `這期的額外費用已經到 ${money(extra)}`; add(`${cycle}:stop-extra:${level}`, '', {quiet: true}); }
   }
 
-  for (const {id, name, share, daily} of items) {
+  for (const item of items) {
+    const {id, name, share, daily} = item;
     const own = id === 'd1Read' && download.dailyReads > daily / 2;
     if (daily >= WARN_DAILY && !(id === 'd1Read' && (stop || paused))) {
-      add(`rate:${id}`, `「${name}」最近一小時用得特別多${own ? '，主要是繁星捕手' : ''}。照這個速度，一天會用掉 ${money(daily)}的量。`, {again: 6 * HOUR});
+      add(`rate:${id}`, `「${name}」最近一小時用得特別多${own ? '，主要是繁星捕手' : ''}。${rush(item)}`, {again: 6 * HOUR});
     }
     for (const step of QUOTA) {
       if (share < step) continue;

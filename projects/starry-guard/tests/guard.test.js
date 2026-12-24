@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {afterEach, test} from 'node:test';
 import {check, overview, resume, saveKey, setCycleDay} from '../worker/guard.js';
-import {cycleStart} from '../worker/usage.js';
+import {judge} from '../worker/judge.js';
+import {cycleStart, measure} from '../worker/usage.js';
 import {answer} from './sample.js';
 
 const NOW = Date.UTC(2026, 11, 23, 16, 30), MINUTE = 60000, HOUR = 60 * MINUTE;
@@ -131,6 +132,19 @@ test('heavy use by another app warns but does not stop the downloader', async ()
   assert.equal(await pause(), null);
   await at(5 + 6 * 60, {hour: 3e8, own: 1e6});
   assert.equal(told.length, 3);
+});
+
+test('a busy hour says plainly whether there is anything to pay', () => {
+  // 2026-12-24 的實際情形：這期傳出 196 GB、最近一小時 18.55 GB，免費額度是 500 GB。
+  const text = used => {
+    const data = answer();
+    data.box[0].sum.txBytes = used;
+    data.boxHour[0].sum.txBytes = 18.55e9;
+    return judge(measure(data, NOW), {sent: {welcome: {at: 0, ok: true}}, cycle: '2026-12-01', now: NOW}).due.find(({key}) => key === 'rate:boxOut').text;
+  };
+  assert.equal(text(196e9), '「影片處理（傳出）」最近一小時用得特別多。目前還不用多付錢：這期的免費額度用了 39%，照這個速度大約 16 小時後會用完。用完以後，一天大約要多付 US$22.26（約 NT$735）。');
+  assert.match(text(0), /大約 1 天後會用完/);
+  assert.equal(text(501e9), '「影片處理（傳出）」最近一小時用得特別多。免費額度已經用完，照這個速度，一天會多收 US$22.26（約 NT$735）。');
 });
 
 test('quota steps are told once per bill', async () => {

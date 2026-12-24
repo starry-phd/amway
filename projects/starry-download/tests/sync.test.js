@@ -1794,6 +1794,30 @@ test('a run keeps its account while it works, and one that was killed is taken o
   assert.deepEqual([w.drive.videos().length, await left(), Boolean(id)], [2, 0, true]);
 });
 
+// 2026-12-24：剛存好的影片又被當成「拿到更高畫質」再傳一次，容器的傳出量變成兩倍，而傳出量超過額度要收費。
+test('every new video leaves the container exactly once', async () => {
+  w.connected.push('gdrive');
+  for (const number of [1, 2, 3]) w.add(number, [], {best: 40});
+  w.sizes = [40];
+  await add({perDay: 0, lists: false});
+  await w.tick();
+  const [videos, covers] = ['video/', 'image/'].map(type => w.drive.files.filter(({mimeType}) => mimeType.startsWith(type)).length);
+  assert.deepEqual([videos, covers], [3, 3]);
+  assert.equal(w.drive.calls.filter(call => call === 'upload').length, videos + covers, '每支影片、每張封面只能上傳一次');
+});
+
+test('a lower copy left in Google Drive by an interrupted round is replaced, an equal one is kept', async () => {
+  w.connected.push('gdrive');
+  w.add(1, [], {best: 100}); w.add(2, [], {best: 100});
+  w.sizes = [100];
+  await add({perDay: 0, lists: false});
+  const keys = (await w.rows('SELECT videoId FROM downloadstarry_sync_videos ORDER BY videoId')).map(({videoId}) => videoId);
+  for (const [index, length] of [[0, 40], [1, 100]]) w.drive.add({name: `舊的${index}.mp4`, mimeType: 'video/mp4', appProperties: {video: keys[index]}, bytes: Buffer.alloc(length)});
+  await w.tick();
+  assert.deepEqual(w.drive.videos().map(({name, bytes}) => [name, bytes.length]), [['舊的0.mp4', 100], ['舊的1.mp4', 100]]);
+  assert.equal(w.drive.calls.filter(call => call === 'upload').length, 1 + 2, '只有較低的那支要換，另外是兩張封面');
+});
+
 test('a saved file that is not the best version of WeChat is fetched again and replaced in place', async () => {
   w.connected.push('gdrive');
   w.add(1);
