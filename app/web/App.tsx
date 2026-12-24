@@ -18,7 +18,6 @@ import Home from './features/home/Home';
 const pages: [path: string, page: ReturnType<typeof lazy>][] = [
   [to.speakers, lazy(() => import('./features/speakers/Speakers'))],
   ['/speaker/:name', lazy(() => import('./features/speakers/Speaker'))],
-  [to.ask, lazy(() => import('./features/qa/AskPage'))],
   [to.crowns, lazy(() => import('./features/crown/Crowns'))],
   ['/track/:id', lazy(() => import('./features/track/TrackPage'))],
   ['/share/:slug', lazy(() => import('./features/share/SharePage'))],

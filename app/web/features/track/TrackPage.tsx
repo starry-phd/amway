@@ -7,7 +7,7 @@ import { useMe, useTrack } from '../../core/query';
 import { Button, ButtonLink, Card, cx, Empty, ErrorNote, Page, Skeleton } from '../../ui';
 import { Comments } from '../comments/Comments';
 import { Keywords } from '../keywords/Keywords';
-import { AskBoard } from '../qa/AskBoard';
+import { AskSpeaker } from '../qa/AskSpeaker';
 import { VipManager } from '../share/VipManager';
 import { TranscriptPanel } from '../transcript/TranscriptPanel';
 import { Hero } from './Hero';
@@ -39,15 +39,15 @@ export default function TrackPage({ params }: { params: { id: string } }) {
       <Hero track={track} />
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className={COLUMN}>
-          <Slot order="order-2"><AskBoard speakers={track.speakers} track={track} /></Slot>
-          <Slot order="order-3">{isPlaceholderData ? <Skeleton className="h-32" /> : track.description && <Card title="內容介紹"><p className="whitespace-pre-line break-words text-lg">{track.description}</p></Card>}</Slot>
-          <Slot order="order-6"><TranscriptPanel track={track} /></Slot>
+          <Slot order="order-2">{isPlaceholderData ? <Skeleton className="h-32" /> : track.description && <Card title="內容介紹"><p className="whitespace-pre-line break-words text-lg">{track.description}</p></Card>}</Slot>
+          <Slot order="order-5"><TranscriptPanel track={track} /></Slot>
+          <Slot order="order-6"><AskSpeaker track={track} /></Slot>
           <Slot order="order-7"><Comments track={track} /></Slot>
         </div>
         <div className={COLUMN}>
           <Slot order="order-1">{track.isVip && track.canEdit && <VipManager track={track} />}</Slot>
-          <Slot order="order-4"><Links track={track} /></Slot>
-          <Slot order="order-5"><Series track={track} /></Slot>
+          <Slot order="order-3"><Links track={track} /></Slot>
+          <Slot order="order-4"><Series track={track} /></Slot>
           <Slot order="order-8"><Keywords track={track} /></Slot>
           <Slot order="order-9"><About track={track} /></Slot>
         </div>

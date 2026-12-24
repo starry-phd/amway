@@ -1,10 +1,12 @@
 import type { BiographyState, SpeakerAdminData, SpeakerBioView, SpeakerSummary } from '../../shared/ai';
 import { isPublicRank } from '../../shared/ranks';
 import { cleanName } from '../../shared/studio';
+import type { Context } from '../core/api';
 import type { Env } from '../core/env';
 import { HttpError, notFound } from '../core/http';
 import { readJson, type TranscriptFile } from '../transcribe/store';
 import { runWriter } from './models';
+import { speakerQuestions } from './questions';
 import { countJob, jobAllowed } from './quota';
 import { loadPilots, storyFacts, type Pilot } from './stories';
 
@@ -98,14 +100,17 @@ export async function writeNextBiography(env: Env) {
 
 const stateOf = (profile: any): BiographyState => !profile ? 'pending' : profile.bioStatus === 'ready' && !profile.biography.trim() ? 'pending' : profile.bioStatus;
 
-export async function speakerBio(env: Env, name: string): Promise<SpeakerBioView> {
+export async function speakerBio(context: Pick<Context, 'env' | 'viewer' | 'reader'>, name: string): Promise<SpeakerBioView> {
+  const { env } = context;
   if (!await env.DB.prepare('SELECT 1 FROM track_speakers WHERE speakerName=?').bind(name).first()) throw notFound('這位講師');
   const pilots = await loadPilots(env);
-  const profile = await env.DB.prepare('SELECT * FROM ai_speaker_profiles WHERE nameKey=?').bind(keyOf(name)).first();
+  const [profile, questions] = await Promise.all([
+    env.DB.prepare('SELECT * FROM ai_speaker_profiles WHERE nameKey=?').bind(keyOf(name)).first(), speakerQuestions(context, name, pilots)
+  ]);
   if (!profile) await queue(env, [name], false);
-  if (waitsForStories(name, pilots)) return { state: 'review_required', biography: '', updatedAt: 0 };
+  if (waitsForStories(name, pilots)) return { state: 'review_required', biography: '', updatedAt: 0, questions };
   // 重新整理期間先給上一版，不讓介紹忽然消失
-  return { state: stateOf(profile), biography: profile?.biography.trim() || '', updatedAt: profile?.bioUpdatedAt || 0 };
+  return { state: stateOf(profile), biography: profile?.biography.trim() || '', updatedAt: profile?.bioUpdatedAt || 0, questions };
 }
 
 // ── 後台 ────────────────────────────────────────────────────────────────────
