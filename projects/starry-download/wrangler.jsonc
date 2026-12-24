@@ -22,7 +22,7 @@
   "send_email": [{
     "name": "REPORT_EMAIL"
   }],
-  // 一鍵上傳各平台：呼叫繁星共振的內部入口（無公開網址）。繁星共振必須先部署含這兩個 entrypoint 的版本。
+  // 前兩個只在搬家期間使用（worker/move.js）：平台授權已經由繁星捕手自己保管，確認正常後連同 move.js 一起刪掉。
   "services": [{
     "binding": "YOUTUBE",
     "service": "amway-starsvideosync",
