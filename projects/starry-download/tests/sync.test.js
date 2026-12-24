@@ -25,7 +25,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 function world() {
   const w = {
     videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], odysee: []}, filed: [], rpc: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
-    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], quota: 0,
+    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], renewed: [], quota: 0,
   };
   w.add = (number, lists = [], more = {}) => {
     const video = {number, id: idOf(number), title: `影片${number}`, time: at(number), ...more};
@@ -114,6 +114,12 @@ function world() {
       createPlaylist: async ({title, privacy, channel}) => { const playlist = {id: `PL${++made}`, title, privacy, ...(channel && {channel})}; w.playlists.push(playlist); return {ok: true, playlist}; },
       addToPlaylist: async item => { if (w.refuse.items) return {ok: false, ...w.refuse.items}; w.items.push(item); return {ok: true}; },
       setThumbnail: async () => ({ok: true}),
+      rewrite: async video => {
+        if (w.refuse.rewrite && w.quota-- <= 0) return {ok: false, ...w.refuse.rewrite};
+        if (w.gone?.includes(video.id)) return {ok: false, refused: '找不到'};
+        w.renewed.push(['youtube', video]);
+        return {ok: true, note: ''};
+      },
       // 真實情況：額度用完時，前面改好的照樣算數。
       setPrivacy: async ({channel, videos}) => {
         const result = {changed: {}, refused: {}};
@@ -129,6 +135,7 @@ function world() {
     },
     PLATFORMS: {
       setGjwPrivacy: async ({id, record, privacy}) => { w.changes.push(['gjw', id, privacy, record.title]); return w.refuse.gjwPrivacy ? {ok: false, ...w.refuse.gjwPrivacy} : {ok: true}; },
+      rewriteGjw: async video => { w.renewed.push(['gjw', video]); return w.refuse.gjwRewrite ? {ok: false, ...w.refuse.gjwRewrite} : {ok: true, record: {...video.record, title: video.title}}; },
       status: async () => ({...Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, channel: 'main', ...(name === 'gjw' && {playlists: !w.noLists})}])), gdrive: await w.env.PLATFORMS.driveStatus()}),
       ...w.drive.platform, driveStatus: async () => ({...await w.drive.platform.driveStatus(), connected: w.connected.includes('gdrive')}),
       odyseeTarget: async () => ({token: 'OD', channelId: 'main'}), odyseeChannels: async () => ({channel: 'main', channels: [{id: 'main', name: '杜杜龍'}, {id: 'wechat', name: '微信專用'}]}),
@@ -162,6 +169,8 @@ function world() {
       if (url.pathname.endsWith('/asynqueries/')) { w.uploads.odysee.push(params); return Response.json({payload: {query_id: 'q1'}}); }
       w.rpc.push([method, params.channel_id]);
       if (method === 'stream_list') return Response.json({result: {items: params.claim_id.filter(id => w.uploads.odysee[id.slice(2) - 1]).map(id => ({claim_id: id, value: {tags: w.uploads.odysee[id.slice(2) - 1].tags}}))}});
+      if (method === 'stream_update' && w.refuse.odysee) return Response.json({error: {message: w.refuse.odysee}});
+      if (method === 'stream_update' && params.title) w.renewed.push(['odysee', params]);
       if (method === 'stream_update') { w.uploads.odysee[params.claim_id.slice(2) - 1].tags = params.tags; w.changes.push(['odysee', params.claim_id, params.tags, params.clear_tags]); }
       return Response.json({result: {signature: 's', signing_ts: '1', items: []}});
     }
@@ -2331,6 +2340,117 @@ test('one video a day is enough for a trial, and the limit can be lifted', async
   assert.deepEqual([await change(-3), await change(''), await change('x'), await change(0), await change(undefined)], [1, 1, 1, 0, 0]);
   await w.tick();
   assert.equal(w.uploads.youtube.length, 5);
+});
+
+/** 回應不等背景做完，所以再讀一次。 */
+const renew = async (id, body) => {
+  const answer = await w.api('POST', `/api/sync/${id}/rewrite`, body);
+  return answer.code === 200 ? w.api('GET', `/api/sync/${id}/rewrite`) : answer;
+};
+const renewed = name => w.renewed.filter(([platform]) => platform === name).map(([, video]) => video);
+
+test('uploaded videos get the newest field settings without being uploaded or paid for again', async () => {
+  Object.assign(w, {connected: ['youtube', 'gjw', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number, [], {tags: ['健康']});
+  const id = await add({targets: ['youtube', 'gjw', 'odysee'], odyseeChannel: 'wechat'});
+  assert.equal((await renew(id, {videos: [idOf(1)]})).code, 400); // 還沒有上傳過
+  await start(id);
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'pause'}); // 第二階段關著也能更新
+  const states = async () => (await w.api('GET', `/api/sync/${id}/rewrite`)).videos.map(({platforms}) => Object.values(platforms).map(({state}) => state).join());
+  assert.deepEqual(await states(), Array(3).fill('fresh,fresh,fresh'));
+  assert.equal((await read()).rewrite, null);
+
+  const {fields, extras} = (await read()).settings, calls = w.calls.length, sent = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name].length);
+  await w.api('POST', `/api/sync/${id}`, {settings: {fields: {...fields, youtube: ['title', 'caption', 'cover', 'published']}, extras: {...extras, youtube: {ending: '歡迎訂閱', tags: ['安利']}}}});
+  assert.deepEqual(await states(), Array(3).fill('old,fresh,fresh'));
+  for (const body of [{}, {videos: []}, {videos: ['x']}, {videos: [idOf(1)], platforms: ['facebook']}, {videos: [idOf(1)], platforms: []}, {action: 'x'}]) assert.equal((await renew(id, body)).code, 400);
+  assert.equal(w.renewed.length, 0);
+
+  await w.rows("UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1"); // 排程還沒來：先看得到排隊中
+  let page = await renew(id, {videos: [idOf(1), idOf(3)]});
+  assert.deepEqual([page.progress.total, page.progress.left, page.videos.map(({platforms}) => platforms.youtube.state)], [6, 6, ['waiting', 'old', 'waiting']]);
+  await w.open();
+  await w.tick();
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([page.progress.done, page.progress.left, page.progress.failed], [6, 0, 0]);
+  assert.deepEqual(await states(), ['fresh,fresh,fresh', 'old,fresh,fresh', 'fresh,fresh,fresh']);
+  const [first] = renewed('youtube');
+  assert.deepEqual([first.id, first.title, first.tags, first.channel, first.cover.mimeType], ['yt1', '《影片3》', ['安利'], '', 'image/jpeg']);
+  assert.match(first.description, /歡迎訂閱/);
+  assert.equal(publishedIn(first.description), at(3)); // 還認得出是哪一支，之後不會重複上傳
+  assert.doesNotMatch(first.description, /畫質：/);
+  assert.deepEqual(renewed('gjw').map(({id: video, privacy: who, record}) => [video, who, Boolean(record.poster_url)]), [['gj1', 'unlisted', true], ['gj3', 'unlisted', true]]);
+  const odysee = renewed('odysee')[0];
+  assert.deepEqual([odysee.claim_id, odysee.release_time, odysee.thumbnail_url, odysee.clear_tags], ['od1', at(3), 'https://thumbs.odycdn.com/x.jpg', true]);
+  assert.deepEqual(odysee.tags.filter(tag => tag.startsWith('c:')).sort(), ['c:disable-comments', 'c:disable-reactions-video', 'c:unlisted']);
+  // 沒有重新上傳、沒有付費查詢，連結與狀態都沒變。
+  assert.deepEqual([w.calls.length, ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name].length)], [calls, sent]);
+  assert.deepEqual((await videosOf(id)).counts.synced, 3);
+  assert.equal((await read()).rewrite.done, 6);
+
+  // 只改一個平台、不換封面；新的一次從頭算。
+  w.renewed = [];
+  page = await renew(id, {videos: [idOf(2)], platforms: ['youtube'], cover: false});
+  assert.deepEqual([page.progress.total, w.renewed.map(([name, {id: video, cover}]) => [name, video, cover])], [1, [['youtube', 'yt2', null]]]);
+  assert.deepEqual(await states(), Array(3).fill('fresh,fresh,fresh'));
+});
+
+test('rewriting waits for the YouTube quota, goes on with the other platforms, and can be stopped or retried', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 4; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat'}), all = [1, 2, 3, 4].map(idOf);
+  await start(id);
+  await w.tick();
+  Object.assign(w, {quota: 1, gone: ['yt4']});
+  w.refuse.rewrite = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  let {progress} = await renew(id, {videos: all});
+  assert.deepEqual([progress.platforms.youtube.done, progress.platforms.odysee.done, progress.left, progress.pauses[0].platform], [1, 4, 3, 'youtube']);
+  assert.ok(progress.pauses[0].until <= nextQuotaReset() + 1000);
+  const tries = w.quota;
+  await w.tick();
+  assert.equal(w.quota, tries); // 額度還沒恢復，不一直試
+
+  delete w.refuse.rewrite;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.tick();
+  let page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([page.progress.left, page.progress.failed, page.videos.find(({id: video}) => video === idOf(1)).platforms.youtube.error], [0, 1, '找不到']);
+  assert.equal(renewed('youtube').length, 3);
+  w.gone = [];
+  ({progress} = await renew(id, {action: 'retry'}));
+  assert.deepEqual([progress.failed, progress.done], [0, 8]);
+
+  // 一時連不上：隔一陣子再試，最多三次就放棄，不會一直重試。
+  w.refuse.odysee = 'timeout';
+  await renew(id, {videos: [idOf(2)]});
+  const again = () => w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests') RETURNING 1");
+  assert.equal((await read()).rewrite.pauses[0].platform, 'odysee');
+  for (let round = 0; round < 4; round++) { await again(); await w.tick(); }
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.match(page.videos.find(({id: video}) => video === idOf(2)).platforms.odysee.error, /試了 3 次/);
+  assert.equal(page.progress.left, 0);
+
+  // 停止：還沒改的不改了，改好的留著。
+  await renew(id, {videos: all, platforms: ['odysee']});
+  assert.equal((await renew(id, {action: 'stop'})).progress?.left ?? 0, 0);
+});
+
+test('what is on the platforms is never replaced with incomplete data', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.add(1);
+  const id = await add();
+  await start(id);
+  await w.tick();
+  const {handle: open} = w.drive;
+  w.drive.handle = (url, init) => /alt=media/.test(url) ? new Response('busy', {status: 503}) : open(url, init);
+  let page = await renew(id, {videos: [idOf(1)]});
+  assert.deepEqual([w.renewed.length, page.progress.left, page.progress.pauses[0].reason], [0, 1, '暫時讀不到雲端硬碟裡的資料，會自動再試']);
+  w.drive.handle = open;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests') RETURNING 1");
+  await w.tick();
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([w.renewed.length, page.progress.done], [1, 1]);
 });
 
 test('no query may read a whole account again for every video, because D1 bills every row it reads', async () => {

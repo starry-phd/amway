@@ -5,6 +5,7 @@ import {withDb} from './db.js';
 import {renameFolder} from './drive.js';
 import {readMine, readSample} from './fields.js';
 import {readRepeats} from './repeats.js';
+import {changeRewrites, describeRewrites, readRewrites} from './rewrite.js';
 import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
@@ -195,6 +196,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     }) : [],
     resumeAt: settings.perDay && full.results[0] ? full.results[0].uploadedAt + 86400000 : 0,
     privacy: await describePrivacy(env, row.id, now),
+    rewrite: await describeRewrites(env, row.id, state, now), // 「更新影片資訊」的進度，沒有就是 null
     lists: lists.results.map(list => ({id: list.listId, name: list.name, title: listTitle(settings, list), total: state.indexed ? list.found || 0 : list.total, all: state.indexed ? list.everything || 0 : list.total, done: list.done || 0, enabled: Boolean(list.enabled), made: Boolean(list.youtubeId)})),
     recent: recent.results.map(video => ({
       id: video.videoId, title: video.title, status: video.status, error: video.error, updatedAt: video.updatedAt,
@@ -390,6 +392,15 @@ export async function changeSourcePrivacy(request, env, ctx, member, id) {
   await changePrivacy(request, env, member, id);
   kick(env, ctx, id);
   return answer(env, member, id);
+}
+
+/** 把已經上傳的影片換成最新的欄位對應，規則見 rewrite.js。 */
+export const readSourceRewrites = async (request, env, member, id) => readRewrites(env, await owned(env, member, id), new URL(request.url).searchParams.get('progress') === '1');
+export async function changeSourceRewrites(request, env, ctx, member, id) {
+  await owned(env, member, id);
+  await changeRewrites(request, env, id);
+  kick(env, ctx, id);
+  return readSourceRewrites(request, env, member, id);
 }
 
 /** 勾選或取消一個合集。重新勾選時，已經上傳過的影片也要補進這份清單；已經在清單裡的不必再排一次。 */

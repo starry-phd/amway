@@ -64,6 +64,12 @@ export class YouTube {
     return account ? api.changePrivacy(account.access, videos) : {changed: {}, refused: {}, stopped: EXPIRED};
   }
 
+  /** 換掉已經上傳的影片的標題、說明、標籤與封面。 */
+  async rewrite({id, channel, ...video}) {
+    const account = await this.#tryOpen(channel);
+    return account ? api.rewriteVideo(account.access, id, video) : EXPIRED;
+  }
+
   async listUploads({pageToken, channel} = {}) {
     const {access, id} = await this.#open(channel);
     return api.listUploads(access, id, pageToken);
@@ -138,6 +144,16 @@ export class Platforms {
     } catch (error) {
       console.error('Gan Jing World privacy not changed', error);
       return {ok: false, status: 401, error: '乾淨世界授權已失效，請重新連接'};
+    }
+  }
+
+  /** record 是建立時的完整資料，沒有保存就是 null。成功時回傳新的 record，要存起來。 */
+  async rewriteGjw({id, record, ...video}) {
+    try {
+      return await gjw.rewriteVideo(this.env, id, record, video);
+    } catch (error) {
+      console.error('Gan Jing World video not rewritten', error);
+      return /not connected|bad token|unauthorized|no refresh token|Gan Jing World token/i.test(error?.message) ? {ok: false, status: 401, error: '乾淨世界授權已失效，請重新連接'} : {ok: false, status: 502, error: String(error?.message || '')};
     }
   }
 

@@ -75,13 +75,13 @@ export async function changePrivacy(request, env, member, id) {
   ]);
 }
 
-/** 平台暫時不讓我們改：記下原因和下次再試的時間，已經改好的不受影響。 */
-function pauseFor(status, detail, reset) {
+/** 平台暫時不讓我們改：記下原因和下次再試的時間，已經改好的不受影響。passing 是一時連不上，不是額度或授權的問題。 */
+export function pauseFor(status, detail, reset) {
   const code = failureCode(status, detail);
   if (code === 'limit') return {until: reset(), reason: '今天的額度用完了，會自動繼續'};
   if (code === 'auth') return {until: Date.now() + 6 * HOUR, reason: '授權已失效，請重新連接'};
   if (code === 'funds') return {until: Date.now() + 6 * HOUR, reason: 'LBC 餘額不足，請先補充少量 LBC'};
-  return {until: Date.now() + 20 * MINUTE, reason: '暫時連不上，會自動再試'};
+  return {until: Date.now() + 20 * MINUTE, reason: '暫時連不上，會自動再試', passing: true};
 }
 
 /** 由 tick 呼叫，呼叫前已經鎖定這個帳號。reset 算出 YouTube 額度重新計算的時間。 */

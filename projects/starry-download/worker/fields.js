@@ -28,14 +28,15 @@ export async function saveMine(request, env, member) {
 }
 
 /**
- * 拿一支存好的影片當範例，網頁用它顯示每個欄位的內容與上傳後的樣子。skip 是從最新的往後數第幾支。只讀資料庫。
+ * 拿一支存好的影片當範例，網頁用它顯示每個欄位的內容與上傳後的樣子。skip 是從最新的往後數第幾支，或用 id 指定影片編號。只讀資料庫。
  * have 是最近 1,000 支裡有這個欄位的有幾支（來源每一支都有，就是總數），只在第一次讀。
  */
 export async function readSample(request, env, member, id) {
-  const skip = Math.min(5000, Math.max(0, Math.floor(Number(new URL(request.url).searchParams.get('skip'))) || 0));
+  const wanted = new URL(request.url).searchParams, video = wanted.get('id') || '', skip = Math.min(5000, Math.max(0, Math.floor(Number(wanted.get('skip'))) || 0));
   const [row, counts] = await withDb(env, async db => [
-    await db.prepare(`${ABOUT} WHERE f.sourceId = ?1 AND f.videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId != '' ORDER BY videoId DESC LIMIT 1 OFFSET ?2)`).bind(id, skip).first(),
-    skip ? null : (await db.prepare(`SELECT e.key AS name, COUNT(*) AS total FROM (SELECT draft FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != '' ORDER BY videoId DESC LIMIT 1000) d, json_each(d.draft, '$.fields') e GROUP BY 1`).bind(id).all()).results,
+    await (video ? db.prepare(`${ABOUT} WHERE f.sourceId = ? AND f.videoId = ?`).bind(id, video)
+      : db.prepare(`${ABOUT} WHERE f.sourceId = ?1 AND f.videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId != '' ORDER BY videoId DESC LIMIT 1 OFFSET ?2)`).bind(id, skip)).first(),
+    skip || video ? null : (await db.prepare(`SELECT e.key AS name, COUNT(*) AS total FROM (SELECT draft FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != '' ORDER BY videoId DESC LIMIT 1000) d, json_each(d.draft, '$.fields') e GROUP BY 1`).bind(id).all()).results,
   ]);
   const saved = row && JSON.parse(row.draft), draft = saved && (saved.fields ? saved : enrich(saved, aboutOf(row)));
   return json({

@@ -23,6 +23,7 @@ import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
 import {compare, compareAll, shareLists} from './repeats.js';
+import {rewrite} from './rewrite.js';
 import {forms} from './simplified.js';
 import {openVideo, readCover, SourceError} from './stream.js';
 import * as tikhub from './tikhub.js';
@@ -74,6 +75,12 @@ const failure = (message, kind = {}) => Object.assign(new Error(message), {expec
 export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
 /** 播放清單的前綴詞一定是「帳號名稱-」，沒有另外的設定（擁有者 2026-12-24 指定）。 */
 export const prefixOf = name => `${name}-`;
+/** 一個平台的欄位對應濃縮成幾個字，記在上傳好的影片上：和現在的不同，就知道是用舊的設定傳的。 */
+export function formOf({fields, extras}, name) {
+  let hash = 0x811c9dc5;
+  for (const character of JSON.stringify([fields[name], extras[name].ending, extras[name].tags])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+  return hash.toString(36);
+}
 /** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就和帳號同名。 */
 export const homeOf = settings => settings.driveFolder || settings.prefix.replace(/-$/, '') || HOME;
 /** 開頭用符號結尾時（例如「微信安利君-」）直接接上名稱，不加空格。 */
@@ -204,7 +211,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
         await run.start(upload);
         // 影音服務剛好重新啟動時只停一分鐘：等一下就回來接著存，不要整輪空著。
         const rest = run.state.stuck?.backup?.until, resting = rest > now && rest < deadline - MINUTE / 2;
-        if (run.late || resting) again.push({id, changing}); else settled = true;
+        if (run.late || resting || run.unwritten) again.push({id, changing}); else settled = true;
         if (!(resting && rest > Date.now())) idle = false;
       });
       if (!mine && !only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
@@ -302,6 +309,8 @@ class Run {
     // 清單可能要讀一個多小時，下載網址卻會過期：一邊讀，一邊把已經讀到的存進雲端硬碟，不等整份讀完。
     if (upload && backup && this.state.phase) await this.attempt('backup', () => this.backUp(() => reading));
     await lists;
+    // 擁有者按的「更新影片資訊」，和第二階段有沒有打開無關。
+    await this.attempt('rewrite', () => rewrite(this));
     // 讀清單出問題時（例如 TikHub 餘額不足），已經讀到的影片照樣處理。第二階段要等整份清單，才知道先傳哪些。
     if (upload && this.state.indexed && (!this.state.phase || this.stuck('read'))) {
       await this.attempt('upload', async () => {
@@ -965,6 +974,9 @@ class Run {
     return {video, cover: image?.status === 'finished' ? await readCover(this.env, image.id) : null};
   }
 
+  /** 以前存的沒有整理成欄位，先補齊。 */
+  draftOf({videoId, publishedAt}, draft) { return draft.fields?.原發布時間 ? draft : enrich(draft, {id: videoId, published: publishedAt}); }
+
   /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
   request(name, draft, lists = []) {
     const {privacy, fields, extras, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras[name]);
@@ -980,7 +992,7 @@ class Run {
   settle(name, result, done, {privacy}, lists, tries = 0) {
     if (result.type === 'done') {
       done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name === 'youtube' && this.where), ...(result.playlistNote && {note: result.playlistNote})};
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && this.where), ...(result.playlistNote && {note: result.playlistNote})};
     } else if (result.code === 'check') {
       // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。
       done[name] = name === 'youtube' ? {sending: Date.now(), tries} : {error: result.error, final: true};
@@ -997,7 +1009,7 @@ class Run {
     await this.record(video.videoId).catch(error => console.error('data file not written', video.videoId, error.message)); // 說明要帶的資料先補齊
     const copy = await openBackup(this.env, this.id, video.videoId), found = copy || await this.readLink(video);
     if (this.unfit(video)) return;
-    const draft = found.draft.fields?.原發布時間 ? found.draft : enrich(found.draft, {id: video.videoId, published: video.publishedAt});
+    const draft = this.draftOf(video, found.draft);
     await this.update(video, {title: draft.title || video.title, tags: JSON.stringify(draft.tags || []), status: 'working'});
     // 以前上傳的影片用的是從說明判斷的標題，兩種都要比對。
     const names = [draft.title, draft.guessed_title].filter(Boolean);

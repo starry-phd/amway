@@ -20,7 +20,7 @@ const SORTS = {new: 'publishedAt DESC', old: 'publishedAt ASC', longest: 'durati
 const MB = 1048576;
 const bound = value => Math.min(1e6, Math.max(0, Math.round(Number(value)) || 0));
 
-const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : null;
+export const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : null;
 const urlOf = (platform, item) => item.url || (platform === 'youtube' && item.id ? `https://youtu.be/${item.id}` : '');
 export const linksOf = done => Object.entries(JSON.parse(done)).map(([platform, item]) => ({platform, url: urlOf(platform, item)})).filter(({url}) => url);
 

@@ -34,6 +34,14 @@ export async function openBackup(env, sourceId, videoId) {
   }
 }
 
+/** 只要標題、說明與封面，不打開影片，格式和 openBackup 相同。讀不到就丟出錯誤，不可以拿不完整的資料去蓋掉平台上的。 */
+export async function openDetails(env, sourceId, videoId) {
+  const row = await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ?').bind(sourceId, videoId).first());
+  if (!row) return {draft: {}, cover: null};
+  const [cover, record] = await Promise.all([readDriveCover(env, row.coverId).catch(error => { if (error.status === 404) return null; throw error; }), readRecordFile(env, row.dataId)]);
+  return {draft: {...JSON.parse(row.draft), ...readRecord(record)}, cover};
+}
+
 /** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。回傳封面的檔案編號。 */
 export async function saveBackup(env, sourceId, videoId, {fileId, cover, draft, size = 0, tries = 0}) {
   const coverId = cover ? await saveCover(env, {cover, beside: fileId, key: videoId}) : '';
