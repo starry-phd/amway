@@ -1,3 +1,5 @@
+import type { HomeApp } from '../../shared/types';
+
 /**
  * 「安裝 App」的狀態：這台裝置裝了沒、能不能一鍵安裝。
  * Android 的 Chrome 會送出 beforeinstallprompt（只送一次，所以 index.html 最前面先接住）；
@@ -25,6 +27,18 @@ const isMobile = () => /Android/i.test(navigator.userAgent) || isIos();
 export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function markInstalled() { installed = true; write(true); changed(); }
+
+/**
+ * iPhone、iPad 不會告訴網頁「已經裝過了」，App 和瀏覽器的儲存空間又是分開的，所以靠會員帳號來認：
+ * 用 App 打開 → 回傳要記到帳號上的裝置；用網頁打開、帳號上有記過 → 不再問。
+ */
+export function recognise(homeApps: HomeApp[] = []): HomeApp | null {
+  if (!isIos()) return null;
+  const device = isIpad() ? 'ipad' : 'iphone', known = homeApps.includes(device);
+  if (isStandalone()) return known ? null : device;
+  if (known) markInstalled();
+  return null;
+}
 
 function accept(event: InstallPrompt) {
   event.preventDefault();

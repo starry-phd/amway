@@ -1,4 +1,5 @@
 import type { AccessViewer, Role } from '../../shared/access';
+import { HOME_APPS, type HomeApp } from '../../shared/types';
 import type { Env } from './env';
 import { randomToken, readCookie, sha256 } from './http';
 import { DAY } from '../../shared/time';
@@ -13,6 +14,7 @@ export type Viewer = AccessViewer & {
   claimedRank: string;
   rankApproved: boolean;
   sessionHash: string;
+  homeApps: HomeApp[];
 };
 
 const COOKIE = 'echostars_session';
@@ -76,6 +78,7 @@ export async function viewerFrom(env: Env, user: any, sessionHash = ''): Promise
     avatar: avatarUrl(user.id, profile.avatar, profile.updatedAt),
     rank: rankApproved ? profile.approvedRank || profile.rank || '無' : '無',
     claimedRank: profile.rank || '無',
+    homeApps: HOME_APPS.filter(app => String(user.homeApps || '').includes(app)),
     canUpload: role === 'owner' || Boolean(user.canUpload || user.isContributor)
   };
 }

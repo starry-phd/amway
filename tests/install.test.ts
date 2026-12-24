@@ -40,6 +40,21 @@ test('裝好了，或 iPhone 上說已經裝好，之後都不再問', async () 
   assert.equal((await visit({ agent: IPHONE, touch: 5, disk: iphone.disk })).state.canSuggestInstall(), false);
 });
 
+test('iPhone 上用 App 登入過的會員：帳號記一次，之後用網頁打開不再問', async () => {
+  const app = await visit({ agent: IPHONE, touch: 5, standalone: true });
+  assert.equal(app.state.recognise([]), 'iphone', '第一次用 App 打開要記到帳號上');
+  assert.equal(app.state.recognise(['iphone']), null, '記過就不重複寫');
+  const web = await visit({ agent: IPHONE, touch: 5 });
+  assert.equal(web.state.recognise(['ipad']), null);
+  assert.equal(web.state.canSuggestInstall(), true, '只在 iPad 裝過，iPhone 還是要問');
+  assert.equal(web.state.recognise(['iphone']), null);
+  assert.equal(web.state.canSuggestInstall(), false);
+  assert.equal((await visit({ agent: MAC, touch: 5, standalone: true })).state.recognise([]), 'ipad');
+  const android = await visit({ agent: ANDROID, touch: 5 });
+  assert.equal(android.state.recognise(['iphone']), null);
+  assert.equal(android.state.canSuggestInstall(), true, 'Android 沒裝，不能因為 iPhone 裝過就不問');
+});
+
 test('移除過 App：瀏覽器又說可以安裝，就重新問', async () => {
   const { state, offer } = await visit({ agent: ANDROID, touch: 5, disk: new Map([['echo_app_installed', '1']]) });
   assert.equal(state.canSuggestInstall(), false);

@@ -11,5 +11,7 @@ export const members: Migration[] = [
     'CREATE INDEX IF NOT EXISTS comment_likes_actor ON comment_likes(actor)',
     'CREATE INDEX IF NOT EXISTS comments_created ON comments(createdAt)',
     'CREATE INDEX IF NOT EXISTS listen_days_day ON listen_days(day)'
-  ] }
+  ] },
+  // 這個帳號在哪些蘋果裝置上用過桌面的 App（iphone、ipad，用逗號隔開）
+  { id: 'members-003-home-apps', sql: ["ALTER TABLE users ADD COLUMN homeApps TEXT NOT NULL DEFAULT ''"] }
 ];
