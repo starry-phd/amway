@@ -1,4 +1,4 @@
-import { AudioLines, BatteryCharging, ChevronRight, Gift, Heart, MessageCircle, MessagesSquare, Sparkles, Star, Tags, UserRoundPen, type LucideIcon } from 'lucide-react';
+import { AudioLines, ChevronRight, Gift, Heart, MessageCircle, MessagesSquare, Sparkles, Star, Tags, UserRoundPen, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import type { BatteryEntry, BatteryFilter, BatteryOverview, BatteryRules } from '../../../shared/batteryApi';
@@ -29,7 +29,7 @@ export default function BatteryPage() {
   );
 }
 
-const BatteryArt = part('BatteryArt', () => <BatteryCharging aria-hidden className="absolute -right-6 -top-6 size-40 text-white/10" />);
+const BatteryArt = part('BatteryArt');
 
 function Balance({ data, onGift }: { data: BatteryOverview; onGift: () => void }) {
   return (

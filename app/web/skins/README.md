@@ -20,7 +20,6 @@ kit/            每一款都能用的工具，新的一款先看這裡有什麼
   swipe appear art               左右撥、第一次捲到才進場、畫圖用的小工具
   fonts/                         圓體、粗宋、仿宋。用 scripts/skin-fonts.py 產生
 FirstChoice、Chooser、SkinPreview、Dice   選擇介面的畫面（左右滑，整頁不上下捲；每次順序隨機）、「隨機」的骰子。選擇畫面和「介面設定」的最後一張都固定是 App 作者資訊，共用 SkinPreview 的 AUTHOR_CARD，它不是一款介面
-flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
 ink/            水墨丹青
 theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光、黏土樂園、紙雕天燈
@@ -33,12 +32,15 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 
    ```ts
    export default {
-     parts: { TrackCard: PaperCard },              // 只寫想換的，其他自動用平面版
+     parts: { Frame, HomeLead, TrackCard, Artwork, Lucky, RankBadge, Podium, CrownArt, BatteryArt }, // 九個都要做，少一個型別檢查就不會過
+     dark: false,                                  // 沒自己選過深淺色的人，先用淺色
      paint: { light: '#fff8ec', dark: '#1d1710' }, // 載入前的底色
-     mount() { /* 掛背景、接聲音 */ return () => { /* 全部收掉 */ }; }
+     mount() { /* 掛背景、接聲音 */ return () => { /* 全部收掉 */ }; },
+     welcome() { /* 剛選這一款時的歡迎 */ },
+     aroundNav(navigate, path, options) { /* 換頁動畫 */ navigate(path, options); }
    } satisfies SkinModule;
    ```
-3. 在 `registry.ts` 加一筆。`options` 寫這款用得到哪些設定（音效、震動、省電模式）。
+3. 在 `registry.ts` 加一筆。
 4. `npx tsc --noEmit && node --import tsx --test tests/skins.test.ts`
 
 ### 用共用工具做一款
@@ -65,9 +67,10 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 - **樣式一定要寫在 `[data-skin=<代碼>]` 底下，或只用自己的類別名稱**。換成別款後，載入過的樣式檔還留在頁面上。動畫名稱也不能和別人重複。
 - 顏色改 `--brand` 以外的色名就好（`--surface`、`--ink`、`--line`…），24 種主題色和深淺色會自動正確。
 - **沒有上方工具列，手機和電腦都一樣**（擁有者 2026-12-24 指定永遠移除，把空間讓給內容）。外框只給底部選單，包在 `shell/Layout.tsx` 裡，高度寫在 `--bar`。底部選單上沒有的頁面和功能全部放在「我的」（`features/me/Me.tsx`），新增頁面時要在那裡加一列。
-- 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。平面版沒有用到它們，改了不會影響別款。
+- 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
-- 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，原本的元件改成 `export const X = part('X', 原本的元件)`。
+- 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，頁面用 `export const X = part('X')` 放位置，每一款都做一份。
+- 沒有「什麼都沒換」的底可以退回。某一款下載失敗會先用別款頂著；全部失敗會自動重試，最後請使用者重新整理（`runtime.tsx` 的 `startSkin`、`main.tsx`）。
 - **字型只收用得到的字**，而且要是可以自由散布的授權（授權檔放在一起）。
 - 大型套件（例如 three.js）要用 `lazy()`，用到才下載。
 - 遵守 `prefers-reduced-motion`；沒有人操作、分頁在背景、被視窗蓋住時，動畫要放慢或停下。
@@ -78,7 +81,7 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 - `stage/`：背景的銀河，自己寫的 WebGL，十幾 KB。每一頁有自己的天體，換頁時曲速飛過去。跑不動會先降解析度，再拿掉水晶；25 秒沒人碰放慢，90 秒停下。
 - `cosmos.css`：材質與厚度。`--edge` 是東西的側面。
 - `three/`：召喚抽卡、獎章館、皇冠。獎章是把原本的圖沿邊緣長出厚度，新增獎章圖不用另外建模。
-- 裝置不支援 WebGL，或使用者要求減少動態效果時，召喚會改用平面版。
+- 裝置不支援 WebGL，或使用者要求減少動態效果時，召喚會改用簡單版（`features/lucky/SimpleSummon.tsx`，每一款共用）。
 
 ## 五款用共用工具做的
 

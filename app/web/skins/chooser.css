@@ -41,7 +41,7 @@
 .skin-preview { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 1.3rem; container-type: size; isolation: isolate; }
 /* 隨機：骰子 */
 .skin-dice { --half: 22cqw; --red: #d5243a; --dot: #1c1a4a; display: grid; place-items: center; perspective: 190cqw; background: #181343; }
-.skin-dice::before { content: ""; position: absolute; left: 50%; top: 50%; width: 180cqw; aspect-ratio: 1; margin: -90cqw; border-radius: 50%; background: radial-gradient(closest-side, #181343 14%, #18134300 46%, #18134300 62%, #181343 98%), conic-gradient(#3f7bff 0 12.5%, #f1e6cb 0 25%, #c81f32 0 37.5%, #ff43a8 0 50%, #e08a2c 0 62.5%, #ffd24d 0 75%, #7d4bc0 0 87.5%, #2f9e7f 0); animation: dice-rays 26s linear infinite; }
+.skin-dice::before { content: ""; position: absolute; left: 50%; top: 50%; width: 180cqw; aspect-ratio: 1; margin: -90cqw; border-radius: 50%; background: radial-gradient(closest-side, #181343 14%, #18134300 46%, #18134300 62%, #181343 98%), conic-gradient(#3f7bff 0 14.3%, #f1e6cb 0 28.6%, #c81f32 0 42.9%, #ff43a8 0 57.1%, #e08a2c 0 71.4%, #ffd24d 0 85.7%, #7d4bc0 0); animation: dice-rays 26s linear infinite; }
 .skin-dice-hop { position: relative; transform-style: preserve-3d; animation: dice-hop 2.4s infinite; }
 .skin-dice-cube { position: relative; display: block; width: calc(var(--half) * 2); height: calc(var(--half) * 2); transform-style: preserve-3d; transform: rotateX(-26deg) rotateY(-34deg); animation: dice-roll 7.2s infinite; }
 .skin-dice-cube > * { position: absolute; inset: 0; backface-visibility: hidden; }

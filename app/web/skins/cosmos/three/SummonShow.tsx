@@ -22,7 +22,7 @@ import './summon.css';
 type Phase = 'ask' | 'charge' | 'cyclone' | 'pick' | 'reveal' | 'answer';
 const FULL_MS = 1500, PICK_MS = 9000;
 
-/** 3D 抽卡：按住蓄力、放開召喚、選一張、翻開。扣電池與結果都由 useSummon 決定，和平面版一模一樣。 */
+/** 3D 抽卡：按住蓄力、放開召喚、選一張、翻開。扣電池與結果都由 useSummon 決定，和簡單版一模一樣。 */
 export default function SummonShow({ onClose }: { onClose: () => void }) {
   const summon = useSummon();
   const { cost, mustAsk } = summon;
@@ -36,7 +36,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     alive.current = true;
-    const stage = scene.current = createSummonScene(canvas.current!); // 做不出來會丟出錯誤，由外面的 Safe 換成平面版
+    const stage = scene.current = createSummonScene(canvas.current!); // 做不出來會丟出錯誤，由外面的 Safe 換成簡單版
     const arrange = () => {
       const area = card.current!.getBoundingClientRect(), ask = canvas.current!.parentElement!.querySelector('.ask-art')?.getBoundingClientRect();
       stage.arrange((area.top + area.height / 2) / innerHeight, area.height / innerHeight);
@@ -53,7 +53,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
     const still = onLean(stage.lean);
     return () => { alive.current = false; clearInterval(whoosh.current); still(); place.disconnect(); stage.destroy(); };
   }, []);
-  const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成平面版
+  const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成簡單版
 
   useLayoutEffect(() => arranging.current(), [phase, problem]); // 詢問畫面的字有多高，牌就讓到上面
 

@@ -113,7 +113,7 @@ function Routes() {
 /** 換頁先交給目前這款介面，它可以加上轉場。同一頁只改搜尋條件時不用。 */
 const aroundNav: AroundNavHandler = (navigate, path, options) => {
   const travel = skin.get().module.aroundNav;
-  if (travel && !options?.replace && new URL(path, location.href).pathname !== location.pathname) travel(navigate, path, options);
+  if (!options?.replace && new URL(path, location.href).pathname !== location.pathname) travel(navigate, path, options);
   else navigate(path, options);
 };
 

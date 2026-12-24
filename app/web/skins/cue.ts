@@ -1,6 +1,5 @@
 /**
  * 畫面上發生了什麼事。頁面只負責說「按了讚」「拿到電池」，要不要發出聲音、震動、噴火花由目前這款介面決定。
- * 平面版沒有人在聽，所以什麼都不會發生。
  */
 export type CueName =
   | 'tap' | 'select' | 'toggle-on' | 'toggle-off' | 'open' | 'close' | 'travel' | 'tick'

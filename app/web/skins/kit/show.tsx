@@ -8,7 +8,7 @@ import { Again } from '../../features/lucky/Again';
 import { Ask } from '../../features/lucky/Ask';
 import { Bonus } from '../../features/lucky/Bonus';
 import { Title } from '../../features/lucky/Title';
-import { FlatLucky } from '../../features/lucky/Lucky';
+import { SimpleSummon } from '../../features/lucky/SimpleSummon';
 import { useFullscreen, useSummon } from '../../features/lucky/summon';
 import { afterSheet } from '../../features/shared/urlState';
 import { play } from '../../player/engine';
@@ -90,7 +90,7 @@ function Answer({ show, draw: { track, bonus } }: { show: Show; draw: LuckyDraw 
   );
 }
 
-/** 晚點才下載的召喚畫面。手機設定了減少動態效果，或場景做不出來，就用平面版。 */
+/** 晚點才下載的召喚畫面。手機設定了減少動態效果，或場景做不出來，就用簡單版。 */
 export function lazySummon(load: () => Promise<{ default: ComponentType<{ onClose: () => void }> }>) {
   const Show = lazy(load);
   return {
@@ -98,8 +98,8 @@ export function lazySummon(load: () => Promise<{ default: ComponentType<{ onClos
     prepareSummon: () => { if (!calm()) void load().catch(() => undefined); },
     Summon({ open, onClose }: SkinParts['Lucky']) {
       if (!open) return null;
-      const flat = <FlatLucky open onClose={onClose} />;
-      return calm() ? flat : <Safe fallback={flat} loading={<div role="status" aria-label="準備中" className="show-wait" />}><Show onClose={onClose} /></Safe>;
+      const simple = <SimpleSummon onClose={onClose} />;
+      return calm() ? simple : <Safe fallback={simple} loading={<div role="status" aria-label="準備中" className="show-wait" />}><Show onClose={onClose} /></Safe>;
     }
   };
 }
