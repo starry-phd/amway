@@ -1,21 +1,35 @@
-/* 選介面的全螢幕畫面；不屬於任何一款，所以不靠它們的樣式。 */
-.chooser { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden auto; color: #fff; background: radial-gradient(120% 70% at 50% -10%, color-mix(in oklab, var(--brand) 55%, #1a1550), transparent 70%), radial-gradient(70% 50% at 90% 100%, #1b3a6d, transparent 70%), #070a1c; animation: fade .35s ease-out both; }
+/* 選介面的全螢幕畫面；不屬於任何一款，所以不靠它們的樣式。整頁固定，只有卡片左右滑。 */
+.chooser { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: calc(env(safe-area-inset-top) + 3dvh) 0 calc(env(safe-area-inset-bottom) + 2dvh); border: 0; overflow: hidden; overscroll-behavior: none; touch-action: pinch-zoom; color: #fff; background: radial-gradient(120% 70% at 50% -10%, color-mix(in oklab, var(--brand) 55%, #1a1550), transparent 70%), radial-gradient(70% 50% at 90% 100%, #1b3a6d, transparent 70%), #070a1c; animation: fade .35s ease-out both; }
+.chooser[open] { display: flex; flex-direction: column; }
 .chooser::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent), radial-gradient(2px 2px at 44% 62%, #cfd8ff, transparent), radial-gradient(1.5px 1.5px at 71% 34%, #fff, transparent), radial-gradient(2px 2px at 88% 81%, #ffe9b8, transparent), radial-gradient(1.5px 1.5px at 27% 88%, #fff, transparent) 0 0 / 190px 190px; }
-.chooser-list { position: relative; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: .75rem; perspective: 1200px; }
-@media (min-width: 640px) { .chooser-list { grid-template-columns: repeat(min(var(--count), 3), minmax(0, 20rem)); justify-content: center; gap: 2rem; } }
-.chooser-card { display: flex; flex-direction: column; padding: .5rem; border-radius: 1.75rem; border: 1px solid rgb(255 255 255 / .2); background: linear-gradient(170deg, rgb(255 255 255 / .16), rgb(255 255 255 / .05)); box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 6px 0 rgb(0 0 0 / .35), 0 30px 50px -20px rgb(0 0 0 / .7); color: #fff; animation: chooser-in .7s cubic-bezier(.2, 1.2, .4, 1) both; transition: transform .35s var(--ease-out), opacity .35s, border-color .2s; }
-.chooser-card:hover { transform: translateY(-6px); border-color: rgb(255 255 255 / .6); }
-.chooser-card:active { transform: scale(.97) translateY(4px); }
-.chooser-card > :last-child { flex: 1; align-content: start; grid-template-rows: auto 1fr auto; }
-/* 手機一排兩張；單數的最後一張橫著放，不會落單 */
-@media (max-width: 639.9px) {
-  .chooser-card:last-child:nth-child(odd), .skin-option:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; }
-  .skin-option:last-child:nth-child(odd) { padding-bottom: .4rem; }
-}
-.chooser-picked { transform: scale(1.04); border-color: #fff; }
-.chooser-other { opacity: .25; transform: scale(.9); }
-.chooser-go { display: grid; place-items: center; min-height: 3rem; margin-top: .6rem; border-radius: 99px; font-weight: 700; font-size: 1.1rem; color: #fff; background: linear-gradient(color-mix(in oklab, var(--brand) 82%, white), var(--brand)); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 4px 0 color-mix(in oklab, var(--brand) 60%, black); }
-@keyframes chooser-in { from { opacity: 0; transform: translateY(60px) rotateX(-30deg) scale(.85) } }
+.chooser-title { position: relative; flex: none; margin: 0; padding-inline: 1rem; text-align: center; white-space: nowrap; font-size: min(2.2rem, 8vw, 7dvh); line-height: 1.3; font-weight: 800; letter-spacing: .02em; outline: none; }
+.chooser-stage { position: relative; flex: 1; min-height: 0; container-type: size; overflow: clip; }
+/* 卡片多大由畫面決定，不跟著字級，字放得再大也不會超出畫面。--at 是第幾張，--drag 是手指拖了多遠 */
+.chooser-row { --w: min(78cqw, 62cqh, 26rem); --gap: clamp(.7rem, 3.4cqw, 2rem); position: relative; display: flex; align-items: center; gap: var(--gap); width: max-content; height: 100cqh; padding: 2.6cqh calc((100cqw - var(--w)) / 2) 3.4cqh; transform: translateX(calc(var(--drag, 0px) - var(--at) * (var(--w) + var(--gap)))); transition: transform .42s cubic-bezier(.2, .9, .25, 1); cursor: grab; user-select: none; -webkit-user-select: none; }
+.chooser-row[data-drag] { transition: none; cursor: grabbing; }
+.chooser-card { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1.6cqh; width: var(--w); max-height: 100%; padding: .55rem .55rem .8rem; border-radius: 1.9rem; border: 1px solid rgb(255 255 255 / .22); background: linear-gradient(170deg, rgb(255 255 255 / .16), rgb(255 255 255 / .05)); box-shadow: 0 1px 0 rgb(255 255 255 / .35) inset, 0 6px 0 rgb(0 0 0 / .35), 0 26px 40px -20px rgb(0 0 0 / .7); color: #fff; opacity: .5; transform: scale(.93); animation: chooser-in .7s calc(.1s + var(--i) * .1s) cubic-bezier(.2, 1.1, .4, 1) backwards; transition: transform .35s var(--ease-out), opacity .35s, border-color .2s; }
+.chooser-front { opacity: 1; transform: none; border-color: rgb(255 255 255 / .6); }
+.chooser-card .skin-preview { flex: 0 1 auto; min-height: 0; }
+.chooser-name { font-size: min(1.6rem, 7cqw, 5.4cqh); line-height: 1.25; }
+.chooser-go { display: grid; place-items: center; width: calc(100% - .8rem); min-height: max(2.75rem, min(3.4rem, 10cqh)); border-radius: 99px; font-weight: 700; font-size: min(1.2rem, 5.6cqw); color: #fff; background: linear-gradient(color-mix(in oklab, var(--brand) 82%, white), var(--brand)); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 4px 0 color-mix(in oklab, var(--brand) 60%, black); }
+.chooser-card:active .chooser-go { translate: 0 3px; }
+.chooser-row .chooser-picked { opacity: 1; transform: scale(1.02); border-color: #fff; }
+.chooser-row .chooser-other { opacity: .2; transform: scale(.9); }
+.chooser-arrow { position: absolute; top: 50%; z-index: 1; display: none; place-items: center; width: 3.4rem; height: 3.4rem; margin-top: -1.7rem; border-radius: 50%; color: #fff; background: rgb(20 24 60 / .75); border: 1px solid rgb(255 255 255 / .4); transition: opacity .2s; }
+.chooser-arrow:disabled { opacity: 0; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .chooser-arrow { display: grid; } }
+.chooser-dots { position: relative; flex: none; display: flex; justify-content: center; gap: .55rem; padding-block: .3rem; }
+.chooser-dots i { width: .6rem; height: .6rem; border-radius: 99px; background: rgb(255 255 255 / .35); transition: width .3s, background .3s; }
+.chooser-dots .chooser-dot-on { width: 1.7rem; background: #fff; }
+/* 寬螢幕放得下全部：並排置中，每一張都是主角 */
+.chooser-fits .chooser-row { --w: min(62cqh, 23rem, (100cqw - 4rem - 2 * var(--gap)) / 3); justify-content: center; width: 100%; padding-inline: 0; transform: none; cursor: auto; }
+.chooser-fits .chooser-card { opacity: 1; transform: none; border-color: rgb(255 255 255 / .22); }
+.chooser-fits .chooser-card:hover { transform: translateY(-6px); border-color: rgb(255 255 255 / .7); }
+@keyframes chooser-in { from { opacity: 0; transform: translateX(70px) scale(.85) } }
 
-.skin-preview { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 1.3rem; container-type: size; isolation: isolate; }
+/* 設定頁：手機一排兩張，單數的最後一張橫著放，不會落單 */
+@media (max-width: 639.9px) {
+  .skin-option:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
+}
+.skin-preview { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 1.3rem; container-type: size; isolation: isolate; }
 .skin-tag { position: absolute; left: .6rem; top: .6rem; padding: .1rem .7rem; border-radius: 99px; font-size: .85rem; font-weight: 700; color: #3a2400; background: linear-gradient(#ffe9a8, #ffc23d); box-shadow: 0 3px 8px rgb(0 0 0 / .4); }

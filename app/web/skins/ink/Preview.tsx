@@ -4,7 +4,7 @@ import { spatter, stroke, wash, wobble, type Pen } from './paint/brush';
 import { coiled, createDragon, DAY } from './summon/dragon';
 import './preview.css';
 
-const W = 300, H = 375;
+const W = 300, H = 420;
 /** 水墨款的小預覽：宣紙、遠山、老松，和一條剛畫好的龍。 */
 export default function Preview() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -19,7 +19,7 @@ function paint(pen: Pen) {
     pen.beginPath(); pen.moveTo(0, H); for (let x = 0; x <= W; x += 3) pen.lineTo(x, y(x)); pen.lineTo(W, H); pen.fill();
   }
   pen.save(); pen.translate(W * .28, -8); pen.scale(.72, .72); PLANTS.pine(pen, W, H, 11); pen.restore();
-  createDragon(DAY).draw(pen, { joints: coiled(W * .47, H * .46, 35), facing: .02, upright: 1, size: 35, time: 1, drawn: 1, eye: 1, glow: .25, lively: .4 }, .5);
+  createDragon(DAY).draw(pen, { joints: coiled(W * .47, H * .42, 36), facing: .02, upright: 1, size: 36, time: 1, drawn: 1, eye: 1, glow: .25, lively: .4 }, .5);
   stroke(pen, [[14, H - 24, 34], [W * .4, H - 25, 38], [W * .75, H - 23, 36], [W - 8, H - 25, 26]], { color: '#14100d', ink: 1, dry: .6, seed: 5 });
   wash(pen, 46, H - 25, 12, { color: '#b5342a', ink: 1, seed: 6 }); wash(pen, W / 2, H - 32, 20, { color: '#f7efdc', ink: 1, seed: 8, rim: 0 }); wash(pen, W / 2, H - 32, 8, { color: '#b5342a', ink: 1, seed: 9 });
   spatter(pen, W * .2, H * .2, 60, 14, { ink: .5, size: .7, seed: 3 });

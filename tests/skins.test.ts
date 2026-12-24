@@ -16,7 +16,7 @@ const WEB = new URL('../app/web/', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, WEB), 'utf8');
 
 const { SKINS, DEFAULT_SKIN, BASE_SKIN } = await import('../app/web/skins/registry');
-const { skin, startSkin, chooseSkin, part } = await import('../app/web/skins/runtime');
+const { skin, startSkin, chooseSkin, freshSkins, part } = await import('../app/web/skins/runtime');
 
 test('每一款介面都登記完整，資料夾和代碼一致', () => {
   const ids = SKINS.map(({ id }) => id);
@@ -50,6 +50,25 @@ test('選過才算選過；記得住；下載失敗就用平面版', async () =>
   await chooseSkin('flat');
   assert.equal(disk.get('echo_skin'), '"flat"');
   assert.equal(skin.get().chosen, true);
+});
+
+test('有新的介面就要重選一次；選過、沒選過、資料壞掉都不會亂問', async () => {
+  const all = SKINS.map(({ id }) => id), set = (key: string, value: unknown) => disk.set(key, JSON.stringify(value));
+  disk.clear();
+  assert.deepEqual(freshSkins(), [], '沒選過的人走第一次的流程');
+  set('echo_skin', 'cosmos');
+  assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'flat'].includes(id)), '以前選過、還沒有記錄的人');
+  set('echo_skin_seen', all.filter(id => id !== 'ink'));
+  assert.deepEqual(freshSkins(), ['ink']);
+  skin.set({ chosen: true, fresh: ['ink'] });
+  await chooseSkin('flat');
+  assert.deepEqual(skin.get().fresh, []);
+  assert.deepEqual(freshSkins(), [], '選過就不再問，選原本那款也算');
+  assert.deepEqual(JSON.parse(disk.get('echo_skin_seen')!), all);
+  set('echo_skin_seen', 'x');
+  assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'flat'].includes(id)));
+  set('echo_skin_seen', [...all, '以前有過的']);
+  assert.deepEqual(freshSkins(), [], '拿掉一款不用重問');
 });
 
 test('零件：有做的用自己的，沒做的用平面版', () => {
