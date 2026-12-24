@@ -1,0 +1,45 @@
+/** 欄位對應：每個平台要放哪些欄位，以及擁有者的預設。欄位的定義與實際填入的內容在 web/js/fields.js，網頁和伺服器共用。 */
+import {cleanExtras, cleanFields, FACTORY, FIELDS, GROUPS, must, NOTHING, placeOf, TARGETS} from '../web/js/fields.js';
+import {withDb} from './db.js';
+import {HttpError, json, readJson} from './http.js';
+import {enrich} from './record.js';
+import {ABOUT, aboutOf} from './sync.js';
+
+const whole = ({fields, extras}) => ({fields: cleanFields(fields, FACTORY), extras: cleanExtras(extras, NOTHING)});
+/** 擁有者存的預設 {fields, extras}，新加入的帳號都用這一份；沒有存過就是 null。 */
+export async function readMine(env, member) {
+  const saved = await withDb(env, db => db.prepare("SELECT value FROM downloadstarry_preferences WHERE userId = ? AND name = 'fields'").bind(member.id).first());
+  return saved && whole(JSON.parse(saved.value));
+}
+
+/** 有哪些欄位、各平台放到哪裡，給其他 App 用。 */
+export async function readFields(env, member) {
+  return json({targets: TARGETS, groups: GROUPS, factory: {fields: FACTORY, extras: NOTHING}, mine: await readMine(env, member), fields: FIELDS.map(field => ({
+    id: field.id, name: field.name, group: field.group, places: Object.fromEntries(Object.keys(TARGETS).map(target => [target, placeOf(field, target)])), must: Object.keys(TARGETS).filter(target => must(field, target)),
+  }))});
+}
+
+export async function saveMine(request, env, member) {
+  const input = await readJson(request);
+  if (!input.fields || typeof input.fields !== 'object') throw new HttpError(400, '缺少 fields');
+  await withDb(env, db => db.prepare("INSERT INTO downloadstarry_preferences (userId, name, value) VALUES (?, 'fields', ?) ON CONFLICT(userId, name) DO UPDATE SET value = excluded.value")
+    .bind(member.id, JSON.stringify(whole(input))).run());
+  return json({mine: await readMine(env, member)});
+}
+
+/**
+ * 拿一支存好的影片當範例，網頁用它顯示每個欄位的內容與上傳後的樣子。skip 是從最新的往後數第幾支。只讀資料庫。
+ * have 是最近 1,000 支裡有這個欄位的有幾支（來源每一支都有，就是總數），只在第一次讀。
+ */
+export async function readSample(request, env, member, id) {
+  const skip = Math.min(5000, Math.max(0, Math.floor(Number(new URL(request.url).searchParams.get('skip'))) || 0));
+  const [row, counts] = await withDb(env, async db => [
+    await db.prepare(`${ABOUT} WHERE f.sourceId = ?1 AND f.videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId != '' ORDER BY videoId DESC LIMIT 1 OFFSET ?2)`).bind(id, skip).first(),
+    skip ? null : (await db.prepare(`SELECT e.key AS name, COUNT(*) AS total FROM (SELECT draft FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != '' ORDER BY videoId DESC LIMIT 1000) d, json_each(d.draft, '$.fields') e GROUP BY 1`).bind(id).all()).results,
+  ]);
+  const saved = row && JSON.parse(row.draft), draft = saved && (saved.fields ? saved : enrich(saved, aboutOf(row)));
+  return json({
+    mine: await readMine(env, member), sample: draft && {id: row.videoId, title: draft.title, caption: draft.caption || '', tags: draft.tags || [], fields: draft.fields},
+    ...(counts && {have: Object.fromEntries(counts.map(({name, total}) => [name, total]))}),
+  });
+}

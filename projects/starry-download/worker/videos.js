@@ -2,7 +2,8 @@
 import {withDb} from './db.js';
 import {HttpError, json} from './http.js';
 import {simplify} from './simplified.js';
-import {chosen, MEMBERS, plain, settingsOf} from './sync.js';
+import {TRIES} from './backup.js';
+import {chosen, lower, MEMBERS, plain, settingsOf} from './sync.js';
 
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
@@ -14,8 +15,9 @@ const MISSING = "EXISTS (SELECT 1 FROM json_each(?4) t WHERE json_type(v.done, '
 /** 至少有一個平台已經有這支影片。 */
 const SOMEWHERE = "EXISTS (SELECT 1 FROM json_each(v.done) e WHERE e.key != 'gdrive' AND json_extract(e.value, '$.error') IS NULL AND json_extract(e.value, '$.sending') IS NULL)";
 
-/** 排序。長度不明的影片放最後。 */
-const SORTS = {new: 'publishedAt DESC', old: 'publishedAt ASC', longest: 'duration DESC', shortest: 'duration = 0, duration ASC'};
+/** 排序。長度不明、還沒存到雲端硬碟（不知道實際大小）的影片放最後。 */
+const SORTS = {new: 'publishedAt DESC', old: 'publishedAt ASC', longest: 'duration DESC', shortest: 'duration = 0, duration ASC', largest: 'size DESC', smallest: 'size = 0, size ASC'};
+const MB = 1048576;
 const bound = value => Math.min(1e6, Math.max(0, Math.round(Number(value)) || 0));
 
 const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : null;
@@ -50,31 +52,37 @@ export async function readVideos(request, env, member, id) {
   if (!source) throw new HttpError(404, '找不到這個同步帳號');
   const settings = settingsOf(source.settings), drive = settings.backup ? ['gdrive'] : [];
   const query = new URL(request.url).searchParams, page = Math.min(10000, Math.max(1, Math.round(Number(query.get('page'))) || 1));
-  const status = query.get('status') || '', state = query.get('state') || '', raw = query.get('raw') === '1', sort = query.get('sort') || 'new', [least, most] = ['min', 'max'].map(name => bound(query.get(name)));
+  const status = query.get('status') || '', state = query.get('state') || '', raw = query.get('raw') === '1', low = query.get('low') === '1', sort = query.get('sort') || 'new', [least, most, light, heavy] = ['min', 'max', 'minMB', 'maxMB'].map(name => bound(query.get(name)));
   if (status && !STATUSES.includes(status)) throw new HttpError(400, `status 只能是 ${STATUSES.join('、')}`);
   if (state && !STATES.includes(state)) throw new HttpError(400, `state 只能是 ${STATES.join('、')}`);
   if (!Object.hasOwn(SORTS, sort)) throw new HttpError(400, `sort 只能是 ${Object.keys(SORTS).join('、')}`);
+  const order = `${SORTS[sort]}, publishedAt DESC, videoId DESC`;
   const values = [id, query.get('list') || '', await search(env, id, query.get('q')), JSON.stringify(settings.targets)];
   const videos = `WITH videos AS (
-    SELECT v.*, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR NOT ${chosen(settings)} THEN 'excluded'
+    SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} THEN v.best END AS better, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR NOT ${chosen(settings)} THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
-    FROM downloadstarry_sync_videos v WHERE v.sourceId = ?1${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
+    FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
+    WHERE v.sourceId = ?1${low ? ` AND ${lower}` : ''}${light ? ` AND f.size >= ${light * MB}` : ''}${heavy ? ` AND f.size > 0 AND f.size < ${heavy * MB}` : ''}${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
       AND (?2 = '' OR EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
       AND (?3 IS NULL OR v.videoId IN (SELECT value FROM json_each(?3))))`;
   const [{results}, {results: groups}] = await withDb(env, db => db.batch([
-    db.prepare(`${videos} SELECT videoId, title, publishedAt, duration, error, done, state, CASE state WHEN 'excluded' THEN 'skipped' ELSE status END AS status,
-        (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = videos.sourceId AND m.videoId = videos.videoId) AS lists
-        ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = videos.sourceId AND r.videoId = videos.videoId) AS raw' : ''}
-      FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?6)
-      ORDER BY ${SORTS[sort]}, publishedAt DESC, videoId DESC LIMIT ?7 OFFSET ?8`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),
-    db.prepare(`${videos} SELECT state, COUNT(*) AS total, SUM(duration) AS seconds FROM videos GROUP BY state`).bind(...values),
+    // 先選出這一頁，再查這一頁的合集與連結，不必每支影片都查。
+    db.prepare(`${videos}, page AS (
+      SELECT * FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?6) ORDER BY ${order} LIMIT ?7 OFFSET ?8)
+      SELECT videoId, title, publishedAt, duration, size, better, again, error, done, state, CASE state WHEN 'excluded' THEN 'skipped' ELSE status END AS status,
+        (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = page.sourceId AND m.videoId = page.videoId) AS lists,
+        (SELECT url FROM downloadstarry_sync_shares s WHERE s.sourceId = page.sourceId AND s.videoId = page.videoId) AS share
+        ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = page.sourceId AND r.videoId = page.videoId) AS raw' : ''}
+      FROM page ORDER BY ${order}`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),
+    db.prepare(`${videos} SELECT state, COUNT(*) AS total, SUM(duration) AS seconds, SUM(size) AS bytes FROM videos GROUP BY state`).bind(...values),
   ]));
+  const sum = name => groups.reduce((total, group) => total + (!state || group.state === state ? group[name] : 0), 0);
   const counts = Object.fromEntries(STATES.map(name => [name, groups.find(group => group.state === name)?.total || 0]));
   return json({
     videos: results.slice(0, SIZE).map(video => ({
-      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, state: video.state, status: video.status, error: video.error,
-      platforms: platformsOf(video.done, [...drive, ...video.state === 'excluded' ? [] : settings.targets]), lists: JSON.parse(video.lists), links: linksOf(video.done), ...(raw && {raw: JSON.parse(video.raw || 'null')}),
+      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, size: video.size || null, better: video.better, ...(video.better && {refetch: Boolean(video.again)}), state: video.state, status: video.status, error: video.error,
+      platforms: platformsOf(video.done, [...drive, ...video.state === 'excluded' ? [] : settings.targets]), lists: JSON.parse(video.lists), links: linksOf(video.done), share: video.share ?? null, ...(raw && {raw: JSON.parse(video.raw || 'null')}),
     })),
-    counts: {all: Object.values(counts).reduce((sum, value) => sum + value, 0), ...counts}, seconds: groups.reduce((sum, group) => sum + (!state || group.state === state ? group.seconds : 0), 0), page, more: results.length > SIZE,
+    counts: {all: Object.values(counts).reduce((sum, value) => sum + value, 0), ...counts}, seconds: sum('seconds'), bytes: sum('bytes'), page, more: results.length > SIZE,
   });
 }

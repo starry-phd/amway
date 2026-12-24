@@ -29,6 +29,19 @@ test('data copied from res-downloader becomes a usable link', () => {
   assert.equal(findUrl('%7Bbroken'), '');
 });
 
+test('data copied from res-downloader 4.0 becomes the same kind of link', () => {
+  const item = {id: 'r1', groupKey: 'wechat:video:feed:1', kind: 'media.video', title: '《大健康》 #健康', coverUrl: 'http://wxapp.tc.qq.com/251/c?token=A',
+    tracks: [{id: 'video-primary', role: 'video', url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=K&token=T', processors: [{type: 'plugin-wasm', options: {processor: 'isaac64-prefix', seed: '2136343393'}}]}],
+    metadata: {'wechat.fileFormats': ['xWT111', 'xWT112'], createdAt: 1797807604000}};
+  const copy = value => findUrl(encodeURIComponent(JSON.stringify(value)));
+  const [media, extra] = copy(item).split('#');
+  assert.equal(media, item.tracks[0].url);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(extra)), {key: '2136343393', title: item.title, cover: item.coverUrl, formats: 'xWT111,xWT112', time: '1797807604'});
+  // 沒有加密、沒有版本清單也要能用；圖片、直播與其他網站的不收。
+  assert.match(copy({...item, metadata: {}, tracks: [{...item.tracks[0], processors: []}]}), /#key=&title=[^]+&formats=$/);
+  for (const bad of [{...item, kind: 'media.image'}, {...item, kind: 'stream.live'}, {...item, tracks: []}, {...item, tracks: [{...item.tracks[0], url: 'https://evil.example/a?token=T'}]}]) assert.equal(capturedUrl(encodeURIComponent(JSON.stringify(bad))), '');
+});
+
 test('browser and server support the same hosts', () => {
   const server = [...read('server/platforms.py').split('HOSTS = {')[1].split('\n}')[0].matchAll(/'([a-z0-9.-]+\.[a-z.]+)'/g)].map(match => match[1]);
   const web = PLATFORMS.flatMap(({hosts}) => hosts).filter(host => !host.endsWith('qq.com'));

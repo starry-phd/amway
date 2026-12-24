@@ -1,6 +1,6 @@
 """使用者自己電腦上的 res-downloader 攔到的視頻號資料：微信 App 才拿得到的原始版本網址與解密金鑰。
 
-連結格式：影片網址#key=解密金鑰&name=創作者填的標題&title=說明&cover=封面網址&formats=xWT111,xWT112&time=發布時間（Unix 秒）&author=作者
+連結格式：影片網址#key=解密金鑰&name=創作者填的標題&title=說明&cover=封面網址（可以有好幾個，取最大的）&formats=xWT111,xWT112&time=發布時間（Unix 秒）&author=作者
 time 與 author 由 TikHub（worker/tikhub.js）提供，手動貼上的資料沒有。
 # 後面的內容只在本站使用，不會送給微信。
 """
@@ -16,6 +16,8 @@ from .wechat_fields import SAVED, describe
 
 # 單一檔案上限；原始版本超過時改用放得下的最高畫質。
 MAX_BYTES = 512 * 1024 * 1024
+# 微信明確不給的版本，再試也沒有用。其他的錯誤（忙線、逾時）都要再試。
+REFUSED = ('HTTP 400', 'HTTP 403', 'HTTP 404', 'HTTP 410')
 
 
 def parse(url: str) -> dict | None:
@@ -25,11 +27,13 @@ def parse(url: str) -> dict | None:
     media = wechat._trusted_media_url(base, allow_wxapp=True)
     if not media or not urlsplit(media).query:
         return None
-    values = {name: items[0].strip() for name, items in parse_qs(extra).items()}
+    given = parse_qs(extra)
+    values = {name: items[0].strip() for name, items in given.items()}
+    covers = list(dict.fromkeys(filter(None, map(wechat._original_image, given.get('cover', [])[:4]))))
     key = values.get('key', '')
     return {
         'url': media, 'key': key if re.fullmatch(r'\d{1,20}', key) and int(key) else '',
-        'name': values.get('name', '')[:100], 'title': values.get('title', '')[:2000], 'cover': wechat._original_image(values.get('cover')),
+        'name': values.get('name', '')[:100], 'title': values.get('title', '')[:2000], 'cover': covers[0] if covers else None, 'covers': covers,
         'formats': [name for name in values.get('formats', '').split(',') if re.fullmatch(r'[A-Za-z0-9]{1,16}', name)][:8],
         'time': int(values['time']) if re.fullmatch(r'\d{9,11}', values.get('time', '')) else None, 'author': values.get('author', '')[:100],
     }
@@ -81,14 +85,14 @@ def resolve(url: str) -> dict:
         if not wechat_quality.reachable(item['url']):
             raise wechat.WeChatError('這份視頻號資料已經過期，請在電腦版微信重新打開影片，再到 res-downloader 按一次「复制数据」')
         raise wechat.WeChatError('這份資料解不開。請確認按的是「复制数据」，不是「复制链接」')
-    # 微信開放的畫質只要有一個是因為連線問題讀不到，就可能漏掉最高的：寧可晚點再試，也不要悄悄拿較低的。
-    if item['time'] and any(not why.startswith('HTTP ') for name, why in missed.items() if name != '預設'):
+    # 微信開放的畫質只要有一個是因為連線問題或微信忙線讀不到，就可能漏掉最高的：寧可晚點再試，也不要悄悄拿較低的。
+    if item['time'] and any(why not in REFUSED for name, why in missed.items() if name != '預設'):
         raise wechat.WeChatError('暫時讀不到最高畫質，請稍後再試')
     best = fitting[0]
     title = item['title'] or '微信視頻號影片'
     return {
         'id': f'capture{time.time_ns()}', 'title': title, 'channel': item['author'] or '微信視頻號', 'timestamp': item['time'], 'thumbnail': item['cover'],
-        '_name': item['name'], '_covers': [item['cover']] if item['cover'] else [],
+        '_name': item['name'], '_covers': item['covers'],
         '_fields': describe({
             **({'authorInfo': {'nickname': item['author']}} if item['author'] else {}),
             'feedInfo': {**({'createtime': item['time']} if item['time'] else {}), **({'shortTitle': item['name']} if item['name'] else {}), 'description': title, 'coverUrl': item['cover']},
@@ -96,7 +100,7 @@ def resolve(url: str) -> dict:
             {'key': f'versions.{index}', 'label': '採用的畫質' if version is best else f'其他畫質 {index}',
              'value': f"{wechat_quality.label(version)}（{version['name']}）", 'youtube': SAVED, 'basic': False}
             for index, version in enumerate([best, *(other for other in versions if other is not best)])
-        ] + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
+        ] + wechat_quality.notes(best) + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
         '_resolution': wechat_quality.label(best), 'duration': round(best['duration']) or None,
         'ext': 'mp4', 'url': best['url'], 'http_headers': dict(wechat_quality.HEADERS), 'extractor': 'wechat', 'webpage_url': item['url'],
         '_wechat_decode_key': item['key'], '_wechat_encrypted_bytes': None,

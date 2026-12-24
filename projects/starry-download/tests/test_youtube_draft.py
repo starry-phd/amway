@@ -45,6 +45,22 @@ def test_wechat_title_prefers_the_named_work():
         return draft({'platform': platform, 'title': caption, 'caption': caption, 'published_at': None, 'fields': []}, 'u')['title']
     assert title('2.5億重磅投入，\n一起來看，安利（中國）首個自有有機農場吧！\n《安利（中國）農場首次公開》\n#安利 #有機農場') == '安利（中國）農場首次公開'
     assert title('讀完《本草綱目》才懂\n《種三年，歇三年》\n#安利') == '種三年，歇三年'
-    assert title('推薦《本草綱目》給你') == '本草綱目'
+    assert title('用橫渡長江給自己慶生！《游過長江的浪裡白條》#安利 #年輕態') == '游過長江的浪裡白條'
+    # 句子裡提到的節目或書名不是標題，否則幾十支影片都叫同一個名字。
+    assert title('央視《健康公開課》專家強調：少油少鹽！#安利') == '央視《健康公開課》專家強調：少油少鹽！'
+    assert title('總裁做客《對話》#安利') == '總裁做客《對話》'
     assert title('第一行《》\n第二行') == '第一行《》'
     assert title('看《電影》預告', 'TikTok') == '看《電影》預告'
+
+
+def test_wechat_title_keeps_whole_sentences_around_hashtags():
+    def title(caption):
+        return draft({'platform': 'WeChat', 'title': caption, 'caption': caption, 'published_at': None, 'fields': []}, 'u')['title']
+    assert title('張旭老師科普：補充#蛋白質 ，要記住因人而異！#安利 #紐崔萊') == '張旭老師科普：補充蛋白質，要記住因人而異！'
+    assert title('#世界腦健康日 ，關注你的“指揮官”。#安利') == '世界腦健康日，關注你的“指揮官”'
+    assert title('適逢#重陽 佳節，一起行動起來！') == '適逢重陽佳節，一起行動起來！'
+    assert title('單次補鈣別貪心～#一分鐘小課堂##補鈣#') == '單次補鈣別貪心～'
+    assert title('#安利 #紐崔萊\n真正的第一行 #健康') == '真正的第一行'
+    assert title('#安利 #紐崔萊') == '安利 紐崔萊'
+    assert title('PM2.5是什麼？' + '說明' * 20 + '！' + '其他' * 20 + '！') == 'PM2.5是什麼？' + '說明' * 20 + '！'
+    assert len(title('字' * 200)) == 100

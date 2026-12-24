@@ -21,6 +21,9 @@ def test_link_is_parsed_and_only_wechat_hosts_are_accepted():
     item = wechat_capture.parse(LINK)
     assert (item['url'], item['key'], item['title'], item['formats']) == (MEDIA, KEY, '《高畫質》#健康', ['xWT111', 'xWT112'])
     assert item['cover'] == 'https://wxapp.tc.qq.com/251/c?encfilekey=C&token=A'
+    # 舊影片附好幾個封面網址：全部留著，下載時取實際最大的。
+    several = wechat_capture.parse(f"{MEDIA}#key={KEY}&cover={quote('https://wxapp.tc.qq.com/251/c?encfilekey=C', safe='')}&cover={quote('https://wxapp.tc.qq.com/251/d?encfilekey=D', safe='')}&cover=https://evil.example/c")
+    assert several['covers'] == ['https://wxapp.tc.qq.com/251/c?encfilekey=C', 'https://wxapp.tc.qq.com/251/d?encfilekey=D'] and several['cover'] == several['covers'][0]
     assert platform_for(LINK) == platform_for(MEDIA) == 'WeChat'
     for bad in ('https://evil.example/a?token=1#key=1', 'https://finder.video.qq.com.evil.example/a?t=1', 'http://finder.video.qq.com/a?t=1',
                 'https://user@finder.video.qq.com/a?t=1', 'https://finder.video.qq.com/a', None):
@@ -208,7 +211,7 @@ def test_original_file_is_measured_wherever_its_index_is(tmp_path, monkeypatch, 
     assert sum(asked) < len(data)  # 只讀頭尾，不下載整支影片
 
 
-@pytest.mark.parametrize('why, accepted', [('TimeoutError', False), ('CalledProcessError', False), ('HTTP 400', True)])
+@pytest.mark.parametrize('why, accepted', [('TimeoutError', False), ('CalledProcessError', False), ('NoSize', False), ('HTTP 503', False), ('HTTP 429', False), ('HTTP 400', True)])
 def test_a_lower_version_is_never_taken_silently(monkeypatch, why, accepted):
     lower = {'width': 1024, 'height': 576, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0, 'name': 'xWT112', 'url': 'sd', 'size': 9}
 
@@ -221,6 +224,12 @@ def test_a_lower_version_is_never_taken_silently(monkeypatch, why, accepted):
     else:
         with pytest.raises(wechat.WeChatError, match='最高畫質'):
             wechat_capture.resolve(f'{LINK}&time=1786575601')
+
+
+def test_quality_and_bitrate_of_the_real_file_are_in_the_description(monkeypatch):
+    monkeypatch.setattr(wechat_quality, 'measure', lambda *_: [{'name': 'xWR111', 'url': MEDIA, 'size': 31588208, 'duration': 211.7, 'width': 720, 'height': 1280, 'codec': 'h264', 'bitrate': 1193696}])
+    notes = media.probe(f"{LINK}&time=1786575601&author={quote('安利')}")['youtube']['notes']
+    assert notes == '【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-13 07:00:01\n畫質：720×1280（H.264）\n位元率：1,194 kbps'
 
 
 def test_a_shaky_connection_is_tried_twice(monkeypatch):

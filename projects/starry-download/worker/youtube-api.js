@@ -1,0 +1,123 @@
+/** YouTube Data API。每個函式的第一個參數都是短期權杖；YouTube 拒絕時回傳 {ok: false, status, error}，讓呼叫端決定怎麼說。 */
+
+const API = 'https://www.googleapis.com/youtube/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3';
+const bearer = (access, json) => ({Authorization: `Bearer ${access}`, ...(json && {'Content-Type': 'application/json; charset=UTF-8'})});
+const refusal = async response => ({ok: false, status: response.status, error: (await response.text()).slice(0, 500)});
+const get = (access, path, query) => fetch(`${API}/${path}?${new URLSearchParams(query)}`, {headers: bearer(access)});
+
+async function must(response, what) {
+  if (!response.ok) throw new Error(`YouTube ${what} ${response.status} ${(await response.text()).slice(0, 300)}`);
+  return response.json();
+}
+
+export function buildUpload({title, description, tags = [], privacy = 'private', publishAt = '', recordingDate = '', containsSyntheticMedia = false}) {
+  const body = {
+    snippet: {title, description, tags, categoryId: '22', defaultLanguage: 'zh-TW'},
+    // 預約公開的影片，在時間到以前一定是私人的。
+    status: {
+      privacyStatus: publishAt ? 'private' : privacy, ...(publishAt && {publishAt}), selfDeclaredMadeForKids: false, containsSyntheticMedia: Boolean(containsSyntheticMedia),
+      license: 'youtube', embeddable: true, publicStatsViewable: true,
+    },
+    ...(recordingDate && {recordingDetails: {recordingDate: `${recordingDate}T00:00:00Z`}}),
+  };
+  return {body, query: new URLSearchParams({uploadType: 'resumable', part: Object.keys(body).join(), notifySubscribers: 'false'})};
+}
+
+/** 建立上傳工作，回傳要把檔案送去的網址。 */
+export async function startUpload(access, {fileSize, mimeType, ...video}) {
+  const {body, query} = buildUpload(video);
+  const response = await fetch(`${UPLOAD}/videos?${query}`, {
+    method: 'POST', body: JSON.stringify(body), headers: {...bearer(access, true), 'X-Upload-Content-Length': String(fileSize), 'X-Upload-Content-Type': mimeType || 'video/mp4'},
+  });
+  if (!response.ok) return refusal(response);
+  const uploadUrl = response.headers.get('Location');
+  return uploadUrl ? {ok: true, uploadUrl} : {ok: false, status: 502, error: 'no upload url'};
+}
+
+export const myChannel = async access => (await must(await get(access, 'channels', {part: 'snippet', mine: 'true'}), 'channel')).items?.[0];
+
+/** 頻道的所有播放清單；每頁最多 50 個，最多讀 10 頁。 */
+export async function listPlaylists(access) {
+  const playlists = [];
+  for (let page = 0, pageToken = ''; page < 10 && (!page || pageToken); page++) {
+    const data = await must(await get(access, 'playlists', {part: 'snippet,status', mine: 'true', maxResults: '50', ...(pageToken && {pageToken})}), 'playlists');
+    for (const {id, snippet, status} of data.items || []) playlists.push({id: String(id), title: String(snippet?.title || id), privacy: String(status?.privacyStatus || '')});
+    pageToken = data.nextPageToken || '';
+  }
+  return playlists;
+}
+
+export async function insertPlaylist(access, title, privacy) {
+  const response = await fetch(`${API}/playlists?part=snippet,status`, {method: 'POST', headers: bearer(access, true), body: JSON.stringify({snippet: {title}, status: {privacyStatus: privacy}})});
+  if (!response.ok) return refusal(response);
+  const {id, snippet} = await response.json();
+  return {ok: true, playlist: {id: String(id), title: String(snippet?.title || title), privacy}};
+}
+
+export async function setThumbnail(access, videoId, image, mimeType) {
+  const response = await fetch(`${UPLOAD}/thumbnails/set?${new URLSearchParams({videoId, uploadType: 'media'})}`, {method: 'POST', headers: {...bearer(access), 'Content-Type': mimeType}, body: image});
+  return response.ok ? {ok: true} : refusal(response);
+}
+
+/** first 為 true 時放到清單最前面；清單設定成自動排序時不能指定位置，改放到最後。 */
+export async function insertPlaylistItem(access, playlistId, videoId, first = false) {
+  const response = await fetch(`${API}/playlistItems?part=snippet`, {
+    method: 'POST', headers: bearer(access, true), body: JSON.stringify({snippet: {playlistId, resourceId: {kind: 'youtube#video', videoId}, ...(first && {position: 0})}}),
+  });
+  if (response.ok) return {ok: true};
+  const refused = await refusal(response);
+  return first && refused.status === 400 && /manualSortRequired|position/i.test(refused.error) ? insertPlaylistItem(access, playlistId, videoId) : refused;
+}
+
+export async function inPlaylist(access, playlistId, videoId) {
+  const response = await get(access, 'playlistItems', {part: 'id', playlistId, videoId, maxResults: '1'});
+  return response.ok && ((await response.json()).items || []).length > 0;
+}
+
+/** 頻道自己上傳過的影片（包含不公開與私人），新的在前，一次 50 支。 */
+export async function listUploads(access, channelId, pageToken = '') {
+  const response = await get(access, 'playlistItems', {part: 'snippet', playlistId: channelId.replace(/^UC/, 'UU'), maxResults: '50', ...(pageToken && {pageToken})});
+  if (response.status === 404) return {items: [], next: ''}; // 還沒上傳過任何影片
+  const data = await must(response, 'uploads');
+  return {
+    items: (data.items || []).map(({snippet}) => ({id: String(snippet?.resourceId?.videoId || ''), title: String(snippet?.title || ''), description: String(snippet?.description || '')})),
+    next: String(data.nextPageToken || ''),
+  };
+}
+
+/**
+ * 改影片的瀏覽權限，一次最多 50 支，每支約 50 點額度。changed 是每支影片原本的狀態，之後才能恢復。
+ * 額度用完或授權有問題時停在那一支（stopped），已經改好的照樣回報；其餘的拒絕只影響那一支（refused）。
+ */
+export async function changePrivacy(access, videos) {
+  const result = {changed: {}, refused: {}};
+  const response = await get(access, 'videos', {part: 'status', id: videos.map(({id}) => id).join(), maxResults: '50'});
+  if (!response.ok) return {...result, stopped: await refusal(response)};
+  const found = new Map(((await response.json()).items || []).map(({id, status = {}}) => [String(id), status]));
+  for (const {id, privacy} of videos) {
+    const status = found.get(id);
+    if (!status) {
+      result.refused[id] = '在 YouTube 找不到這支影片，可能已經刪除';
+      continue;
+    }
+    // 還有預約公開時間的影片也要改：時間一到它就會自己公開。
+    if (status.privacyStatus !== privacy || status.publishAt) {
+      // 這個 API 會把沒送的欄位恢復成預設值，所以其他設定要原樣送回。
+      const {embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia} = status;
+      const update = await fetch(`${API}/videos?part=status`, {
+        method: 'PUT', headers: bearer(access, true),
+        body: JSON.stringify({id, status: {privacyStatus: privacy, embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia}}),
+      });
+      if (!update.ok) {
+        const stopped = await refusal(update);
+        if ([401, 429].includes(stopped.status) || stopped.status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(stopped.error)) return {...result, stopped};
+        result.refused[id] = stopped.status === 403 ? '這支影片不屬於這個 YouTube 頻道' : `YouTube 不接受（${stopped.status}）`;
+        continue;
+      }
+      await update.body?.cancel();
+    }
+    result.changed[id] = String(status.privacyStatus || privacy);
+  }
+  return result;
+}

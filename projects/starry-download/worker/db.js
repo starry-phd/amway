@@ -24,7 +24,7 @@ const TABLES = [
     sourceId TEXT NOT NULL, listId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, listId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_members_video ON downloadstarry_sync_members(sourceId, videoId)',
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_videos (
-    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, nonce TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', publishedAt INTEGER NOT NULL DEFAULT 0,
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, nonce TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', best INTEGER NOT NULL DEFAULT 0, publishedAt INTEGER NOT NULL DEFAULT 0,
     duration INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
     nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
@@ -35,18 +35,35 @@ const TABLES = [
   // 清單查詢附上的下載網址，太舊就清空。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_links (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', linkAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
-  // 雲端硬碟裡的備份（worker/backup.js）：影片與封面的檔案編號，以及上傳要用的標題與說明。fileId 空白是還沒存成。
+  // 雲端硬碟裡的備份（worker/backup.js）：影片與封面的檔案編號，以及上傳要用的標題與說明。fileId 空白是還沒存成；size 是檔案大小（-1 是硬碟裡找不到），用來核對是不是最高畫質。
+  // dataId 是同名的資料檔（worker/record.js），recordedAt 是什麼時候寫的，0 是還沒寫或內容要更新。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_files (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, fileId TEXT NOT NULL DEFAULT '', coverId TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '{}',
-    tries INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
+    tries INTEGER NOT NULL DEFAULT 0, savedAt INTEGER NOT NULL DEFAULT 0,
+    size INTEGER NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0,
+    dataId TEXT NOT NULL DEFAULT '', recordedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   // 微信回傳的完整資料（已去掉下載授權與金鑰），長期保存：以後要用別的欄位時直接讀這裡，不必再付費查詢。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_raw (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, data TEXT NOT NULL, savedAt INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId))`,
+  // 重複的影片（worker/repeats.js）。marks：每一種檔案指紋或說明，第一份是哪一支；repeats：和第一份重複的影片，exact 是檔案完全相同。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_marks (
+    userId TEXT NOT NULL, mark TEXT NOT NULL, sourceId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (userId, mark)) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_repeats (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, exact INTEGER NOT NULL, ofSource TEXT NOT NULL, ofVideo TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
+  // 視頻號分享連結（https://weixin.qq.com/sph/…），一支付費取得一次就一直留著；url 是空字串表示微信不給。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_shares (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
   // 把帳號的影片全部改成私人（hide）或恢復（restore）的進度，見 worker/privacy.js；doneAt 是 0 表示還在進行。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_changes (
     sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,
   // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
   `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
+  // 各平台的帳號連線（worker/vault.js），access 與 refresh 是加密後的權杖；logins 是登入到一半的狀態，10 分鐘後失效。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_connections (
+    provider TEXT PRIMARY KEY, accountId TEXT NOT NULL DEFAULT '', accountName TEXT NOT NULL DEFAULT '', access TEXT NOT NULL DEFAULT '', refresh TEXT NOT NULL DEFAULT '',
+    expiresAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS downloadstarry_logins (
+    state TEXT PRIMARY KEY, kind TEXT NOT NULL, details TEXT NOT NULL, expiresAt INTEGER NOT NULL) WITHOUT ROWID`,
   // TikHub 付費查詢的次數。kind 是用途，空白是只有 TikHub 官方記到的；day 是美國西岸的日期。
   `CREATE TABLE IF NOT EXISTS downloadstarry_tikhub_usage (
     day TEXT NOT NULL, endpoint TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '', sourceId TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0,

@@ -37,6 +37,23 @@ export class PlatformUpload extends WorkerEntrypoint<Env> {
     return { connected, name: String(row.channel_name || ''), channel: String(row.channel_id || '') };
   }
 
+  /**
+   * 繁星捕手改成自己保管授權時，把現有的連線整份交過去（projects/starry-download/worker/move.js）。
+   * 只走 Cloudflare 內部呼叫；確認搬完以後，這個方法會和 entrypoint 一起移除。
+   */
+  async handover() {
+    const app = await gjwApp(this.env);
+    const { results } = await this.env.DB.prepare("SELECT * FROM platform_tokens WHERE provider IN ('youtube','gdrive','gjw','odysee','tikhub') OR provider LIKE 'youtube:%'").all<any>();
+    return {
+      google: { id: this.env.GOOGLE_CLIENT_ID, secret: this.env.GOOGLE_CLIENT_SECRET },
+      app: { id: app.id, secret: app.secret },
+      rows: await Promise.all(results.map(async (row) => ({
+        provider: String(row.provider), id: String(row.channel_id || ''), name: String(row.channel_name || row.account_name || ''),
+        access: await decrypt(this.env, row.access_token_enc), refresh: await decrypt(this.env, row.refresh_token_enc),
+      }))),
+    };
+  }
+
   // ---------- 乾淨世界 ----------
 
   /** approved 是 false 時，乾淨世界還不讓任何帳號用這個應用程式登入；null 是暫時問不到。 */

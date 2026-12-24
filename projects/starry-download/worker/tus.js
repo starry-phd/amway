@@ -40,7 +40,7 @@ export async function tusUpload({endpoint, video, chunk, metadata, authorization
     const end = Math.min(from + chunk, video.size);
     try {
       let sent = 0;
-      const body = countedBody(await video.read(from, end), end - from, bytes => { sent += bytes; onProgress(from + sent); });
+      const body = countedBody(await video.read(from, end), end - from, onProgress && (bytes => { sent += bytes; onProgress(from + sent); }));
       const response = await send(url, 'PATCH', {'Upload-Offset': String(from), 'Content-Type': 'application/offset+octet-stream'}, {body, duplex: 'half'});
       if (!response.ok) throw new RemoteError(response.status, await response.text());
       const next = Number(response.headers.get('Upload-Offset'));

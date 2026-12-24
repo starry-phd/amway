@@ -88,8 +88,20 @@ export function archive(value, name = '') {
     .filter(([, item]) => item !== null && item !== '' && !(typeof item === 'object' && !Object.keys(item).length)));
 }
 
+/** 說明裡的 # 標籤，規則和 server/youtube_draft.py 的 hashtags 相同。 */
+export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
+
+/** 微信列出的最高畫質檔案有多大（bytes），下載後用來核對；0 是沒有寫。先比解析度（差不到 3% 算一樣大，和 server/wechat_quality.py 相同），再比大小，HEVC 同樣畫質的檔案比較小。 */
+export function bestSize(specs) {
+  const sizes = (Array.isArray(specs) ? specs : []).map(spec => ({
+    area: (spec?.width || 0) * (spec?.height || 0), hevc: /265|hevc/i.test(spec?.codingFormat), size: Number(JSON.stringify(spec?.bypass ?? '').match(/size_ps\D+(\d+)/)?.[1]) || 0,
+  })).filter(({size}) => size);
+  const most = Math.max(...sizes.map(({area}) => area)), area = item => item.area >= most * 0.97 ? most : item.area;
+  return sizes.sort((a, b) => area(b) - area(a) || b.size * (b.hevc ? 1.5 : 1) - a.size * (a.hevc ? 1.5 : 1))[0]?.size || 0;
+}
+
 /** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */
-function toVideo(item, known = {}) {
+export function toVideo(item, known = {}) {
   const about = item.objectDesc || {};
   const media = about.media?.[0] || {};
   const description = String(about.description ?? item.title ?? '');
@@ -97,17 +109,18 @@ function toVideo(item, known = {}) {
   const named = Array.isArray(about.shortTitle) ? about.shortTitle.map(part => part?.shortTitle).find(Boolean) : about.shortTitle;
   const name = typeof named === 'string' ? named.replace(/\s+/g, ' ').trim().slice(0, 100) : '';
   const publishedAt = known.publishedAt || Number(item.createtime ?? item.createTime ?? item.create_time) || 0;
-  const cover = withToken(media.fullCoverUrl || media.coverUrl || media.thumbUrl, media.fullCoverUrl ? media.fullCoverUrlToken : media.coverUrl ? media.coverUrlToken : media.thumbUrlToken);
+  // 完整的封面最好。沒有時（多半是 2021～2023 年的影片）把其餘的都附上，下載時比較實際大小，取最大的。
+  const covers = (media.fullCoverUrl ? ['fullCoverUrl'] : ['coverUrl', 'fullThumbUrl', 'thumbUrl']).filter(field => media[field]).map(field => ['cover', secure(withToken(media[field], media[`${field}Token`]))]);
   const url = secure(withToken(media.url, media.urlToken));
   const type = Number(media.mediaType ?? about.mediaType);
   const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
-    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), publishedAt,
-    isVideo: !type || type === 4, duration, raw: archive(item),
-    link: url && `${url}#${new URLSearchParams({
-      key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), cover: secure(cover), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
+    id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), tags: hashtags(description), publishedAt,
+    isVideo: !type || type === 4, duration, best: bestSize(media.spec), raw: archive(item),
+    link: url && `${url}#${new URLSearchParams([...Object.entries({
+      key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
       formats: (media.spec || []).map(spec => spec.fileFormat).filter(Boolean).join(','),
-    })}`,
+    }), ...covers])}`,
   };
 }
 
@@ -161,6 +174,12 @@ export async function accountPage(payer, {username, name}, buffer) {
   const data = await channels(payer, 'fetch_user_videos', {username, ...(buffer && {last_buffer: buffer}), raw: true});
   // 文件說用 upContinueFlag 判斷，但它一直是 0（2026-12 實際只讀到第一頁就停）。
   return {...toPage(data, '', name), total: Number(find(data, 'feedsCount')) || 0};
+}
+
+/** 影片編號 → 分享連結（https://weixin.qq.com/sph/…），微信不給時是空字串。 */
+export async function shareLink(payer, id) {
+  const url = String(find(await channels(payer, 'fetch_video_share_url', {object_id: id, raw: false}), 'share_url', 'feedH5Url') || '');
+  return /^https:\/\/weixin\.qq\.com\/sph\/[\w-]+$/.test(url) ? url : '';
 }
 
 /** 由分享連結（https://weixin.qq.com/sph/…）取得影片。 */

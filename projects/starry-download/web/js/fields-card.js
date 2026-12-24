@@ -1,0 +1,118 @@
+/** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
+import {api} from './api.js';
+import {busy, button, dialog, h, icon, toast} from './dom.js';
+import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS} from './fields.js';
+import {LOGOS} from './sync-card.js';
+
+const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING};
+const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 22, height: 22});
+
+/** 存成預設也要先看過「原本 → 改成」，按了確認才存。 */
+function confirmDefault(before, after, run) {
+  const changes = difference(before, after);
+  if (!changes.length) return toast('和現在的預設相同');
+  const yes = button('確認修改', () => busy(yes, async () => { await run(); node.close(); toast('已存成你的預設'); }), 'btn sun');
+  const node = dialog('存成我的預設', h('p', {}, '之後新加入的帳號都會用這一份，已經加入的帳號不會變。'),
+    h('ul', {className: 'changes'}, changes.map(([label, from, to]) => h('li', {}, h('b', {}, label), h('span', {}, h('s', {}, from), ' → ', h('em', {}, to))))),
+    h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
+  return null;
+}
+
+/** settings 是這個帳號現在的設定，onsave 收到改好的 {fields, extras}。 */
+export function fieldDialog(source, settings, onsave) {
+  let chosen = {fields: settings.fields, extras: settings.extras}, mine = null, sample = null, have = {}, shown = settings.targets[0] || NAMES[0];
+  const value = field => ({標題: sample?.title, 說明文字: sample?.caption, 標籤: sample?.tags.map(tag => `#${tag}`).join(' '), 封面圖: sample && '影片旁邊的 -cover 圖檔'}[field.name] ?? sample?.fields[field.name]);
+  // 不是每支都有的欄位，標出大約多少影片有；整理好的影片太少時不標。
+  const share = ({name}) => {
+    const all = have['來源'] || 0, some = have[name] || 0, part = Math.round(some / all * 100);
+    if (all < 20 || part >= 95) return '';
+    return some ? `${part ? `${part}%` : '不到 1%'} 的影片有` : '目前都沒有';
+  };
+  const cells = [], values = [];
+
+  const set = (target, field, on) => { const {fields} = chosen; chosen = {...chosen, fields: cleanFields({[target]: on ? [...fields[target], field.id] : fields[target].filter(id => id !== field.id)}, fields)}; };
+  const row = field => {
+    const text = h('small', {}), often = h('i', {}), free = NAMES.filter(target => !must(field, target));
+    values.push([text, often, field]);
+    const label = [h('strong', {}, field.name, often), text];
+    return h('li', {},
+      free.length ? h('button', {type: 'button', title: `「${field.name}」三個平台一起勾選或拿掉`, onclick: () => {
+        const on = !free.every(target => chosen.fields[target].includes(field.id));
+        for (const target of free) set(target, field, on);
+        draw();
+      }}, label) : h('div', {}, label),
+      NAMES.map(target => {
+        const input = h('input', {type: 'checkbox', disabled: Boolean(must(field, target)), 'aria-label': `${field.name}放進 ${TARGETS[target]}的${placeOf(field, target)}`, onchange: () => { set(target, field, input.checked); draw(); }});
+        cells.push([input, target, field]);
+        return h('label', {className: 'cell', dataset: {place: isOwn(field, target) ? 'own' : 'note', target}, onclick: must(field, target) ? () => toast(must(field, target)) : null}, input, h('span', {}, icon(must(field, target) ? 'lock' : 'check'), placeOf(field, target)));
+      }));
+  };
+  // 播放清單由別的設定決定，這裡只顯示會不會放，點了就說明在哪裡改。
+  const listed = target => settings.lists && (target !== 'odysee' || settings.privacy === 'public');
+  const why = target => toast(target === 'odysee' && settings.lists && !listed(target) ? 'Odysee 的播放清單只收公開的影片，現在的設定不是公開' : '要不要照合集分播放清單，在「平台與上傳設定」裡改');
+  const lists = h('li', {}, h('div', {}, h('strong', {}, '分類'), h('small', {}, '照微信的合集放進播放清單')),
+    NAMES.map(target => h('label', {className: 'cell', dataset: {place: 'own', target}, onclick: () => why(target)}, h('input', {type: 'checkbox', disabled: true, checked: listed(target), 'aria-label': `分類放進 ${TARGETS[target]}的播放清單`}), h('span', {}, icon('check'), '播放清單'))));
+
+  const heads = h('div', {className: 'heads'}, h('span', {}, '欄位'), NAMES.map(target => h('span', {}, logo(target), TARGETS[target])));
+  const table = h('div', {className: 'mapping'}, heads, Object.entries(GROUPS).map(([group, name]) => h('section', {'aria-label': name}, h('h3', {}, name),
+    h('ul', {}, FIELDS.filter(field => field.group === group).map(row), group === 'main' && lists))));
+
+  // 固定加上的內容：打字時預覽跟著變，離開欄位才整理格式。
+  const type = extra => { chosen = {...chosen, extras: cleanExtras({[shown]: extra}, chosen.extras)}; draw(); };
+  const ending = h('textarea', {rows: 3, maxLength: 500, placeholder: '例如：喜歡這支影片，歡迎訂閱頻道', oninput: () => type({ending: ending.value}), onblur: () => draw()});
+  const tags = h('input', {type: 'text', maxLength: 300, placeholder: '例如：安利 健康生活', oninput: () => type({tags: tags.value}), onblur: () => draw()});
+  const spread = button('另外兩個平台也照這樣', () => {
+    const all = part => Object.fromEntries(NAMES.map(target => [target, part[shown]]));
+    chosen = {fields: cleanFields(all(chosen.fields), chosen.fields), extras: cleanExtras(all(chosen.extras), chosen.extras)};
+    draw();
+    toast(`三個平台都照 ${TARGETS[shown]} 的設定`);
+  }, 'btn small');
+
+  const about = h('div', {className: 'sample'}), result = h('dl', {className: 'outcome'});
+  const tabs = NAMES.map(target => h('button', {type: 'button', role: 'tab', value: target, onclick: () => { shown = target; draw(); }}, logo(target), TARGETS[target]));
+  const other = button('換一支', event => busy(event.currentTarget, () => load(1 + Math.floor(Math.random() * (source.backup.done - 1)))), 'btn small');
+  const mineButton = button('套用我的預設', () => { chosen = mine; draw(); }, 'btn small');
+  const presets = h('div', {className: 'row'}, mineButton, button('恢復原廠設定', () => { chosen = ORIGINAL; draw(); }, 'btn small'));
+  const keep = button('存成預設', () => confirmDefault(mine || ORIGINAL, chosen, async () => { ({mine} = await api('/api/sync/fields', chosen)); draw(); }));
+
+  function draw() {
+    for (const [input, target, field] of cells) input.checked = chosen.fields[target].includes(field.id);
+    for (const [text, often, field] of values) { text.textContent = value(field) || (sample ? '這支沒有' : ''); often.textContent = share(field); }
+    mineButton.hidden = !mine;
+    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.value === shown));
+    const extra = chosen.extras[shown];
+    if (document.activeElement !== ending) ending.value = extra.ending;
+    if (document.activeElement !== tags) tags.value = extra.tags.join(' ');
+    result.hidden = !sample;
+    if (!sample) return;
+    about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), source.backup.done > 1 ? other : '');
+    const {title, description, tags: put, cover, cut, published, recordingDate, containsSyntheticMedia} = fill(shown, chosen.fields[shown], sample, extra);
+    const rows = [['標題', title], ['封面', cover ? '放上去' : '不放，平台自己選一張畫面'], shown !== 'gjw' && ['標籤', put.join('、')], shown === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], shown === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
+    result.replaceChildren(...rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短')))));
+  }
+
+  const load = async skip => {
+    const found = await api(`/api/sync/${source.id}/fields?skip=${skip}`);
+    ({mine, sample} = found);
+    have = found.have || have;
+    if (!sample) about.replaceChildren(h('p', {}, '存好第一支影片後，這裡會顯示範例。'));
+    draw();
+  };
+  const node = dialog('欄位對應', about, presets, h('p', {className: 'meanings'}, h('span', {dataset: {place: 'own'}}, '平台的專屬欄位'), h('span', {dataset: {place: 'note'}}, '寫在說明裡'), h('span', {}, '不放'), h('span', {dataset: {place: 'must'}}, icon('lock'), '一定要放')), table,
+    h('section', {className: 'preview', 'aria-label': '各平台固定加上的內容'}, h('h3', {}, '每支影片固定加上'), h('div', {className: 'tabs', role: 'tablist'}, tabs),
+      h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags), spread,
+      h('h3', {}, '上傳後的樣子'), result),
+    h('footer', {className: 'row ends'}, keep, button('取消', () => node.close()), button('確定', () => { onsave(chosen); node.close(); }, 'btn sun')));
+  node.classList.add('wide');
+  node.addEventListener('click', event => { if (event.target === node) event.stopImmediatePropagation(); }, true); // 點到旁邊不關閉，免得選到一半的不見
+  draw();
+  load(0).catch(error => { about.replaceChildren(h('p', {className: 'bad'}, error.message)); });
+  return node;
+}
+
+/** 卡片上的入口：每個平台現在放幾項。 */
+export function fieldsRow(onclick) {
+  const counts = NAMES.map(target => h('b', {title: `${TARGETS[target]} 放幾項`}));
+  return {node: h('button', {className: 'fields-row', type: 'button', onclick}, h('strong', {}, '欄位對應'), icon('next'), h('span', {}, NAMES.map((target, index) => h('span', {}, logo(target), counts[index])))),
+    update: fields => NAMES.forEach((target, index) => { counts[index].textContent = fields[target].length; })};
+}

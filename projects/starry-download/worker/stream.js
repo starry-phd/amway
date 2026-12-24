@@ -12,9 +12,13 @@ function videoType(response) {
   return VIDEO_TYPES[extension] || (declared.startsWith('video/') ? declared : '');
 }
 
-/** Workers 需要 FixedLengthStream 才會送出 Content-Length；平台以它判斷檔案是否完整。 */
+/**
+ * Workers 需要 FixedLengthStream 才會送出 Content-Length；平台以它判斷檔案是否完整。
+ * 沒有 onBytes 時整段交給 Cloudflare 直接轉送，不經過我們的程式：背景同步一輪要轉幾 GB，
+ * 每一小塊都算一次的話，會超過一次執行 30 秒的運算上限而被中止（2026-12-24 實際發生）。
+ */
 export function countedBody(source, size, onBytes) {
-  const counted = source.pipeThrough(new TransformStream({
+  const counted = !onBytes ? source : source.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       onBytes(chunk.byteLength);
       controller.enqueue(chunk);
@@ -94,8 +98,9 @@ export function eventStream(ctx, run, explain) {
   }});
 }
 
-/** 每多傳一段才回報一次，避免事件太多。 */
-export function progress(send, total) {
+/** 每多傳一段才回報一次，避免事件太多。video.quiet 是背景同步，沒有人在看，不回報。 */
+export function progress(send, {size: total, quiet}) {
+  if (quiet) return null;
   let reported = 0;
   return sent => {
     if (sent < reported) reported = sent; // 重傳時會倒退

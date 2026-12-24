@@ -8,9 +8,9 @@ export const PRICE = 0.01;
 /** TikHub 用美國西岸的日期計算每一天。 */
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles'}).format(Date.now());
 /** 沒有記到用途的查詢（記帳功能上線以前、逾時但已扣款），依介面判斷。 */
-const GUESS = {fetch_user_collections: 'lists', fetch_collection_videos: 'lists', fetch_user_videos: 'videos', fetch_video_detail: 'single', fetch_channel_id_to_username: 'single'};
+const GUESS = {fetch_user_collections: 'lists', fetch_collection_videos: 'lists', fetch_user_videos: 'videos', fetch_video_detail: 'single', fetch_channel_id_to_username: 'single', fetch_video_share_url: 'share'};
 
-/** 付費查詢的身分。kind：add 加入帳號、lists 讀合集、videos 讀影片清單、check 檢查新影片、paste 貼連結。 */
+/** 付費查詢的身分。kind：add 加入帳號、lists 讀合集、videos 讀影片清單、check 檢查新影片、paste 貼連結、share 取得視頻號連結。 */
 export const payer = (env, key, kind, sourceId = '') => ({
   key,
   // 記帳失敗不能影響同步，之後會由官方次數補上。
@@ -35,7 +35,7 @@ export async function reconcile(env, key) {
 }
 
 export async function readUsage(env) {
-  const key = await env.PLATFORMS?.tikhubKey();
+  const key = await env.PLATFORMS.tikhubKey();
   // 官方查詢不收費；暫時查不到時仍顯示自己記的。
   const official = key ? await reconcile(env, key).catch(error => { console.error('usage not reconciled', error); return null; }) : null;
   const {results} = await withDb(env, db => db.prepare(`

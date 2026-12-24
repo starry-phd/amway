@@ -344,6 +344,7 @@ test('metadata follows YouTube limits and dates', () => {
   assert.throws(() => cleanMetadata({title: ' '}, now), /標題/);
   assert.throws(() => cleanMetadata({title: 'x', publishAt: '2026-12-21'}, now), /晚於現在/);
   assert.throws(() => cleanMetadata({title: 'x', recordingDate: '12/01'}, now), /拍攝日期/);
+  assert.deepEqual([true, 'true', undefined].map(containsSyntheticMedia => cleanMetadata({title: 'x', containsSyntheticMedia}).containsSyntheticMedia), [true, undefined, undefined], 'AI 聲明');
   assert.deepEqual(cleanMetadata({title: 'x', tags: '安利, #營養，, 安利'}, now).tags, ['安利', '營養']);
   assert.equal('tags' in cleanMetadata({title: 'x', tags: []}, now), false);
   assert.ok(cleanTags(Array.from({length: 90}, (_, i) => `標籤 ${i}`)).map(tag => `"${tag}"`).join().length <= 500);

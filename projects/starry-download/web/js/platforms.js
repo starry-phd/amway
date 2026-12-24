@@ -18,6 +18,18 @@ export const PLATFORMS = [
   {name: 'Pinterest', icon: 'pinterest', hosts: ['pinterest.com', 'pinterest.tw', 'pin.it']},
 ];
 
+/** res-downloader 4.0 換了格式：網址在 tracks，金鑰在 processors，版本與發布時間在 metadata。整理成和 3.x 相同的欄位。 */
+function captured(item) {
+  if (!Array.isArray(item?.tracks)) return item?.Classify === 'video' ? {...item, formats: String(item.OtherData?.wx_file_formats || '').split('#')} : null;
+  const track = item.kind === 'media.video' && item.tracks.find(({role}) => role === 'video');
+  if (!track) return null;
+  const formats = item.metadata?.['wechat.fileFormats'], created = Math.floor(Number(item.metadata?.createdAt) / 1000);
+  return {
+    Url: track.url, DecodeKey: track.processors?.find(({options}) => options?.seed)?.options.seed, Description: item.title, CoverUrl: item.coverUrl,
+    formats: Array.isArray(formats) ? formats : [], ...(created > 0 ? {time: created} : {}),
+  };
+}
+
 /**
  * res-downloader（電腦版）按「複製資料」得到的內容 → 影片網址#key=解密金鑰&title=…。
  * 這是微信 App 才拿得到的原始版本；格式與 server/wechat_capture.py 相同。
@@ -27,11 +39,11 @@ export function capturedUrl(text) {
     const raw = line.trim();
     if (!/^(\{|%7B)/i.test(raw)) continue;
     let item;
-    try { item = JSON.parse(raw[0] === '{' ? raw : decodeURIComponent(raw)); } catch { continue; }
-    if (item?.Classify !== 'video' || platformOf(item.Url)?.icon !== 'wechat') continue;
+    try { item = captured(JSON.parse(raw[0] === '{' ? raw : decodeURIComponent(raw))); } catch { continue; }
+    if (platformOf(item?.Url)?.icon !== 'wechat') continue;
     const extra = new URLSearchParams({
       key: item.DecodeKey || '', title: String(item.Description || '').slice(0, 1500), cover: item.CoverUrl || '',
-      formats: String(item.OtherData?.wx_file_formats || '').split('#').join(','),
+      formats: item.formats.join(','), ...(item.time ? {time: item.time} : {}),
     });
     return `${item.Url.split('#')[0].replace(/^http:/i, 'https:')}#${extra}`;
   }

@@ -87,12 +87,24 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-24
 最近更新：
+- 新增 POST /api/sync/{id}/figures：每支影片的長度、清單與狀態，可以在自己的畫面上即時算出符合條件的數量，不必每改一次就查詢
+- 雲端硬碟的每支影片旁邊多了同名的 .json：完整資料，同步到平台時以裡面的「中文欄位」為準；檔案的「說明」只給人看
+- settings 多了 fields：每個平台要放哪些欄位，{youtube: [欄位 id], gjw: […], odysee: […]}，只送要改的平台就好。有哪些欄位、放到各平台的哪裡，用 GET /api/sync/fields 查。parts 已取消
+- 微信標示為 AI 內容的影片，自動同步到 YouTube 時會填進官方的 AI 聲明（containsSyntheticMedia）；自己上傳時也可以帶這個欄位
+- settings 多了 extras：每個平台固定加上的內容，{youtube: {ending: 說明最後的一段文字, tags: [標籤]}, …}
+- 帳號不能再移除，改成隱藏：POST /api/sync/{id} {"action": "hide"}，用 show 恢復。settings.hidden 是 true 的帳號請不要顯示
+- 影片庫多了 share（微信視頻號的公開連結）、better（存到的不是最高畫質，值是微信最高的大小）與 refetch（true 是會自動重抓）；?low=1 只列出不是最高畫質的
+- 影片庫 GET /api/sync/{id}/videos 多了 size（雲端硬碟裡的實際檔案大小），可以用 minMB、maxMB 篩選，用 sort=largest｜smallest 排序
+- 說明的【原始資料】多了「畫質」與「位元率」，是實際下載到的檔案
+- 第二階段可以用 # 標籤篩選：settings.withoutTags（標籤有這些的不傳）、batches[].tags（標籤有其中一個），GET /api/sync/{id}/tags 列出這個帳號用過的標籤。excluded 多了 tags
+- 讀清單時會自動核對重複：同一個檔案只存一次、只上傳一次。GET /api/sync 多了 repeats（數量），新增 GET /api/sync/{id}/repeats：每一支重複的影片，以及舊檔放在雲端硬碟的哪裡
 - 新增 GET /api/guard：這期的 Cloudflare 用量與估計費用。用量異常時會自動暫停，除了單支下載以外的 API 都回 503、code: PAUSED，要等擁有者在設定頁按「恢復」，請不要一直重試
 - 帳號可以改名：POST /api/sync/{id} {"name"}。改 prefix 不會再動到雲端硬碟的資料夾，資料夾只看 driveFolder；name、prefix、driveFolder 和別的帳號相同會回 400
 - GET /api/sync 請不要少於 15 秒查一次，平常 60 秒就好：每查一次都要讀資料庫，會用掉擁有者的 Cloudflare 額度
 - 第二階段多了 maxSeconds（太長的不傳）與 without（標題有這些字的不傳），POST /api/sync/{id}/preview 可以先試算；GET /api/sync/{id}/videos 可以用 min、max 篩選長度，用 sort 排序
 - 可以同時同步多個視頻號帳號，處理時間平均分配。POST /api/sync 的 prefix 給空字串時，用「微信＋帳號名稱」；和別的帳號相同會回 400
-- 自動同步存到雲端硬碟的影片，照視頻號的合集分資料夾；沒有合集的在最外層。以前存的也會自動搬進去
+- 自動同步存到雲端硬碟的檔案改了放法：封面放在影片旁邊，檔名相同，多一個 -cover；檔名是「發布日期 時間 標題」；沒有合集的放在「未分類」裡的發布月份。以前存的會自動整理，檔案編號不變
+- 第一次讀清單時，讀到的影片會馬上存到雲端硬碟，不等整份讀完；先讀 600 支，之後雲端硬碟存到讀到的 70% 才接著讀，下載網址才不會過期。GET /api/sync 多了 listing：讀到哪裡
 - /api/info 的 original: true 會先用擁有者雲端硬碟裡的檔案（original_saved），付費抓過的影片也會自動存進雲端硬碟
 - 【要改程式】會花錢的操作都要先讓擁有者看過金額並同意，沒有同意回 402、code: PAYMENT，不會扣款。見下面的「會花錢的操作」
 - 【要改程式】/api/info 的 original: true 不再付費。要付費時回傳網頁版，並附上 original_price；擁有者同意後改帶 original: "pay"。original: "again" 與 original_expired 已取消
@@ -127,6 +139,7 @@ export function guide(origin, key) {
 - action: check 馬上檢查新影片：US$0.01～0.05，系統最多只查 5 次，沒讀完的下次接著讀
 - settings.checkHours 自動檢查新影片：每次 US$0.01～0.05，每天一次的話每個月 US$0.30～1.50。打開、檢查得更頻繁，或 checkHours 不是 0 時重新打開 backup 都要同意
 - 加入時沒有讀合集，後來才把 settings.lists 打開：每 1,000 支影片約 US$0.6
+- POST /api/sync/{id}/shares 取得重複影片的視頻號連結：每支 US$0.01，取得過的不再收
 其他全部不花錢：下載、存到雲端硬碟、上傳到各平台、重試、改條件、改設定。
 
 ## 金鑰放哪裡
@@ -162,6 +175,7 @@ POST /api/jobs/{id}/cancel
 視頻號分享連結只拿得到微信網頁版的畫質（常見 1024×576 或 1280×720）。電腦版微信搭配 res-downloader 攔到的資料可以取得 App 裡的版本：
 把「复制数据」得到的內容先 decodeURIComponent 再 JSON.parse，組成下面這個網址，當成 url 傳給 /api/info 和 /api/jobs：
     {Url}#key={DecodeKey}&title={Description}&cover={CoverUrl}&formats={OtherData.wx_file_formats，把 # 換成逗號}
+    res-downloader 4.0 起欄位改名：{tracks[0].url}#key={tracks[0].processors[0].options.seed}&title={title}&cover={coverUrl}&formats={metadata["wechat.fileFormats"]，用逗號連接}&time={metadata.createdAt ÷ 1000}
     title 與 cover 要先 encodeURIComponent。這種網址有時效，取得後請馬上使用，不要儲存。
 
 ## 被平台擋住時（code: BLOCKED）
@@ -175,9 +189,9 @@ GET  /api/youtube            → {connected, channelName, playlists: [{id, title
 GET  /api/youtube/channels   → {channels: [{id, name, connected}], default}，id 是空字串的是主要頻道；default 是擁有者選的預設頻道。上傳時沒有帶 channelId 就用主要頻道，主要頻道中斷後用清單的第一個。加入、中斷頻道與更換預設請用網站的設定頁
 POST /api/youtube/pins       {"add": [id], "remove": [id]} → {pins}，釘選的播放清單，所有裝置同步
 POST /api/youtube/playlists  {"title", "privacy", "channelId"} → {id, title, privacy}
-POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "channelId"}
+POST /api/youtube            {"jobId", "coverJobId", "title", "description", "tags", "privacy", "playlistId", "publishAt", "recordingDate", "containsSyntheticMedia", "channelId"}
     jobId：已完成的 video 或 trim 工作；coverJobId：已完成的 youtube-cover 工作（選填）
-    privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD
+    privacy：private｜unlisted｜public；publishAt：ISO 8601 時間，填了就是預約公開；recordingDate：YYYY-MM-DD；containsSyntheticMedia：true 是向 YouTube 聲明內容經過 AI 變造或合成
     channelId（選填）：要傳到哪個 YouTube 頻道，省略就是主要頻道（不是 default）；playlistId 要屬於同一個頻道
     回應是逐行 JSON：{"type":"progress","sent","total"} … 最後一行 {"type":"done","videoId","privacy","publishAt","playlist","cover"} 或 {"type":"error","error"}
     中斷時不要自動重傳，先確認影片是否已經出現，以免重複。
@@ -201,42 +215,56 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 每 5 分鐘在背景處理一批。讀取影片清單需要 TikHub 金鑰（付費，在設定頁貼上）。分成兩個獨立的階段：
     第一階段 settings.backup：把帳號的全部影片存到 Google 雲端硬碟，不篩選，預設打開
     第二階段 settings.publish：把符合條件的影片從雲端硬碟傳到 YouTube、乾淨世界、Odysee，預設關閉。關掉再打開會從上次的進度接著傳，不會重複
-GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, running, now, problems, pauses, backup, folder, count, platforms, batches, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
-POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，讀好就開始存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
+GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, repeats, resumeAt, lists, recent, news, checkedAt, nextAt, privacy}]}
+POST   /api/sync             {"channelId", "pay": true, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry} 、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
-    start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。都不收費
+POST   /api/sync/{id}        {"action": start｜pause｜check｜resume｜retry｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
+    start、pause：打開、關閉第二階段，等於 settings.publish。resume：出錯停下來時馬上再試。retry：重試失敗的影片。hide、show：隱藏帳號（settings.hidden，全部暫停，紀錄都留著）、恢復。都不收費
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
-        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾
+        backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是跟 prefix 一樣；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾，沒有合集的放在「未分類」裡的發布月份。封面放在影片旁邊，檔名相同，多一個 -cover
         checkHours：幾小時自動檢查一次新影片（1～720），0 是不自動檢查，預設 0。打開要付費，帶 "pay": true
         publish：第二階段的開關。targets：youtube、gjw、odysee，預設都選
-        batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以}]，每一項都可以省略，最多 20 批。空陣列是全部
+        batches：要傳哪些影片，由上往下一批一批傳：[{list: 合集 id（見 lists）, seconds: 至少幾秒, most: 不到幾秒, from, to: 發布日期 YYYY-MM-DD, words: 標題要有的字，空格分開，繁體簡體都可以, tags: 標籤有其中一個就算，寫法同 withoutTags}]，每一項都可以省略，最多 20 批。空陣列是全部
         rest：不符合任何一批的，最後要不要傳，預設 false。例如 batches: [{"seconds": 180}, {"seconds": 60}], rest: true 是先傳 3 分鐘以上，再傳 1 分鐘以上，最後傳剩下的
-        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。maxSeconds：這個秒數以上的長影片不傳（0～36000），預設 0 是不限。without：標題有這些字的不傳，空格分開，有一個就算，繁體簡體都可以
+        skipSeconds：這個秒數以下的短影片不傳（0～3600），預設 40，0 是全部都傳。maxSeconds：這個秒數以上的長影片不傳（0～36000），預設 0 是不限。without：標題有這些字的不傳，空格分開，有一個就算，繁體簡體都可以。withoutTags：# 標籤有這些的不傳，「中國」是標籤裡有這兩個字就算，「#中國」是剛好就是這個標籤，空格分開
         order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         lists：合集變成播放清單，預設 true。prefix：播放清單名稱的開頭，預設「微信安利君」；空字串或預設已經有帳號用時是「微信＋帳號名稱」，和別的帳號相同會回 400。後面接一個空格和合集名稱。loose：沒有合集的影片也要傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
-    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有寫大小而無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第二階段：count：{total, done, waiting, failed, today, short, seconds}，符合條件的影片，short 是不傳的短影片數量，seconds 是總長度；excluded：不傳的數量 {short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 total 是符合條件的數量，all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
-    running：背景正在執行；now：{kind: upload｜backup, title, platforms: {youtube: working｜done｜failed}} 或 null
+    listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
     problems：{read, backup, upload}，每個是 null 或 {until, reason}，表示讀清單、存硬碟或上傳暫停到什麼時候；pauses：[{platform, until, reason}] 是只有一個平台暫停
     checkedAt、nextAt：上次與下次檢查新影片的時間，nextAt 0 是不自動檢查；news：30 天內對方新開的合集 [{title, at}]，已自動加入同步，同時推播給擁有者的手機
     privacy：{active, kind: hide｜restore, left: {youtube, gjw, odysee}, uploaded, videos, restorable, refused, pauses}，active 是 true 時第二階段不能打開（409）
 POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
+POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
-    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文或沒有勾選的合集）
+    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
     platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, excluded}，是符合 q 和 list 的數量
     ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
-    ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest。seconds 是符合的影片總長度
+    ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest｜largest｜smallest。seconds 是符合的影片總長度
+    size：雲端硬碟裡實際檔案的大小（bytes），還沒存是 null；?minMB=、?maxMB= 依這個大小篩選，至少 minMB、不到 maxMB。bytes 是符合的影片總大小
+    share：微信視頻號連結，null 是還沒取得，要用 POST /api/sync/{id}/shares 付費取得，空字串是微信不給
+    better：微信列出的最高畫質檔案有多大（bytes），只有存到的比它小時才有，否則是 null；?low=1 只列出這些
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
-    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
-DELETE /api/sync/{id}        只移除同步設定，已上傳的影片保留
+    ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], factory: {fields, extras} 原廠設定, mine: 擁有者存的預設或 null}
+POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {平台: {ending, tags}}} → {mine}，存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
+GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
+GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
+GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, folder, url, share, first: {…}}]}，最多 500 組，讀取不收費
+    same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
+    first：和它重複的那一支，欄位相同；那個帳號已經移除時是 null。folder 是在雲端硬碟的位置，url 是檔案網址，還沒存好時都是空字串
+    share：視頻號連結（https://weixin.qq.com/sph/…），null 是還沒取得，空字串是微信不給
+POST   /api/sync/{id}/shares {"ids": [影片 id，最多 5 個], "pay": true} → {links: {id: 視頻號連結}}。要付費，每支 US$0.01，取得過的不再收
+POST   /api/sync/{id}/quality {"after": ""} → {checked, lower, unsure, missing, next}，向 Google 核對雲端硬碟裡的檔案是不是最高畫質，一次 100 支，不收費
+    next 有值時帶進 after 查下一批，空字串是查完了；lower 是不是最高畫質的，會自動重抓
 GET    /api/sync/key         → {connected, balance}，TikHub 儲值餘額（美元，不含不能查視頻號的試用額度）
 GET    /api/sync/usage       → {price, today: {day, usd}, rows: [{day, kind, account, count, usd}]}，TikHub 花在哪裡，讀取不收費
     day 是美國西岸的日期（TikHub 的計算方式）；today.usd 是官方的今日金額；usd 是美元，null 是不知道單價

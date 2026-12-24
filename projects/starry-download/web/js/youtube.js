@@ -56,7 +56,7 @@ export function youtubePanel(url, info, onUploaded) {
       const name = list.find(item => item.id === id)?.name;
       body.replaceChildren(h('p', {}, `YouTube${name ? `「${name}」` : ''} 授權已失效，需要重新連接一次。`),
         h('div', {className: 'row'},
-          id ? h('a', {className: 'btn sun', href: '/settings#platforms'}, '到設定頁重新連接') : h('a', {className: 'btn sun', href: 'https://sync.starry.phd', target: '_blank', rel: 'noopener'}, '到繁星共振重新授權'),
+          h('a', {className: 'btn sun', href: '/settings#platforms'}, '到設定頁重新連接'),
           h('button', {className: 'btn', type: 'button', onclick: () => load(id)}, '我授權好了'),
           list.filter(item => item.id !== id && item.connected).map(item => h('button', {className: 'btn', type: 'button', onclick: () => load(item.id)}, `改傳到「${item.name}」`))));
     } catch (error) {
@@ -96,7 +96,7 @@ function playlistPicker(channel, initial) {
   const select = h('select', {'aria-label': '所有播放清單'});
   const pinned = h('div', {className: 'pins', role: 'radiogroup', 'aria-label': '釘選的播放清單'});
   const pin = h('button', {className: 'btn small', type: 'button'});
-  const add = h('button', {className: 'btn small', type: 'button', 'aria-expanded': 'false'}, icon('plus'), '新增播放清單');
+  const add = h('button', {className: 'btn small', type: 'button', 'aria-expanded': 'false', 'aria-label': '新增播放清單'}, icon('plus'), '新增');
   const name = h('input', {type: 'text', maxLength: 150, placeholder: '播放清單名稱', 'aria-label': '新播放清單名稱'});
   const privacy = h('select', {'aria-label': '新播放清單誰看得到'}, ['private', 'unlisted', 'public'].map(value => h('option', {value}, PRIVACY[value])));
   const create = h('button', {className: 'btn sun', type: 'button'}, '建立');
@@ -120,7 +120,8 @@ function playlistPicker(channel, initial) {
     pinned.querySelectorAll('input').forEach(input => { input.checked = input.value === select.value; });
     pinned.hidden = !items.length;
     pin.hidden = !select.value;
-    pin.replaceChildren(icon('pin'), ids.includes(select.value) ? '取消釘選' : '釘選這個清單');
+    pin.replaceChildren(icon('pin'), ids.includes(select.value) ? '取消釘選' : '釘選');
+    pin.setAttribute('aria-label', ids.includes(select.value) ? '取消釘選' : '釘選這個清單');
   };
   select.onchange = draw;
   pin.onclick = async () => {
@@ -163,7 +164,7 @@ function playlistPicker(channel, initial) {
   name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); create.click(); } };
   fill(initial);
   draw();
-  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('span', {}, '播放清單'), pinned, select, h('div', {className: 'row'}, pin, add), creator)};
+  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('div', {className: 'field-head'}, h('span', {}, '播放清單'), pin, add), pinned, select, creator)};
 }
 
 /** 要上傳到哪些平台。已連接的預設全選，沒連接的給連接入口。 */
@@ -176,7 +177,7 @@ function targetPicker(platforms, off, onChange) {
     chosen: () => boxes.filter(([, node]) => node.firstChild.checked).map(([name]) => name),
     unchosen: () => boxes.filter(([, node]) => !node.firstChild.checked).map(([name]) => name),
     uncheck(name) { boxes.find(([key]) => key === name)[1].firstChild.checked = false; onChange(); },
-    node: h('fieldset', {className: 'chips'}, h('legend', {}, '上傳到'), boxes.map(([, node]) => node),
+    node: h('fieldset', {className: 'chips even'}, h('legend', {}, '上傳到'), boxes.map(([, node]) => node),
       missing.map(([name, label]) => h('a', {className: 'chip link', href: '/settings#platforms'}, h('span', {}, `連接 ${label}`)))),
   };
 }
@@ -241,7 +242,7 @@ function form(url, info, channel, list, platforms, onUploaded) {
   const say = text => { result.textContent = text; result.hidden = !text; };
 
   const node = h('form', {className: 'yt-form'},
-    result, targets.node, h('fieldset', {className: 'chips'}, h('legend', {}, '誰看得到'), choices), channelField || [], playlist.node,
+    result, targets.node, h('fieldset', {className: 'chips side'}, h('legend', {}, '誰看得到'), choices), channelField || [], playlist.node,
     coverField, field('標題', title), h('div', {className: 'field'}, field('說明', description), tooLong, technicalField), field('標籤', tags),
     field('拍攝日期（選填）', recordingDate));
 

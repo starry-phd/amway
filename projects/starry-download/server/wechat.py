@@ -497,7 +497,7 @@ def resolve(url):
         {'key': f'versions.{index}', 'label': '採用的畫質' if index == 1 else f'其他畫質 {index - 1}',
          'value': f"{wechat_quality.label(item)}（{item['name']}）", 'youtube': SAVED, 'basic': False}
         for index, item in enumerate(versions, start=1)
-    ]
+    ] + (wechat_quality.notes(versions[0]) if versions else [])
     return {
         'id': identifier, 'title': (feed.get('description') or '微信視頻號影片').strip(),
         'channel': (detail.get('authorInfo') or {}).get('nickname') or '微信視頻號',

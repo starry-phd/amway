@@ -1,6 +1,6 @@
 /** 設定頁的「Cloudflare 用量」：這期用了多少、會不會多收錢，以及用量保全的設定。 */
 import {api} from './api.js';
-import {h, keepFresh, toast} from './dom.js';
+import {h, keepFresh, say, section, toast} from './dom.js';
 import {money, twd} from './pay.js';
 
 const percent = share => share > 0 && share < 0.01 ? '不到 1%' : `${Math.floor(share * 100).toLocaleString('zh-TW')}%`;
@@ -51,7 +51,9 @@ export function guardSection() {
   const account = () => state.accountName && h('p', {className: 'whose'}, h('span', {}, '帳號'), h('strong', {}, state.accountName));
 
   function render() {
-    if (!state.ready) return body.replaceChildren(...[account(), h('p', {}, '每 5 分鐘檢查一次用量。異常就通知你，並自動暫停繁星捕手。先貼上一把金鑰就能啟用：'), ...keyForm()].filter(Boolean));
+    if (state.paused || state.stale) node.open = true; // 出事時不可以收著
+    say(node, !state.ready ? '還沒啟用' : state.paused ? '已暫停' : state.stale || state.problem ? '需要處理' : `正常・額外費用 ${twd(state.extra)}`);
+    if (!state.ready) return body.replaceChildren(...[account(), h('p', {}, '先貼上一把金鑰就能啟用：'), ...keyForm()].filter(Boolean));
     const opened = [...body.querySelectorAll('details[open]')].map(node => node.id), more = (id, title, ...children) => h('details', {id, open: opened.includes(id)}, h('summary', {}, title), ...children);
     const items = [...state.items].sort((a, b) => b.share - a.share), problem = state.stale ? '用量保全超過一小時沒有檢查了，請找 Claude 處理。' : PROBLEMS[state.problem];
     body.replaceChildren(...[
@@ -64,8 +66,9 @@ export function guardSection() {
     ].filter(Boolean));
   }
 
+  const node = section('cloudflare', 'Cloudflare 用量', ['每 5 分鐘檢查一次用量。異常就通知你，並自動暫停繁星捕手，免得多花錢。'], false, body);
   const load = async () => { state = await api('/api/guard'); if (!body.contains(document.activeElement)) render(); };
   void load().catch(error => body.replaceChildren(h('p', {className: 'warn'}, error.message)));
   keepFresh(() => 300, () => { if (state) load().catch(() => {}); });
-  return h('section', {className: 'box', id: 'cloudflare'}, h('h2', {}, 'Cloudflare 用量'), body);
+  return node;
 }

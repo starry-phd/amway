@@ -1,4 +1,4 @@
-/** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權由繁星共振保管，不會送到瀏覽器。 */
+/** 把已下載的影片直接串流到擁有者的 YouTube 頻道。授權的保管見 connections.js，不會送到瀏覽器。 */
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {readPins} from './pins.js';
@@ -47,6 +47,7 @@ export function cleanMetadata(input, now = Date.now()) {
     }
     metadata.recordingDate = input.recordingDate;
   }
+  if (input.containsSyntheticMedia === true) metadata.containsSyntheticMedia = true; // YouTube Studio 的「變造或合成內容」
   return metadata;
 }
 
@@ -106,7 +107,6 @@ async function setCover(env, channel, videoId, cover) {
 }
 
 export async function youtubeStatus(request, env, member) {
-  if (!env.YOUTUBE) return json({connected: false, channelName: '', playlists: [], pins: []});
   const [status, pins] = await Promise.all([env.YOUTUBE.status({channel: cleanChannel(new URL(request.url).searchParams.get('channelId'))}), readPins(env, member)]);
   return json({...status, pins});
 }
@@ -119,14 +119,13 @@ export const channelLabel = (id, name) => id ? `YouTube（${String(name).replace
  * default 是網頁「一鍵上傳」預設的頻道，跟著帳號走。
  */
 export async function youtubeChannels(env, member) {
-  const [channels, picked] = await Promise.all([env.YOUTUBE ? env.YOUTUBE.channels() : [],
+  const [channels, picked] = await Promise.all([env.YOUTUBE.channels(),
     withDb(env, db => db.prepare("SELECT value FROM downloadstarry_preferences WHERE userId = ? AND name = 'youtubeChannel'").bind(member.id).first())]);
   return json({channels, default: channels.some(({id}) => id === picked?.value) ? picked.value : channels[0]?.id ?? ''});
 }
 
 /** 帶 default 是更換預設頻道；沒有帶就是要加入新的頻道，回傳 Google 登入網址。 */
 export async function changeYoutubeChannels(request, env, member) {
-  if (!env.YOUTUBE) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   if (input.default === undefined) return json({url: await env.YOUTUBE.login()});
   const id = cleanChannel(input.default);
@@ -153,7 +152,6 @@ export async function removeYoutubeChannel(request, env, member) {
 }
 
 export async function createPlaylist(request, env) {
-  if (!env.YOUTUBE) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   const title = Array.from(String(input.title ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
   if (!title) throw new HttpError(400, '請填寫播放清單名稱');
@@ -166,7 +164,6 @@ export async function createPlaylist(request, env) {
 }
 
 export async function uploadToYouTube(request, env, ctx) {
-  if (!env.YOUTUBE) throw new HttpError(503, '尚未連接繁星共振');
   const input = await readJson(request);
   if (!/^[a-f0-9]{32}$/.test(input.jobId)) throw new HttpError(400, '缺少下載工作編號，請重新下載影片');
   const playlistId = String(input.playlistId || '');
@@ -185,22 +182,22 @@ export async function sendToYouTube(env, ctx, input, {video: source, cover}) {
   const {size: fileSize, mimeType} = source;
   const file = await source.read(0, fileSize); // 先確定讀得到影片，才用掉一次上傳額度
   const session = await env.YOUTUBE.createSession({...metadata, fileSize, mimeType, channel}).catch(error => {
-    console.error('Starry Sync createSession failed', error);
+    console.error('YouTube createSession failed', error);
     return {ok: false, status: 503};
   });
   if (!session.ok) {
     console.error('YouTube session rejected', session.status, session.error);
     await file.cancel();
-    throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : '繁星共振暫時無法連線，請稍後再試', session.error && failureCode(session.status, session.error));
+    throw new HttpError(502, session.error ? youtubeErrorMessage(session.status, session.error) : 'YouTube 暫時無法連線，請稍後再試', session.error && failureCode(session.status, session.error));
   }
 
   return eventStream(ctx, async send => {
-    const report = progress(send, fileSize);
+    const report = progress(send, source);
     let sent = 0;
     const response = await fetch(session.uploadUrl, {
       method: 'PUT',
       headers: {Authorization: `Bearer ${session.accessToken}`, 'Content-Type': mimeType},
-      body: countedBody(file, fileSize, bytes => report(sent += bytes)),
+      body: countedBody(file, fileSize, report && (bytes => report(sent += bytes))),
       duplex: 'half',
     });
     const text = await response.text();

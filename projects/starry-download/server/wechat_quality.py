@@ -10,11 +10,14 @@ from typing import Callable
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from .wechat_fields import NOTES
+
 HEADERS = {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/5.0'}
 # 微信轉檔過的版本把影片資訊（moov）放在檔案開頭，讀這麼多就夠量出解析度。
 HEAD_BYTES = 4 * 1024 * 1024
 # 作者上傳的原始檔常把影片資訊放在最後面，要另外讀。
 TAIL_BYTES = 32 * 1024 * 1024
+SAME_AREA = 0.97  # 畫面大小差不到 3% 算一樣大
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1'}
 
 
@@ -98,7 +101,10 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
 
     def peek(item):
         try:
-            return (*item, *_twice(lambda: _peek(item[1])))
+            size, playable = _twice(lambda: _peek(item[1]))
+            if not size and not playable:
+                missed[item[0]] = 'NoSize'
+            return (*item, size, playable)
         except (OSError, ValueError) as error:
             missed[item[0]] = _why(error)
             return (*item, 0, False)
@@ -118,7 +124,23 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
         unique = {size or url: (name, url, size, playable) for name, url, size, playable in reversed(list(pool.map(peek, candidates))) if playable or (unlock and size)}
         found = [item for item in pool.map(probe, reversed(list(unique.values()))) if item]
     # 先比解析度，再比流量；H.265 同流量下比 H.264 清楚，所以加權。
-    return sorted(found, key=lambda item: (item['width'] * item['height'], item['bitrate'] * (1.5 if item['codec'] == 'hevc' else 1)), reverse=True)
+    # 轉檔時寬高會湊成 8 的倍數（作者原檔 932×1088，轉檔後 936×1088），差這麼一點算一樣大，否則會選到較差的轉檔。
+    most = max((item['width'] * item['height'] for item in found), default=0)
+
+    def quality(item):
+        area = item['width'] * item['height']
+        return most if area >= most * SAME_AREA else area, item['bitrate'] * (1.5 if item['codec'] == 'hevc' else 1)
+    return sorted(found, key=quality, reverse=True)
+
+
+def notes(item: dict) -> list[dict]:
+    """寫進影片說明【原始資料】的畫質與位元率，量的是實際下載的檔案。"""
+    size = f"{item['width']}×{item['height']}"
+    codec = CODECS.get(item['codec'], item['codec'])
+    rows = [('quality', '畫質', f'{size}（{codec}）' if codec else size)]
+    if item.get('bitrate'):
+        rows.append(('bitrate', '位元率', f"{item['bitrate'] / 1000:,.0f} kbps"))
+    return [{'key': key, 'label': name, 'value': value, 'youtube': NOTES, 'basic': True} for key, name, value in rows]
 
 
 def label(item: dict) -> str:

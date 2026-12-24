@@ -2,21 +2,24 @@
  * 只有 /api、/auth 與不存在的頁面會進到這裡；網頁檔案由 Cloudflare 直接從最近的節點送出。
  */
 import {guide, KEY_PLACEHOLDER} from '../web/js/apidoc.js';
+import {connectCallback} from './connections.js';
 import {callContainer, containerRoute} from './container.js';
 import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
+import {readFields, saveMine} from './fields.js';
 import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
 import {addToLibrary, readLibrary, removeFromLibrary} from './library.js';
-import {connectDrive, connectOdysee, disconnectDrive, disconnectOdysee, gjwApp, isPlatform, odyseeChannels, platformStatus, publish, saveGjwApp} from './platforms.js';
+import {connectDrive, connectGjw, connectOdysee, disconnectDrive, disconnectOdysee, gjwApp, isPlatform, odyseeChannels, platformStatus, publish, saveGjwApp} from './platforms.js';
 import {originalInfo, SHARE} from './original.js';
 import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
-import {addSource, changeLists, changeSource, changeSourcePrivacy, previewSource, readKey, readSource, readSources, removeKey, removeSource, saveKey} from './sources.js';
+import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, previewSource, readFigures, readKey, readSource, readSourceFields, readSourceRepeats, readSources, readSourceTags, removeKey, saveKey} from './sources.js';
 import {readUsage} from './usage.js';
+import {checkQuality} from './quality.js';
 import {readVideos} from './videos.js';
 import {changeYoutubeChannels, createPlaylist, removeYoutubeChannel, uploadToYouTube, youtubeChannels, youtubeStatus} from './youtube.js';
 
@@ -46,6 +49,7 @@ const API = {
   'GET /api/platforms': async (request, env) => { await requireOwner(request, env); return platformStatus(env); },
   'GET /api/platforms/gjw': async (request, env) => { await requireOwner(request, env); return gjwApp(env); },
   'POST /api/platforms/gjw': async (request, env) => { await requireOwnerLogin(request, env); return saveGjwApp(request, env); },
+  'POST /api/platforms/gjw/login': async (request, env) => { await requireOwnerLogin(request, env); return connectGjw(env); },
   'GET /api/platforms/odysee': async (request, env) => { await requireOwner(request, env); return odyseeChannels(env); },
   'POST /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return connectOdysee(request, env); },
   'DELETE /api/platforms/odysee': async (request, env) => { await requireOwnerLogin(request, env); return disconnectOdysee(env); },
@@ -57,6 +61,8 @@ const API = {
   'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
   'GET /api/sync/usage': async (request, env) => { await requireOwner(request, env); return readUsage(env); },
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
+  'GET /api/sync/fields': async (request, env) => readFields(env, await requireOwner(request, env)),
+  'POST /api/sync/fields': async (request, env) => saveMine(request, env, await requireOwner(request, env)),
   'GET /api/guard': async (request, env) => { await requireOwner(request, env); return readGuard(env); },
   'POST /api/guard': async (request, env) => { await requireOwnerLogin(request, env); return changeGuard(request, env); },
   'GET /api/details': async (request, env) => listDetails(env, await requireOwner(request, env)),
@@ -82,10 +88,10 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|privacy|preview))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures))?$/) || [];
   const action = sourceId && {
-    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env),
-    'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'DELETE ': removeSource.bind(null, env),
+    'GET ': readSource.bind(null, env), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
+    'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'POST figures': readFigures.bind(null, request, env), 'POST shares': buyShares.bind(null, request, env), 'POST quality': checkQuality.bind(null, request, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);
   // 影響所有影片，所以要本人登入，API 金鑰不能用。
@@ -125,6 +131,8 @@ export async function handle(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === '/auth/login') return login();
   if (url.pathname === '/auth/callback') return loginCallback(request, env);
+  const connecting = url.pathname.match(/^\/auth\/(google|gjw)$/)?.[1];
+  if (connecting && request.method === 'GET') return connectCallback(request, env, connecting);
   if (url.pathname.startsWith('/api/')) {
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS});
     // 串接說明的固定網址，內容和設定頁相同，沒有金鑰，任何人都能讀。

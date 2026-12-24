@@ -1,5 +1,5 @@
 /**
- * 把影片存到擁有者自己的 Google 雲端硬碟，永遠只有本人看得到。授權由繁星共振保管，不會送到瀏覽器。
+ * 把影片存到擁有者自己的 Google 雲端硬碟，永遠只有本人看得到。授權的保管見 connections.js，不會送到瀏覽器。
  *
  * 權限是 drive.file：只碰得到這個程式建立的檔案。檔案與資料夾都用 appProperties 做記號（只有這個程式看得到），
  * 所以使用者可以自由改名或搬動，也不會重複上傳同一支影片。
@@ -15,6 +15,7 @@ const SHORTCUT = 'application/vnd.google-apps.shortcut';
 const CHUNK = 32 * 1024 * 1024; // Google 規定是 256 KB 的倍數
 const EXTENSIONS = {'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'image/jpeg': 'jpg', 'image/png': 'png'};
 const RETRIES = 4;
+const JSON_TYPE = 'application/json';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** 沒有放進合集的影片，以及一鍵上傳，存在這個資料夾。 */
@@ -41,7 +42,6 @@ async function call(env, path, {method = 'GET', body, ...query} = {}) {
  * 所以改名稱時就算剛好有一輪還在用舊名稱，也不會多出第二個資料夾。
  */
 const topOf = (env, home) => home?.key ? folder(env, home.title, undefined, home.key) : folder(env, home || HOME);
-const coversOf = (env, home, top) => home?.key ? folder(env, '封面', top, `${home.key}/封面`) : folder(env, `${home || HOME} 封面`, top);
 
 const quoted = value => `'${String(value).replace(/[\\']/g, '\\$&')}'`;
 const marked = (name, value) => `trashed = false and appProperties has { key=${quoted(name)} and value=${quoted(value)} }`;
@@ -76,74 +76,66 @@ async function lookUp(env, title) {
 
 export const renameFolder = (env, id, name) => call(env, `/${id}`, {method: 'PATCH', fields: 'id', body: {name}});
 
-/** 準備好同步帳號的資料夾，回傳 {home: 目前的名稱, id, key}。saved 是上次的結果；沒有 key 的是以前用名稱認的，補上記號後 old 是 true。 */
+/** 準備好同步帳號的資料夾，回傳 {home: 目前的名稱, id, key}。saved 是上次的結果：沒有換名稱就不動，使用者可能自己在硬碟裡改過。 */
 export async function openHome(env, home, saved) {
-  let {id} = await lookUp(env, home.key), old = false;
-  if (!id && saved?.id && !saved.key) {
-    const {trashed} = await call(env, `/${saved.id}`, {fields: 'trashed'}).catch(error => { if (error.status === 404) return {trashed: true}; throw error; });
-    if (!trashed) {
-      const covers = (await lookUp(env, `${saved.home} 封面`)).id;
-      if (covers) await call(env, `/${covers}`, {method: 'PATCH', fields: 'id', body: {name: '封面', appProperties: {folder: await markOf(`${home.key}/封面`)}}});
-      await call(env, `/${saved.id}`, {method: 'PATCH', fields: 'id', body: {name: home.title, appProperties: {folder: await markOf(home.key)}}});
-      ({id} = saved);
-      old = true;
-      known.delete(env);
-    }
-  } else if (id && saved && saved.home !== home.title) await renameFolder(env, id, home.title); // 沒有換名稱就不動，使用者可能自己在硬碟裡改過
-  return {folder: {home: home.title, id: id || await topOf(env, home), key: home.key}, old};
+  const {id} = await lookUp(env, home.key);
+  if (id && saved && saved.home !== home.title) await renameFolder(env, id, home.title);
+  return {home: home.title, id: id || await topOf(env, home), key: home.key};
 }
 
-/**
- * 逐一檢查檔案有沒有在該在的資料夾，散在別處的搬回來，搬空的資料夾丟到垃圾桶。
- * videos 是 {fileId, coverId, lists: [{listId, title}]}。done 收到搬好的影片與它現在所在的合集。
- */
-export async function tidyHome(env, home, videos, done, late) {
-  const top = await topOf(env, home), covers = await coversOf(env, home, top), files = new Map();
+/** 符合條件的全部檔案，Map 的鍵是檔案編號。 */
+async function listAll(env, q, fields) {
+  const files = new Map();
   for (let pageToken = ''; pageToken !== undefined;) {
-    const page = await call(env, '', {q: 'trashed = false', pageSize: 1000, fields: 'nextPageToken,files(id,parents,mimeType,appProperties)', ...(pageToken && {pageToken})});
+    const page = await call(env, '', {q, pageSize: 1000, fields: `nextPageToken,files(${fields})`, ...(pageToken && {pageToken})});
     for (const file of page.files) files.set(file.id, file);
     pageToken = page.nextPageToken;
   }
-  const marks = new Map([...files.values()].filter(({mimeType}) => mimeType === FOLDER).map(({id, appProperties}) => [appProperties?.folder, id]));
-  const left = new Set(), kept = new Set([top, covers]);
-  const move = async (file, to) => {
-    const [from] = file.parents || [];
-    await call(env, `/${file.id}`, {method: 'PATCH', addParents: to, ...(from && {removeParents: from}), fields: 'id', body: {}});
-    file.parents = [to];
-    left.add(from);
-  };
-  for (const video of videos) {
-    if (late()) return false;
-    const file = files.get(video.fileId), cover = files.get(video.coverId), names = await Promise.all(video.lists.map(async list => [marks.get(await markOf(`${top}/${list.listId}`)), list]));
-    for (const [id] of names) if (id) kept.add(id);
-    if (file && !(names.length ? names.some(([id]) => id && file.parents?.includes(id)) : file.parents?.includes(top))) {
-      const [first] = video.lists;
-      await move(file, first ? await folder(env, first.title, top, `${top}/${first.listId}`) : top);
-      await done(video, first);
+  return files;
+}
+export const listVideos = env => listAll(env, `trashed = false and mimeType = ${quoted('video/mp4')}`, 'id,size,videoMediaMetadata(width,height)');
+
+/** 封面和影片的檔名相同，多一個 -cover。 */
+const coverName = (name, mimeType) => `${name.replace(/\.(mp4|mov|webm|mkv)$/i, '')}-cover.${EXTENSIONS[mimeType] || 'jpg'}`;
+
+/**
+ * 整理以前存的檔案。舊版把封面全部放在同一個資料夾，檔名也沒有日期，同名的分不出是哪一支：
+ * 改成放在影片旁邊、用影片的檔名，影片的檔名加上發布的時間。videos 是 {fileId, coverId, published}。
+ * 影片放在哪裡、其餘的檔名都不動，因為使用者可能自己改過。做完回傳 true；late 變成 true 就先停，下次接著做。
+ */
+export async function pairCovers(env, videos, late, lanes = 3) {
+  if (!videos.length) return true;
+  const files = await listAll(env, 'trashed = false', 'id,name,parents,mimeType'), queue = [...videos];
+  const change = (id, name, query) => call(env, `/${id}`, {method: 'PATCH', fields: 'id', body: {name}, ...query}).catch(error => {
+    if (![403, 404].includes(error.status) || /[rR]ateLimit/.test(error.detail)) throw error; // Google 忙不過來，下次再繼續
+    console.error('file not renamed', id, error.message); // 只有這個檔案不能改，不要擋住其他的
+  });
+  const lane = async () => {
+    while (queue.length && !late()) {
+      const {fileId, coverId, published} = queue.shift(), file = files.get(fileId), cover = files.get(coverId);
+      if (!file) continue;
+      const {date, clock} = stampOf(published), name = published ? file.name.replace(new RegExp(`^${date} (?!\\d\\d\\.\\d\\d )`), `${date} ${clock} `) : file.name;
+      if (name !== file.name) await change(fileId, name);
+      if (!cover) continue;
+      const beside = coverName(name, cover.mimeType), [to] = file.parents || [], [from] = cover.parents || [];
+      if (cover.name !== beside || from !== to) await change(coverId, beside, to && from !== to && {addParents: to, ...(from && {removeParents: from})});
     }
-    if (cover && !cover.parents?.includes(covers)) await move(cover, covers);
-  }
-  // 只丟這個程式建立、裡面已經沒有東西的資料夾：檔案搬走後的，以及最外層用不到的。
-  const inside = id => [...files.values()].filter(({parents}) => parents?.includes(id));
-  const spare = [...left, ...inside(top).filter(({mimeType}) => mimeType === FOLDER).map(({id}) => id)];
-  for (const id of spare) {
-    const file = files.get(id);
-    if (!file?.appProperties?.folder || kept.has(id) || inside(id).length) continue;
-    await call(env, `/${id}`, {method: 'PATCH', fields: 'id', body: {trashed: true}});
-    files.delete(id);
-    spare.push(...file.parents || []);
-  }
-  known.delete(env);
-  return true;
+  };
+  await Promise.all(Array.from({length: lanes}, lane));
+  return !queue.length;
 }
 
-/** 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑。同步的合集用 listId 認，不怕對方改名或兩個帳號有同名的合集。 */
-export async function fileInDrive(env, id, {title, listId}, home) {
-  const top = await topOf(env, home), target = await folder(env, title, top, listId && `${top}/${listId}`);
+/**
+ * 檔案只能有一個位置：還沒有歸類的就搬進去，已經在別的合集裡的就放一個捷徑（move 是 true 時一律搬）。
+ * 同步的合集用 listId 認，不怕對方改名或兩個帳號有同名的合集。inside 是中間還有一層資料夾。
+ */
+export async function fileInDrive(env, id, {title, listId, inside, move}, home) {
+  const top = await topOf(env, home);
+  const target = inside ? await folder(env, title, await folder(env, inside, top, `${top}/${inside}`), `${top}/${inside}/${title}`) : await folder(env, title, top, listId && `${top}/${listId}`);
   const {name, parents = []} = await call(env, `/${id}`, {fields: 'name,parents'});
   if (parents.includes(target)) return;
-  if (parents.includes(top)) {
-    await call(env, `/${id}`, {method: 'PATCH', addParents: target, removeParents: top, fields: 'id', body: {}});
+  if (move || parents.includes(top)) {
+    await call(env, `/${id}`, {method: 'PATCH', addParents: target, ...(parents.length && {removeParents: parents.join()}), fields: 'id', body: {}});
     return;
   }
   // 不能用 shortcutDetails.targetId 查，正式環境的 Google 會拒絕，所以和影片、資料夾一樣用記號認。
@@ -151,10 +143,10 @@ export async function fileInDrive(env, id, {title, listId}, home) {
   if (!files.length) await call(env, '', {method: 'POST', fields: 'id', body: {name, mimeType: SHORTCUT, parents: [target], shortcutDetails: {targetId: id}, appProperties: {shortcut}}});
 }
 
-/** 分段上傳；中斷時問 Google 收到哪裡，再從那裡接著傳。 */
-async function send(env, video, file, onProgress) {
-  const started = await fetch(`${UPLOAD}?uploadType=resumable&fields=id,webViewLink`, {
-    method: 'POST', body: JSON.stringify(file),
+/** 分段上傳；中斷時問 Google 收到哪裡，再從那裡接著傳。有 id 時換掉那個檔案的內容。 */
+async function send(env, video, file, onProgress, id = '') {
+  const started = await fetch(`${UPLOAD}${id && `/${id}`}?uploadType=resumable&fields=id,webViewLink`, {
+    method: id ? 'PATCH' : 'POST', body: JSON.stringify(file),
     headers: {...await authorization(env), 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': video.mimeType, 'X-Upload-Content-Length': String(video.size)},
   });
   const url = started.headers.get('Location');
@@ -176,7 +168,7 @@ async function send(env, video, file, onProgress) {
     const from = offset, end = Math.min(from + CHUNK, video.size);
     try {
       let sent = 0;
-      const body = countedBody(await video.read(from, end), end - from, bytes => { sent += bytes; onProgress(from + sent); });
+      const body = countedBody(await video.read(from, end), end - from, onProgress && (bytes => { sent += bytes; onProgress(from + sent); }));
       const done = await put(`${from}-${end - 1}`, {body, duplex: 'half'});
       if (done) return done;
       if (offset <= from) throw new Error('Google Drive did not accept the chunk');
@@ -191,9 +183,12 @@ async function send(env, video, file, onProgress) {
   }
 }
 
-/** 檔名開頭是原發布日期，在硬碟裡就會依時間排列。同步到電腦時不能有的符號換成空白。 */
-function fileName({title, date}, mimeType) {
-  return `${[date, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
+/** 台灣時間的日期與時間。檔名不能有冒號。 */
+const stampOf = published => { const [date, time] = new Date((published + 8 * 3600) * 1000).toISOString().split('T'); return {date, clock: time.slice(0, 5).replace(':', '.')}; };
+
+/** 檔名開頭是原發布日期與時間：在硬碟裡就會依時間排列，同名的影片也分得出來。同步到電腦時不能有的符號換成空白。 */
+function fileName({title, date, clock}, mimeType) {
+  return `${[date, clock, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
 }
 
 /** 已經存過的檔案。kind 是 video 或 cover，key 是影片在來源的編號。 */
@@ -205,22 +200,53 @@ export async function saveToDrive(env, {video, metadata, published, folders, hom
   if (found) return found;
   const top = await topOf(env, home);
   const time = published ? new Date(published * 1000).toISOString() : metadata.recordingDate && `${metadata.recordingDate}T04:00:00.000Z`; // 只有日期時，當作台灣的中午
-  const date = published ? new Date((published + 8 * 3600) * 1000).toISOString().slice(0, 10) : metadata.recordingDate;
   return send(env, video, {
-    name: fileName({title: metadata.title, date}, video.mimeType), description: metadata.description, mimeType: video.mimeType,
+    name: fileName({title: metadata.title, ...(published ? stampOf(published) : {date: metadata.recordingDate})}, video.mimeType), description: metadata.description, mimeType: video.mimeType,
     parents: [folders[0] ? await folder(env, folders[0], top) : top], ...(time && {createdTime: time, modifiedTime: time}), ...(key && {appProperties: {video: key}}),
   }, onProgress);
 }
 
-/** 封面另外存一份：之後補傳時還要用，乾淨世界也規定一定要有。回傳檔案編號。 */
-export async function saveCover(env, {cover, title, home, key}) {
+/** 拿到更高畫質時換掉內容：同一個檔案，編號、名稱、位置與分享都不變。 */
+export const replaceVideo = (env, id, video, published) => send(env, video, published ? {modifiedTime: new Date(published * 1000).toISOString()} : {}, null, id);
+
+/** 封面也存一份，放在影片（beside）旁邊：之後補傳時還要用，乾淨世界也規定一定要有。回傳檔案編號。 */
+export async function saveCover(env, {cover, beside, key}) {
   const found = await saved(env, 'cover', key);
   if (found) return found.id;
-  const top = await topOf(env, home);
+  const {name, parents} = await call(env, `/${beside}`, {fields: 'name,parents'});
   const file = {size: cover.image.byteLength, mimeType: cover.mimeType, read: async (start, end) => new Blob([cover.image.slice(start, end)]).stream()};
-  return (await send(env, file, {
-    name: fileName({title}, cover.mimeType), mimeType: cover.mimeType, parents: [await coversOf(env, home, top)], appProperties: {cover: key},
-  }, () => {})).id;
+  return (await send(env, file, {name: coverName(name, cover.mimeType), mimeType: cover.mimeType, ...(parents && {parents}), appProperties: {cover: key}}, null)).id;
+}
+
+/**
+ * 影片的說明，以及放在旁邊的資料檔（同名的 .json，見 record.js）。回傳資料檔的編號。
+ * 資料檔是我們寫的，內容更新時整份換掉；擁有者刪掉的就重新建立。
+ */
+export async function saveRecord(env, {fileId, dataId, key, description, text, published}) {
+  const time = published ? new Date(published * 1000).toISOString() : '';
+  const {name, parents} = await call(env, `/${fileId}`, {method: 'PATCH', fields: 'name,parents', body: {description, ...(time && {modifiedTime: time})}});
+  const write = async (path, method, type, body) => {
+    const response = await fetch(`${UPLOAD}${path}`, {method, headers: {...await authorization(env), 'Content-Type': type}, body}), answer = await response.text();
+    if (!response.ok) throw new RemoteError(response.status, answer);
+    return JSON.parse(answer).id;
+  };
+  const id = dataId || (await saved(env, 'data', key))?.id;
+  if (id) {
+    try { return await write(`/${id}?uploadType=media&fields=id`, 'PATCH', JSON_TYPE, text); } catch (error) { if (error.status !== 404) throw error; }
+  }
+  const file = {name: `${name.replace(/\.(mp4|mov|webm|mkv)$/i, '')}.json`, mimeType: JSON_TYPE, ...(parents && {parents}), ...(time && {createdTime: time, modifiedTime: time}), appProperties: {data: key}};
+  const edge = `starry-${key}`, part = body => `--${edge}\r\nContent-Type: ${JSON_TYPE}; charset=UTF-8\r\n\r\n${body}\r\n`;
+  return write('?uploadType=multipart&fields=id', 'POST', `multipart/related; boundary=${edge}`, `${part(JSON.stringify(file))}${part(text)}--${edge}--`);
+}
+
+/** 讀資料檔的內容；沒有或已經刪掉時是空字串。 */
+export async function readRecordFile(env, id) {
+  const response = id && await content(env, id);
+  if (!response) return '';
+  const text = await response.text();
+  if (response.ok) return text;
+  if (response.status === 404) return '';
+  throw new RemoteError(response.status, text);
 }
 
 const content = async (env, id, headers) => fetch(`${API}/${id}?alt=media`, {headers: {...await authorization(env), ...headers}});

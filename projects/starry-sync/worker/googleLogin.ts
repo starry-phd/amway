@@ -5,6 +5,11 @@ export const SITE = 'https://sync.starry.phd';
 export const CALLBACK = '/api/auth/youtube/callback';
 const SETTINGS = 'https://download.starry.phd/settings';
 
+/** 繁星捕手自己開始的登入，如果平台只登記了這裡的網址，就原封不動轉過去；它自己會核對 state。 */
+export function forwardToCatcher(url: URL, platform: 'google' | 'gjw') {
+  return (url.searchParams.get('state') || '').startsWith('catcher.') ? `https://download.starry.phd/auth/${platform}${url.search}` : '';
+}
+
 export type LoginKind = 'gdrive' | 'youtube-channel';
 export const SCOPES: Record<LoginKind, string[]> = {
   // drive.file：看得到的只有這個程式建立的檔案，碰不到使用者原有的資料。
