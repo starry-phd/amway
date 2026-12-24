@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { romanize, sharePage } from '../app/server/modules/share';
-import { shareText } from '../app/shared/discussion';
+import { shareText, trackText } from '../app/shared/discussion';
 import { qrMatrix } from '../app/web/features/share/card/qr';
 import { wrap } from '../app/web/features/share/card/text';
 import { testApp, type TestApp } from './support/app';
@@ -34,8 +34,8 @@ const html = async (app: TestApp, path: string) => {
 test('分享碼沿用舊格式：講師拼音加流水號，編過的不再變', async () => {
   assert.deepEqual(['鍾宜宏', '曾繡珍', '李育瑞', '陳維德 & 呂素如Ruby'].map(romanize), ['ZHONG-YI-HONG', 'ZENG-XIU-ZHEN', 'LI-YU-RUI', 'CHEN-WEI-DE-LU-SU-RU-RUBY']);
   const app = await setup();
-  assert.deepEqual((await share(app, 'open')).data, { url: 'https://echo.starry.phd/share/HU-ZHI-GANG-001', text: '胡志鋼《從零開始》' });
-  assert.equal(shareText((await share(app, 'open')).data), '胡志鋼《從零開始》 https://echo.starry.phd/share/HU-ZHI-GANG-001', '文字在前、網址在後，中間一個空格');
+  assert.deepEqual((await share(app, 'open')).data, { url: 'https://echo.starry.phd/share/HU-ZHI-GANG-001', text: 'Podcats演講：胡志鋼《從零開始》' });
+  assert.equal(shareText((await share(app, 'open')).data), 'Podcats演講：胡志鋼《從零開始》 https://echo.starry.phd/share/HU-ZHI-GANG-001', '文字在前、網址在後，中間一個空格');
   assert.equal((await share(app, 'paid', 'visitor')).data.url, 'https://echo.starry.phd/share/HU-ZHI-GANG-002');
   app.db.sqlite.exec("UPDATE tracks SET speaker='改名了' WHERE id='open'");
   assert.equal((await share(app, 'open')).data.url, 'https://echo.starry.phd/share/HU-ZHI-GANG-001');
@@ -185,7 +185,7 @@ test('用分享碼查錄音一定走索引，機器人一直試也只讀一列',
 });
 
 test('傳出去的格式只有一種：文字、一個空格、網址，沒有換行', () => {
-  assert.equal(shareText({ text: '林沐德《聊天不卡關 回應有方法》', url: 'https://echo.starry.phd/share/LIN-MU-DE-001' }), '林沐德《聊天不卡關 回應有方法》 https://echo.starry.phd/share/LIN-MU-DE-001');
+  assert.equal(shareText({ text: trackText('林沐德', '聊天不卡關 回應有方法'), url: 'https://echo.starry.phd/share/LIN-MU-DE-001' }), 'Podcats演講：林沐德《聊天不卡關 回應有方法》 https://echo.starry.phd/share/LIN-MU-DE-001');
   assert.equal(shareText({ text: ' 標題裡\n有換行  ', url: 'https://x.y/a?1234' }), '標題裡 有換行 https://x.y/a?1234');
   // 網址分開交給手機的話，誰先誰後會由各個 App 自己決定
   const files = readdirSync(new URL('../app/web/', import.meta.url), { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name));

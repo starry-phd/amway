@@ -1,7 +1,7 @@
 import { pinyin } from 'pinyin-pro';
 import { z } from 'zod';
 import { canEditTrack } from '../../shared/access';
-import { VIP_DAYS, type ShareLink, type VipShare } from '../../shared/discussion';
+import { trackText, VIP_DAYS, type ShareLink, type VipShare } from '../../shared/discussion';
 import { randomDigits } from '../../shared/random';
 import { DAY, minutesLabel } from '../../shared/time';
 import { route, type Context, type Module } from '../core/api';
@@ -94,7 +94,7 @@ export const share: Module = {
       // 同一分鐘內重複按只算一次分享
       if (viewer) await env.DB.prepare('INSERT OR IGNORE INTO share_events(id,userId,userEmail,trackId,createdAt) VALUES(?,?,?,?,?)')
         .bind(`share-${viewer.id}-${row.id}-${Math.floor(Date.now() / 60_000)}`, viewer.id, viewer.email, row.id, Date.now()).run();
-      return { url: `${url.origin}/share/${slug}`, text: `${row.speaker}《${row.title}》` };
+      return { url: `${url.origin}/share/${slug}`, text: trackText(row.speaker, row.title) };
     }),
     route('GET', '/api/tracks/:id/vip', 'member', {}, async (context): Promise<VipShare> => {
       const row = await openVip(context);

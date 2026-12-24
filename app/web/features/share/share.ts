@@ -1,4 +1,4 @@
-import { shareText, type ShareLink, type VipShare } from '../../../shared/discussion';
+import { shareText, trackText, type ShareLink, type VipShare } from '../../../shared/discussion';
 import type { Track } from '../../../shared/types';
 import { api, url } from '../../core/api';
 import { toast } from '../../ui/feedback';
@@ -19,7 +19,7 @@ export async function send(link: ShareLink) {
   await copy(text, '已複製連結，貼給朋友就可以了');
 }
 
-export const vipLink = (track: Track, vip: VipShare): ShareLink => ({ url: vip.url, text: `${track.speakers.join('、')}《${track.title}》` });
+export const vipLink = (track: Track, vip: VipShare): ShareLink => ({ url: vip.url, text: trackText(track.speakers.join('、'), track.title) });
 
 /** 可以分享出去的網址。私密錄音要先由上傳者在詳細頁產生連結。 */
 export async function shareLink(track: Track): Promise<ShareLink> {
