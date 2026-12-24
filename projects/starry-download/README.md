@@ -49,16 +49,16 @@
 ## 一鍵上傳 YouTube
 
 1. 容器下載影片。
-2. `worker/youtube.js` 透過 service binding `YOUTUBE` 呼叫繁星共振（`amway-starsvideosync`）的 `YouTubeUpload`，取得上傳網址。
+2. `worker/youtube.js` 用自己保管的授權（`worker/connections.js`）取得上傳網址。
 3. Worker 把檔案直接串流到 YouTube，完成後設定封面並加入選定的播放清單。
 
 - 一律要選播放清單才能上傳，只傳到 Odysee 時可以不選（擁有者 2026-12-24 指定）。畫面（`web/js/youtube.js` 的 `WITHOUT_LIST`）和 API（`worker/youtube.js`、`worker/platforms.js`）都會擋。
 - 可以當場新增播放清單，也能釘選常用的。釘選存在帳號裡（`downloadstarry_pinned_playlists`），所有裝置同步；舊版存在瀏覽器的會在第一次開啟時合併進來。
 - 可以設定標題、說明、播放清單、拍攝日期，以及私人／不公開／公開（每次都預設不公開）。預約公開只在 API 提供（`publishAt`）。
 - 封面：取平台提供的最大原圖（微信會去掉網址裡的縮圖參數，並比較各欄位的實際畫素）。符合 YouTube 規定（JPEG／PNG、2 MB 以內）就原檔上傳；橫式影片配直式封面時，封面保持原尺寸，兩側補模糊背景。自訂封面需要頻道完成手機驗證。
-- 授權由繁星共振（https://sync.starry.phd ）保管，失效時到那裡重新授權。權杖不會送到瀏覽器。
-- 可以再加入其他 YouTube 頻道（`/settings`「加入另一個 YouTube 頻道」），每個頻道用自己的 Google 帳號登入，共用同一個 Google Cloud 專案與每日額度。YouTube 不讓「頻道權限」邀請來的管理者使用 API，所以一定要用頻道自己的帳號。主要頻道存在 `platform_tokens` 的 `youtube`，其他的是 `youtube:頻道編號`。
-- 每個頻道都能在 `/settings` 中斷，至少留一個。中斷主要頻道時，沒有指定頻道的自動同步改用剩下的第一個，以前傳的影片補記原本的頻道編號。只刪除保存的權杖，不向 Google 撤銷，因為同一個帳號的雲端硬碟會一起失效。之後登入繁星共振只確認身分，不會把它接回來。
+- 授權由繁星捕手自己保管（見「平台授權」），失效時到 `/settings` 重新連接。權杖不會送到瀏覽器。
+- 可以再加入其他 YouTube 頻道（`/settings`「加入另一個 YouTube 頻道」），每個頻道用自己的 Google 帳號登入，共用同一個 Google Cloud 專案與每日額度。YouTube 不讓「頻道權限」邀請來的管理者使用 API，所以一定要用頻道自己的帳號。主要頻道存在 `downloadstarry_connections` 的 `youtube`，其他的是 `youtube:頻道編號`。
+- 每個頻道都能在 `/settings` 中斷，至少留一個。中斷主要頻道時，沒有指定頻道的自動同步改用剩下的第一個，以前傳的影片補記原本的頻道編號。只刪除保存的權杖，不向 Google 撤銷，因為同一個帳號的雲端硬碟會一起失效。
 - 一鍵上傳預設的頻道存在 `downloadstarry_preferences`，跟著帳號走；剛加入的頻道自動成為預設，上傳時可以改選。API 沒有帶 `channelId` 時就是主要頻道；主要頻道中斷後是另外加入的第一個。
 - 傳到其他頻道時，上傳紀錄的平台名稱是 `YouTube（頻道名稱）`，微信自動同步靠它判斷那個頻道是不是已經有這支影片。
 - 微信視頻號的全部欄位都會讀出（`server/wechat_fields.py` 的對應表）：有對應的放進標題、說明、標籤、拍攝日期、封面，其餘寫進說明備註（技術資料預設不附）；讚、愛心、轉發、留言、內容類型、廣告只存檔。標題優先取《…》裡的文字。登入憑證、下載簽章與臨時存取碼不讀出。擁有者解析過的影片存在 `downloadstarry_video_details`，可在 `/settings` 匯出表格。
@@ -66,11 +66,11 @@
 
 ## 其他上傳平台
 
-同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星共振的 `PlatformUpload`（service binding `PLATFORMS`）保管。
+同一支影片只下載一次，再由 `worker/platforms.js` 同時傳到乾淨世界、Odysee 與 Google 雲端硬碟。授權由繁星捕手自己保管（見下面的「平台授權」）。
 
 | 平台 | 傳輸方式 | 選「不公開」時 | 怎麼連接 |
 |---|---|---|---|
-| 乾淨世界 | TUS 續傳，每段 10 MB | 不公開是 `unlisted`，私人存成草稿；封面必填 | 繁星共振首頁授權 |
+| 乾淨世界 | TUS 續傳，每段 10 MB | 不公開是 `unlisted`，私人存成草稿；封面必填 | `/settings` 按「連接」，用乾淨世界帳號登入 |
 | Odysee | asynqueries＋TUS，每段 50 MB | `c:unlisted`，附簽名連結 | `/settings` 貼上 auth_token |
 | Google 雲端硬碟 | 官方續傳協定，每段 32 MB（`worker/drive.js`） | 一律只有本人看得到 | `/settings` 按「連接」，選自己的 Google 帳號 |
 
@@ -82,7 +82,7 @@
   - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制，見 odysee-frontend 的 `isClaimAllowedForCollection`）；上傳本身不限，不公開和私人都可以。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Google 雲端硬碟：
-  - 只要求 `drive.file` 權限，看得到的只有這個程式建立的檔案。Google Cloud 專案要先啟用 Google Drive API；登入沿用 YouTube 的回呼網址（繁星共振的 `worker/googleLogin.ts`），不必再登記新的。
+  - 只要求 `drive.file` 權限，看得到的只有這個程式建立的檔案。Google Cloud 專案要先啟用 Google Drive API；登入的回呼網址見「平台授權」。
   - 自動同步的影片，每個帳號一個資料夾，名稱由擁有者決定（`driveFolder`，沒填就和帳號同名）。資料夾用帳號編號認（`openHome`），改名時就算剛好有一輪在跑，也不會多開一個；存過影片以後，API 只改帳號名稱不會動到資料夾（網頁上兩個同名時會一起改）。以前用名稱認的，第一次會補上記號，並把散在別處的檔案搬回來、把搬空的資料夾丟到垃圾桶（`tidyHome`，只做一次）。`drive.file` 權限放不進使用者自己建立的資料夾，所以資料夾由程式建立；建好以後可以在硬碟裡搬到任何地方。
   - 一鍵上傳存在資料夾「繁星捕手」，播放清單變成裡面的子資料夾。
   - 檔名是「原發布日期 標題」，說明放在檔案的說明欄，建立與修改時間都是原發布時間。
@@ -90,6 +90,15 @@
   - 空間不夠時只暫停這個平台。剩不到 300 MB 就不再下載，免得白花查詢費；清出空間後自動補傳。中斷連接只刪除這裡的授權，不向 Google 撤銷，否則同一個帳號的 YouTube 授權會一起失效。
 - Odysee 的登入主機 `api.odysee.com` 會擋掉從 Cloudflare Workers 發出的連線，也不允許其他網站從瀏覽器登入，所以只能由使用者貼上 auth_token；驗證與上傳走 `api.na-backend.odysee.com`。
 - Odysee 沒有公開的上傳 API 文件，流程依官方技術參考（https://odysee.com/$/llms.txt ）與官網前端。它改版時最可能先壞的是這一段。發布需要帳號裡有少量 LBC。
+
+### 平台授權
+
+2026-12-24 起，YouTube、Google 雲端硬碟、乾淨世界、Odysee 與 TikHub 的授權都由繁星捕手自己保管，不再經過繁星共振：
+
+- 加密後存在 `downloadstarry_connections`，只有 `TOKEN_ENCRYPTION_KEY` 解得開（`worker/vault.js`）。**這把金鑰不可以換掉或刪除**，否則每個平台都要重新連接。
+- 各平台的呼叫在 `worker/connections.js`、`google.js`、`youtube-api.js`、`gjw.js`。
+- 登入後回來的網址（`worker/google.js` 的 `CALLBACKS`）：Google 是 `https://download.starry.phd/auth/google`，乾淨世界是 `https://download.starry.phd/auth/gjw`。平台那邊還沒登記新網址時，自動改用以前登記的 `sync.starry.phd`，由繁星共振轉送回來。
+- 切換用的 `worker/move.js` 與兩個 service binding（`YOUTUBE`、`PLATFORMS`）暫時留著：把 `downloadstarry_connections` 裡 `moved` 那一筆的 `accountId` 改成 `yes` 以外的值，一分鐘內會切回繁星共振。兩個新網址都登記好、確認正常以後，再一起刪掉。
 
 ## 微信視頻號
 
@@ -188,7 +197,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 
 ## 設定
 
-Worker Secrets：`AUTH_PASSWORD`（至少 20 字元，Worker 與容器之間的內部驗證，不是訪客密碼）、`YUANBAO_COOKIE`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。不要把 Cookie 或金鑰提交到 GitHub。
+Worker Secrets：`AUTH_PASSWORD`（至少 20 字元，Worker 與容器之間的內部驗證，不是訪客密碼）、`YUANBAO_COOKIE`、`VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`、`TOKEN_ENCRYPTION_KEY`（32 bytes 的 base64，加密平台授權用，不可以更換）。不要把 Cookie 或金鑰提交到 GitHub。
 
 容器為 1 台 `basic`（1 GiB 記憶體、1/4 vCPU、4 GB 磁碟），閒置 2 分鐘休眠。單一檔案上限 512 MB；最多同時處理 2 個下載，其餘排隊；完成的檔案保留 15 分鐘。用量費率見 https://developers.cloudflare.com/containers/platform/pricing/ 。
 
