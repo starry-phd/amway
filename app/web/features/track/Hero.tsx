@@ -40,9 +40,9 @@ export function Hero({ track }: { track: TrackDetail }) {
               {track.listen?.completed && <Chip icon={Check} className="min-h-9!">聽完了</Chip>}
             </div>
             <h2 className="text-[1.7rem] font-extrabold leading-snug sm:text-4xl">{track.title}</h2>
-            <div className="mt-2 flex items-center justify-center gap-3 lg:justify-start">
+            <div className="track-by mt-2 flex items-center justify-center gap-3 lg:justify-start">
               <p className="text-lg font-semibold">
-                {track.speakers.map((name, i) => <Fragment key={name}>{i > 0 && '、'}<Link href={to.speaker(name)} className="inline-flex min-h-11 items-center text-brand-ink underline decoration-white/30 underline-offset-[6px]">{name}</Link></Fragment>)}
+                <span className="track-names">{track.speakers.map((name, i) => <Fragment key={name}>{i > 0 && '、'}<Link href={to.speaker(name)} className="inline-flex min-h-11 items-center text-brand-ink underline decoration-white/30 underline-offset-[6px]">{name}</Link></Fragment>)}</span>
                 {track.speakerRank && <span className="ml-2 font-medium text-muted">{track.speakerRank}</span>}
               </p>
               <RankBadge rank={track.speakerRank} size={52} zoom />

@@ -157,10 +157,12 @@ html[data-skin=simple] {
 .si-row .kc-by { margin-top: .15rem; font-size: 1.05rem; color: var(--ink); }
 .si-row .kc-by > small { font-size: .95rem; }
 .si-row .kc-facts { font-size: 1rem; }
-.si-row-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.si-row-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
+.si-row-foot > .kc-facts { flex: 1; min-width: 0; } /* 放不下就自己分兩行，「播放」一直在同一列 */
+.si-row-foot > .kc-facts > * { white-space: nowrap; }
 .si-row .kc-menu { top: var(--spacing); right: 0; }
 .si-row .kc-lock { min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border: 2px solid var(--line); border-radius: .85rem; font-size: 1.05rem; font-weight: 700; }
-.si-play { position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 1.5); min-width: calc(var(--spacing) * 28); min-height: calc(var(--spacing) * 11.5); margin-left: auto; padding-inline: calc(var(--spacing) * 4); border-radius: .85rem; color: #fff; background: var(--brand); font-size: 1.15rem; font-weight: 800; transition: scale .16s; }
+.si-play { position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 1.5); flex: none; min-width: calc(var(--spacing) * 26); min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border-radius: .85rem; color: #fff; background: var(--brand); font-size: 1.15rem; font-weight: 800; transition: scale .16s; }
 .si-play:active { scale: .94; }
 .si-row-line { grid-column: 1 / -1; }
 .si-in { animation: si-in .4s var(--wait, 0s) cubic-bezier(.2, .8, .2, 1) both; }
@@ -174,6 +176,11 @@ html[data-skin=simple] {
   & .track-hero .border-t { border-color: var(--line); }
   & .track-hero .text-line { color: var(--muted); }
   & .track-hero button:is(.text-star) { color: var(--brand-ink); }
+  /* 講師一行，獎銜和徽章一行 */
+  & .track-by { flex-wrap: wrap; gap: 0 calc(var(--spacing) * 2); margin-top: 0; }
+  & .track-by > p { display: contents; }
+  & .track-names { flex: 1 0 100%; }
+  & .track-names + span { margin: 0; }
   & .listen-keys { margin-top: calc(var(--spacing) * 2); gap: calc(var(--spacing) * 2); font-size: 1rem; color: var(--ink); }
   & .listen-keys > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .3rem; width: auto; min-height: calc(var(--spacing) * 11.5); padding-inline: var(--spacing); border: 2px solid var(--line); border-radius: .85rem; font-weight: 700; white-space: nowrap; }
   & .listen-keys > .ui-icon-btn::after { content: "10 秒"; }
@@ -187,7 +194,7 @@ html[data-skin=simple] {
 }
 /* 照片最多佔畫面高度的三成多一點，「播放」才會在第一眼的範圍裡 */
 .si-art { position: relative; display: block; width: 100%; margin-inline: auto; aspect-ratio: 1; transition: transform .5s cubic-bezier(.2, 1.2, .4, 1); }
-@media (max-width: 1023.9px) { .si-art { max-width: 33svh; } }
+@media (max-width: 1023.9px) { .si-art { max-width: 31svh; } }
 .si-art-photo { position: absolute; inset: 5%; overflow: hidden; border-radius: 6.5%; }
 .si-art-photo > * { width: 100%; height: 100%; }
 .si-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -236,7 +243,8 @@ html[data-skin=simple].dark .battery-hero { border: 2px solid var(--line); backg
 }
 @container (max-width: 13rem) {
   .si-row { grid-template-columns: calc(var(--spacing) * 18) minmax(0, 1fr); }
-  .si-row .si-play, .si-row .kc-lock { flex: 1 0 100%; }
+  .si-row-foot { flex-wrap: wrap; }
+  .si-row-foot > .kc-facts, .si-row .si-play, .si-row .kc-lock { flex: 1 0 100%; }
 }
 @container (max-width: 18rem) { html[data-skin=simple] .mini-player button > :first-child:not(span, svg) { display: none; } }
 
