@@ -1,7 +1,7 @@
 /** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
-import {h, keepFresh, toast} from './dom.js';
+import {h, item, keepFresh, tip, toast} from './dom.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
 import {busy, button, known, sourceCard, summaryOf} from './sync-card.js';
 
@@ -43,11 +43,13 @@ export function syncSection() {
     }}, key, connect));
 
   const balance = h('span', {});
-  const service = h('div', {className: 'sync-key'}, h('strong', {}, 'TikHub'), balance, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
+  const {node: service, value} = item('TikHub', null, h('div', {className: 'acts'}, h('a', {className: 'btn small', href: TIKHUB, target: '_blank', rel: 'noopener'}, '打開 TikHub'), button('更換金鑰', () => { setup.hidden = !setup.hidden; if (!setup.hidden) key.focus(); }, 'btn small'),
     button('中斷', async event => {
       if (!confirm('中斷 TikHub？所有帳號都會停止同步，進度會保留。')) return;
       await busy(event.target, async () => { await api('/api/sync/key', {}, 'DELETE'); await load(); });
-    }, 'btn small'));
+    }, 'btn small')));
+  service.classList.add('service');
+  value.append(balance);
 
   const channel = h('textarea', {rows: 3, required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, paid('加入帳號'));
@@ -85,12 +87,11 @@ export function syncSection() {
       if (!left.length) prefix.value = '';
       await load();
     });
-  }}, h('p', {}, `每個帳號貼一支影片的分享連結，一行一個，一次最多 ${MOST} 個。`), channel, naming,
+  }}, h('strong', {}, '貼上影片的分享連結', tip('貼上影片的分享連結', `每個帳號貼一支影片就好，一行一個，一次最多 ${MOST} 個。`, '讀清單會付費，按下按鈕會先顯示金額，同意才開始。')), channel, naming,
   h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
   const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入微信視頻號'), add);
-  const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要刪掉雲端硬碟裡的影片'),
-    h('p', {}, '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。改名、搬資料夾沒關係。'));
-  const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
+  const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要刪掉雲端硬碟裡的影片', tip('請不要刪掉雲端硬碟裡的影片', '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。', '改名、搬資料夾沒關係。')));
+  const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn small', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');
   /** 每個帳號那一列的狀況。 */
   const label = () => {
     for (const source of sources) {
@@ -153,7 +154,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[service, setup, adder, warning, cards, putAway, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, cards, putAway, bell].filter(Boolean));
     if (data.connected) {
       api('/api/sync/key').then(result => { balance.textContent = result.balance === null ? '已連接' : result.balance < PRICE ? '還沒儲值，要先到 TikHub 儲值才能使用' : `餘額 ${money(result.balance)}`; }, error => { balance.textContent = error.message; });
     }

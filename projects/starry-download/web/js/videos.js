@@ -1,7 +1,7 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, clock, h, keepFresh, lasting, size, toast} from './dom.js';
+import {$, clock, h, keepFresh, lasting, size, tip, toast} from './dom.js';
 import {buyShares} from './shares.js';
 import {busy, LOGOS, NAMES} from './sync-card.js';
 
@@ -88,7 +88,7 @@ function library(sources, wanted) {
 
   const tabs = h('div', {className: 'states', role: 'group', 'aria-label': '依狀況篩選'});
   const videos = h('ul', {className: 'videos'});
-  const empty = h('p', {hidden: true}), sum = h('strong', {className: 'sum-line', role: 'status'});
+  const empty = h('p', {hidden: true}), sum = h('strong', {role: 'status'});
   const more = h('button', {className: 'btn more', type: 'button', hidden: true, onclick: () => load(page + 1)}, '再看 100 支');
   const retry = h('button', {className: 'btn sun', type: 'button', hidden: true, onclick: async () => {
     retry.disabled = true;
@@ -123,7 +123,7 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, sort, own, ownSize), sum, h('div', {className: 'row'}, retry), h('p', {className: 'legend'}, '彩色圖示點一下就會打開，灰色是還沒傳。微信「需付費」是取得公開連結，每支只付一次。'), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, sort, own, ownSize), h('div', {className: 'sum-line'}, sum, tip('影片庫', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。')), h('div', {className: 'row'}, retry), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));

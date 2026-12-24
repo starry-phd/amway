@@ -2,7 +2,7 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
-import {$, h, icon, size, toast} from './dom.js';
+import {$, h, icon, say, section, size, term, toast} from './dom.js';
 import {guardSection} from './guard.js';
 import {adoptChannel, TIKHUB} from './sync.js';
 import {googleLogin} from './sync-card.js';
@@ -129,6 +129,7 @@ function platformSection(returned) {
     const google = (label, path) => h('button', {className: 'btn small', type: 'button', value: path, onclick: event => googleLogin(event.currentTarget)}, label);
     const row = (label, state, action) => h('li', {}, h('div', {}, h('strong', {}, label),
       h('span', {}, state.note || (state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接'))), action);
+    say(node, `${[youtube, others.gjw, others.odysee, gdrive].filter(({connected}) => connected).length}／4 已連接`);
     list.replaceChildren(
       ...channels.length ? channels.map(channel => row('YouTube', channel, h('div', {className: 'row'},
         !channel.connected && google('重新連接', '/api/youtube/channels'),
@@ -151,10 +152,8 @@ function platformSection(returned) {
   };
   const enable = h('a', {href: 'https://console.cloud.google.com/apis/library/drive.googleapis.com', target: '_blank', rel: 'noopener'}, 'Google Drive API');
   const another = h('button', {className: 'btn', type: 'button', value: '/api/youtube/channels', hidden: true, onclick: () => googleLogin(another)}, '加入另一個 YouTube 頻道');
-  const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '我連接好了，更新狀態');
-  load().catch(error => list.replaceChildren(h('li', {}, error.message)));
-  return h('section', {className: 'box', id: 'platforms'}, h('h2', {}, '上傳平台'),
-    h('p', {}, '連接後，「一鍵上傳」會同時傳到這些平台。'),
+  const refresh = h('button', {className: 'btn', type: 'button', onclick: () => load().then(() => toast('已更新'), error => toast(error.message, 'bad'))}, '更新狀態');
+  const node = section('platforms', '上傳平台', ['連接後，「一鍵上傳」會同時傳到這些平台，微信帳號的自動同步也用這裡的連接。'], true,
     list, preferredField, login, picker, message, h('div', {className: 'row'}, refresh, another),
     h('details', {}, h('summary', {}, 'Google 雲端硬碟怎麼連接？'),
       h('ol', {},
@@ -170,12 +169,13 @@ function platformSection(returned) {
         h('li', {}, '不要用的頻道，按旁邊的「中斷」。至少要留一個。')),
       h('p', {}, '新頻道請先完成 ', h('a', {href: 'https://www.youtube.com/verify', target: '_blank', rel: 'noopener'}, '手機驗證'), '，才能換封面和上傳 15 分鐘以上的影片。如果 Google 顯示「已封鎖存取權」，代表授權設定還在測試中，要把這個帳號加進測試使用者，或改成正式版。')),
     gjwSetup);
+  load().catch(error => list.replaceChildren(h('li', {}, error.message)));
+  return node;
 }
 
 /** 分享連結只給得到網頁版畫質；原始版本要由電腦版微信取得。 */
 function sharperSection() {
-  return h('section', {className: 'box'}, h('h2', {}, '視頻號更高畫質'),
-    h('p', {}, '分享連結本身只有微信網頁版的畫質。在上面的「微信自動同步」連接 TikHub 後，貼上連結就會自動改抓微信 App 的版本，每支約 US$0.01，不必開電腦。同一支影片重貼不會再扣款，直到微信讓網址失效（大約一天）。'),
+  return section('sharper', '視頻號更高畫質', ['分享連結本身只有微信網頁版的畫質。在「微信帳號」連接 TikHub 後，貼上連結就會自動改抓微信 App 的版本，每支約 US$0.01，不必開電腦。', '同一支影片重貼不會再扣款，直到微信讓網址失效（大約一天）。'], false,
     h('p', {}, '不想付費，也可以用自己的電腦抓：'),
     h('ol', {className: 'steps'},
       h('li', {}, '在電腦安裝微信，以及免費工具 ', h('a', {href: 'https://github.com/putyy/res-downloader/releases', target: '_blank', rel: 'noopener'}, 'res-downloader'), '。'),
@@ -201,6 +201,7 @@ function apiSection() {
   };
   const load = async () => {
     const {keys} = await api('/api/keys');
+    say(keysNode, `${keys.length} 把`);
     list.replaceChildren(...(keys.length ? keys.map(item => h('li', {},
       h('div', {}, h('strong', {}, item.name), h('span', {}, `${item.hint}・${day(item.createdAt)}建立・${item.lastUsedAt ? `最近使用 ${day(item.lastUsedAt)}` : '還沒用過'}`)),
       h('button', {className: 'btn small', type: 'button', onclick: async event => {
@@ -226,15 +227,14 @@ function apiSection() {
     submit.disabled = false;
   }}, name, submit);
 
+  const keysNode = section('keys', 'API 金鑰', ['讓另一個 App 連進來使用全部功能，包括上傳到你的 YouTube。'], false,
+    h('p', {className: 'warn'}, '拿到金鑰的人可以操作你的頻道，請不要公開或放進網頁原始碼。外洩時按「撤銷」立刻失效。'),
+    form, fresh, list);
   write();
   load().catch(error => list.replaceChildren(h('li', {}, error.message)));
-  return [
-    h('section', {className: 'box', id: 'keys'}, h('h2', {}, 'API 金鑰'),
-      h('p', {}, '讓另一個 App 連進來使用全部功能，包括上傳到你的 YouTube。'),
-      h('p', {className: 'warn'}, '拿到金鑰的人可以操作你的頻道，請不要公開或放進網頁原始碼。外洩時按「撤銷」立刻失效。'),
-      form, fresh, list),
-    h('section', {className: 'box'}, h('h2', {}, '把金鑰放進 Cloudflare'),
-      h('p', {}, '另一個 App 如果也在 Cloudflare，打開它的「設定」→「變數和秘密」→「新增變數」，這樣填：'),
+  return [keysNode,
+    section('key-place', '把金鑰放進 Cloudflare', ['另一個 App 也在 Cloudflare 時才需要。它的程式要用同一個名稱讀取金鑰，寫法在「串接指令」的完整說明裡。'], false,
+      h('p', {}, '打開那個 App 的「設定」→「變數和秘密」→「新增變數」，這樣填：'),
       h('dl', {className: 'fill'}, [
         ['選擇環境', '勾「生產」'],
         ['金鑰', h('code', {}, KEY_NAME)],
@@ -242,9 +242,8 @@ function apiSection() {
         ['秘密', '一定要打勾，存好後別人才看不到'],
       ].map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', {}, value)))),
       h('div', {className: 'row'}, copyButton('複製變數名稱', () => KEY_NAME, '已複製變數名稱')),
-      h('p', {}, '最後按「新增變數並部署」。那個 App 的程式也要用同一個名稱讀取金鑰，寫法在下面的完整說明裡。')),
-    h('section', {className: 'box'}, h('h2', {}, '串接指令'),
-      h('p', {}, '先產生金鑰，再把整份說明貼給另一個 App 的開發者或 AI。'),
+      h('p', {}, '最後按「新增變數並部署」。')),
+    section('guide', '串接指令', ['先產生金鑰，再把整份說明貼給另一個 App 的開發者或 AI。'], false,
       h('div', {className: 'row'}, copyButton('複製完整串接說明', () => docs.textContent, '已複製串接說明', 'btn sun')),
       h('h3', {}, '測試連線'), quick, h('div', {className: 'row'}, copyButton('複製測試指令', () => quick.textContent, '已複製測試指令')),
       h('h3', {}, '完整說明'), docs),
@@ -262,9 +261,9 @@ const PROVIDERS = [
 ];
 
 function providerSection() {
-  return h('section', {className: 'box', id: 'providers'}, h('h2', {}, '服務商網址'),
-    h('ul', {className: 'keys'}, PROVIDERS.map(([name, use, href]) => h('li', {},
-      h('div', {}, h('strong', {}, name), h('span', {}, use), h('span', {}, new URL(href).hostname)),
+  return section('providers', '服務商網址', PROVIDERS.map(([name, use]) => term(name, use)), false,
+    h('ul', {className: 'keys'}, PROVIDERS.map(([name, , href]) => h('li', {},
+      h('div', {}, h('strong', {}, name), h('span', {}, new URL(href).hostname)),
       h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener', 'aria-label': `打開 ${name}`}, '打開')))));
 }
 
@@ -291,25 +290,27 @@ function detailsSection() {
   api('/api/details').then(data => {
     videos = data.videos;
     save.disabled = !videos.length;
+    say(node, `${videos.length} 支`);
     status.textContent = videos.length ? `已儲存 ${videos.length} 支影片` : '還沒有資料。解析一支視頻號影片後，就會自動存在這裡。';
     list.append(...videos.slice(0, 10).map(video => h('li', {}, h('div', {}, h('strong', {}, video.title), h('span', {}, `${video.fields.length} 個欄位・${day(video.updatedAt)}儲存`)))));
   }).catch(error => { status.textContent = error.message; });
-  return h('section', {className: 'box'}, h('h2', {}, '視頻號資料'),
-    h('p', {}, '你登入後解析的視頻號影片，所有欄位都會自動儲存。同一支影片再解析一次，會更新成最新的數字。'),
+  const node = section('details', '視頻號資料', ['你登入後解析的視頻號影片，所有欄位都會自動儲存。同一支影片再解析一次，會更新成最新的數字。'], false,
     status, h('div', {className: 'row'}, save), list);
+  return node;
 }
 
 const returned = new URLSearchParams(location.search);
 if (['drive', 'youtube', 'gjw'].some(name => returned.has(name))) history.replaceState(null, '', location.pathname + location.hash); // 重新整理時不要再執行一次
 
-/** 頁面很長，用按鈕直接跳過去。「微信帳號」和影片庫是另外的頁面。 */
-const PLACES = {platforms: '上傳平台', cloudflare: 'Cloudflare 用量', spend: 'TikHub 花費', providers: '服務商網址', keys: 'API 串接'};
-const jumps = h('nav', {className: 'chips', 'aria-label': '快速前往'}, h('a', {className: 'chip link', href: '/accounts'}, h('span', {}, '微信帳號')), h('a', {className: 'chip link', href: '/videos'}, h('span', {}, '影片庫')),
-  Object.entries(PLACES).map(([id, label]) => h('a', {className: 'chip link', href: `#${id}`}, h('span', {}, label))));
+/** 「微信帳號」和影片庫是另外的頁面。 */
+const pages = h('nav', {className: 'pair', 'aria-label': '其他頁面'}, h('a', {className: 'btn sun', href: '/accounts'}, '微信帳號'), h('a', {className: 'btn', href: '/videos'}, '影片庫'));
 
 /** 各區的內容陸續載入，會把要看的那一區往下推，所以跟著捲，直到使用者自己動手。 */
 function jumpTo(id) {
-  const target = document.getElementById(id), follow = new ResizeObserver(() => target.scrollIntoView());
+  const target = document.getElementById(id);
+  if (!target?.matches('details')) return;
+  target.open = true;
+  const follow = new ResizeObserver(() => target.scrollIntoView());
   follow.observe(root);
   for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(event, () => follow.disconnect(), {once: true, passive: true});
   setTimeout(() => follow.disconnect(), 8000);
@@ -318,7 +319,8 @@ function jumpTo(id) {
 if (location.hash === '#sync') location.replace('/accounts'); // 以前的通知與書籤
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [jumps, h('section', {className: 'box', id: 'sync'}, h('h2', {}, '微信帳號'), h('p', {}, '加入微信視頻號、看存檔進度、設定要傳到哪些平台。'), h('div', {className: 'row'}, h('a', {className: 'btn sun', href: '/accounts'}, '管理微信帳號'))), platformSection(returned), guardSection(), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [pages, platformSection(returned), guardSection(), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
-if (member?.isOwner && Object.hasOwn(PLACES, location.hash.slice(1))) jumpTo(location.hash.slice(1));
+if (member?.isOwner && location.hash) jumpTo(location.hash.slice(1));
+addEventListener('hashchange', () => jumpTo(location.hash.slice(1)));

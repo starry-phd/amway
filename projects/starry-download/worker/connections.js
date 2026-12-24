@@ -3,7 +3,7 @@
  * 其他模組用 env.YOUTUBE 與 env.PLATFORMS 呼叫，呼叫端要先確認操作者是擁有者，也不可以把權杖交給瀏覽器。
  */
 import * as gjw from './gjw.js';
-import {clientId, DriveDisabled, driveAccount, enableUrl, exchange, googleAccess, granted, SITE, startLogin} from './google.js';
+import {clientId, DriveDisabled, driveAccount, enableUrl, exchange, googleAccess, granted, startLogin} from './google.js';
 import {odyseeCall} from './platforms.js';
 import {currentMember} from './session.js';
 import {RemoteError} from './tus.js';
@@ -243,7 +243,7 @@ const NAMES = {gdrive: 'drive', youtube: 'youtube', gjw: 'gjw'};
 export async function connectCallback(request, env, platform) {
   const url = new URL(request.url), code = url.searchParams.get('code') || '';
   const back = (name, result) => new Response(null, {status: 302, headers: {
-    Location: `${SITE}/settings?${new URLSearchParams({[name]: result})}#platforms`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+    Location: `${url.origin}/settings?${new URLSearchParams({[name]: result})}#platforms`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
   }});
   let name = platform === 'gjw' ? 'gjw' : 'drive';
   try {

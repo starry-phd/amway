@@ -44,6 +44,7 @@ const LANES = 4; // 同時備份幾支
  */
 export const AHEAD = 600;
 export const SAVED = 70;
+const SIDE = 2; // 其他帳號還在存影片時，資料檔一次只寫幾個，連線留給影片
 const RECORDS = 200; // 一次讀幾支的資料來寫資料檔，一支大約 12 KB
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
@@ -175,34 +176,38 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
   const [,, {results}] = await withDb(env, db => db.batch([
     db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
-    // 還在讀清單的帳號先做：它們的下載網址會過期，整理舊檔案可以等。
-    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
+    // 影片都存好、第二階段沒開的帳號只要看一眼，放最前面，資料檔就能在旁邊慢慢寫。其餘的，還在讀清單的先做：它們的下載網址會過期。
+    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '' AND json_extract(s.settings, '$.publish') IS NOT 1 DESC, COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
   if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
   // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
-  let round = results.filter(({id}) => !only || id === only);
+  let round = results.filter(({id}) => !only || id === only), saving = true;
+  const describing = []; // 該存的影片都存完的帳號，馬上在旁邊補資料檔，不必等其他帳號
+  const describe = id => hold(env, id, row => new Run(env, ctx, row, deadline).describe(() => saving ? SIDE : LANES)).catch(error => console.error('data files not written', error.message));
   do {
     const again = [];
     let idle = true;
     for (const [index, {id, changing}] of round.entries()) {
       const now = Date.now(), share = now + (deadline - now) / (round.length - index);
+      let settled = false;
       const mine = await hold(env, id, async row => {
         if (changing) await applyPrivacy(env, ctx, row, share, nextQuotaReset).catch(error => console.error('privacy change failed', error));
         const run = new Run(env, ctx, row, share);
         await run.start(upload);
         // 影音服務剛好重新啟動時只停一分鐘：等一下就回來接著存，不要整輪空著。
         const rest = run.state.stuck?.backup?.until, resting = rest > now && rest < deadline - MINUTE / 2;
-        if (run.late || resting) again.push({id, changing});
+        if (run.late || resting) again.push({id, changing}); else settled = true;
         if (!(resting && rest > Date.now())) idle = false;
       });
       if (!mine && !only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
+      if (settled && upload) describing.push(describe(id));
     }
     round = again;
     if (idle && round.length) await pause(env.POLL_MS || 15000);
   } while (round.length && deadline - Date.now() > MINUTE / 2);
-  // 影片的下載網址會過期，資料檔不會：每個帳號該存的影片都存完，才用剩下的時間補資料檔。
-  if (upload && !round.length) for (const {id} of results) await hold(env, id, row => new Run(env, ctx, row, deadline).describe());
+  saving = false;
+  await Promise.all(describing);
 }
 
 /** 名稱轉成繁體；影音服務暫時連不上時先用原名。一次最多 500 個。 */
@@ -304,8 +309,9 @@ class Run {
     return this.sql('UPDATE downloadstarry_sync_sources SET state = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), this.id).run();
   }
 
-  async describe() {
-    if (this.settings.backup) await this.record().catch(error => console.error('data files not written', error.message));
+  /** 補資料檔。lanes() 是現在可以同時寫幾個。 */
+  async describe(lanes) {
+    if (this.settings.backup) await this.record('', lanes).catch(error => console.error('data files not written', error.message));
     await this.finish();
   }
 
@@ -636,7 +642,7 @@ class Run {
    * 幫存好的影片寫說明與資料檔。以前存的、換了更高畫質的、後來才取得連結或加進合集的，都從這裡補，不必重新下載。
    * 只用資料庫裡的資料，不查微信也不付費。only 是只寫這一支：要傳到平台了，不等前面的寫完。
    */
-  async record(only = '') {
+  async record(only = '', lanes = () => LANES) {
     const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
     const write = async (video, say) => {
       const about = {...aboutOf(video), account: this.row.name, say};
@@ -671,7 +677,7 @@ class Run {
           }
         }
       };
-      await Promise.all(Array.from({length: LANES}, lane));
+      await Promise.all(Array.from({length: lanes()}, lane));
     }
   }
 

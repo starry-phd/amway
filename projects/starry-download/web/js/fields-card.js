@@ -112,7 +112,7 @@ export function fieldDialog(source, settings, onsave) {
 
 /** 卡片上的入口：每個平台現在放幾項。 */
 export function fieldsRow(onclick) {
-  const counts = NAMES.map(() => h('b', {}));
+  const counts = NAMES.map(target => h('b', {title: `${TARGETS[target]} 放幾項`}));
   return {node: h('button', {className: 'fields-row', type: 'button', onclick}, h('strong', {}, '欄位對應'), icon('next'), h('span', {}, NAMES.map((target, index) => h('span', {}, logo(target), counts[index])))),
-    update: fields => NAMES.forEach((target, index) => { counts[index].textContent = `${fields[target].length} 項`; })};
+    update: fields => NAMES.forEach((target, index) => { counts[index].textContent = fields[target].length; })};
 }

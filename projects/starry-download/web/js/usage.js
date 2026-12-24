@@ -1,6 +1,6 @@
 /** 設定頁的「TikHub 花費」：錢花在哪裡，以及同步一個帳號大約要多少錢。 */
 import {api} from './api.js';
-import {h} from './dom.js';
+import {h, say, section} from './dom.js';
 import {firstRead, monthly, money, PRICE, range, twd} from './pay.js';
 
 const KINDS = {
@@ -62,11 +62,13 @@ export function usageSection() {
     try {
       data = await api('/api/sync/usage');
       render(periods.querySelector(':checked').value);
+      say(node, `這個月 ${twd(sum(data.rows.filter(({day}) => day.startsWith(data.today.day.slice(0, 7))), 'usd'))}`);
       const days = grouped(data.rows, 'day').sort((a, b) => b.key.localeCompare(a.key));
       daily.replaceChildren(days.length ? table('日期', days, key => `${Number(key.slice(5, 7))} 月 ${Number(key.slice(8))} 日`) : h('p', {}, '還沒有花費。'));
     } catch (error) { body.replaceChildren(h('p', {className: 'warn'}, error.message)); }
   };
+  const node = section('spend', 'TikHub 花費', ['讀微信的影片清單才需要付費，一次約 US$0.01；下載、存檔和上傳都不花錢。', 'TikHub 用自己的時間換日，大約是台灣的下午。'], false, periods, body,
+    h('details', {}, h('summary', {}, '每天花多少'), daily), calculator());
   void load();
-  return h('section', {className: 'box', id: 'spend'}, h('h2', {}, 'TikHub 花費'), periods, body,
-    h('details', {}, h('summary', {}, '每天花多少（台灣時間下午換日）'), daily), calculator());
+  return node;
 }

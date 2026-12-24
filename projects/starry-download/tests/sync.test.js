@@ -1623,7 +1623,7 @@ test('the fields of a video come from WeChat and from the file that was saved', 
   assert.equal(readRecord(JSON.stringify({format: 'starry-download/video/1', upload: old})).notes, old.notes);
 });
 
-test('data files never take time from saving videos, also not those of another account', async () => {
+test('an account that saved everything gets its data files at once, an account that is still saving waits', async () => {
   w.connected.push('gdrive');
   w.add(1);
   const first = await add({perDay: 0, lists: false});
@@ -1633,12 +1633,16 @@ test('data files never take time from saving videos, also not those of another a
   await w.rows('UPDATE downloadstarry_sync_files SET recordedAt = 0');
   const second = (await w.api('POST', '/api/sync', {channelId: 'https://weixin.qq.com/sph/OTHER1', lists: false, pay: true})).id;
   w.add(2); w.add(3);
-  const written = async () => (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0'))[0].n, early = [];
-  w.onJob = async () => { early.push(await written()); };
+  const written = async id => (await w.rows(`SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE recordedAt > 0 AND sourceId = '${id}'`))[0].n, early = [];
+  w.onJob = async () => {
+    for (let wait = 0; wait < 100 && !await written(first); wait++) await new Promise(resolve => setTimeout(resolve, 10));
+    early.push([await written(first), await written(second)]);
+  };
   await w.tick();
-  assert.ok(first !== second && early.length >= 2 && early.every(count => count === 0), '還在下載影片時一個資料檔都沒有寫');
+  assert.ok(first !== second && early.length >= 2);
+  assert.deepEqual([...new Set(early.map(String))], ['1,0'], '存完的帳號不必等，還在存的帳號一個都沒有先寫');
   const [{n: saved}] = await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_files WHERE fileId != ''");
-  assert.equal(await written(), saved, '影片存完，同一輪就把資料檔補齊');
+  assert.equal(await written(first) + await written(second), saved, '影片存完，同一輪就把資料檔補齊');
 });
 
 test('the download service restarting in the middle of an upload only costs a moment', async () => {
