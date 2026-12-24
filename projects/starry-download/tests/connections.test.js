@@ -37,6 +37,8 @@ function outside(t) {
     if (pathname === '/drive/v3/about') return world.driveOff ? Response.json({error: {errors: [{reason: 'accessNotConfigured'}]}}, {status: 403}) : Response.json({user: {emailAddress: 'me@example.test'}, storageQuota: {limit: '100', usage: '40'}});
     if (pathname === '/youtube/v3/channels') return Response.json({items: world.channel ? [world.channel] : []});
     if (pathname === '/youtube/v3/playlists') return Response.json({items: [{id: 'PL1', snippet: {title: '健康'}, status: {privacyStatus: 'unlisted'}}]});
+    if (pathname === '/youtube/v3/videos') return method === 'GET' ? Response.json({items: world.video ? [world.video] : []}) : world.updateRefused ? Response.json({error: {errors: [{reason: world.updateRefused[1]}]}}, {status: world.updateRefused[0]}) : Response.json({});
+    if (pathname === '/upload/youtube/v3/thumbnails/set') return world.coverRefused ? Response.json({error: {errors: [{reason: world.coverRefused[1]}]}}, {status: world.coverRefused[0]}) : Response.json({});
     if (pathname === '/upload/youtube/v3/videos') return new Response(null, {headers: {Location: 'https://upload.test/1'}});
     if (pathname === '/v1/oauth2/authorize') return new Response(null, {status: world.offline ? 503 : world.approved.has(query.get('redirect_uri')) ? 302 : 400, headers: {Location: '/login'}});
     if (pathname === '/v1/oauth2/token') {
@@ -197,6 +199,44 @@ test('a revoked YouTube authorization shows as disconnected and never throws at 
   assert.equal((await new YouTube(raw).status({channel: 'UCunknown0000'})).connected, false);
 });
 
+test('YouTube: an uploaded video gets a new title, description and cover, and everything else stays', async t => {
+  const {world, raw} = await setup(t), youtube = new YouTube(raw), cover = {image: new Uint8Array([1, 2]).buffer, mimeType: 'image/jpeg'};
+  await save(raw, 'youtube', {access: 'a', expiresIn: 3600, id: 'UCaaaaaaaaaa', name: '杜杜龍'});
+  const wanted = {id: 'v1', title: '新標題', description: '新說明', tags: ['健康', '安利'], recordingDate: '2024-12-10', cover}, puts = () => world.calls.filter(({path}) => path === 'PUT /youtube/v3/videos'), covers = () => world.asked('/thumbnails/set').length;
+  const later = new Date(Date.now() + 86400000).toISOString();
+  world.video = {id: 'v1', snippet: {title: '舊', description: '舊', categoryId: '27', defaultLanguage: 'zh-Hant', defaultAudioLanguage: 'zh'},
+    status: {privacyStatus: 'private', publishAt: later, uploadStatus: 'processed', embeddable: false, license: 'youtube', publicStatsViewable: false, selfDeclaredMadeForKids: false, containsSyntheticMedia: true}};
+  assert.deepEqual(await youtube.rewrite(wanted), {ok: true, note: ''});
+  const [{body, query}] = puts();
+  assert.equal(query.get('part'), 'snippet,status,recordingDetails');
+  assert.deepEqual(body, {id: 'v1', snippet: {title: '新標題', description: '新說明', tags: ['健康', '安利'], categoryId: '27', defaultLanguage: 'zh-Hant', defaultAudioLanguage: 'zh'},
+    // 誰看得到、預約時間、自己勾的「變造或合成內容」都要留著。
+    status: {privacyStatus: 'private', publishAt: later, embeddable: false, license: 'youtube', publicStatsViewable: false, selfDeclaredMadeForKids: false, containsSyntheticMedia: true}, recordingDetails: {recordingDate: '2024-12-10T00:00:00Z'}});
+  assert.equal(covers(), 1);
+
+  // 內容已經一樣就不重送，只補封面：上次換到一半額度用完時，不會再花一次。
+  world.video = {...world.video, snippet: {...body.snippet, tags: ['安利', '健康']}, recordingDetails: body.recordingDetails};
+  assert.equal((await youtube.rewrite(wanted)).ok, true);
+  assert.deepEqual([puts().length, covers()], [1, 2]);
+  await youtube.rewrite({...wanted, cover: null});
+  assert.deepEqual([puts().length, covers()], [1, 2]);
+
+  world.coverRefused = [403, 'forbidden'];
+  assert.match((await youtube.rewrite(wanted)).note, /電話驗證/);
+  world.coverRefused = [429, 'uploadRateLimitExceeded'];
+  assert.equal((await youtube.rewrite(wanted)).busy, true);
+  world.coverRefused = [403, 'quotaExceeded'];
+  assert.deepEqual([(await youtube.rewrite(wanted)).ok, (await youtube.rewrite(wanted)).status], [false, 403]);
+  world.updateRefused = [403, 'forbidden'];
+  assert.match((await youtube.rewrite({...wanted, title: 'x'})).refused, /不屬於/);
+  world.updateRefused = [403, 'quotaExceeded'];
+  assert.deepEqual([(await youtube.rewrite({...wanted, title: 'x'})).refused, (await youtube.rewrite({...wanted, title: 'x'})).status], [undefined, 403]);
+  world.video = null;
+  assert.match((await youtube.rewrite(wanted)).refused, /找不到/);
+  await save(raw, 'youtube', {access: '', id: 'UCaaaaaaaaaa'});
+  assert.equal((await youtube.rewrite(wanted)).status, 401);
+});
+
 test('Gan Jing World: login uses PKCE and whichever address the approved app has', async t => {
   const {world, call, login, post, env} = await setup(t), app = {appId: '191376012120988145', appSecret: 's'.repeat(20)};
   assert.deepEqual(await (await call('/api/platforms/gjw')).json(), {appId: '', approved: false});
@@ -249,12 +289,25 @@ test('Gan Jing World: a video is created with its cover, and its privacy can be 
   const {comment_disabled: closed, ...before} = made.record;
   await platforms.setGjwPrivacy({id: 'v1', record: before, privacy: 'unlisted'});
   assert.deepEqual([closed, world.calls.at(-1).body.comment_disabled], [true, true]);
+  // 換標題與說明：整份送回，只有要改的不同；沒有換封面時用原本的。
+  const next = await platforms.rewriteGjw({id: 'v1', record: made.record, privacy: 'private', title: '新標題', description: '新說明', cover: null}), sent = world.calls.at(-1).body;
+  assert.deepEqual([next.ok, next.record], [true, {...made.record, title: '新標題', description: '新說明'}]);
+  assert.deepEqual(sent, {...made.record, id: 'v1', title: '新標題', description: '新說明', visibility: 'private', comment_disabled: true});
+  // 以前沒有保存完整資料的，有封面就能重新組一份；沒有封面不可以送，原本的會被清掉。
+  const rebuilt = await platforms.rewriteGjw({id: 'v1', record: null, privacy: 'unlisted', title: 'a', description: 'b', cover});
+  assert.deepEqual(rebuilt.record, {...made.record, title: 'a', description: 'b'});
+  const count = world.calls.length;
+  assert.match((await platforms.rewriteGjw({id: 'v1', record: null, privacy: 'unlisted', title: 'a', cover: null})).refused, /封面/);
+  assert.equal(world.calls.length, count);
+
   world.update = 205005; // 錯誤藏在 HTTP 200 裡
   assert.equal((await platforms.setGjwPrivacy({id: 'v1', record: made.record, privacy: 'private'})).ok, false);
+  assert.equal((await platforms.rewriteGjw({id: 'v1', record: made.record, privacy: 'private', title: 'a', cover: null})).ok, false);
   world.inactive = true;
   assert.match((await platforms.createGjw({title: 'a', privacy: 'private', cover})).error, /還沒通過審核/);
   await save(raw, 'gjw', {access: '', id: 'p1'});
   assert.match((await platforms.createGjw({title: 'a', privacy: 'private', cover})).error, /授權已過期/);
+  assert.equal((await platforms.rewriteGjw({id: 'v1', record: made.record, privacy: 'private', title: 'a', cover: null})).status, 401);
 });
 
 test('Gan Jing World: playlists are found by name on any page, or made once', async t => {

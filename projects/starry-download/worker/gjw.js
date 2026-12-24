@@ -120,14 +120,18 @@ async function uploadPoster(env, {image, mimeType}) {
   return {poster_url: poster, poster_hd_url: large};
 }
 
-/** 建立影片資料。留言一律關閉（擁有者 2026-12-24 指定），官方 API 沒有按讚的開關。不帶 mode 時，轉檔後依 visibility 發布；私人的存成草稿。record 是送出的完整資料，之後改瀏覽權限要用。 */
-export async function createVideo(env, {title, description = '', privacy, cover}) {
-  const poster = cover ? await uploadPoster(env, cover) : {};
-  const access = await gjwAccess(env), visibility = ['public', 'unlisted'].includes(privacy) ? privacy : 'private';
-  const record = {
+const recordFor = ({title, description, privacy, poster}) => {
+  const visibility = ['public', 'unlisted'].includes(privacy) ? privacy : 'private';
+  return {
     type: 'Video', title, description, category_id: GENERAL, lang: 'zh-TW', visibility, ...poster,
     made_for_kids: false, user_made_for_kids: false, auto_caption_flag: true, comment_disabled: true, ...(visibility === 'private' && {mode: 'draft'}),
   };
+};
+
+/** 建立影片資料。留言一律關閉（擁有者 2026-12-24 指定），官方 API 沒有按讚的開關。不帶 mode 時，轉檔後依 visibility 發布；私人的存成草稿。record 是送出的完整資料，之後改瀏覽權限要用。 */
+export async function createVideo(env, {title, description = '', privacy, cover}) {
+  const poster = cover ? await uploadPoster(env, cover) : {};
+  const access = await gjwAccess(env), record = recordFor({title, description, privacy, poster});
   const made = await call(access, 'content/create', record);
   if (!made.response.ok) return refused(made.response.status, made.data.message || '乾淨世界建立影片資料失敗');
   const contentId = String(made.data.data?.content_id || made.data.data?.id || made.data.content_id || '');
@@ -144,6 +148,14 @@ export async function updatePrivacy(env, id, {mode, ...rest}, privacy) {
   const {response, data} = await call(await gjwAccess(env), 'content/update', {...rest, id, visibility: privacy, comment_disabled: true, ...(mode === 'draft' && {mode: privacy === 'private' ? 'draft' : 'ready'})});
   // 錯誤可能放在 HTTP 200 裡。
   return response.ok && [0, 200, LIST_OK].includes(Number(data.result?.result_code ?? 0)) ? {ok: true} : refused(response.status, String(data.message || data.result?.message || '乾淨世界更新失敗'));
+}
+
+/** 換掉標題、說明與封面，誰看得到不變。以前沒有保存完整資料的，用一樣的格式重新組一份，但一定要有封面，否則原本的會被清掉。 */
+export async function rewriteVideo(env, id, record, {title, description = '', privacy, cover}) {
+  if (!record && !cover) return {ok: false, refused: '乾淨世界規定一定要有封面，雲端硬碟裡沒有這支的封面'};
+  const poster = cover ? await uploadPoster(env, cover) : {}, next = {...record || recordFor({privacy}), title, description, ...poster};
+  const result = await updatePrivacy(env, id, next, privacy);
+  return result.ok ? {ok: true, record: next} : result;
 }
 
 /** 檔案傳完後，確認乾淨世界收到了。 */

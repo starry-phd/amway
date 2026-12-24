@@ -77,7 +77,7 @@ function library(sources, wanted) {
   const sort = h('select', {'aria-label': '排序', onchange: () => load()}, options(SORTS));
   if (Object.hasOwn(SORTS, wanted.get('sort') || '')) sort.value = wanted.get('sort');
   const list = h('select', {'aria-label': '播放清單', onchange: () => load()});
-  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); fillLists(); remind(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
+  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); renew.href = `/rewrite?source=${source.id}`; fillLists(); remind(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source.id;
   const fillLists = () => list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source.lists.map(({id, title}) => h('option', {value: id}, title)));
   fillLists();
@@ -96,6 +96,8 @@ function library(sources, wanted) {
     retry.disabled = false;
   }}, '全部重試');
 
+  const renew = h('a', {className: 'btn small', href: `/rewrite?source=${source.id}`}, '更新影片資訊');
+
   const showTabs = counts => tabs.replaceChildren(...[['', '全部', counts.all], ...Object.entries(STATES).map(([name, label]) => [name, label, counts[name]])]
     .filter(([name, , total]) => total || !name || name === state || ['synced', 'waiting', 'failed'].includes(name)) // 最重要的三種一定看得到，沒有也顯示 0
     .map(([name, label, total]) => h('button', {type: 'button', dataset: {state: name}, 'aria-pressed': String(state === name), onclick: () => { state = name; void load(); }}, h('strong', {}, total.toLocaleString()), label)));
@@ -107,6 +109,7 @@ function library(sources, wanted) {
       if (turn !== asked) return; // 已經改問別的了
       page = next;
       showTabs(data.counts);
+      renew.hidden = !(data.counts.synced || data.counts.partial);
       const rows = data.videos.map(video => row(video, source.id));
       if (next === 1) videos.replaceChildren(...rows); else videos.append(...rows);
       more.hidden = !data.more;
@@ -123,7 +126,7 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry, renew), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));

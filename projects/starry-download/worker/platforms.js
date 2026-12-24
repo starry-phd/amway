@@ -52,7 +52,7 @@ async function addToGjwPlaylist(env, contentId, playlist) {
   if (!result.ok) throw new Error('playlist rejected');
 }
 
-const saveRecord = (env, id, record) => withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_gjw_records (contentId, data, savedAt) VALUES (?, ?, ?)').bind(id, JSON.stringify(record), Date.now()).run());
+export const saveRecord = (env, id, record) => withDb(env, db => db.prepare('INSERT OR REPLACE INTO downloadstarry_gjw_records (contentId, data, savedAt) VALUES (?, ?, ?)').bind(id, JSON.stringify(record), Date.now()).run());
 
 /** 建立這支影片時送出的完整資料，改瀏覽權限時要用；以前上傳的沒有保存。 */
 export async function savedRecord(env, id) {
@@ -206,6 +206,10 @@ async function odyseeLink(account, claim, privacy) {
   }
 }
 
+/** 這個帳號的一支影片，找不到就是 undefined。 */
+const odyseeClaim = async (token, claimId) => ((await odyseeCall(token, 'stream_list', {claim_id: [claimId]})).items || []).find(item => item.claim_id === claimId);
+const ODYSEE_GONE = '在這個 Odysee 帳號找不到這支影片';
+
 const HIDDEN = {unlisted: 'c:unlisted', private: 'c:private'};
 /** 一律關閉留言與按讚（擁有者 2026-12-24 指定）。Odysee 用標籤控制，見 odysee-frontend 的 ui/constants/tags.ts。 */
 const CLOSED = ['c:disable-comments', 'c:disable-reactions-video'];
@@ -214,9 +218,8 @@ const CLOSED = ['c:disable-comments', 'c:disable-reactions-video'];
 export async function odyseePrivacy(env, {claimId, privacy}) {
   const account = await env.PLATFORMS.odyseeTarget();
   if (!account) throw new RemoteError(401, 'not connected');
-  const {items = []} = await odyseeCall(account.token, 'stream_list', {claim_id: [claimId]});
-  const claim = items.find(item => item.claim_id === claimId);
-  if (!claim) return {refused: '在這個 Odysee 帳號找不到這支影片'};
+  const claim = await odyseeClaim(account.token, claimId);
+  if (!claim) return {refused: ODYSEE_GONE};
   const tags = claim.value?.tags || [], old = Object.keys(HIDDEN).find(name => tags.includes(HIDDEN[name])) || 'public';
   if (old !== privacy) {
     await odyseeCall(account.token, 'stream_update', {
@@ -224,6 +227,21 @@ export async function odyseePrivacy(env, {claimId, privacy}) {
     });
   }
   return {old};
+}
+
+/** 換掉 Odysee 影片的標題、說明、標籤、發布日期與封面。網址與誰看得到不變：Odysee 自己的標籤（c: 開頭）原樣留著。 */
+export async function odyseeRewrite(env, {claimId, title, description, tags = [], publishedAt, cover}) {
+  const account = await env.PLATFORMS.odyseeTarget();
+  if (!account) throw new RemoteError(401, 'not connected');
+  const claim = await odyseeClaim(account.token, claimId);
+  if (!claim) return {refused: ODYSEE_GONE};
+  const own = (claim.value?.tags || []).filter(tag => tag.startsWith('c:')), thumbnail = await odyseeThumbnail(cover);
+  if (cover && !thumbnail) throw new RemoteError(502, 'thumbnail not uploaded');
+  await odyseeCall(account.token, 'stream_update', {
+    claim_id: claimId, title, description, clear_tags: true, tags: [...new Set([...tags.map(tag => tag.toLowerCase()), ...CLOSED, ...own])],
+    ...(publishedAt && {release_time: publishedAt}), ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true,
+  });
+  return {};
 }
 
 // ---------- Google 雲端硬碟 ----------

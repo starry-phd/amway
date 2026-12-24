@@ -86,6 +86,13 @@ export async function listUploads(access, channelId, pageToken = '') {
   };
 }
 
+const GONE = '在 YouTube 找不到這支影片，可能已經刪除';
+/** 額度、授權或 YouTube 本身的問題，換一支也一樣；其他的拒絕只影響那一支。 */
+const wide = ({status, error}) => [401, 429].includes(status) || status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(error);
+const whyNot = ({status}) => status === 403 ? '這支影片不屬於這個 YouTube 頻道' : `YouTube 不接受（${status}）`;
+/** 更新時會把沒送的欄位恢復成預設值，所以其他設定要原樣送回。 */
+const keptStatus = ({embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia}) => ({embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia});
+
 /**
  * 改影片的瀏覽權限，一次最多 50 支，每支約 50 點額度。changed 是每支影片原本的狀態，之後才能恢復。
  * 額度用完或授權有問題時停在那一支（stopped），已經改好的照樣回報；其餘的拒絕只影響那一支（refused）。
@@ -98,21 +105,19 @@ export async function changePrivacy(access, videos) {
   for (const {id, privacy} of videos) {
     const status = found.get(id);
     if (!status) {
-      result.refused[id] = '在 YouTube 找不到這支影片，可能已經刪除';
+      result.refused[id] = GONE;
       continue;
     }
     // 還有預約公開時間的影片也要改：時間一到它就會自己公開。
     if (status.privacyStatus !== privacy || status.publishAt) {
-      // 這個 API 會把沒送的欄位恢復成預設值，所以其他設定要原樣送回。
-      const {embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia} = status;
       const update = await fetch(`${API}/videos?part=status`, {
         method: 'PUT', headers: bearer(access, true),
-        body: JSON.stringify({id, status: {privacyStatus: privacy, embeddable, license, publicStatsViewable, selfDeclaredMadeForKids, containsSyntheticMedia}}),
+        body: JSON.stringify({id, status: {privacyStatus: privacy, ...keptStatus(status)}}),
       });
       if (!update.ok) {
         const stopped = await refusal(update);
-        if ([401, 429].includes(stopped.status) || stopped.status >= 500 || /quota|rateLimit|insufficientPermissions|SCOPE_INSUFFICIENT/i.test(stopped.error)) return {...result, stopped};
-        result.refused[id] = stopped.status === 403 ? '這支影片不屬於這個 YouTube 頻道' : `YouTube 不接受（${stopped.status}）`;
+        if (wide(stopped)) return {...result, stopped};
+        result.refused[id] = whyNot(stopped);
         continue;
       }
       await update.body?.cancel();
@@ -120,4 +125,41 @@ export async function changePrivacy(access, videos) {
     result.changed[id] = String(status.privacyStatus || privacy);
   }
   return result;
+}
+
+const sameTags = (one, other) => [...one].sort().join('\n') === [...other].sort().join('\n');
+/**
+ * 把已經上傳的影片換成新的標題、說明、標籤、拍攝日期與封面。瀏覽權限、預約時間、分類等其他設定都不變。
+ * 改文字 50 點額度、換封面 50 點；內容已經相同的不重送，所以做到一半停下來，再做一次也不會多花。
+ * 回傳 {ok: true, note}；refused 是這支影片不能改的原因；其他的拒絕（status, error）換一支也一樣，要等一下再試。
+ */
+export async function rewriteVideo(access, id, {title, description, tags = [], recordingDate = '', containsSyntheticMedia = false, cover = null}) {
+  const response = await get(access, 'videos', {part: 'snippet,status,recordingDetails', id});
+  if (!response.ok) return refusal(response);
+  const [video] = (await response.json()).items || [];
+  if (!video) return {ok: false, refused: GONE};
+  const {snippet = {}, status = {}, recordingDetails = {}} = video;
+  // 擁有者可能在 YouTube Studio 自己勾了「變造或合成內容」，不可以幫他拿掉。
+  const synthetic = Boolean(containsSyntheticMedia || status.containsSyntheticMedia);
+  if (snippet.title !== title || (snippet.description || '') !== description || !sameTags(snippet.tags || [], tags) || synthetic !== Boolean(status.containsSyntheticMedia)
+    || (recordingDate && String(recordingDetails.recordingDate || '').slice(0, 10) !== recordingDate)) {
+    const {privacyStatus, publishAt} = status, {categoryId = '22', defaultLanguage = 'zh-TW', defaultAudioLanguage} = snippet;
+    const body = {
+      id, snippet: {title, description, tags, categoryId, defaultLanguage, ...(defaultAudioLanguage && {defaultAudioLanguage})},
+      status: {privacyStatus, ...(Date.parse(publishAt) > Date.now() && {publishAt}), ...keptStatus(status), containsSyntheticMedia: synthetic},
+      ...(recordingDate && {recordingDetails: {recordingDate: `${recordingDate}T00:00:00Z`}}),
+    };
+    const update = await fetch(`${API}/videos?${new URLSearchParams({part: Object.keys(body).slice(1).join()})}`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify(body)});
+    if (!update.ok) {
+      const refused = await refusal(update);
+      return wide(refused) ? refused : {ok: false, refused: whyNot(refused)};
+    }
+    await update.body?.cancel();
+  }
+  const changed = cover ? await setThumbnail(access, id, cover.image, cover.mimeType) : {ok: true};
+  if (changed.ok) return {ok: true, note: ''};
+  // 短時間換太多封面時 YouTube 會要求等一下，不是額度用完。
+  if (/uploadRateLimitExceeded/.test(changed.error)) return {...changed, busy: true};
+  if (wide(changed)) return changed;
+  return {ok: true, note: changed.status === 403 ? '封面沒有換：YouTube 頻道要先完成電話驗證' : '封面沒有換：YouTube 不接受這張圖'};
 }

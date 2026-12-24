@@ -64,6 +64,10 @@ const TABLES = [
   // 把帳號的影片全部改成私人（hide）或恢復（restore）的進度，見 worker/privacy.js；doneAt 是 0 表示還在進行。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_changes (
     sourceId TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, doneAt INTEGER NOT NULL DEFAULT 0)`,
+  // 要換成最新欄位對應的影片，一支影片在一個平台是一列，見 worker/rewrite.js；doneAt 是 0 表示還沒改，error 是改不了的原因。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_rewrites (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, platform TEXT NOT NULL, cover INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
+    doneAt INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY (sourceId, videoId, platform)) WITHOUT ROWID`,
   // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
   `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
   // 各平台的帳號連線（worker/vault.js），access 與 refresh 是加密後的權杖；logins 是登入到一半的狀態，10 分鐘後失效。
