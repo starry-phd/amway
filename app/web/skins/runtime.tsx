@@ -4,11 +4,20 @@ import { followSkin } from '../core/theme';
 import { BASE_SKIN, DEFAULT_SKIN, SKINS } from './registry';
 import type { SkinModule, SkinParts } from './types';
 
-const CHOICE = 'echo_skin';
+const CHOICE = 'echo_skin', SEEN = 'echo_skin_seen';
 const known = (id: string | null) => SKINS.find(item => item.id === id)?.id;
 
-/** 目前這款介面。chosen：使用者自己選過了，不用再問。 */
-export const skin = createStore<{ id: string; module: SkinModule; chosen: boolean }>({ id: BASE_SKIN, module: {}, chosen: Boolean(known(saved.get<string | null>(CHOICE, null))) });
+/** 上次選介面之後才出現的新款。沒選過的人是空的，因為他本來就要選。 */
+export function freshSkins(): string[] {
+  const mine = known(saved.get<string | null>(CHOICE, null)), seen = saved.get<unknown>(SEEN, null);
+  if (!mine) return [];
+  // 還沒開始記錄以前就選過的人，那時候只有這兩款
+  const before = Array.isArray(seen) ? seen : ['cosmos', 'flat', mine];
+  return SKINS.filter(({ id }) => !before.includes(id)).map(({ id }) => id);
+}
+
+/** 目前這款介面。chosen：使用者自己選過了；fresh：選過之後又多了哪幾款，登入的會員要重新選一次。 */
+export const skin = createStore<{ id: string; module: SkinModule; chosen: boolean; fresh: string[] }>({ id: BASE_SKIN, module: {}, chosen: Boolean(known(saved.get<string | null>(CHOICE, null))), fresh: freshSkins() });
 
 let unmount = () => {};
 let turn = 0;
@@ -32,7 +41,8 @@ export const startSkin = () => apply(known(saved.get<string | null>(CHOICE, null
 export async function chooseSkin(id: string): Promise<void> {
   if (id !== skin.get().id) await apply(id);
   saved.set(CHOICE, id);
-  skin.set({ chosen: true });
+  saved.set(SEEN, SKINS.map(item => item.id));
+  skin.set({ chosen: true, fresh: [] });
   skin.get().module.welcome?.();
 }
 

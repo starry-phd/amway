@@ -1,6 +1,8 @@
 # 介面模組
 
-整個網站的樣子可以一款一款換。每一款是 `app/web/skins/` 裡的一個資料夾，在 `registry.ts` 登記後，第一次進首頁的選擇畫面和「介面設定」頁會自動列出來。使用者選的那款存在他的裝置（`echo_skin`），下次打開直接用。
+整個網站的樣子可以一款一款換。每一款是 `app/web/skins/` 裡的一個資料夾，在 `registry.ts` 登記後，選擇畫面和「介面設定」頁會自動列出來。使用者選的那款存在他的裝置（`echo_skin`），下次打開直接用。
+
+選擇畫面什麼時候出現（`FirstChoice.tsx`）：第一次進首頁；或是**登記了新的一款之後，登入的會員下次打開網站，不管哪一頁都要重新選一次，不能跳過**。靠 `echo_skin_seen`（上次選的時候有哪幾款）判斷，加一款就會自動發生，不用另外設定。每台裝置各問一次；訪客不會被重問。
 
 ```
 types.ts        約定：一款介面可以提供什麼（SkinParts、SkinModule、SkinInfo）
@@ -12,7 +14,7 @@ kit/            每一款都能用的工具，新的一款先看這裡有什麼
   feel            手感：按下、滑動、播放中的共用接線，later() 等閒下來才做事
   gl areas        寫 WebGL 背景的小工具；目前在哪一區（首頁、排行榜…）
   dock featured gems   底部選單的項目、首頁精選清單、獎銜的寶石色
-FirstChoice、Chooser、SkinPreview   第一次選擇的畫面
+FirstChoice、Chooser、SkinPreview   選擇介面的畫面（左右滑，整頁不上下捲）
 flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
 ink/            水墨丹青
@@ -20,7 +22,7 @@ ink/            水墨丹青
 
 ## 新增一款
 
-1. 建 `skins/<代碼>/Preview.tsx`：選擇畫面上的小預覽，放在 4:5 的框裡，用 `cqw`、`cqh` 當單位。
+1. 建 `skins/<代碼>/Preview.tsx`：選擇畫面上的小預覽，放在 5:7 的框裡（矮的手機會再扁一點，上下會被裁掉一些），用 `cqw`、`cqh` 當單位。
 2. 建 `skins/<代碼>/index.ts`，把這款的樣式檔 import 進來，然後：
 
    ```ts
