@@ -22,6 +22,11 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./theatre/Preview')), load: () => import('./theatre/index')
   },
   {
+    id: 'neon', name: '霓虹夜市', tag: '全新', slogan: '晚上去逛夜市。燈籠、攤車、霓虹招牌，還有一台真的能玩的夾娃娃機。',
+    options: { sound: true, haptics: true, motion: true },
+    Preview: lazy(() => import('./neon/Preview')), load: () => import('./neon/index')
+  },
+  {
     id: 'flat', name: '平面經典', slogan: '原本的樣子。乾淨、安靜，舊手機也很順。',
     Preview: lazy(() => import('./flat/Preview')), load: () => import('./flat/index')
   }

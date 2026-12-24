@@ -1,0 +1,6 @@
+.nep { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#08041c, #3a1160 58%, #6b1a78); }
+.nep > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.nep-swing { animation: nep-swing 2.6s ease-in-out infinite alternate; }
+.nep-sign { animation: nep-blink 4s steps(1) infinite; }
+@keyframes nep-swing { from { transform: rotate(-7deg) } to { transform: rotate(7deg) } }
+@keyframes nep-blink { 0%, 100% { opacity: 1 } 60% { opacity: .35 } 63% { opacity: 1 } 67% { opacity: .35 } 70% { opacity: 1 } }

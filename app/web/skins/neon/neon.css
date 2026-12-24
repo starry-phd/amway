@@ -1,0 +1,211 @@
+/*
+ * 霓虹夜市。只有選了這一款才會下載，全部寫在 [data-skin=neon] 底下或用 ne- 開頭的名稱。
+ * 晚上是下過雨、燈全亮的夜市；白天是還沒開燈、粉粉的市場街。粉紅色的燈管跟著主題色，其他幾支固定。
+ */
+html[data-skin=neon] {
+  --page: #fdeee6; --surface: #fffcfd; --sunken: rgb(120 50 130 / .08); --tint: color-mix(in oklab, var(--brand) 13%, #fff3f8); --line: #dcbbe0;
+  --ink: #2a1038; --muted: #664877; --brand-strong: color-mix(in oklab, var(--brand) 88%, #2a1038); --brand-ink: color-mix(in oklab, var(--brand) 76%, #2a1038); --star: #a86a00; --good: #0c6e48; --bad: #b01f3c;
+  --tube: color-mix(in oklab, var(--brand) 80%, #ff3fa4); --cyan: #0fa7cf; --rim: #7b4b9c; --halo: 0 0 transparent; color-scheme: light;
+  --lit: linear-gradient(#fffbe0, #ffe680 55%, #ffd23f); --round: "Echo Round", "jf-openhuninn-2.0", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --bar: calc(env(safe-area-inset-bottom) + 72px); --radius-card: 1rem;
+}
+html[data-skin=neon].dark, html[data-skin=neon] .dark {
+  --page: #0d0624; --surface: #1d1040; --sunken: rgb(0 0 0 / .34); --tint: color-mix(in oklab, var(--brand) 30%, #221148); --line: rgb(158 116 255 / .36);
+  --ink: #fff4fb; --muted: #cbbbec; --brand-strong: color-mix(in oklab, var(--brand) 62%, #fff); --brand-ink: color-mix(in oklab, var(--brand) 34%, #ffe1f2); --star: #ffd23f; --good: #6dffb8; --bad: #ff9aa8;
+  --tube: color-mix(in oklab, var(--brand) 62%, #ff5ab6); --cyan: #29d9ff; --rim: #3b2269; --halo: 0 0 14px color-mix(in oklab, var(--tube) 60%, transparent); color-scheme: dark;
+}
+html[data-skin=neon][data-palette=rose] { --brand: #d81b7f !important; } /* 預設色在這一款是霓虹粉紅 */
+html[data-skin=neon] body { background: none; }
+html[data-skin=neon] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--round); font-weight: 400; letter-spacing: .03em; }
+html[data-skin=neon] #main { padding-top: 3.6rem; }
+
+/* ── 街景：天空用樣式畫，其他在 scene.ts ── */
+.ne-street { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(#c9e8ff, #ffe9dc 48%, #ffdcea 74%, #fdeee6 74%); }
+html[data-skin=neon].dark .ne-street { background: linear-gradient(#08041c, #331058 52%, #5a1670 74%, #0d0624 74%); }
+
+/* ── 上方與底部：一條亮著的燈管 ── */
+html[data-skin=neon] .shell-top { color: #fff4fb; background: linear-gradient(#0d0528, #1a0b3c); box-shadow: 0 0 22px color-mix(in oklab, var(--tube) 55%, transparent); }
+html[data-skin=neon] .shell-top::after, html[data-skin=neon] .shell-dock::before { content: ""; position: absolute; inset: auto 0 -2px; height: 4px; border-radius: 4px; background: linear-gradient(var(--tube), #fff 50%, var(--tube)); box-shadow: 0 0 8px var(--tube), 0 0 20px var(--tube); pointer-events: none; }
+html[data-skin=neon] .shell-name { letter-spacing: .1em; color: #fff; text-shadow: 0 0 3px #fff, 0 0 9px #ff4fae, 0 0 22px #ff4fae; }
+html[data-skin=neon] .shell-top :is(.ui-icon-btn, .shell-battery) { color: #fff0c9; }
+html[data-skin=neon] .shell-link { color: #cbbbec; transition: color .2s, text-shadow .2s; }
+html[data-skin=neon] .shell-link:is(:hover, [aria-current]) { color: #fff; text-shadow: 0 0 8px #29d9ff, 0 0 18px #29d9ff; }
+html[data-skin=neon] .shell-dock { padding-top: 6px; color: #c3b0ea; background: linear-gradient(rgb(20 9 50 / .94), #0a0420 50%); box-shadow: 0 -4px 26px rgb(41 217 255 / .36); }
+html[data-skin=neon] .shell-dock::before { inset: -2px 0 auto; --tube: #29d9ff; }
+.ne-glyph { width: 1.75rem; height: 1.75rem; }
+html[data-skin=neon] .shell-tab[aria-current] { color: #fff; text-shadow: 0 0 10px #ff4fae; }
+html[data-skin=neon] .shell-tab[aria-current] .ne-glyph { filter: drop-shadow(0 0 2px #ff4fae) drop-shadow(0 0 8px #ff4fae); animation: ne-start .5s steps(1) both; }
+html[data-skin=neon] .shell-tab-mid { color: #ffe9a8; }
+.ne-star-sign { width: 100%; height: 100%; filter: drop-shadow(0 0 9px rgb(255 190 50 / .65)); }
+.ne-dot { fill: #fff3c4; animation: ne-chase 1s steps(1) infinite; }
+.ne-dot-2 { animation-delay: -.5s; }
+@keyframes ne-chase { 0% { fill: #fff3c4 } 50% { fill: #b9730c } }
+@keyframes ne-start { 0% { opacity: .2 } 18% { opacity: 1 } 26% { opacity: .3 } 48% { opacity: 1 } 56% { opacity: .5 } 66% { opacity: 1 } }
+.ne-buzz { animation: ne-flicker 7s steps(1) infinite; }
+@keyframes ne-flicker { 0%, 100% { opacity: 1 } 91% { opacity: .45 } 92.5% { opacity: 1 } 94% { opacity: .3 } 95% { opacity: 1 } }
+
+/* ── 共用元件 ── */
+html[data-skin=neon] {
+  & .card { border: 0; background: linear-gradient(color-mix(in oklab, var(--tube) 9%, transparent), transparent 6rem), var(--surface); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--cyan) 62%, transparent), inset 0 0 14px color-mix(in oklab, var(--cyan) 20%, transparent), 0 0 0 4px var(--rim), 0 12px 24px -12px rgb(30 0 60 / .6); }
+  & .ui-btn { font-weight: 700; }
+  & .ui-btn-primary { color: #fff; background: var(--brand); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .7), inset 0 10px 14px -8px rgb(255 255 255 / .55), 0 0 0 3px var(--rim), 0 0 18px color-mix(in oklab, var(--tube) 75%, transparent); transition: transform .12s, box-shadow .2s, filter .2s; }
+  & .ui-btn-primary:hover { background: var(--brand); filter: brightness(1.08); }
+  & .ui-btn-primary:active { transform: scale(.96); box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px var(--rim), 0 0 30px var(--tube); }
+  & .ui-btn-outline { border: 2px solid var(--cyan); color: var(--ink); background: color-mix(in oklab, var(--surface) 88%, transparent); box-shadow: inset 0 0 10px color-mix(in oklab, var(--cyan) 30%, transparent), 0 0 10px color-mix(in oklab, var(--cyan) 36%, transparent); }
+  & .ui-btn-soft { color: var(--brand-ink); border: 2px solid var(--tube); background: color-mix(in oklab, var(--tint) 92%, transparent); box-shadow: inset 0 0 12px color-mix(in oklab, var(--tube) 30%, transparent), 0 0 12px color-mix(in oklab, var(--tube) 34%, transparent); }
+  & .ui-btn-danger { color: #fff; background: #b81b3f; }
+  & .ui-chip { border: 1.5px solid var(--line); }
+  & .ui-chip:not(.ui-label):not([aria-pressed=true]) { background: color-mix(in oklab, var(--surface) 92%, transparent); }
+  & .ui-chip[aria-pressed=true] { color: #7a0d1a; font-weight: 700; background: var(--lit); border-color: #d99a12; box-shadow: inset 0 0 0 2px #fffbe6, inset 0 0 12px rgb(255 150 20 / .55); animation: ne-start .45s steps(1) both; }
+  & .ui-tabs { border-color: var(--line); background: color-mix(in oklab, var(--surface) 92%, transparent); }
+  & .ui-tabs [role=tab][aria-selected=true] { color: #7a0d1a; background: var(--lit); box-shadow: 0 0 14px rgb(255 205 70 / .6); }
+  & .ui-input { border-color: var(--line); background: color-mix(in oklab, var(--surface) 94%, transparent); }
+  & .ui-input:is(:focus, :focus-within) { border-color: var(--cyan); box-shadow: 0 0 14px color-mix(in oklab, var(--cyan) 50%, transparent); }
+  & .ui-input option { background: var(--surface); color: var(--ink); }
+  & .ui-switch { background: color-mix(in oklab, var(--ink) 26%, var(--surface)); box-shadow: inset 0 0 0 2px var(--line); }
+  & :checked + .ui-switch { background: var(--brand); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .6), 0 0 14px var(--tube); }
+  & .ui-switch::after { background: #fff; }
+  & [role=slider] > span:first-child { height: .55rem; background: color-mix(in oklab, var(--ink) 22%, transparent); }
+  & [role=slider] > span:first-child > span { background: linear-gradient(var(--tube), #fff 50%, var(--tube)); box-shadow: 0 0 8px var(--tube), 0 0 16px var(--tube); }
+  & [role=slider] > span:nth-child(2) { width: 1.7rem; height: 1.7rem; border: 0; background: radial-gradient(circle at 40% 32%, #fff, #fff2bf 40%, #ffd23f); box-shadow: 0 0 0 3px var(--rim), 0 0 16px 2px rgb(255 210 63 / .8); }
+  & .ui-sheet { background: linear-gradient(color-mix(in oklab, var(--tube) 9%, transparent), transparent 14rem), var(--surface); box-shadow: 0 -3px 0 var(--tube), 0 -3px 26px var(--tube), 0 24px 70px -14px rgb(0 0 0 / .8); }
+  & dialog::backdrop { background: rgb(8 2 24 / .7); }
+  & .ui-toast { color: #7a0d1a; background: var(--lit); box-shadow: 0 0 0 4px #2a1a4c, 0 0 30px rgb(255 205 70 / .7); }
+  & .ui-toast > svg { color: #b3121d; }
+  & .ui-toast > span:last-child { background: #b3121d; }
+  & .mini-player { border: 2px solid var(--tube); background: linear-gradient(color-mix(in oklab, var(--tube) 14%, transparent), transparent), var(--surface); box-shadow: 0 0 20px color-mix(in oklab, var(--tube) 55%, transparent), inset 0 0 14px color-mix(in oklab, var(--tube) 22%, transparent); }
+  & .mini-player > span:first-child { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  & .play-orb { color: #fff; background: radial-gradient(circle at 36% 20%, rgb(255 255 255 / .5), transparent 40%), var(--brand); box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 0 7px var(--rim), 0 0 26px var(--tube); }
+  & #main > :first-child:not(.sr-only) h1 { font-size: 2.1rem; text-shadow: var(--halo), 0 0 34px color-mix(in oklab, var(--tube) 50%, transparent); animation: ne-start .6s steps(1) both; }
+}
+
+/* 換頁：鐵捲門嘩啦拉下來，再捲上去 */
+.ne-veil > i { position: absolute; inset: -4px 0 0; background: linear-gradient(rgb(20 8 48 / .1), rgb(20 8 48 / .5)), repeating-linear-gradient(#f0eaf8 0 3px, #c9bfd9 3px 15px, #9d92b3 15px 21px, #6a5f82 21px 24px); }
+.ne-veil > i::before { content: ""; position: absolute; left: 50%; top: 45%; width: min(70vw, 26rem); aspect-ratio: 1; translate: -50% -50%; background: var(--brand); opacity: .72; clip-path: polygon(50% 2%, 63% 34%, 98% 37%, 71% 59%, 80% 94%, 50% 75%, 20% 94%, 29% 59%, 2% 37%, 37% 34%); mask: repeating-linear-gradient(#000 0 20px, rgb(0 0 0 / .45) 20px 24px); }
+.ne-veil > i::after { content: ""; position: absolute; inset: auto 0 0; height: 26px; background: repeating-linear-gradient(-45deg, #ffd23f 0 18px, #2a1038 18px 36px); box-shadow: 0 6px 20px rgb(0 0 0 / .6); }
+.ne-veil[data-phase=in] > i { animation: ne-down .35s cubic-bezier(.5, 0, .8, .6) both; }
+.ne-veil[data-phase=out] > i { animation: ne-up .48s .04s cubic-bezier(.5, 0, .4, 1) both; }
+@keyframes ne-down { from { transform: translateY(-102%) } }
+@keyframes ne-up { to { transform: translateY(-102%) } }
+
+/* ── 首頁：攤車 ── */
+.ne-lane { container-type: inline-size; max-width: 50rem; margin: .4rem auto 1.2rem; }
+.ne-cart { position: relative; display: grid; padding: 0 .9rem 1.7rem; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; transform: translateX(var(--drag, 0px)); animation: ne-roll-in .55s cubic-bezier(.2, 1.05, .4, 1) backwards; transition: transform .26s cubic-bezier(.2, 1.3, .4, 1); }
+.ne-cart[data-drag] { transition: none; animation: none; }
+.ne-cart[data-away] { animation: none; transform: translateX(calc(var(--from) * -112vw)) rotate(calc(var(--from) * -1.5deg)); transition: transform .26s cubic-bezier(.6, 0, 1, .7); }
+@keyframes ne-roll-in { from { transform: translateX(calc(var(--from) * 112vw)) rotate(calc(var(--from) * -1.5deg)) } 72% { transform: translateX(calc(var(--from) * -.7rem)) rotate(calc(var(--from) * .5deg)) } }
+.ne-sign { position: relative; justify-self: center; z-index: 2; margin-bottom: .75rem; padding: .3rem 1.5rem .4rem; font: 400 1.75rem/1.35 var(--round); letter-spacing: .12em; text-indent: .12em; color: #fff; border-radius: 1rem; background: rgb(18 6 44 / .86); text-shadow: 0 0 3px #fff, 0 0 9px var(--tube), 0 0 22px var(--tube); animation: ne-start .6s .35s steps(1) both; }
+.ne-sign::before, .ne-sign::after { content: ""; position: absolute; top: 100%; left: 18%; width: 4px; height: 1.1rem; background: linear-gradient(90deg, #5b3b8c, #a784d8, #5b3b8c); }
+.ne-sign::after { left: auto; right: 18%; }
+.ne-frameline { position: absolute; inset: 0; border-radius: inherit; border: 3.5px solid #8ff0ff; box-shadow: 0 0 8px #29d9ff, 0 0 22px #29d9ff, inset 0 0 8px #29d9ff, inset 0 0 18px rgb(41 217 255 / .5); outline: 1px solid rgb(41 217 255 / .8); }
+.ne-awning { position: relative; z-index: 2; height: 3.1rem; margin-inline: -.75rem; background: linear-gradient(rgb(255 255 255 / .34), rgb(255 255 255 / .08) 45%, transparent 46%, rgb(0 0 0 / .16)), repeating-linear-gradient(90deg, #fff6ea 0 8.3333%, var(--brand) 8.3333% 16.6667%); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 1rem) no-repeat, radial-gradient(ellipse 50% 100% at 50% 0, #000 98%, transparent) 0 100% / 8.3333% 1.05rem repeat-x; border-radius: .5rem .5rem 0 0; }
+.ne-shop { position: relative; display: grid; grid-template-columns: 45% minmax(0, 1fr); align-items: center; gap: .9rem; margin-top: -.7rem; padding: 2rem .8rem 2.5rem; background: linear-gradient(rgb(10 0 30 / .5), transparent 1.6rem), linear-gradient(90deg, rgb(20 6 46 / .55), transparent 14% 86%, rgb(20 6 46 / .55)), radial-gradient(90% 90% at 50% 0, #ffc05a, #a3522f 46%, #45204f); border-inline: 9px solid #4b2a86; color: #fff; }
+.ne-string { position: absolute; inset: .8rem 0 auto; height: 1.5rem; background: radial-gradient(circle, #fffbe0 0 3.5px, #ffd766 4.5px, rgb(255 190 70 / .55) 5.5px, transparent 11px) 0 0 / 2.5rem 1.5rem; pointer-events: none; animation: ne-twinkle 2.4s ease-in-out infinite alternate; }
+@keyframes ne-twinkle { from { opacity: .72 } to { opacity: 1 } }
+.ne-cart-on .ne-string { animation-duration: .45s; }
+.ne-dish { position: relative; aspect-ratio: 1; border-radius: 50%; }
+.ne-dish::before { content: ""; position: absolute; inset: -4%; border-radius: 50%; background: radial-gradient(closest-side, #12062c 92%, transparent); }
+.ne-dish-face { position: absolute; inset: 13%; overflow: hidden; border-radius: 50%; }
+.ne-dish-face > * { width: 100%; height: 100%; }
+.ne-dish-play { position: absolute; right: -9%; bottom: -9%; display: grid; place-items: center; width: 3.35rem; height: 3.35rem; border-radius: 50%; color: #eafff4; background: #0c2a24; border: 3.5px solid #9dffce; box-shadow: 0 0 0 3px #12062c, 0 0 12px #3dff9e, 0 0 26px #3dff9e, inset 0 0 12px rgb(61 255 158 / .8); transition: scale .18s cubic-bezier(.2, 1.7, .4, 1); }
+.ne-dish-play > * { filter: drop-shadow(0 0 5px #3dff9e); }
+.ne-dish:active .ne-dish-play { scale: .86; }
+.ne-menu { display: grid; gap: .15rem; min-width: 0; padding: .7rem .8rem; border-radius: .7rem; background: rgb(18 6 44 / .78); box-shadow: inset 0 0 0 1.5px rgb(255 211 120 / .5); }
+.ne-menu > small { font-size: .98rem; font-weight: 600; color: #ffe08a; }
+.ne-menu > b { font-size: 1.32rem; line-height: 1.32; text-wrap: balance; }
+.ne-menu > span { font-size: 1rem; color: #f6dcff; }
+.ne-counter { position: relative; z-index: 1; height: 1.6rem; margin-inline: -.55rem; border-radius: .4rem; background: linear-gradient(#d9b8ff 0 4px, #8a5cc4 5px 60%, #5d3a93); box-shadow: 0 8px 14px -4px rgb(0 0 0 / .6); }
+.ne-goods { position: absolute; z-index: 2; right: 1.5rem; bottom: 3.1rem; width: 5rem; pointer-events: none; }
+.ne-wheel { position: absolute; bottom: 0; left: 16%; z-index: 0; width: 2.9rem; height: 2.9rem; border-radius: 50%; background: radial-gradient(circle, #ffd23f 0 5px, #2a1038 6px 8px, transparent 9px), repeating-conic-gradient(#d9b8ff 0 9deg, #3a1c62 9deg 45deg); border: 5px solid #1c0b36; box-shadow: 0 0 0 2px #7a52b8; animation: ne-wheel .55s cubic-bezier(.2, 1.05, .4, 1) both; }
+.ne-wheel-2 { left: auto; right: 16%; }
+@keyframes ne-wheel { from { transform: rotate(calc(var(--from) * 720deg)) } }
+@container (min-width: 34rem) { .ne-shop { grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem; padding: 2.4rem 2rem 2.6rem; } .ne-menu { padding: 1.2rem 1.4rem; } .ne-menu > b { font-size: 1.9rem; } .ne-goods { width: 7.6rem; right: 2.4rem; } .ne-dish-play { width: 4.6rem; height: 4.6rem; } }
+@container (max-width: 17rem) { .ne-shop { grid-template-columns: minmax(0, 1fr); } .ne-dish { width: 78%; justify-self: center; } .ne-sign { font-size: 1.4rem; padding-inline: 1rem; } .ne-goods { display: none; } }
+.ne-lamps { display: flex; justify-content: center; margin-top: .1rem; }
+.ne-lamps > button { display: grid; place-items: center; flex: 1; max-width: 3rem; height: 2.75rem; }
+.ne-lamps i { width: 1rem; height: 1rem; border-radius: 45%; background: linear-gradient(90deg, transparent 32%, rgb(0 0 0 / .18) 33% 38%, transparent 39% 61%, rgb(0 0 0 / .18) 62% 67%, transparent 68%), #a03a4c; box-shadow: 0 -.62rem 0 -.36rem #f2b632, 0 .62rem 0 -.36rem #f2b632; opacity: .75; transition: scale .25s cubic-bezier(.2, 1.7, .4, 1), background-color .2s; }
+.ne-lamps [aria-pressed=true] i { scale: 1.35; opacity: 1; background-color: #ff5a36; box-shadow: 0 -.62rem 0 -.36rem #ffd23f, 0 .62rem 0 -.36rem #ffd23f, 0 0 16px 5px rgb(255 100 50 / .7); }
+
+/* ── 燈箱招牌 ── */
+.ne-slot { --hi: #fffbe3; --lo: #ffd84f; --pop: #860d1b; --shine: 255 214 80; display: grid; padding: 6px 6px 16px; margin: -6px -6px -4px; --muted: color-mix(in oklab, var(--pop) 74%, #3a3040); --brand-ink: var(--pop); --good: #0b5a3a; --star: #8a4b00; }
+.ne-slot:nth-child(5n+2) { --hi: #e6fff4; --lo: #63e6aa; --pop: #04402b; --shine: 70 240 160; }
+.ne-slot:nth-child(5n+3) { --hi: #fff0f8; --lo: #ffa3d2; --pop: #76084a; --shine: 255 110 190; }
+.ne-slot:nth-child(5n+4) { --hi: #e6fbff; --lo: #72defb; --pop: #053a5b; --shine: 60 215 255; }
+.ne-slot:nth-child(5n) { --hi: #f5edff; --lo: #c7a8ff; --pop: #391074; --shine: 180 135 255; }
+.ne-box { display: grid; grid-template-columns: 6.7rem minmax(0, 1fr); gap: .8rem; padding: .7rem; border-radius: 1rem; color: #241030; background: linear-gradient(rgb(255 255 255 / .75), transparent 16% 78%, rgb(255 255 255 / .34)), linear-gradient(var(--hi), var(--lo)); box-shadow: inset 0 0 18px rgb(255 255 255 / .85), 0 0 0 4px #2f1b55, 0 0 0 5.5px rgb(255 255 255 / .16), 0 5px 0 4px #1c0e36, 0 0 24px rgb(var(--shine) / .34), 0 22px 20px -14px rgb(var(--shine) / .5); transition: transform .16s; }
+html[data-skin=neon]:not(.dark) .ne-box { box-shadow: inset 0 0 18px rgb(255 255 255 / .85), 0 0 0 4px #7b5a9c, 0 5px 0 4px #5a3d7a, 0 16px 20px -10px rgb(80 30 110 / .4); }
+.ne-box:has(.kc-title a:active) { transform: scale(.985); }
+.ne-photo { position: relative; align-self: start; overflow: hidden; border-radius: .6rem; box-shadow: 0 0 0 2.5px #fff, 0 0 0 4px color-mix(in oklab, var(--pop) 60%, transparent); }
+.ne-photo > :first-child { width: 100%; border-radius: 0; }
+.ne-photo .kc-lock { color: #fff; background: #1c0b36; }
+.ne-photo-bars { position: absolute; left: .35rem; top: .35rem; padding: .35rem; border-radius: .4rem; color: #8dffc6; background: rgb(18 6 44 / .82); }
+.ne-words { display: flex; flex-direction: column; min-width: 0; }
+.ne-box .kc-title { padding-right: 2.1rem; font-size: 1.2rem; font-weight: 800; color: var(--pop); }
+.ne-box .kc-by { color: #2c1438; font-weight: 600; }
+.ne-foot { display: flex; align-items: end; justify-content: space-between; margin: auto 0 -.25rem -.25rem; }
+.ne-knob { margin-bottom: .1rem; color: #fff; background: #1a0b30; box-shadow: 0 0 0 2.5px rgb(255 255 255 / .9), 0 0 0 5px #1a0b30, 0 4px 10px rgb(0 0 0 / .4); }
+.ne-knob::before { content: ""; position: absolute; inset: -.3rem; }
+.ne-box .kc-menu { top: .2rem; right: .15rem; }
+.ne-box .kc-menu .ui-icon-btn { color: var(--pop); }
+.ne-heard { position: absolute; left: .7rem; right: .7rem; bottom: .18rem; height: 4px; border-radius: 4px; background: color-mix(in oklab, var(--pop) 22%, transparent); }
+.ne-heard > i { display: block; height: 100%; border-radius: inherit; background: var(--pop); }
+.ne-live { box-shadow: inset 0 0 26px #fff, 0 0 0 4px #2f1b55, 0 5px 0 4px #1c0e36, 0 0 44px rgb(var(--shine) / .85) !important; }
+.ne-live::after { --dot: radial-gradient(circle, #fffef0 0 1.6px, rgb(var(--shine)) 2.6px, rgb(var(--shine) / .35) 3.6px, transparent 5px); content: ""; position: absolute; inset: -6px; border-radius: 1.3rem; pointer-events: none; background: var(--dot) 0 0 / 16px 9px repeat-x, var(--dot) 100% 0 / 9px 16px repeat-y, var(--dot) 0 100% / 16px 9px repeat-x, var(--dot) 0 0 / 9px 16px repeat-y; animation: ne-marquee .5s linear infinite; }
+@keyframes ne-marquee { to { background-position: 16px 0, 100% 16px, -16px 100%, 0 -16px } }
+.ne-live .ne-knob { background: #b3121d; box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px #1a0b30, 0 0 18px 4px rgb(255 70 90 / .7); }
+.ne-in { animation: ne-hang .5s var(--wait, 0s) cubic-bezier(.2, 1.4, .4, 1) both, ne-power .7s calc(var(--wait, 0s) + .16s) steps(1) both; }
+@keyframes ne-hang { from { transform: translateY(1.6rem) rotate(-1deg) scale(.97) } }
+@keyframes ne-power { 0% { filter: brightness(.3) saturate(.5); opacity: 0 } 1% { opacity: 1 } 22% { filter: brightness(1.15) } 32% { filter: brightness(.4) saturate(.6) } 52% { filter: brightness(1.2) } 62% { filter: brightness(.6) } 72%, 100% { filter: none } }
+html[data-skin=neon] .track-grid > .animate-pulse { height: 9.6rem; }
+
+/* ── 錄音頁：霓虹圈 ── */
+html[data-skin=neon] .track-hero { border-radius: 1.4rem; margin: 6px; background: repeating-linear-gradient(0deg, transparent 0 20px, rgb(255 255 255 / .05) 20px 22px), repeating-linear-gradient(90deg, transparent 0 46px, rgb(255 255 255 / .035) 46px 48px), radial-gradient(80% 60% at 50% 12%, color-mix(in oklab, var(--brand) 55%, #2a0f52), #160936); box-shadow: 0 0 0 3px var(--tube), 0 0 0 6px #2f1b55, 0 0 34px color-mix(in oklab, var(--tube) 60%, transparent), inset 0 0 30px rgb(0 0 0 / .5); }
+html[data-skin=neon] .track-hero > img { opacity: .16; }
+html[data-skin=neon] .track-hero h1 { text-shadow: 0 0 12px color-mix(in oklab, var(--tube) 70%, transparent); }
+html[data-skin=neon] input[type=range] { accent-color: var(--tube); }
+.ne-ring { position: relative; display: block; width: 100%; aspect-ratio: 1; }
+.ne-ring::before { content: ""; position: absolute; inset: 1%; border-radius: 50%; background: #12062c; box-shadow: 0 0 60px color-mix(in oklab, var(--tube) 50%, transparent); }
+.ne-dial, .ne-charms { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ne-glass { color: #6c5796; opacity: .75; }
+.ne-lit path { stroke-dasharray: calc(var(--done) * 100) 100; }
+.ne-dial-on .ne-lit { animation: ne-pulse .8s ease-in-out infinite alternate; }
+@keyframes ne-pulse { from { opacity: .78 } to { opacity: 1 } }
+.ne-ring > :not(svg, .ne-waves) { position: absolute; inset: 13%; width: 74%; height: 74%; border-radius: 50%; }
+.ne-waves > i { position: absolute; inset: 3%; border-radius: 50%; border: 2.5px solid var(--tube); opacity: 0; }
+.ne-ring-on .ne-waves > i { animation: ne-wave 2.1s linear infinite; }
+.ne-waves > i:nth-child(2) { animation-delay: -.7s !important; border-color: #29d9ff; }
+.ne-waves > i:nth-child(3) { animation-delay: -1.4s !important; border-color: #ffc83a; }
+@keyframes ne-wave { from { transform: none; opacity: .9 } to { transform: scale(1.24); opacity: 0 } }
+
+/* ── 頒獎台、獎章、皇冠、珍奶 ── */
+.ne-stand { margin-top: 3.4rem; }
+.ne-stand .stand-photo { inset: 9%; }
+.ne-stand .stand-name { font-weight: 800; }
+.ne-stand :is(.stand-name, .stand-value) { text-shadow: 0 0 5px var(--page), 0 0 5px var(--page), 0 0 9px var(--page); }
+.ne-halo { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; }
+.ne-column { position: absolute; inset: 0; display: grid; place-items: center; border-radius: .8rem .8rem .2rem .2rem; background: repeating-linear-gradient(90deg, rgb(255 255 255 / .1) 0 2px, transparent 2px 14px), linear-gradient(color-mix(in oklab, var(--lit) 34%, #1a0b38), #12062c); box-shadow: inset 0 0 0 3px var(--lit), inset 0 0 0 4.5px rgb(255 255 255 / .55), inset 0 0 22px color-mix(in oklab, var(--lit) 60%, transparent), 0 0 20px color-mix(in oklab, var(--lit) 55%, transparent), 0 18px 26px -6px color-mix(in oklab, var(--lit) 45%, transparent); }
+.ne-column > b { font: 400 3rem/1 var(--round); color: #fff; text-shadow: 0 0 3px #fff, 0 0 10px var(--lit), 0 0 24px var(--lit); }
+html[data-skin=neon] .hall-badge-big::before { content: ""; position: absolute; inset: -12%; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gem) 60%, transparent), transparent); box-shadow: inset 0 0 0 2.5px var(--gem2), 0 0 12px var(--gem); }
+.ne-crown { width: min(100%, 23rem); overflow: visible; }
+.ne-crown-rays > g { animation: ne-flash .9s steps(1) infinite; }
+@keyframes ne-flash { 0% { opacity: 1 } 34% { opacity: .3 } }
+html[data-skin=neon] .battery-hero { container-type: inline-size; color: #fff; background: radial-gradient(70% 120% at 88% 30%, rgb(255 200 90 / .42), transparent), repeating-linear-gradient(0deg, transparent 0 20px, rgb(255 255 255 / .05) 20px 22px), linear-gradient(120deg, color-mix(in oklab, var(--brand) 80%, #2a0f52), #46157a); box-shadow: inset 0 0 0 3px #8ff0ff, inset 0 0 20px rgb(41 217 255 / .5), 0 0 0 4px var(--rim), 0 0 26px rgb(41 217 255 / .4); }
+.ne-tea { position: absolute; right: 1.1rem; top: 1.2rem; height: calc(100% - 2rem); max-height: 11.5rem; overflow: visible; }
+@container (max-width: 17rem) { .ne-tea { opacity: .28; } }
+.ne-tea-wave { animation: ne-slosh 3.4s linear infinite; }
+@keyframes ne-slosh { to { transform: translateX(60px) } }
+.ne-pearl { animation: ne-bob 2.6s ease-in-out infinite alternate; }
+@keyframes ne-bob { to { transform: translateY(-4px) } }
+
+/* ── 獎章館：燈箱拱門 ── */
+.ne-hall { color: #fff4fb; --tint: #38206a; --brand-ink: #ffe9f6; background: radial-gradient(70% 44% at 50% 36%, #571a78, #1c0b40 70%, #0d0624); }
+.ne-hall .hall-name { font-family: var(--round); font-weight: 400; color: #fff; text-shadow: 0 0 3px #fff, 0 0 10px var(--gem), 0 0 26px var(--gem); }
+.ne-hall .hall-medal { animation-name: ne-drop-in; }
+@keyframes ne-drop-in { from { opacity: 0; transform: translate(calc(var(--side) * 90%), -12%) rotate(calc(var(--side) * 14deg)) scale(.7) } }
+.ne-hall-back, .ne-hall-front { position: absolute; inset: 0; pointer-events: none; }
+.ne-arch { position: absolute; left: 50%; bottom: 0; height: min(94%, 118cqw); translate: -50% 0; }
+.ne-hall-front > .ne-awning { position: absolute; inset: 0 0 auto; margin: 0; height: 3.4rem; border-radius: 0; }
+.ne-hall-shelf { position: absolute; inset: auto 0 0; height: 1.5rem; background: linear-gradient(#d9b8ff 0 4px, #8a5cc4 5px 60%, #5d3a93); }
+.ne-hall .hall-close { top: calc(env(safe-area-inset-top) + 4rem); }
+
+html[data-skin=neon][data-lite] :is(.ne-dot, .ne-buzz, .ne-string, .ne-crown-rays > g, .ne-tea-wave, .ne-pearl, .ne-lit, .ne-waves > i), html[data-skin=neon][data-lite] .ne-live::after { animation: none; }
