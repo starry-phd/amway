@@ -68,7 +68,7 @@ function Deck({ list, resume }: { list: Track[]; resume: Set<string> }) {
 export function Sleeve({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'vi-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 160)} className="vi-slot">
+    <article {...lazyPaint(track.id, 160)} className="kc-slot vi-slot">
       <div ref={show} className={cx('kc-card vi-item', card.on && 'vi-item-on', card.playing && 'vi-item-turn')} style={printStyle(printOf(track.id))}>
         <div className="vi-item-art">
           <span className="vi-item-disc" aria-hidden><span className="vi-grooves" /><i /></span>

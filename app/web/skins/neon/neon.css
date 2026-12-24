@@ -137,7 +137,7 @@ html[data-skin=neon]:not(.dark) .ne-box { box-shadow: inset 0 0 18px rgb(255 255
 .ne-photo .kc-lock { color: #fff; background: #1c0b36; }
 .ne-photo-bars { position: absolute; left: .35rem; top: .35rem; padding: .35rem; border-radius: .4rem; color: #8dffc6; background: rgb(18 6 44 / .82); }
 .ne-words { display: flex; flex-direction: column; min-width: 0; }
-.ne-box .kc-title { padding-right: 2.1rem; font-size: 1.2rem; font-weight: 800; color: var(--pop); }
+.ne-box .kc-title { --menu: 2.1rem; font-size: 1.2rem; font-weight: 800; color: var(--pop); }
 .ne-box .kc-by { color: #2c1438; font-weight: 600; }
 .ne-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; margin: auto 0 -.25rem -.25rem; }
 .ne-knob { margin-bottom: .1rem; color: #fff; background: #1a0b30; box-shadow: 0 0 0 2.5px rgb(255 255 255 / .9), 0 0 0 5px #1a0b30, 0 4px 10px rgb(0 0 0 / .4); }
@@ -150,6 +150,11 @@ html[data-skin=neon]:not(.dark) .ne-box { box-shadow: inset 0 0 18px rgb(255 255
 .ne-live::after { --dot: radial-gradient(circle, #fffef0 0 1.6px, rgb(var(--shine)) 2.6px, rgb(var(--shine) / .35) 3.6px, transparent 5px); content: ""; position: absolute; inset: -6px; border-radius: 1.3rem; pointer-events: none; background: var(--dot) 0 0 / 16px 9px repeat-x, var(--dot) 100% 0 / 9px 16px repeat-y, var(--dot) 0 100% / 16px 9px repeat-x, var(--dot) 0 0 / 9px 16px repeat-y; animation: ne-marquee .5s linear infinite; }
 @keyframes ne-marquee { to { background-position: 16px 0, 100% 16px, -16px 100%, 0 -16px } }
 .ne-live .ne-knob { background: #b3121d; box-shadow: 0 0 0 2.5px #fff, 0 0 0 5px #1a0b30, 0 0 18px 4px rgb(255 70 90 / .7); }
+@container (max-width: 17.6rem) {
+  .ne-box { grid-template-columns: var(--side) minmax(0, 1fr); gap: 11px; padding: 11px; }
+  .ne-box:has(.ne-knob) { min-height: calc(var(--side) + var(--ball) + 44px); }
+  .ne-foot > .ne-knob { position: absolute; left: calc(11px + (var(--side) - var(--ball)) / 2); top: calc(11px + var(--side) + 14px); margin: 0; }
+}
 .ne-in { animation: ne-hang .5s var(--wait, 0s) cubic-bezier(.2, 1.4, .4, 1) both, ne-power .7s calc(var(--wait, 0s) + .16s) steps(1) both; }
 @keyframes ne-hang { from { transform: translateY(1.6rem) rotate(-1deg) scale(.97) } }
 @keyframes ne-power { 0% { filter: brightness(.3) saturate(.5); opacity: 0 } 1% { opacity: 1 } 22% { filter: brightness(1.15) } 32% { filter: brightness(.4) saturate(.6) } 52% { filter: brightness(1.2) } 62% { filter: brightness(.6) } 72%, 100% { filter: none } }

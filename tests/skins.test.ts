@@ -174,6 +174,22 @@ test('至尊簡約：字比別款大、只有一個重點色、每一種字都�
   assert.ok(contrast('#ffffff', red) >= 6, '按鈕上的白字');
 });
 
+test('窄手機把字放大：錄音卡換成左欄照片、右欄給字，字級 1 倍不受影響', () => {
+  const kit = read('skins/kit/card.css');
+  const limit = Number(kit.match(/@container \(max-width: ([\d.]+)rem\)/)![1]);
+  // 320px 寬、字級 1 倍，扣掉頁面兩邊各 1rem 是 18rem；390px、1.25 倍是 17.5rem
+  assert.ok(limit > 17.5 && limit < 18, `${limit}rem`);
+  assert.match(kit, /\.kc-title > a \{ -webkit-line-clamp: calc\(2 \+ \(var\(--font-zoom, 1\) - 1\) \* 30\)/, '字級 1 倍兩行，放大就完整寫出來');
+  for (const { id } of SKINS) {
+    const css = read(`skins/${id}/${id}.css`), parts = readdirSync(new URL(`skins/${id}/`, WEB)).includes('parts.tsx') ? read(`skins/${id}/parts.tsx`) : '';
+    assert.doesNotMatch(css, /\.track-grid \{ grid-template-columns: 1fr/, `${id}：要寫 minmax(0, 1fr)，不然手機轉向後卡片會停在原來的寬度`);
+    if (!parts.includes('<CardTitle') || id === 'simple') continue; // 至尊簡約有自己的排法
+    assert.match(parts, /className="kc-slot /, `${id} 的卡片外層少了 kc-slot`);
+    assert.ok(css.includes(`@container (max-width: ${limit}rem) {`), `${id} 要和 kit/card.css 用同一個寬度`);
+    assert.doesNotMatch(css, /\.kc-title \{[^}]*padding-right/, `${id}：讓給「⋮」的寬度寫 --menu`);
+  }
+});
+
 test('永遠沒有上方工具列：每一款、手機和電腦都只有底部選單', () => {
   const frames = [...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name))];
   assert.ok(frames.length === SKINS.length + 1, frames.join());

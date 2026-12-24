@@ -70,6 +70,7 @@ simple/         至尊簡約（給長輩和喜歡單純畫面的人）
 - **沒有上方工具列，手機和電腦都一樣**（擁有者 2026-12-24 指定永遠移除，把空間讓給內容）。外框只給底部選單，包在 `shell/Layout.tsx` 裡，高度寫在 `--bar`。底部選單上沒有的頁面和功能全部放在「我的」（`features/me/Me.tsx`），新增頁面時要在那裡加一列。
 - 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`mini-tag`、`play-orb`、`battery-hero`。
 - **播放列往下滑會自動收起來**（擁有者 2026-12-24 指定）：躲到底部選單後面，只留進度線和小標籤（講師照片、暫停）。位置由 `player/MiniPlayer.tsx` 量底部選單得到，所以選單一定要是 `nav[aria-label=底部選單]`，裡面第一個 `div` 是按鈕那一排；選單上緣有山坡、筆刷這類突出的東西，用 `--rise` 寫高出多少。
+- **窄手機把字放大時，放大的只有字**：清單卡片的外層一定要加 `kc-slot`。清單比 17.6rem 還窄（320px 寬、字級 1 倍時是 18rem，所以一倍不受影響）就會換成 `kit/card.css` 最下面的排法：左欄 `--side` 放照片和播放鈕 `--ball`，右欄全部給字，標題完整寫出來。各款在自己的樣式檔用同一個 `@container (max-width: 17.6rem)` 排材質。「⋮」要讓出的寬度寫 `--menu`，不要直接寫 `padding-right`。改完用 320px 寬、字級 1.4 倍，按讚數三位數看一次。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，頁面用 `export const X = part('X')` 放位置，每一款都做一份。
 - 沒有「什麼都沒換」的底可以退回。某一款下載失敗會先用別款頂著；全部失敗會自動重試，最後請使用者重新整理（`runtime.tsx` 的 `startSkin`、`main.tsx`）。
