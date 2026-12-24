@@ -84,7 +84,7 @@ html[data-skin=vinyl] {
   & .ui-toast { border-radius: .5rem; color: #3a2113; background: linear-gradient(90deg, #e0692a 0 5px, #e3a72f 0 10px, #1f8a80 0 15px, transparent 0), #fbeccb; padding-left: 1.7rem; box-shadow: 0 18px 36px -12px rgb(30 12 2 / .8), inset 0 0 0 1px rgb(58 33 19 / .25); }
   & .ui-toast > svg { color: #b4400c; }
   & .ui-toast > span:last-child { background: #b4400c; }
-  & .mini-player { border: 0; border-radius: .8rem; color: var(--alu-ink); --ink: var(--alu-ink); --muted: color-mix(in oklab, var(--alu-ink) 82%, #a08a70); background: repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), var(--alu); box-shadow: inset 0 0 0 1.5px var(--alu-edge), 0 12px 24px -8px rgb(30 12 2 / .8); }
+  & .mini-player, & .mini-tag { border: 0; border-radius: .8rem; color: var(--alu-ink); --ink: var(--alu-ink); --muted: color-mix(in oklab, var(--alu-ink) 82%, #a08a70); background: repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), var(--alu); box-shadow: inset 0 0 0 1.5px var(--alu-edge), 0 12px 24px -8px rgb(30 12 2 / .8); }
   & .mini-player > span:first-child { background: linear-gradient(90deg, #e3a72f, #e0692a); }
   & .play-orb { color: #fff; background: radial-gradient(closest-side, transparent 78%, rgb(0 0 0 / .28) 79%), radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 50%, #ffc890), var(--brand) 64%); box-shadow: 0 0 0 3px #857c6e, 0 0 0 4px #33291f, 0 8px 16px -4px rgb(0 0 0 / .6); }
   & #main > :first-child:not(.sr-only) h1 { font-size: 2rem; }

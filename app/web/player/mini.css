@@ -1,0 +1,27 @@
+/*
+ * 播放列與收起來的小標籤。--dock 是底部選單的高度、--dock-x 是按鈕那一排的左右留白，由 MiniPlayer 量好；
+ * --rise 是這一款的選單比量到的再高出多少（山坡、毛筆邊緣），寫在各款自己的樣式檔。
+ * 兩個都排在選單後面一層，往下移就像躲進去。
+ */
+.mini-full, .mini-small { position: absolute; inset: auto 0 0; transition: transform .34s var(--ease-out), opacity .2s, visibility 0s; }
+.mini-full { bottom: calc(var(--bar) + 1.25rem); }
+.mini-away { opacity: 0; visibility: hidden; transition: transform .34s var(--ease-out), opacity .16s .16s, visibility 0s .34s; }
+.mini-away > * { pointer-events: none; }
+.mini-full.mini-away { transform: translateY(calc(100% + 1.6rem)); }
+.mini-small { container: mini / inline-size; height: 0; }
+.mini-small.mini-away { transform: translateY(4rem); }
+.mini-line { position: absolute; left: calc(var(--dock-x) + 1.6rem); right: calc(var(--dock-x) + 1.6rem); bottom: calc(var(--dock) + var(--rise, 0px) + 1px); height: 5px; border-radius: 9px; overflow: hidden; background: color-mix(in oklab, var(--ink) 30%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--surface) 70%, transparent); }
+.mini-line i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transform-origin: left; }
+/* 下緣多出 1rem 藏在選單後面，看起來像從選單後面探出來 */
+.mini-tag { position: absolute; right: calc(var(--dock-x) + 1rem); bottom: calc(var(--dock) + var(--rise, 0px) - 1rem); display: flex; align-items: center; gap: .3rem; padding: .3rem .35rem calc(1rem + .3rem); border: 1px solid var(--line); border-radius: 1.6rem; background: var(--surface); box-shadow: var(--shadow-float); }
+.mini-face { display: flex; align-items: center; gap: .35rem; min-width: 44px; min-height: 44px; border-radius: 99px; font: 700 .92rem/1 var(--font-sans); font-variant-numeric: tabular-nums; transition: scale .15s; }
+.mini-face:active { scale: .94; }
+.mini-face > :first-child { width: max(44px, 2.75rem); height: max(44px, 2.75rem); flex: none; border: 2px solid var(--brand); border-radius: 50%; font-size: 1.35rem; }
+.mini-time { display: none; align-items: center; gap: .05rem; }
+.mini-time svg { width: 1.15rem; height: 1.15rem; }
+.mini-time > span { display: none; }
+/* 右半邊的寬度有限：放得下才顯示箭頭，再放得下才顯示時間 */
+@container mini (min-width: 24rem) { .mini-time { display: inline-flex; } }
+@container mini (min-width: 28rem) { .mini-time > span { display: inline; } }
+/* 小手機加大字：旁邊放不下，改浮在「召喚」上面一點的高度 */
+@container mini (max-width: 19rem) { .mini-tag { right: calc(var(--dock-x) + .3rem); bottom: calc(var(--dock) + var(--rise, 0px) + 2.6rem); padding: .3rem .35rem; } }

@@ -7,7 +7,7 @@ html[data-skin=neon] {
   --ink: #2a1038; --muted: #664877; --brand-strong: color-mix(in oklab, var(--brand) 88%, #2a1038); --brand-ink: color-mix(in oklab, var(--brand) 76%, #2a1038); --star: #a86a00; --good: #0c6e48; --bad: #b01f3c;
   --tube: color-mix(in oklab, var(--brand) 80%, #ff3fa4); --cyan: #0fa7cf; --rim: #7b4b9c; --halo: 0 0 transparent; color-scheme: light;
   --lit: linear-gradient(#fffbe0, #ffe680 55%, #ffd23f); --round: "Echo Round", "jf-openhuninn-2.0", "PingFang TC", "Microsoft JhengHei", sans-serif;
-  --bar: calc(env(safe-area-inset-bottom) + 72px); --radius-card: 1rem;
+  --bar: calc(env(safe-area-inset-bottom) + 72px); --rise: 6px; --radius-card: 1rem;
 }
 html[data-skin=neon].dark, html[data-skin=neon] .dark {
   --page: #0d0624; --surface: #1d1040; --sunken: rgb(0 0 0 / .34); --tint: color-mix(in oklab, var(--brand) 30%, #221148); --line: rgb(158 116 255 / .36);
@@ -68,7 +68,7 @@ html[data-skin=neon] {
   & .ui-toast { color: #7a0d1a; background: var(--lit); box-shadow: 0 0 0 4px #2a1a4c, 0 0 30px rgb(255 205 70 / .7); }
   & .ui-toast > svg { color: #b3121d; }
   & .ui-toast > span:last-child { background: #b3121d; }
-  & .mini-player { border: 2px solid var(--tube); background: linear-gradient(color-mix(in oklab, var(--tube) 14%, transparent), transparent), var(--surface); box-shadow: 0 0 20px color-mix(in oklab, var(--tube) 55%, transparent), inset 0 0 14px color-mix(in oklab, var(--tube) 22%, transparent); }
+  & .mini-player, & .mini-tag { border: 2px solid var(--tube); background: linear-gradient(color-mix(in oklab, var(--tube) 14%, transparent), transparent), var(--surface); box-shadow: 0 0 20px color-mix(in oklab, var(--tube) 55%, transparent), inset 0 0 14px color-mix(in oklab, var(--tube) 22%, transparent); }
   & .mini-player > span:first-child { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
   & .play-orb { color: #fff; background: radial-gradient(circle at 36% 20%, rgb(255 255 255 / .5), transparent 40%), var(--brand); box-shadow: 0 0 0 3px rgb(255 255 255 / .85), 0 0 0 7px var(--rim), 0 0 26px var(--tube); }
   & #main > :first-child:not(.sr-only) h1 { font-size: 2.1rem; text-shadow: var(--halo), 0 0 34px color-mix(in oklab, var(--tube) 50%, transparent); animation: ne-start .6s steps(1) both; }
