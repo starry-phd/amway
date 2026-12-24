@@ -124,7 +124,7 @@ export function filterBox(id, apply) {
     if (saving || !dirty()) return saving;
     const before = {settings: pick(source.settings, OWN), on: new Set(source.lists.filter(({enabled}) => enabled).map(({id: list}) => list))}, again = undoing;
     undoing = false;
-    saving = (async () => {
+    saving = Promise.resolve().then(async () => { // 下一步才開始，畫面更新時 saving 才有值，不會閃一下舊的數量
       try {
         while (dirty()) { // 存的時候又改了，就接著存
           sending = {mine, ticks};
@@ -142,7 +142,7 @@ export function filterBox(id, apply) {
         saving = null;
         draw();
       }
-    })();
+    });
     return saving;
   };
   /** 改了什麼，和存好的一樣就不必存。wait 毫秒內又改的一起存。 */
