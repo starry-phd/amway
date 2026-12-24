@@ -75,6 +75,31 @@ export const cleanExtras = (input, current) => Object.fromEntries(Object.keys(TA
 }));
 export const NOTHING = cleanExtras({}, every({ending: '', tags: []}));
 
+/**
+ * YouTube 固定欄位：微信沒有的資料，由擁有者指定一次，每支影片都填一樣。blank 是不指定時上傳會填的內容，空白的欄位就是空白。
+ * 只列 YouTube 開放程式填的。影片地點、字幕認證、自動章節、Shorts 重混、留言這些不開放，要到 YouTube Studio 改。
+ */
+const LANGUAGES = {'zh-CN': '中文（中國）', 'zh-TW': '中文（台灣）', 'zh-HK': '中文（香港）', yue: '粵語', en: '英文', ja: '日文', ko: '韓文'};
+export const FIXED = [
+  {id: 'audio', name: '影片語言', options: LANGUAGES, blank: ''},
+  {id: 'language', name: '標題和說明的語言', options: LANGUAGES, blank: 'zh-TW'},
+  {id: 'category', name: '類別', options: {1: '電影與動畫', 2: '汽車與車輛', 10: '音樂', 15: '寵物與動物', 17: '體育', 19: '旅遊與活動', 20: '遊戲', 22: '人物與網誌', 23: '喜劇', 24: '娛樂', 25: '新聞與政治', 26: 'DIY 教學', 27: '教育', 28: '科學與科技'}, blank: '22'},
+  {id: 'paid', name: '付費宣傳', options: {no: '不含付費宣傳內容', yes: '含有付費宣傳內容'}, blank: ''},
+  {id: 'license', name: '授權', options: {youtube: '標準授權', creativeCommon: '創用 CC - 姓名標示'}, blank: 'youtube'},
+  {id: 'embed', name: '允許嵌入', options: {yes: '允許', no: '不允許'}, blank: 'yes'},
+];
+/** 只留認得的內容，空字串是不指定。input 沒有寫的用 current。 */
+export const cleanFixed = (input, current = {}) => Object.fromEntries(FIXED.map(({id, options}) => {
+  const value = String(input?.[id] ?? current[id] ?? '');
+  return [id, Object.hasOwn(options, value) ? value : ''];
+}));
+export const UNFIXED = cleanFixed({});
+/** 指定了哪些，濃縮成一行，記在影片上：和現在的不同，就知道還沒填上。都沒有指定是空字串。 */
+export const fixedOf = fixed => FIXED.filter(({id}) => fixed?.[id]).map(({id}) => `${id}=${fixed[id]}`).join();
+export const fixedText = ({id, options}, value) => options[value] || '不指定';
+/** 兩份固定欄位差在哪裡：[[欄位, 原本, 改成], …]。 */
+export const fixedChanges = (before, after) => FIXED.filter(({id}) => before[id] !== after[id]).map(field => [field.name, fixedText(field, before[field.id]), fixedText(field, after[field.id])]);
+
 const LIMIT = 5000; // 三個平台的說明都照 YouTube 的上限：5,000 bytes，一個中文字是 3 bytes
 const encoder = new TextEncoder();
 const bytes = text => encoder.encode(text).length;
@@ -110,7 +135,7 @@ export function fill(target, picked, {title, caption = '', tags = [], fields = {
 export function difference(before, after) {
   const names = (ids, others) => FIELDS.filter(({id}) => ids.includes(id) && !others.includes(id)).map(({name}) => `「${name}」`).join('');
   const tell = {ending: text => text || '沒有', tags: tags => tags.map(tag => `#${tag}`).join(' ') || '沒有'};
-  return Object.entries(TARGETS).flatMap(([target, label]) => {
+  const targets = Object.entries(TARGETS).flatMap(([target, label]) => {
     const [was, now] = [before.fields[target], after.fields[target]], [added, removed] = [names(now, was), names(was, now)], [old, next] = [before.extras[target], after.extras[target]];
     return [
       (added || removed) && [`${label} 要放的欄位`, `${was.length} 項`, `${now.length} 項：${[added && `加上${added}`, removed && `拿掉${removed}`].filter(Boolean).join('；')}`],
@@ -118,4 +143,5 @@ export function difference(before, after) {
       String(old.tags) !== String(next.tags) && [`${label} 的固定標籤`, tell.tags(old.tags), tell.tags(next.tags)],
     ].filter(Boolean);
   });
+  return [...targets, ...fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed)).map(([name, from, to]) => [`YouTube 的${name}`, from, to])];
 }

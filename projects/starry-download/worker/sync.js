@@ -11,7 +11,7 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {cleanExtras, cleanFields, FACTORY, fill, NOTHING} from '../web/js/fields.js';
+import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, NOTHING, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
@@ -57,7 +57,7 @@ export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
-  fields: FACTORY, extras: NOTHING, // 每個平台要放哪些欄位、固定加上什麼，見 web/js/fields.js
+  fields: FACTORY, extras: NOTHING, fixed: UNFIXED, // 每個平台要放哪些欄位、固定加上什麼，以及 YouTube 固定欄位，見 web/js/fields.js
   once: null, // 單次同步，見 once.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
@@ -65,7 +65,7 @@ export const DEFAULTS = {
 export function settingsOf(saved) {
   const known = JSON.parse(saved);
   const settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [name, known[name] ?? value]));
-  return {...settings, fields: cleanFields(settings.fields, FACTORY), extras: cleanExtras(settings.extras, NOTHING), targets: settings.targets.filter(name => ALL.includes(name))};
+  return {...settings, fields: cleanFields(settings.fields, FACTORY), extras: cleanExtras(settings.extras, NOTHING), fixed: cleanFixed(settings.fixed), targets: settings.targets.filter(name => ALL.includes(name))};
 }
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -979,12 +979,12 @@ class Run {
 
   /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
   request(name, draft, lists = []) {
-    const {privacy, fields, extras, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras[name]);
+    const {privacy, fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras[name]);
     return {
       ...filled, publishedAt: published ? Date.parse(`${published.replace(' ', 'T')}+08:00`) / 1000 : 0, privacy, patience: 5 * MINUTE,
       // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
       playlists: name === 'odysee' && privacy !== 'public' ? [] : lists.map(list => ({title: listTitle(this.settings, list), privacy})),
-      ...(name === 'youtube' && {channelId: youtubeChannel}), ...(name === 'odysee' && {channelId: odyseeChannel}),
+      ...(name === 'youtube' && {channelId: youtubeChannel, fixed}), ...(name === 'odysee' && {channelId: odyseeChannel}),
     };
   }
 
@@ -992,7 +992,7 @@ class Run {
   settle(name, result, done, {privacy}, lists, tries = 0) {
     if (result.type === 'done') {
       done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && this.where), ...(result.playlistNote && {note: result.playlistNote})};
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && {...this.where, ...(fixedOf(this.settings.fixed) && {fixed: fixedOf(this.settings.fixed)})}), ...(result.playlistNote && {note: result.playlistNote})};
     } else if (result.code === 'check') {
       // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。
       done[name] = name === 'youtube' ? {sending: Date.now(), tries} : {error: result.error, final: true};

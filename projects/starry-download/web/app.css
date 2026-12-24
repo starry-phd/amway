@@ -745,7 +745,8 @@ body[data-picking] { padding-bottom: 220px; }
 .rewrite-page #rewrite { display: grid; gap: 14px; }
 .rewrite-page .live .row:not([hidden]) { display: flex; }
 a.fields-row { color: inherit; text-decoration: none; }
-a.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font-variant-numeric: tabular-nums; }
+.rewrite-page .box > .fields-row { margin-bottom: 8px; border-top: 0; }
+a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font-variant-numeric: tabular-nums; }
 .sorting .why .bad { flex: 1 1 100%; order: 1; color: var(--coral-text); }
 .sorting .why .seen { display: flex; gap: 12px; margin-left: auto; }
 .seen i, .seen a, .seen img { display: block; }
@@ -754,6 +755,8 @@ a.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font
 .seen a::after { content: ""; position: absolute; inset: -9px -6px; } /* 圖示小，按得到的範圍大一點 */
 .seen [data-result="working"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--sun); }
 .seen [data-result="failed"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--coral); }
+.pins-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px 16px; margin: 14px 0 18px; }
+.renewing .items { margin-bottom: 4px; }
 .renewing .effects { margin: 12px 0; }
 .renewing .parts { margin: 14px 0 0; padding: 0; border: 0; }
 .renewing .parts legend { margin-bottom: 2px; padding: 0; font-weight: 700; }

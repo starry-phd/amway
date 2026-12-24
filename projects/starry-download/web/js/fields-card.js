@@ -1,15 +1,16 @@
 /** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
 import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
-import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS} from './fields.js';
+import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS, UNFIXED} from './fields.js';
+import {fixedLines} from './fixed-card.js';
 import {LOGOS} from './sync-card.js';
 
-const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING};
+const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING, fixed: UNFIXED};
 const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 22, height: 22});
 
-/** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，art 是有放封面時要寫的字。 */
-export function outcome(target, {title, description, tags, cover, cut, published, recordingDate, containsSyntheticMedia}, art = '放上去') {
-  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
+/** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，加上 YouTube 的固定欄位 fixed；art 是有放封面時要寫的字。 */
+export function outcome(target, {title, description, tags, cover, cut, published, recordingDate, containsSyntheticMedia, fixed = {}}, art = '放上去') {
+  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], ...(target === 'youtube' ? fixedLines(fixed) : []), containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
   return rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短'))));
 }
 
@@ -24,9 +25,9 @@ function confirmDefault(before, after, run) {
   return null;
 }
 
-/** settings 是這個帳號現在的設定，onsave 收到改好的 {fields, extras}。 */
+/** settings 是這個帳號現在的設定，onsave 收到改好的 {fields, extras, fixed}。 */
 export function fieldDialog(source, settings, onsave) {
-  let chosen = {fields: settings.fields, extras: settings.extras}, mine = null, sample = null, have = {}, shown = settings.targets[0] || NAMES[0];
+  let chosen = {fields: settings.fields, extras: settings.extras, fixed: settings.fixed}, mine = null, sample = null, have = {}, shown = settings.targets[0] || NAMES[0];
   const value = field => ({標題: sample?.title, 說明文字: sample?.caption, 標籤: sample?.tags.map(tag => `#${tag}`).join(' '), 封面圖: sample && '影片旁邊的 -cover 圖檔'}[field.name] ?? sample?.fields[field.name]);
   // 不是每支都有的欄位，標出大約多少影片有；整理好的影片太少時不標。
   const share = ({name}) => {
@@ -83,7 +84,7 @@ export function fieldDialog(source, settings, onsave) {
   const tags = h('input', {type: 'text', maxLength: 300, placeholder: '例如：安利 健康生活', oninput: () => type({tags: tags.value}), onblur: () => draw()});
   const spread = button('另外兩個平台也照這樣', () => {
     const all = part => Object.fromEntries(NAMES.map(target => [target, part[shown]]));
-    chosen = {fields: cleanFields(all(chosen.fields), chosen.fields), extras: cleanExtras(all(chosen.extras), chosen.extras)};
+    chosen = {...chosen, fields: cleanFields(all(chosen.fields), chosen.fields), extras: cleanExtras(all(chosen.extras), chosen.extras)};
     draw();
     toast(`三個平台都照 ${TARGETS[shown]} 的設定`);
   }, 'btn small');
@@ -107,7 +108,7 @@ export function fieldDialog(source, settings, onsave) {
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
-    result.replaceChildren(...outcome(shown, fill(shown, chosen.fields[shown], sample, extra)));
+    result.replaceChildren(...outcome(shown, {...fill(shown, chosen.fields[shown], sample, extra), fixed: chosen.fixed}));
   }
 
   const load = async skip => {

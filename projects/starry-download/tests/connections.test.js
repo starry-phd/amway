@@ -208,10 +208,10 @@ test('YouTube: an uploaded video gets a new title, description and cover, and ev
     status: {privacyStatus: 'private', publishAt: later, uploadStatus: 'processed', embeddable: false, license: 'youtube', publicStatsViewable: false, selfDeclaredMadeForKids: false, containsSyntheticMedia: true}};
   assert.deepEqual(await youtube.rewrite(wanted), {ok: true, note: ''});
   const [{body, query}] = puts();
-  assert.equal(query.get('part'), 'snippet,status,recordingDetails');
+  assert.equal(query.get('part'), 'snippet,recordingDetails');
   assert.deepEqual(body, {id: 'v1', snippet: {title: '新標題', description: '新說明', tags: ['健康', '安利'], categoryId: '27', defaultLanguage: 'zh-Hant', defaultAudioLanguage: 'zh'},
-    // 誰看得到、預約時間、自己勾的「變造或合成內容」都要留著。
-    status: {privacyStatus: 'private', publishAt: later, embeddable: false, license: 'youtube', publicStatsViewable: false, selfDeclaredMadeForKids: false, containsSyntheticMedia: true}, recordingDetails: {recordingDate: '2024-12-10T00:00:00Z'}});
+    // 誰看得到、預約時間、自己勾的「變造或合成內容」沒有要改，就整個不送，才不會被清掉。
+    recordingDetails: {recordingDate: '2024-12-10T00:00:00Z'}});
   assert.equal(covers(), 1);
 
   // 內容已經一樣就不重送，只補封面：上次換到一半額度用完時，不會再花一次。
@@ -235,6 +235,25 @@ test('YouTube: an uploaded video gets a new title, description and cover, and ev
   assert.match((await youtube.rewrite(wanted)).refused, /找不到/);
   await save(raw, 'youtube', {access: '', id: 'UCaaaaaaaaaa'});
   assert.equal((await youtube.rewrite(wanted)).status, 401);
+});
+
+test('YouTube: the fields the owner fixes for every video are filled without touching the title or anything else', async t => {
+  const {world, raw} = await setup(t), youtube = new YouTube(raw), later = new Date(Date.now() + 86400000).toISOString();
+  await save(raw, 'youtube', {access: 'a', expiresIn: 3600, id: 'UCaaaaaaaaaa', name: '杜杜龍'});
+  const puts = () => world.calls.filter(({path}) => path === 'PUT /youtube/v3/videos'), snippet = {title: '標題', description: '說明', tags: ['健康'], categoryId: '22', defaultLanguage: 'zh-TW'};
+  world.video = {id: 'v1', snippet, status: {privacyStatus: 'unlisted', publishAt: later, embeddable: true, license: 'youtube', publicStatsViewable: true, selfDeclaredMadeForKids: false}, recordingDetails: {recordingDate: '2024-12-10T00:00:00Z'}};
+  assert.equal((await youtube.rewrite({id: 'v1', fixed: {audio: 'zh-CN', language: '', category: '27', paid: 'no', license: '', embed: ''}})).ok, true);
+  const [{body, query}] = puts();
+  assert.equal(query.get('part'), 'snippet,paidProductPlacementDetails');
+  assert.deepEqual(body, {id: 'v1', snippet: {...snippet, categoryId: '27', defaultAudioLanguage: 'zh-CN'}, paidProductPlacementDetails: {hasPaidProductPlacement: false}});
+  // 授權和嵌入要連同原本的瀏覽權限與預約時間一起送；AI 聲明 YouTube 讀不到，由呼叫的人告訴它。
+  await youtube.rewrite({id: 'v1', containsSyntheticMedia: true, fixed: {license: 'creativeCommon', embed: 'no'}});
+  assert.deepEqual(puts()[1].body, {id: 'v1', status: {privacyStatus: 'unlisted', publishAt: later, embeddable: false, license: 'creativeCommon', publicStatsViewable: true, selfDeclaredMadeForKids: false, containsSyntheticMedia: true}});
+  // 已經一樣、或沒有指定：不送，也不花額度。
+  world.video = {...world.video, snippet: body.snippet, paidProductPlacementDetails: {hasPaidProductPlacement: true}};
+  await youtube.rewrite({id: 'v1', fixed: {audio: 'zh-CN', category: '27', paid: 'yes', license: 'youtube', embed: 'yes'}});
+  await youtube.rewrite({id: 'v1', fixed: {}});
+  assert.equal(puts().length, 2);
 });
 
 test('Gan Jing World: login uses PKCE and whichever address the approved app has', async t => {
@@ -435,6 +454,10 @@ test('uploads are private unless another privacy is chosen, and a schedule stays
   assert.equal(body.status.containsSyntheticMedia, true);
   assert.deepEqual([query.get('part'), query.get('notifySubscribers')], ['snippet,status,recordingDetails', 'false']);
   assert.equal(api.buildUpload({title: 'a'}).body.status.containsSyntheticMedia, false);
+  const fixed = api.buildUpload({title: 'a', fixed: {audio: 'yue', language: 'zh-CN', category: '27', paid: 'yes', license: 'creativeCommon', embed: 'no'}});
+  assert.deepEqual([fixed.body.snippet.defaultAudioLanguage, fixed.body.snippet.defaultLanguage, fixed.body.snippet.categoryId, fixed.body.paidProductPlacementDetails, fixed.body.status.license, fixed.body.status.embeddable, fixed.query.get('part')],
+    ['yue', 'zh-CN', '27', {hasPaidProductPlacement: true}, 'creativeCommon', false, 'snippet,status,paidProductPlacementDetails']);
+  assert.equal('paidProductPlacementDetails' in body, false); // 沒有指定就讓它空著，不替擁有者聲明
 });
 
 test('an upload declares the file, and a refusal keeps its status and reason', async t => {

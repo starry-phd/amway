@@ -138,6 +138,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `worker/quality.js` | 「檢查畫質」：逐支向 Google 核對實際檔案是不是微信列出的最高版本，一次 100 支，不付費。不是的馬上重抓。 |
 | `worker/record.js` | 影片旁邊的資料檔（同名的 .json）與說明的內容。同步到平台時以資料檔的「中文欄位」為準，雲端硬碟的「說明」只給人看。 |
 | `web/js/fields.js` | 欄位對應：每個中文欄位在三個平台放到哪裡（專屬欄位或說明）、原廠設定，以及實際填入的內容（`fill`）。網頁的預覽和伺服器的上傳用同一份。 |
+| `web/js/fixed-card.js` | YouTube 固定欄位的視窗與確認。可以填的欄位和值在 `web/js/fields.js` 的 `FIXED`。 |
 | `worker/fields.js` | 擁有者存的欄位預設（`downloadstarry_preferences` 的 `fields`）與預覽用的範例。 |
 | `worker/sort.js`、`worker/suggest.js` | 整理分類（`/sort`）：對沒有分類的影片提出前三個適合的分類，由擁有者決定；也能新增分類、移出來。不查微信、不付費。 |
 | `worker/repeats.js` | 核對重複的影片：同一個檔案只存一次、只上傳一次，並列出舊檔的位置。 |
@@ -195,6 +196,9 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 每支影片記著是用哪一份欄位對應傳的（`done.<平台>.form`），和現在的不同就顯示「可更新」。
   - YouTube 改文字 50 點、換封面 50 點，和上傳共用一天 10,000 點；用完就和上傳一起停到額度重新計算。內容已經相同的不重送。
   - 播放清單（`place`）：可以一起或只放回現在分類的播放清單，給在 YouTube 刪掉錯誤清單的時候用。清單不見了就用現在的帳號名稱重建（`fileYouTube`），已經在裡面的不重複放，不會移出別的清單。剛建立的清單 YouTube 可能還沒列出來，所以在 `state.made` 記 30 分鐘，免得再建一份。
+  - YouTube 固定欄位（`settings.fixed`，擁有者 2026-12-24 指定）：微信沒有的資料（影片語言、標題和說明的語言、類別、付費宣傳、授權、允許嵌入）指定一次，每支影片都填一樣。之後上傳的自動填；已經上傳的可以一次全部寫進去（`videos: "all"`、`info: false`、`fixed: true`），只動這幾項，不讀雲端硬碟。填好的記在 `done.youtube.fixed`，和現在指定的不同就顯示「可更新」；沒有指定的欄位不碰。
+  - 影片地點、字幕認證、自動章節、Shorts 重混、留言、片尾、資訊卡這些，YouTube 的 API 不能寫，只能請擁有者到 YouTube Studio 改。
+  - 送 `status` 可能清掉「AI 聲明」（YouTube 讀取時不回報），所以沒有要改授權或嵌入時整個不送。
   - 不會動到：瀏覽權限、預約時間、影片分類，以及在 YouTube Studio 自己勾的「變造或合成內容」。乾淨世界的更新 API 要整份送，所以用建立時保存的完整資料改。
 - 全部改成私人：`POST /api/sync/{id}/privacy`，`{"action": "hide", "confirm": "全部改成私人"}`、`restore` 或 `stop`。
   - 只有本人登入網站才能用，API 金鑰會被拒絕；網頁有兩個確認視窗。
