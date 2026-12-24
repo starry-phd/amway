@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent, type React
 
 /**
  * 一排放不下就左右移動。手機用手指滑；電腦可以按住滑鼠拖，或按兩邊的箭頭（還有東西才出現）。
- * className 給外框（邊界），row 給裡面那一排（間距）。
+ * className 給外框（邊界），row 給裡面那一排（間距）。外框固定 min-w-0：放在 grid、flex 裡才不會被內容撐開，撐開了就不會捲。
  */
 export function ScrollRow({ children, className = '', row = '', role, label }: { children: ReactNode; className?: string; row?: string; role?: 'navigation' | 'group' | 'tablist'; label?: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -42,7 +42,7 @@ export function ScrollRow({ children, className = '', row = '', role, label }: {
     </button>
   );
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
       <div ref={box} role={role} aria-label={label} className={`scroll-row ${row}`} onScroll={check} onPointerDown={down} onPointerMove={move} onDragStart={event => event.preventDefault()}
         // 拖完放開不算按到
         onClickCapture={event => { if (drag.current?.moved) { event.preventDefault(); event.stopPropagation(); } drag.current = null; }}>

@@ -65,9 +65,9 @@ export function Composer({ track, names, replyTo, onDone }: { track: Track; name
   }
   return (
     <div className="grid grid-cols-1 gap-2">
-      {!me && <div className="flex items-center gap-2">
+      {!me && <div className="flex flex-wrap items-center gap-2">
         <span className="shrink-0 font-semibold">暱稱</span>
-        <Input aria-label="你的暱稱" value={name} maxLength={GUEST_NAME_MAX} autoComplete="nickname" onChange={event => rename(event.target.value)} />
+        <Input aria-label="你的暱稱" className="min-w-20 flex-1" value={name} maxLength={GUEST_NAME_MAX} autoComplete="nickname" onChange={event => rename(event.target.value)} />
         <Button variant="soft" icon={Dices} className="shrink-0" onClick={() => rename(randomName())}>換一個</Button>
       </div>}
       <CommentBox label={replyTo ? `回覆 ${replyTo.name}` : '寫下你的心得'} value={text} onChange={write} names={names} submit={submit} submitLabel={replyTo ? '送出回覆' : '送出心得'} valid={Boolean(me || name.trim())} onCancel={onDone} autoFocus={Boolean(replyTo)} />
