@@ -371,6 +371,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 [data-look="synced"], [data-look="done"] { --tint: #14b89a; }
 [data-look="partial"] { --tint: #8fdccb; }
 [data-look="excluded"] { --tint: var(--line); }
+[data-look="unsorted"] { --tint: #b18cf5; }
 [data-look="hit"] { --tint: var(--blue); }
 [data-look="working"] { --tint: #ffcb2e; }
 .sign i[data-look="off"] { background: none; box-shadow: inset 0 0 0 2px #8f98c9; }
@@ -511,7 +512,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .part-head { display: flex; align-items: center; gap: 12px; }
 .part-head strong { font-weight: 800; }
 .part-head small { flex: 1; color: var(--muted); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.sync .part-head .link, .sync .ruler-head .link { padding: 6px 0; color: var(--blue); font-size: 14px; white-space: nowrap; }
+.sync .part-head .link, .sync .ruler-head .link, .asking .part-head .link { padding: 6px 0; color: var(--blue); font-size: 14px; white-space: nowrap; }
 /* 固定三行的高度，拖動或勾選時下面的東西才不會跳動 */
 .peek { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; min-height: 93px; margin: 0; padding: 0; list-style: none; }
 .peek li { display: flex; align-items: center; gap: 10px; height: 29px; padding: 0 9px; border-radius: 8px; background: var(--well); font-size: 14px; }
@@ -527,8 +528,6 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .titles span { flex: 1; min-width: 0; }
 .titles strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .titles small { color: var(--muted); font-size: 13px; font-weight: 600; }
-.titles em { margin-left: 8px; padding: 1px 7px; border-radius: 7px; background: var(--well); font-size: 12px; font-style: normal; font-weight: 800; }
-.titles em[data-state="2"] { color: var(--coral-text); }
 .titles img { flex: none; }
 /* 兩欄對齊，勾選的有顏色；右邊的數字是符合條件的支數 */
 .list-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(136px, 48%), 1fr)); gap: 5px; }
@@ -537,7 +536,8 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .list-chip span { display: flex; align-items: center; gap: 4px; height: 100%; min-height: 38px; padding: 3px 9px 3px 6px; border-radius: 10px; background: var(--well); font-size: 14px; line-height: 1.2; }
 .list-chip .i { width: 14px; height: 14px; stroke-width: 3.6; visibility: hidden; }
 .list-chip i { flex: 1; min-width: 0; overflow-wrap: anywhere; font-style: normal; font-weight: 700; }
-.list-chip b { font-weight: 900; font-variant-numeric: tabular-nums; }
+.list-chip b { white-space: nowrap; font-weight: 900; font-variant-numeric: tabular-nums; }
+.list-chip b small { font-size: inherit; font-weight: 700; opacity: .72; }
 .list-chip[data-none] b { opacity: .45; }
 .list-chip input:checked + span { background: color-mix(in srgb, var(--blue) 20%, var(--card)); box-shadow: inset 0 0 0 2px var(--blue); }
 .list-chip input:checked + span .i { color: var(--blue); visibility: visible; }
@@ -634,6 +634,7 @@ body:has(.pending) { padding-bottom: 260px; }
 .states strong { display: block; font-size: 19px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .states [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--blue); }
 .states [data-state="excluded"], .videos [data-state="excluded"] { --tone: var(--line); }
+.states [data-state="unsorted"], .videos [data-state="unsorted"] { --tone: #b18cf5; --on-tone: #1c0a45; }
 .states [data-state="waiting"], .videos [data-state="waiting"] { --tone: #a9b4d6; --on-tone: #10173a; }
 .states [data-state="synced"], .videos [data-state="synced"] { --tone: var(--mint); --on-tone: #00201a; }
 .states [data-state="partial"], .videos [data-state="partial"] { --tone: #8fdccb; --on-tone: #00201a; }
@@ -722,8 +723,10 @@ body:has(.pending) { padding-bottom: 260px; }
 .sorting .why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; font-size: 13px; line-height: 1.45; }
 .sorting .why em { padding: 1px 7px; border-radius: 7px; background: var(--tint); color: #10173a; font-size: 12px; font-style: normal; font-weight: 800; white-space: nowrap; }
 .sorting .why strong { font-size: 13px; }
-.lost { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 9px 13px; border-radius: 13px; background: var(--well); box-shadow: inset 5px 0 0 var(--coral); font-weight: 700; }
-.lost[hidden] { display: none; }
+.remind { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 9px 13px; border-radius: 13px; background: var(--well); box-shadow: inset 5px 0 0 var(--coral); font-weight: 700; }
+.remind[hidden] { display: none; }
+.remind > span { min-width: 0; text-wrap: balance; }
+.remind > .btn { flex: none; }
 .sorting .why span { color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
 .sorting .why [data-hit] { color: var(--blue); font-weight: 800; }
 .sorting .places { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -749,7 +752,10 @@ body[data-picking] { padding-bottom: 220px; }
 .moves span { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; }
 .moves ol { display: grid; gap: 4px; max-height: 210px; margin: 0; padding: 0 13px 11px 2.6em; overflow: auto; list-style: decimal; font-size: 14px; }
 .moves ol li { overflow-wrap: anywhere; }
-.moves + .effects { margin-top: 13px; }
+.moves + .effects, .asking { margin-top: 13px; }
+.asking { display: grid; gap: 7px; padding: 11px 13px; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--sun); }
+.asking .part-head strong { flex: 1; }
+.asking .list-chips { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); }
 
 .dialog.wide { width: min(940px, 100% - 16px); max-height: calc(100dvh - 24px); }
 [data-target="youtube"] { --tint: #ff0033; }
@@ -967,6 +973,8 @@ body[data-picking] { padding-bottom: 220px; }
   .left-out { font-size: 13px; }
 
   .states { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+  .states:has(> :nth-child(6)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .states:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .states button { padding: 4px 1px 3px; border-bottom-width: 4px; border-radius: 10px; font-size: 12px; }
   .states strong { font-size: 16px; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

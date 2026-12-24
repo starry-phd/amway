@@ -3,12 +3,12 @@ import {withDb} from './db.js';
 import {HttpError, json} from './http.js';
 import {simplify} from './simplified.js';
 import {TRIES} from './backup.js';
-import {chosen, lower, MEMBERS, plain, settingsOf} from './sync.js';
+import {chosen, lower, MEMBERS, plain, settingsOf, unsorted} from './sync.js';
 
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
-/** synced 選的平台都有了、partial 只傳到一部分平台（例如有平台還沒連接）、excluded 是不符合第二階段條件的（太短或太長、標題有不要的字、沒勾選的合集、不在任何一批裡、圖文）。雲端硬碟是第一階段，不影響狀況。 */
-const STATES = ['synced', 'partial', 'waiting', 'working', 'failed', 'excluded'];
+/** synced 選的平台都有了、partial 只傳到一部分平台（例如有平台還沒連接）、unsorted 還沒有分類（分類後才會傳）、excluded 是不符合第二階段條件的（太短或太長、標題有不要的字、沒勾選的合集、不在任何一批裡、圖文）。雲端硬碟是第一階段，不影響狀況。 */
+const STATES = ['synced', 'partial', 'waiting', 'working', 'failed', 'unsorted', 'excluded'];
 
 /** 選的平台裡，有還沒處理過這支影片的。status 是 done 只代表目前連接的平台都傳好了。 */
 const MISSING = "EXISTS (SELECT 1 FROM json_each(?4) t WHERE json_type(v.done, '$.' || t.value) IS NULL)";
@@ -59,7 +59,7 @@ export async function readVideos(request, env, member, id) {
   const order = `${SORTS[sort]}, publishedAt DESC, videoId DESC`;
   const values = [id, query.get('list') || '', await search(env, id, query.get('q')), JSON.stringify(settings.targets)];
   const videos = `WITH videos AS (
-    SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} THEN v.best END AS better, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR NOT ${chosen(settings)} THEN 'excluded'
+    SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} THEN v.best END AS better, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' THEN 'excluded' WHEN ${unsorted} THEN 'unsorted' WHEN NOT ${chosen(settings)} THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
     FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
     WHERE v.sourceId = ?1${low ? ` AND ${lower}` : ''}${light ? ` AND f.size >= ${light * MB}` : ''}${heavy ? ` AND f.size > 0 AND f.size < ${heavy * MB}` : ''}${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
@@ -68,8 +68,8 @@ export async function readVideos(request, env, member, id) {
   const [{results}, {results: groups}] = await withDb(env, db => db.batch([
     // 先選出這一頁，再查這一頁的合集與連結，不必每支影片都查。
     db.prepare(`${videos}, page AS (
-      SELECT * FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE state WHEN 'excluded' THEN 'skipped' ELSE status END = ?6) ORDER BY ${order} LIMIT ?7 OFFSET ?8)
-      SELECT videoId, title, publishedAt, duration, size, better, again, error, done, state, CASE state WHEN 'excluded' THEN 'skipped' ELSE status END AS status,
+      SELECT * FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE WHEN state IN ('excluded', 'unsorted') THEN 'skipped' ELSE status END = ?6) ORDER BY ${order} LIMIT ?7 OFFSET ?8)
+      SELECT videoId, title, publishedAt, duration, size, better, again, error, done, state, CASE WHEN state IN ('excluded', 'unsorted') THEN 'skipped' ELSE status END AS status,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = page.sourceId AND m.videoId = page.videoId) AS lists,
         (SELECT url FROM downloadstarry_sync_shares s WHERE s.sourceId = page.sourceId AND s.videoId = page.videoId) AS share
         ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = page.sourceId AND r.videoId = page.videoId) AS raw' : ''}
@@ -81,7 +81,7 @@ export async function readVideos(request, env, member, id) {
   return json({
     videos: results.slice(0, SIZE).map(video => ({
       id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, size: video.size || null, better: video.better, ...(video.better && {refetch: Boolean(video.again)}), state: video.state, status: video.status, error: video.error,
-      platforms: platformsOf(video.done, [...drive, ...video.state === 'excluded' ? [] : settings.targets]), lists: JSON.parse(video.lists), links: linksOf(video.done), share: video.share ?? null, ...(raw && {raw: JSON.parse(video.raw || 'null')}),
+      platforms: platformsOf(video.done, [...drive, ...['excluded', 'unsorted'].includes(video.state) ? [] : settings.targets]), lists: JSON.parse(video.lists), links: linksOf(video.done), share: video.share ?? null, ...(raw && {raw: JSON.parse(video.raw || 'null')}),
     })),
     counts: {all: Object.values(counts).reduce((sum, value) => sum + value, 0), ...counts}, seconds: sum('seconds'), bytes: sum('bytes'), page, more: results.length > SIZE,
   });

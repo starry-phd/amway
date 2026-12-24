@@ -34,5 +34,4 @@ export const agree = ({title, low, high, every = '', notes = [], yes, free = '',
 export const CHECK_LIMIT = 5;
 export const monthly = hours => [720 / hours * PRICE, 720 / hours * PRICE * CHECK_LIMIT];
 /** 第一次讀清單：影片清單一頁約 15 支，播放清單一頁 20 支。 */
-export const readingLists = videos => (Math.ceil(videos / 20) + 10) * PRICE;
-export const firstRead = (videos, lists) => (Math.ceil(videos / 15) + 1) * PRICE + (lists ? readingLists(videos) : 0);
+export const firstRead = videos => (Math.ceil(videos / 15) + 1 + Math.ceil(videos / 20) + 10) * PRICE;

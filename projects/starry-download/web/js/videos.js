@@ -3,9 +3,9 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, clock, day, h, keepFresh, lasting, sign, size, tip, toast} from './dom.js';
 import {buyShares} from './shares.js';
-import {LOGOS, NAMES} from './sync-card.js';
+import {LOGOS, NAMES, unsortedNote} from './sync-card.js';
 
-const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
+const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', unsorted: '待分類', excluded: '不同步'};
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};
 /** 長度的選項：從幾秒到不滿幾秒。 */
 const LENGTHS = {'': '全部長度', '0-60': '不到 1 分鐘', '60-180': '1～3 分鐘', '180-600': '3～10 分鐘', '600-0': '10 分鐘以上', own: '自訂長度…'};
@@ -77,13 +77,15 @@ function library(sources, wanted) {
   const sort = h('select', {'aria-label': '排序', onchange: () => load()}, options(SORTS));
   if (Object.hasOwn(SORTS, wanted.get('sort') || '')) sort.value = wanted.get('sort');
   const list = h('select', {'aria-label': '播放清單', onchange: () => load()});
-  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); fillLists(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
+  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); fillLists(); remind(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source.id;
   const fillLists = () => list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source.lists.map(({id, title}) => h('option', {value: id}, title)));
   fillLists();
   if (wanted.get('list')) list.value = wanted.get('list');
   if (!list.value) list.value = '';
 
+  const reminder = h('div', {className: 'problems'}), remind = () => reminder.replaceChildren(...[unsortedNote(source)].filter(Boolean));
+  remind();
   const tabs = h('div', {className: 'states', role: 'group', 'aria-label': '依狀況篩選'});
   const videos = h('ul', {className: 'videos'});
   const empty = h('p', {hidden: true}), sum = h('strong', {role: 'status'});
@@ -121,13 +123,13 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry), videos, empty, more);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
 
 setupTheme();
-$('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
+$('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('unsorted', '待分類', '還沒有分類，放進分類後才會傳。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
   '每支影片下面依序是狀況、發布日期、長度和檔案大小。', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');

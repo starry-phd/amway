@@ -54,7 +54,7 @@ export function syncSection() {
   const channel = h('textarea', {rows: 3, required: true, autocomplete: 'off', spellcheck: false, placeholder: 'https://weixin.qq.com/sph/…', 'aria-label': '影片分享連結'});
   const submit = h('button', {className: 'btn sun', type: 'submit'}, paid('加入帳號'));
   const nameInput = h('input', {type: 'text', maxLength: 60, placeholder: '例如：微信安利'});
-  const useLists = h('input', {type: 'checkbox', checked: true}), results = h('ul', {className: 'added', role: 'status'});
+  const results = h('ul', {className: 'added', role: 'status'});
   const linksIn = () => [...new Set(channel.value.match(/https?:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+|\bsph[A-Za-z0-9_-]{6,40}\b/g) || [])];
   const naming = h('label', {className: 'field'}, h('span', {}, '帳號名稱', tip('帳號名稱', '雲端硬碟的資料夾用這個名稱，播放清單的開頭是「帳號名稱-」。', '留空就用「微信＋視頻號的名稱」。')), nameInput);
   channel.addEventListener('input', () => { naming.hidden = linksIn().length > 1; }); // 一次加好幾個時，各用自己的帳號名稱
@@ -64,7 +64,7 @@ export function syncSection() {
       const links = linksIn(), several = links.length > 1;
       if (!links.length) throw new Error('請貼上影片的分享連結，開頭是 https://weixin.qq.com/sph/');
       if (links.length > MOST) throw new Error(`一次最多加入 ${MOST} 個帳號`);
-      const answer = await agree({title: several ? `加入 ${links.length} 個帳號` : '加入帳號', every: several ? '每個帳號，每 1,000 支影片' : '每 1,000 支影片', low: firstRead(1000, useLists.checked), yes: '讀取清單', notes: [
+      const answer = await agree({title: several ? `加入 ${links.length} 個帳號` : '加入帳號', every: several ? '每個帳號，每 1,000 支影片' : '每 1,000 支影片', low: firstRead(1000), yes: '讀取清單', notes: [
         several ? `向 TikHub 讀取這 ${links.length} 個帳號的影片清單，每個帳號只收一次。` : '向 TikHub 讀取這個帳號的影片清單，只收這一次。', `影片越多費用越高。TikHub 目前${funds.textContent}。`, '一邊讀清單，一邊把影片存到你的 Google 雲端硬碟，下載不花錢。', '不會傳到其他平台，要傳時再打開第二階段。',
       ]});
       if (answer !== 'pay') return;
@@ -74,7 +74,7 @@ export function syncSection() {
         const line = h('li', {}, `${link}：加入中…`);
         results.append(line);
         try {
-          const {name} = await api('/api/sync', {channelId: link, name: several ? '' : nameInput.value, lists: useLists.checked, youtubeChannel: known.linked?.defaultChannel, pay: true});
+          const {name} = await api('/api/sync', {channelId: link, name: several ? '' : nameInput.value, youtubeChannel: known.linked?.defaultChannel, pay: true});
           line.textContent = `「${name}」已加入，開始讀清單並存到雲端硬碟`;
         } catch (error) {
           left.push(link);
@@ -88,7 +88,7 @@ export function syncSection() {
       await load();
     });
   }}, h('strong', {}, '貼上影片的分享連結', tip('貼上影片的分享連結', `每個帳號貼一支影片就好，一行一個，一次最多 ${MOST} 個。`, '讀清單會付費，按下按鈕會先顯示金額，同意才開始。')), channel, naming,
-  h('label', {className: 'check'}, useLists, '也讀取播放清單（費用多一些）'), h('div', {className: 'row'}, submit), results);
+  h('div', {className: 'row'}, submit), results);
   const adder = h('details', {className: 'sync adder'}, h('summary', {}, '＋ 加入視頻號'), add);
   const warning = h('section', {className: 'caution', 'aria-label': '重要提醒'}, h('strong', {}, '請不要刪掉雲端硬碟裡的影片', tip('請不要刪掉雲端硬碟裡的影片', '傳到其他平台、以後補傳都要靠這些檔案，刪掉就傳不了了。', '改名、搬資料夾沒關係。')));
   const bell = pushSupported() && Notification.permission !== 'granted' && h('button', {className: 'btn small', type: 'button', onclick: async () => { if (await enablePush()) bell.remove(); }}, '有新的播放清單時通知我');

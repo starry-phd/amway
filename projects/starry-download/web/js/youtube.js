@@ -91,7 +91,10 @@ async function refreshPins() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshPins(); });
 
-/** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。 */
+/** 只傳到這些平台時可以不選播放清單，其他一律要選（擁有者 2026-12-24 指定）。伺服器也會擋。 */
+const WITHOUT_LIST = ['odysee'];
+
+/** 播放清單：釘選的是單選清單，其餘用選單，也能當場新增。needed 是現在一定要選。 */
 function playlistPicker(channel, initial) {
   const select = h('select', {'aria-label': '所有播放清單'});
   const pinned = h('div', {className: 'pins', role: 'radiogroup', 'aria-label': '釘選的播放清單'});
@@ -101,19 +104,23 @@ function playlistPicker(channel, initial) {
   const privacy = h('select', {'aria-label': '新播放清單誰看得到'}, ['private', 'unlisted', 'public'].map(value => h('option', {value}, PRIVACY[value])));
   const create = h('button', {className: 'btn sun', type: 'button'}, '建立');
   const creator = h('div', {className: 'row creator', hidden: true}, name, privacy, create);
+  const none = h('option', {value: ''}), missing = h('p', {className: 'bad', role: 'alert', hidden: true}, '請先選一個播放清單');
+  let needed = true;
 
   const fill = value => {
-    select.replaceChildren(h('option', {value: ''}, '不加入播放清單'), ...channel.playlists.map(item => h('option', {value: item.id}, item.title)));
+    select.replaceChildren(none, ...channel.playlists.map(item => h('option', {value: item.id}, item.title)));
     select.value = channel.playlists.some(item => item.id === value) ? value : '';
   };
   const draw = () => {
     const ids = channel.pins;
     // 依釘選的先後排列，位置固定，新增其他清單時不會跳動。
     const items = ids.map(id => channel.playlists.find(item => item.id === id)).filter(Boolean);
-    const shown = items.map(({id}) => id).join();
+    const shown = [needed, ...items.map(({id}) => id)].join();
+    none.textContent = needed ? '請選播放清單' : '不加入播放清單';
+    if (select.value || !needed) missing.hidden = true;
     if (pinned.dataset.shown !== shown) {
       pinned.dataset.shown = shown;
-      pinned.replaceChildren(...[...items, {id: '', title: '不加入播放清單'}].map(item => h('label', {className: 'pin'},
+      pinned.replaceChildren(...[...items, ...needed ? [] : [{id: '', title: '不加入播放清單'}]].map(item => h('label', {className: 'pin'},
         h('input', {type: 'radio', name: 'pinned-playlist', value: item.id, onchange: () => { select.value = item.id; draw(); }}),
         h('i', {}, icon('check')), h('span', {}, item.title))));
     }
@@ -164,7 +171,16 @@ function playlistPicker(channel, initial) {
   name.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); create.click(); } };
   fill(initial);
   draw();
-  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('div', {className: 'field-head'}, h('span', {}, '播放清單'), pin, add), pinned, select, creator)};
+  return {select, node: h('div', {className: 'field', role: 'group', 'aria-label': '播放清單'}, h('div', {className: 'field-head'}, h('span', {}, '播放清單'), pin, add), pinned, select, missing, creator),
+    require(value) { needed = value; draw(); },
+    /** 該選沒選就提醒，回傳可不可以上傳。 */
+    check() {
+      if (!needed || select.value) return true;
+      missing.hidden = false;
+      select.focus({preventScroll: true});
+      select.closest('.field').scrollIntoView({block: 'center', behavior: 'smooth'});
+      return false;
+    }};
 }
 
 /** 要上傳到哪些平台。已連接的預設全選，沒連接的給連接入口。 */
@@ -227,6 +243,7 @@ function form(url, info, channel, list, platforms, onUploaded) {
     const fresh = playlistPicker(next, next.playlists.find(item => item.title === title)?.id);
     playlist.node.replaceWith(fresh.node);
     [channel, playlist] = [next, fresh];
+    refresh();
   });
   const recordingDate = h('input', {type: 'date', max: [today(), draft.recording_date].sort().at(-1), value: draft.recording_date});
   const targets = targetPicker(platforms, last.off || [], () => refresh());
@@ -249,6 +266,7 @@ function form(url, info, channel, list, platforms, onUploaded) {
   const refresh = () => {
     submit.disabled = !targets.chosen().length;
     if (channelField) channelField.hidden = !targets.chosen().includes('youtube');
+    playlist.require(!targets.chosen().length || targets.chosen().some(name => !WITHOUT_LIST.includes(name)));
   };
   node.onchange = refresh;
   refresh();
@@ -256,7 +274,7 @@ function form(url, info, channel, list, platforms, onUploaded) {
   node.onsubmit = async event => {
     event.preventDefault();
     const names = targets.chosen();
-    if (!names.length) return;
+    if (!names.length || !playlist.check()) return;
     localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.select.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
     say('上傳中，請不要關閉這個頁面');

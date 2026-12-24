@@ -167,7 +167,8 @@ export async function uploadToYouTube(request, env, ctx) {
   const input = await readJson(request);
   if (!/^[a-f0-9]{32}$/.test(input.jobId)) throw new HttpError(400, '缺少下載工作編號，請重新下載影片');
   const playlistId = String(input.playlistId || '');
-  if (playlistId && !/^[A-Za-z0-9_-]{2,80}$/.test(playlistId)) throw new HttpError(400, '播放清單不正確');
+  if (!playlistId) throw new HttpError(400, '請選播放清單，上傳到「YouTube」一定要有'); // 擁有者 2026-12-24 指定
+  if (!/^[A-Za-z0-9_-]{2,80}$/.test(playlistId)) throw new HttpError(400, '播放清單不正確');
   const coverJobId = String(input.coverJobId || '');
   if (coverJobId && !/^[a-f0-9]{32}$/.test(coverJobId)) throw new HttpError(400, '封面圖不正確');
   cleanMetadata(input); // 內容有問題就不必去讀影片

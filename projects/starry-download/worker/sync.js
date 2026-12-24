@@ -54,8 +54,7 @@ const GONE = '下載網址已經過期，雲端硬碟也沒有備份（不會再
 export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
-  skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, lists: true, loose: true, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
-  listsAgreed: 0, // 加入時沒有讀合集，後來什麼時候同意付費讀
+  skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
   fields: FACTORY, extras: NOTHING, // 每個平台要放哪些欄位、固定加上什麼，見 web/js/fields.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
@@ -117,11 +116,12 @@ export const ABOUT = `
   FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
     LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId`;
 export const aboutOf = row => ({...row, id: row.videoId, raw: JSON.parse(row.raw || 'null'), lists: JSON.parse(row.lists), published: row.publishedAt});
-/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集（on 是試算時改勾的合集）；沒有合集的影片依設定。不分播放清單時就是全部。 */
-export const included = settings => !settings.lists ? fits(settings) : `${fits(settings)} AND (EXISTS (
+/** 還沒有分類的影片。沒有明確的分類一律不同步到影音平台，也沒有設定可以略過（擁有者 2026-12-24 指定）。 */
+export const unsorted = `NOT EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)`;
+/** 要同步的影片：長度與標題符合，而且至少屬於一個有勾選的合集（on 是試算時改勾的合集）。 */
+export const included = settings => `${fits(settings)} AND EXISTS (
     SELECT 1 FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
-    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND ${settings.on ? `l.listId IN (${settings.on.map(quoted).join()})` : 'l.enabled = 1'})${settings.loose
-    ? ` OR NOT EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId)` : ''})`;
+    WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND ${settings.on ? `l.listId IN (${settings.on.map(quoted).join()})` : 'l.enabled = 1'})`;
 
 /** 台灣時間那一天開始的秒數。 */
 const dayStart = date => Date.parse(`${date}T00:00:00+08:00`) / 1000;
@@ -143,6 +143,9 @@ const batched = settings => settings.batches.length && !settings.rest ? ` AND ${
 export const chosen = settings => `(${included(settings)}${batched(settings)})`;
 /** 和 chosen 相同，但不管合集有沒有勾選，用來算每個合集勾選後會傳幾支。 */
 export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
+
+/** 已經傳完：連接中的平台（connected）全部都有了。只差放進播放清單的也算，不會再上傳一次。 */
+export const sent = connected => `(v.status = 'done'${connected.length ? ` OR v.status = 'waiting' AND ${connected.map(name => `COALESCE(json_extract(v.done, '$.${name}.id'), json_extract(v.done, '$.${name}.before')) IS NOT NULL`).join(' AND ')}` : ''})`;
 
 /** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
 export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
@@ -332,11 +335,10 @@ class Run {
   async readLists() {
     const {state, settings, row} = this;
     if (!state.phase) {
-      const unlisted = settings.lists && (!state.indexed || settings.listsAgreed > (state.listedAt || 0)); // 剛加入，或後來才同意付費讀合集
-      const unfinished = !state.indexed || !state.listed || unlisted; // 還沒有從頭到尾讀過一次
+      const unfinished = !state.indexed || !state.listed; // 還沒有從頭到尾讀過一次
       if (!unfinished && row.nextAt && !(settings.backup && settings.checkHours && row.nextAt <= Date.now())) return;
       // 之後的檢查先看帳號最新的影片：先讀合集的話，會分不出帳號裡還有哪些是新的。上次查到上限的，從那裡接著讀。
-      Object.assign(state, state.rest || {phase: unlisted ? 'collections' : 'all', buffer: '', pages: 0}, {spent: 0, limit: unfinished ? 0 : CHECK_LIMIT});
+      Object.assign(state, state.rest || {phase: state.indexed ? 'all' : 'collections', buffer: '', pages: 0}, {spent: 0, limit: unfinished ? 0 : CHECK_LIMIT});
     }
     this.key = await this.env.PLATFORMS.tikhubKey();
     if (!this.key) throw new tikhub.TikhubError(401, '還沒有設定 TikHub 金鑰');
@@ -451,7 +453,7 @@ class Run {
     }
     state.listed = true;
     // 沒有新影片時不重讀合集，省下查詢費；舊影片改放合集的情況很少，每週看一次就好。
-    const lists = this.settings.lists && (this.state.found || this.state.relist || !(this.state.listedAt > Date.now() - 7 * DAY));
+    const lists = this.state.found || this.state.relist || !(this.state.listedAt > Date.now() - 7 * DAY);
     Object.assign(state, {phase: !whole && lists ? 'collections' : '', buffer: '', pages: 0, found: undefined, pass: undefined});
   }
 
@@ -844,7 +846,6 @@ class Run {
 
   /** 這支影片要放進哪些播放清單。 */
   async listsOf(video) {
-    if (!this.settings.lists) return [];
     return (await this.sql(`
       SELECT l.* FROM downloadstarry_sync_lists l JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId
       WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position
@@ -853,6 +854,7 @@ class Run {
 
   async process(video) {
     const done = JSON.parse(video.done), lists = await this.listsOf(video);
+    if (!lists.length) return; // 選出來以後才被移出分類
 
     if (done.youtube?.sending) {
       const id = await this.findUpload(video), tries = (done.youtube.tries || 0) + 1;

@@ -93,9 +93,9 @@ function batchDialog(id, title, batch, lists, preview, onsave) {
   h('div', {className: 'row ends'}, button('取消', () => node.close()), save)));
 }
 
-const REASONS = {short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
+const REASONS = {unsorted: '還沒分類', short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
 /** 這裡管的設定，改了就自動儲存。其他設定還是要按「確認修改」。 */
-const OWN = ['skipSeconds', 'maxSeconds', 'without', 'withoutTags', 'batches', 'rest', 'loose'];
+const OWN = ['skipSeconds', 'maxSeconds', 'without', 'withoutTags', 'batches', 'rest'];
 const pick = (from, names) => Object.fromEntries(names.map(name => [name, from[name]]));
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 
@@ -185,24 +185,23 @@ export function filterBox(id, apply) {
   const span = lengthPicker(now => { sliding = now; draw(); }, now => { sliding = null; change(now); });
 
   const chips = h('div', {className: 'list-chips', role: 'group', 'aria-label': '播放清單'}), listCount = h('small');
-  const setAll = enabled => change({loose: enabled}, source.lists.map(({id: list}) => [list, enabled]));
-  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單'), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips, h('a', {className: 'link', href: `/sort?source=${id}`}, '幫沒有分類的影片分類'));
+  const setAll = enabled => change({}, source.lists.map(({id: list}) => [list, enabled]));
+  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單', tip('播放清單', '後面的數字是「已傳/全部」。例如 0/26，是 26 支都還沒傳；26/26 是都傳完了。', '全部，是指符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '勾起來的才會傳。', term('怎樣算已傳', '連接中的平台都有了才算。之後才連接的平台，會自動補傳。'))), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
   const chip = (label, onpick) => {
     const input = h('input', {type: 'checkbox', onchange: () => onpick(input.checked)}), number = h('b');
-    return {node: h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, found, all) {
+    return {node: h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, sent, found, all) {
       input.checked = checked;
-      number.textContent = found.toLocaleString();
-      input.setAttribute('aria-label', `${label}，符合 ${found} 支${all === undefined ? '' : `，共 ${all} 支`}`);
+      number.replaceChildren(sent.toLocaleString(), h('small', {}, `/${found.toLocaleString()}`));
+      input.setAttribute('aria-label', `${label}，已傳 ${sent} 支，符合條件的有 ${found} 支，全部 ${all} 支`);
       input.parentNode.toggleAttribute('data-none', !found);
     }};
   };
-  const looseChip = chip('沒有分類的', loose => change({loose}, [], 500));
   let listChips = [], drawnLists = '';
 
   const rows = h('ol', {className: 'batches'}), rest = h('input', {type: 'checkbox', onchange: () => change({rest: rest.checked})}), restText = h('span'), restField = h('label', {className: 'check'}, rest, restText);
   let drawnBatches = '';
   const preview = wanted => api(`${path}/preview`, {settings: {...pick(settings(), OWN), ...wanted}, changes: source.lists.map(list => ({id: list.id, enabled: ticked(list)}))});
-  const named = () => settings().lists ? source.lists : [];
+  const named = () => source.lists;
   const setBatches = batches => change({batches});
   const add = button('', () => batchDialog(id, '要傳哪些影片', {list: '', seconds: 0, most: 0, from: '', to: '', words: '', tags: ''}, named(), preview, batch => setBatches([...settings().batches, batch])), 'btn small');
   const row = (batch, index, batches) => {
@@ -221,8 +220,8 @@ export function filterBox(id, apply) {
     h('label', {className: 'field'}, h('span', {}, '標題有這些字的不傳'), without), unwanted.node, rows, restField, h('div', {className: 'row'}, add));
 
   const left = h('p', {className: 'left-out'}), see = h('a', {className: 'btn small', href: `/videos?source=${id}&state=excluded`}, '看不傳的影片');
-  const clear = button('清除全部篩選', () => change({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, loose: true}, source.lists.map(({id: list}) => [list, true])), 'btn small');
-  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '拖動時間軸選長度。上面的長條是各種長度有幾支，亮的會傳，暗的不傳。', '播放清單後面的數字，是符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
+  const clear = button('清除全部篩選', () => change({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false}, source.lists.map(({id: list}) => [list, true])), 'btn small');
+  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '「會傳」是還沒傳的，已經傳過的不算。', '拖動時間軸選長度。上面的長條是各種長度還有幾支沒傳，亮的會傳，暗的不傳。', '只傳有分類的影片，而且分類要勾起來。還沒分類的，先到「整理分類」放進分類。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
     bar, span.node, titles.node, listBox, more.node, left, h('div', {className: 'acts'}, see, clear));
   node.addEventListener('toggle', () => { read(); });
 
@@ -230,12 +229,12 @@ export function filterBox(id, apply) {
     if (!source) return;
     const now = {...settings(), ...trying}, on = new Set(source.lists.filter(ticked).map(({id: list}) => list));
     const ready = figures && basis === key(now), sum = ready ? tally(figures, now, on) : null;
-    const settled = !dirty() && !saving && !sliding && !Object.keys(trying).length && now.lists === source.settings.lists;
+    const settled = !dirty() && !saving && !sliding && !Object.keys(trying).length;
     const {count, excluded} = sum && !settled ? sum : source, waitingFor = !settled && !sum;
     const days = count.waiting && daysFor(count.waiting, now.perDay);
-    total.textContent = `會傳 ${count.total.toLocaleString()} 支`;
-    detail.textContent = [count.seconds > 0 && `共 ${lasting(count.seconds)}`, days && `約 ${days} 天傳完`].filter(Boolean).join('・') || (count.total ? '都傳完了' : '沒有符合的影片');
-    value.textContent = `${count.total.toLocaleString()} 支${days ? `・約 ${days} 天` : ''}`;
+    total.textContent = `會傳 ${count.waiting.toLocaleString()} 支`;
+    detail.textContent = [count.seconds > 0 && `共 ${lasting(count.seconds)}`, days && `約 ${days} 天傳完`, count.done > 0 && `已傳 ${count.done.toLocaleString()} 支`, count.failed > 0 && `失敗 ${count.failed.toLocaleString()} 支`].filter(Boolean).join('・') || (on.size ? '沒有符合的影片' : '先勾要傳哪些播放清單');
+    value.textContent = count.waiting || !count.done ? `${count.waiting.toLocaleString()} 支${days ? `・約 ${days} 天` : ''}` : '都傳完了';
     bar.toggleAttribute('data-wait', waitingFor);
     state.textContent = waitingFor ? '計算中…' : saving || dirty() ? '儲存中…' : past.length ? '已儲存' : '';
     back.hidden = !past.length || Boolean(saving) || dirty();
@@ -243,17 +242,18 @@ export function filterBox(id, apply) {
     titles.update(figures, sum, now.order, new Map(source.lists.map(list => [list.id, shortTitle(list, source.settings.prefix)])));
 
     // 播放清單
-    listBox.hidden = !now.lists || !source.lists.length;
+    listBox.hidden = !source.lists.length;
     const shape = JSON.stringify(source.lists.map(({id: list, title, name}) => [list, title, name]));
     if (shape !== drawnLists) {
       drawnLists = shape;
       listChips = source.lists.map(list => chip(shortTitle(list, source.settings.prefix), enabled => change({}, [[list.id, enabled]], 500)));
-      chips.replaceChildren(...listChips.map(({node: one}) => one), looseChip.node);
+      chips.replaceChildren(...listChips.map(({node: one}) => one));
     }
-    source.lists.forEach((list, index) => listChips[index].show(on.has(list.id), sum ? sum.lists[figures.lists.indexOf(list.id)] ?? 0 : list.total, list.all));
-    looseChip.show(now.loose, sum?.loose ?? 0);
-    looseChip.node.hidden = !sum || (!sum.loose && now.loose);
-    listCount.textContent = `${on.size}／${source.lists.length}`;
+    source.lists.forEach((list, index) => {
+      const place = sum ? figures.lists.indexOf(list.id) : -1;
+      listChips[index].show(on.has(list.id), ...sum ? [sum.sent[place] ?? 0, sum.lists[place] ?? 0] : [list.done, list.total], list.all);
+    });
+    listCount.textContent = `勾了 ${on.size} 個`;
 
     // 標題、標籤與條件
     const {batches} = now, drawn = JSON.stringify([batches, named().map(({id: list, name}) => [list, name])]);
@@ -276,7 +276,7 @@ export function filterBox(id, apply) {
     const none = Object.entries(excluded).filter(([, number]) => number), missed = none.reduce((all, [, number]) => all + number, 0);
     left.textContent = missed ? `不傳 ${missed.toLocaleString()} 支：${none.map(([name, number]) => `${REASONS[name]} ${number.toLocaleString()}`).join('、')}` : '';
     left.hidden = see.hidden = !missed;
-    clear.hidden = !limits(now) && !batches.length && (!now.lists || (now.loose && on.size === source.lists.length));
+    clear.hidden = !limits(now) && !batches.length && on.size === source.lists.length;
   }
 
   return {
@@ -284,7 +284,7 @@ export function filterBox(id, apply) {
     /** 存好、確認沒有還沒存的，才可以打開第二階段。 */
     async flush() { await save(); },
     close() { save(); open.delete(self); },
-    update(next, unconfirmed) { source = next; draft = pick({...next.settings, ...unconfirmed}, ['lists', 'perDay', 'order']); read(); draw(); },
+    update(next, unconfirmed) { source = next; draft = pick({...next.settings, ...unconfirmed}, ['perDay', 'order']); read(); draw(); },
   };
 }
 
