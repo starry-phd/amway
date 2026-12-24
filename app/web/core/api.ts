@@ -10,7 +10,7 @@ type Options = { body?: unknown; signal?: AbortSignal; /** 上傳檔案用。 */
 
 async function send<T>(method: string, path: string, { body, signal, form, trackId }: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
-  const inPath = path.match(/^\/api\/(?:tracks|transcripts|qa)\/([^/?]+)/)?.[1];
+  const inPath = path.match(/^\/api\/(?:tracks|transcripts)\/([^/?]+)/)?.[1];
   const grant = grantFor(trackId ?? decodeURIComponent(inPath || ''));
   if (grant) headers['X-Echo-Grant'] = grant;
   if (body !== undefined) headers['Content-Type'] = 'application/json';

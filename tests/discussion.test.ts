@@ -185,6 +185,8 @@ test('AI 回答：顯示成講師、去掉重複的聲明、提問的人收到�
   app.db.insert('comments', { id: 'qa-old', trackId: 'open', authorName: '胡志鋼', authorAvatar: '/api/r2/file/cover%2Fhu.jpg', authorBadge: 'AI_SPEAKER', authorEmail: '', content: '先列名單。\n<本留言由ai回覆，僅供參考，非本人回覆！>', createdAt: 5, replyToId: question });
   const track = app.db.rows("SELECT * FROM tracks WHERE id='open'")[0];
   await createComment(app.env, track, { speaker: '胡志鋼', avatar: track.speakerAvatar || '' }, '每天三通電話。', question);
+  assert.equal((await list(app, 'silver')).filter(c => c.kind === 'ai').length, 0, '問答在自己的留言板');
+  for (const { id } of app.db.rows("SELECT id FROM comments WHERE authorBadge='AI_SPEAKER'")) await post(app, 'silver', '謝謝', { replyToId: id });
   const [fresh, old] = (await list(app, 'silver')).filter(c => c.kind === 'ai');
   assert.deepEqual([old.content, old.author.name, old.author.rank, old.author.avatar, old.mine], ['先列名單。', '胡志鋼', '皇冠大使', '/media/thumb/hu.jpg', false]);
   assert.equal(fresh.content, '每天三通電話。');
