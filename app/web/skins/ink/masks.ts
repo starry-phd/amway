@@ -1,4 +1,4 @@
-import { canvasOf, dice, INK, stroke, wobble, type Dot, type Pen } from './paint/brush';
+import { canvasOf, dice, INK, stroke, wobble, type Dot, type Pen } from '../kit/brush';
 
 /**
  * 按鈕、標籤、邊框、照片的形狀都是當場用毛筆畫的，再交給 CSS 當遮罩（顏色由 CSS 決定，所以 24 種主題色都能用）。

@@ -5,7 +5,9 @@ import { formatBatteries } from '../../../shared/battery';
 import type { LuckyDraw } from '../../../shared/catalog';
 import { minutesLabel } from '../../../shared/time';
 import { to } from '../../core/links';
+import { Again } from '../../features/lucky/Again';
 import { Ask } from '../../features/lucky/Ask';
+import { Title } from '../../features/lucky/Title';
 import { FlatLucky } from '../../features/lucky/Lucky';
 import { useFullscreen, useSummon } from '../../features/lucky/summon';
 import { afterSheet } from '../../features/shared/urlState';
@@ -13,6 +15,7 @@ import { play } from '../../player/engine';
 import { Button, cx } from '../../ui';
 import { Safe } from '../Safe';
 import type { SkinParts } from '../types';
+import { useFit } from './fit';
 import { calm } from './prefs';
 import './show.css';
 
@@ -70,17 +73,18 @@ export function ShowRoom({ show, look, children, hint }: { show: Show; look: str
 }
 
 function Answer({ show, draw: { track, bonus } }: { show: Show; draw: LuckyDraw }) {
-  const title = useRef<HTMLHeadingElement>(null), { cost } = show.summon;
+  const title = useRef<HTMLHeadingElement>(null), panel = useRef<HTMLDivElement>(null), { cost } = show.summon;
+  useFit(panel);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   return (
-    <div className="show-answer">
-      <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none">{track.title}</h1>
+    <div ref={panel} className="show-answer">
+      <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none"><Title>{track.title}</Title></h1>
       <p>{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
-      {bonus > 0 && <p className="show-bonus"><BatteryCharging className="size-5" aria-hidden />今天聽完，再送你 {formatBatteries(bonus)} 顆電池</p>}
+      {bonus > 0 && <p className="show-bonus"><BatteryCharging className="size-5" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
       <Button size="lg" block icon={Play} className="mt-1" onClick={() => { show.onClose(); void play(track); }}>現在就聽</Button>
       <div className="mt-1 grid w-full grid-cols-2 gap-3">
-        <Button variant="outline" className="px-3!" onClick={() => show.leave(() => navigate(to.track(track.id)))}>看詳細內容</Button>
-        <Button variant="outline" className="px-3!" onClick={show.again}>{cost > 0 ? `再召喚（${formatBatteries(cost)} 顆）` : '再召喚一次'}</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={() => show.leave(() => navigate(to.track(track.id)))}>看詳細內容</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={show.again}><Again cost={cost} /></Button>
       </div>
     </div>
   );

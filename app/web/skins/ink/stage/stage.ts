@@ -1,6 +1,6 @@
 import { feed, program } from '../../kit/gl';
 import { calm, prefs } from '../../kit/prefs';
-import { canvasOf } from '../paint/brush';
+import { canvasOf } from '../../kit/brush';
 import { PLANTS } from '../paint/plants';
 import { createFluid } from './fluid';
 import type { Life } from './life';

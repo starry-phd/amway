@@ -8,6 +8,7 @@ import { askLogin } from '../../core/login';
 import { useMe, useSession, useTracks } from '../../core/query';
 import { Button, Chip, Empty, ErrorNote, Page, ScrollRow, Select, Skeleton } from '../../ui';
 import { usePlaylist } from '../../player/engine';
+import { Credit } from '../credit/Credit';
 import { Lucky } from '../lucky/Lucky';
 import { isHiddenBy, useHiddenSpeakers } from '../shared/hidden';
 import { SearchBox } from '../shared/SearchBox';
@@ -86,6 +87,7 @@ export default function Home() {
           {ready && <HiddenSpeakers speakers={hidden.data || []} tracks={data} />}
         </>
       )}
+      {ready && <Credit />}
       {filtering && <FilterSheet tracks={visible} filters={filters} member={!guest} onClose={next => { setFiltering(false); afterSheet(() => update(next)); }} />}
       <Lucky open={lucky} onClose={() => setLucky(false)} />
     </Page>

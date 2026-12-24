@@ -1,4 +1,4 @@
-import { canvasOf, dice, wobble } from './paint/brush';
+import { canvasOf, dice, wobble } from '../kit/brush';
 
 /**
  * 潑墨換頁：墨從手指按的地方潑出來蓋滿畫面，換好頁之後，墨又從同一個地方退開，新的一頁就在底下。

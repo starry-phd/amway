@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { PLANTS } from './paint/plants';
-import { spatter, stroke, wash, wobble, type Pen } from './paint/brush';
-import { coiled, createDragon, DAY } from './summon/dragon';
+import { spatter, stroke, wash, wobble, type Pen } from '../kit/brush';
+import { coiled, createDragon, DAY } from '../kit/dragon';
 import './preview.css';
 
 const W = 300, H = 420;

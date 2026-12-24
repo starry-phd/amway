@@ -11,6 +11,7 @@ import { SKINS } from '../../skins/registry';
 import { skin } from '../../skins/runtime';
 import { Avatar, Button, ButtonLink, Card, Page } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
+import { Credit } from '../credit/Credit';
 import { LearningSummary } from '../history/LearningSummary';
 import { MembersOnly } from './MembersOnly';
 import { NumerologyGrid } from './NumerologyGrid';
@@ -43,6 +44,7 @@ export default function Me() {
           </div>
         )}
       </MembersOnly>
+      <Credit />
     </Page>
   );
 }

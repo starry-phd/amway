@@ -1,4 +1,4 @@
-import { spatter, stroke, wash, type Dot, type Pen } from './brush';
+import { spatter, stroke, wash, type Dot, type Pen } from '../../kit/brush';
 
 /** 一筆從第幾成畫到第幾成。 */
 const part = (t: number, from: number, to: number) => Math.max(0, Math.min(1, (t - from) / (to - from)));

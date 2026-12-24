@@ -1,11 +1,13 @@
 import { BatteryCharging, Play, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import { formatBatteries } from '../../../../shared/battery';
 import type { LuckyDraw } from '../../../../shared/catalog';
 import { minutesLabel } from '../../../../shared/time';
 import { to } from '../../../core/links';
+import { Again } from '../../../features/lucky/Again';
 import { Ask } from '../../../features/lucky/Ask';
+import { Title } from '../../../features/lucky/Title';
 import { useFullscreen, useSummon } from '../../../features/lucky/summon';
 import { afterSheet } from '../../../features/shared/urlState';
 import { RankBadge } from '../../../features/speakers/RankBadge';
@@ -84,7 +86,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
         </div>}
         {phase === 'pick' && <p role="status" className="ink-summon-hint">龍帶來了五卷畫<small>點你有感覺的那一卷</small></p>}
         {(phase === 'open' || phase === 'answer') && draw && <Oracle draw={draw} />}
-        {phase === 'answer' && draw && <Answer draw={draw} again={cost > 0 ? `再召喚（${formatBatteries(cost)} 顆）` : '再召喚一次'} onAgain={again}
+        {phase === 'answer' && draw && <Answer draw={draw} again={<Again cost={cost} />} onAgain={again}
           onPlay={() => { onClose(); void play(draw.track); }} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />}
       </div>
       <button type="button" aria-label="關閉" onClick={onClose} className="ink-summon-close"><X className="size-6" aria-hidden /></button>
@@ -137,18 +139,18 @@ function Oracle({ draw: { track } }: { draw: LuckyDraw }) {
   );
 }
 
-function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: string; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
+function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   return (
     <div className="ink-answer">
-      <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none">{track.title}</h1>
+      <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none"><Title>{track.title}</Title></h1>
       <p>{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
-      {bonus > 0 && <p className="inline-flex items-center gap-2 font-semibold text-brand-ink"><BatteryCharging className="size-5" aria-hidden />今天聽完，再送你 {formatBatteries(bonus)} 顆電池</p>}
+      {bonus > 0 && <p className="inline-flex items-center gap-2 font-semibold text-brand-ink"><BatteryCharging className="size-5" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
       <Button size="lg" block icon={Play} className="mt-1" onClick={onPlay}>現在就聽</Button>
       <div className="mt-1 grid w-full grid-cols-2 gap-3">
-        <Button variant="outline" className="px-3!" onClick={onDetail}>看詳細內容</Button>
-        <Button variant="outline" className="px-3!" onClick={onAgain}>{again}</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onDetail}>看詳細內容</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onAgain}>{again}</Button>
       </div>
     </div>
   );

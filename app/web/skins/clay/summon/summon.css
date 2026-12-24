@@ -76,7 +76,7 @@ html[data-skin=clay].dark .cl-gacha-hill { background: var(--cl-skin), #2f6262; 
 .cl-prize-photo > * { width: 100%; height: 100%; }
 .cl-prize-card > b { margin-top: .4rem; font-size: 1.45rem; line-height: 1.3; text-align: center; }
 .cl-prize-rank { display: flex; align-items: center; gap: .3rem; color: #a02746; }
-.cl-summon .show-answer { inset: auto .7rem calc(env(safe-area-inset-bottom) + .7rem); padding: 1rem 1.1rem 1.1rem; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 2.1rem; border-radius: 2.1rem; background: var(--cl-skin), var(--surface); box-shadow: 0 1rem 1.6rem -.3rem var(--edge); }
+.cl-summon .show-answer { --lip: 0; inset: auto .7rem calc(env(safe-area-inset-bottom) + .7rem); padding: 1rem 1.1rem 1.1rem; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 2.1rem; border-radius: 2.1rem; background: var(--cl-skin), var(--surface); box-shadow: 0 1rem 1.6rem -.3rem var(--edge); }
 .cl-summon .show-answer h1 { font-weight: 400; }
 .cl-summon .show-answer .grid > .ui-btn { border-image: var(--cl-slab) 80 fill / 1.5rem; border-radius: 1.5rem; }
 @media (max-height: 640px) { .cl-summon .show-hint { bottom: .5rem; padding: .3rem 1rem .4rem; } .cl-gacha { --mw: min(84vw, 45dvh); --top: 4dvh; } }

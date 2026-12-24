@@ -1,7 +1,7 @@
 import { theme } from '../../../core/theme';
-import { canvasOf, dice, spatter, stroke, wash } from '../paint/brush';
+import { canvasOf, dice, spatter, stroke, wash } from '../../kit/brush';
 import { dragonSounds } from '../sounds';
-import { coiled, createDragon, DAY, EYE, GAP, NIGHT, type Joint, type Pose } from './dragon';
+import { coiled, createDragon, DAY, EYE, GAP, NIGHT, type Joint, type Pose } from '../../kit/dragon';
 
 /**
  * 畫龍點睛的舞台：先把龍從尾巴畫到頭，等人點上眼睛；點了就活過來飛，

@@ -129,10 +129,10 @@ function Egg({ draw: { track }, open, onTap }: { draw: LuckyDraw; open: boolean;
   return (
     <div className={cx('cl-egg', open && 'cl-egg-open')} style={gemStyle(track.speakerRank)}>
       <button ref={button} type="button" data-silent aria-label="打開扭蛋" disabled={open} onClick={onTap} className="cl-shell"><Half color="#fffdf9" low /><Half color={main} /><i /></button>
-      <div className="cl-prize">
+      <div data-prize className="cl-prize">
         <span className="cl-rays" />
-        <Buddy happy className="cl-prize-buddy" />
-        <span className="cl-prize-card">
+        <Buddy happy data-prize-part className="cl-prize-buddy" />
+        <span data-prize-part className="cl-prize-card">
           <span className="cl-prize-photo"><Cover track={track} full eager /></span>
           <b>{track.speakers.join('・')}</b>
           <span className="cl-prize-rank"><RankBadge rank={track.speakerRank} size={40} />{track.speakerRank}</span>

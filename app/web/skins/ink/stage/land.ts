@@ -1,4 +1,4 @@
-import { dice } from '../paint/brush';
+import { dice } from '../../kit/brush';
 import type { PlantName } from '../paint/plants';
 import { RIDGES } from './shaders';
 

@@ -1,11 +1,13 @@
 import { BatteryCharging, Play, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type { LuckyDraw } from '../../../../shared/catalog';
 import { formatBatteries } from '../../../../shared/battery';
 import { minutesLabel } from '../../../../shared/time';
 import { to } from '../../../core/links';
+import { Again } from '../../../features/lucky/Again';
 import { Ask } from '../../../features/lucky/Ask';
+import { Title } from '../../../features/lucky/Title';
 import { useFullscreen, useSummon } from '../../../features/lucky/summon';
 import { afterSheet } from '../../../features/shared/urlState';
 import { play } from '../../../player/engine';
@@ -102,7 +104,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
         <span className="sr-only">{[0, 1, 2, 3, 4].map(i => <button key={i} type="button" onClick={() => picked.current(i)}>選第 {i + 1} 張</button>)}</span></div>}
       {phase === 'answer' && draw && <>
         <span className="summon-flash" aria-hidden style={gemStyle(draw.track.speakerRank)} />
-        <Answer draw={draw} again={cost > 0 ? `再召喚（${formatBatteries(cost)} 顆）` : '再召喚一次'} onAgain={again}
+        <Answer draw={draw} again={<Again cost={cost} />} onAgain={again}
           onPlay={() => { onClose(); void play(draw.track); }} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />
       </>}
       <button type="button" aria-label="關閉" onClick={onClose} className="summon-close"><X className="size-6" aria-hidden /></button>
@@ -143,20 +145,20 @@ function Charge({ scene, onFull }: { scene: React.RefObject<SummonScene | null>;
   );
 }
 
-function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: string; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
+function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   const gem = gemOf(track.speakerRank);
   return (
     <div className="summon-answer" style={gemStyle(track.speakerRank)}>
       <p className="summon-light"><span>{gem.name}之光</span></p>
-      <h1 ref={title} tabIndex={-1} className="line-clamp-2 text-[1.35rem] font-extrabold leading-snug outline-none">{track.title}</h1>
+      <h1 ref={title} tabIndex={-1} className="line-clamp-2 text-[1.35rem] font-extrabold leading-snug outline-none"><Title>{track.title}</Title></h1>
       <p className="text-white/85">{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
-      {bonus > 0 && <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 font-semibold"><BatteryCharging className="size-5 text-[#ffe08a]" aria-hidden />今天聽完，再送你 {formatBatteries(bonus)} 顆電池</p>}
+      {bonus > 0 && <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 font-semibold"><BatteryCharging className="size-5 text-[#ffe08a]" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
       <Button size="lg" block icon={Play} className="mt-1" onClick={onPlay}>現在就聽</Button>
       <div className="grid w-full grid-cols-2 gap-3">
-        <Button variant="outline" className="px-3!" onClick={onDetail}>看詳細內容</Button>
-        <Button variant="outline" className="px-3!" onClick={onAgain}>{again}</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onDetail}>看詳細內容</Button>
+        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onAgain}>{again}</Button>
       </div>
     </div>
   );

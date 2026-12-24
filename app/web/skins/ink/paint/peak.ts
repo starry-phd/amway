@@ -1,4 +1,4 @@
-import { dice, stroke, wobble, type Dot, type Pen } from './brush';
+import { dice, stroke, wobble, type Dot, type Pen } from '../../kit/brush';
 
 /** 一座山：先一筆勾出山稜，再用乾筆擦出山壁的紋理（皴），山腳留白化成霧。t 是畫到幾成。 */
 export function paintPeak(pen: Pen, w: number, h: number, tall: number, seed: number, t: number, color: string) {
