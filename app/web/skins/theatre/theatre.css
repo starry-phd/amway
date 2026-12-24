@@ -144,7 +144,7 @@ html[data-skin=theatre].dark :is(.th-stub, .th-admit) { background-color: #f5e4b
 .th-admit { position: relative; display: flex; flex-direction: column; min-width: 0; margin-left: -4px; padding: .8rem .8rem .3rem 1.1rem; background-image: linear-gradient(#b57f22, #b57f22), linear-gradient(#b57f22, #b57f22), linear-gradient(#b57f22, #b57f22); background-repeat: no-repeat; background-size: calc(100% - 1rem) 1.5px, calc(100% - 1rem) 1.5px, 1.5px calc(100% - .8rem); background-position: 100% .4rem, 100% calc(100% - .4rem), calc(100% - .4rem) 50%; mask: radial-gradient(circle .55rem at 100% 50%, transparent 96%, #000) ; }
 .th-admit::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; border-left: 2px dashed rgb(168 116 32 / .6); }
 .th-torn .th-admit::before { opacity: 0; }
-.th-slot { --brand-ink: color-mix(in oklab, var(--brand) 80%, #33100f); --muted: #6f4a3c; --good: #2b6b45; --star: #a87408; }
+.th-stub, .th-admit > :not(.kc-menu) { --brand-ink: color-mix(in oklab, var(--brand) 80%, #33100f); --muted: #6f4a3c; --good: #2b6b45; --star: #a87408; }
 .th-ticket .kc-title { padding-right: 2.2rem; font-family: var(--song); font-weight: 900; font-size: 1.16rem; }
 .th-ticket .kc-acts { margin: auto 0 -.1rem -.25rem; }
 .th-ticket .kc-menu { top: .5rem; right: .5rem; }

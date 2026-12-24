@@ -1,0 +1,278 @@
+/*
+ * 紙雕天燈。只有選了這一款才會下載，全部寫在 [data-skin=paper] 底下或用 pa- 開頭的名稱。
+ * 晚上是平溪的黃昏到入夜，白天是清晨。所有東西都是一張一張的紙：有纖維、有厚度、疊在一起會有影子。
+ */
+html[data-skin=paper], html[data-skin=paper] :is(.pa-tag-text, .pa-tag-left, .pa-note, .pa-summon .show-answer), html[data-skin=paper] .pa-summon .show-answer {
+  --page: #fdeedb; --surface: #fff8ea; --sunken: rgb(122 62 70 / .1); --tint: color-mix(in oklab, var(--brand) 12%, #ffe9d4); --line: #ecc9b2;
+  --ink: #3b1836; --muted: #69425a; --brand-strong: color-mix(in oklab, var(--brand) 86%, #3b1836); --brand-ink: color-mix(in oklab, var(--brand) 74%, #3b1836); --star: #a86b08; --good: #226547; --bad: #a3221c; color-scheme: light;
+}
+html[data-skin=paper] {
+  --edge: rgb(150 86 78 / .42); --lift: rgb(92 40 60 / .34); --under: #f3d9c1; --rim: #fff8ea; --rim-edge: rgb(150 86 78 / .42); --eave: #fff3df; --eave-back: #f3b3a4; --slope: #2a6673; --slope-back: #8cc0b6; --glow: color-mix(in oklab, var(--brand) 26%, transparent);
+  --cactus: "Echo Cactus", "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --bar: calc(env(safe-area-inset-bottom) + 74px); --radius-card: .9rem; --radius-xl: .7rem; --radius-2xl: .8rem; --radius-3xl: 1rem;
+}
+html[data-skin=paper].dark, html[data-skin=paper] .dark, html[data-skin=paper].dark .kc-menu dialog {
+  --page: #2a1a4a; --surface: #382459; --sunken: rgb(12 5 30 / .36); --tint: color-mix(in oklab, var(--brand) 24%, #3b2458); --line: rgb(255 214 176 / .26);
+  --ink: #fff4e0; --muted: #dcc6d6; --brand-strong: color-mix(in oklab, var(--brand) 72%, #ffe3b0); --brand-ink: color-mix(in oklab, var(--brand) 20%, #ffd998); --star: #ffd05a; --good: #92dcb3; --bad: #ffa797; color-scheme: dark;
+  --edge: rgb(255 226 196 / .24); --lift: rgb(14 4 28 / .55); --under: #28184a; --rim: #432b69; --rim-edge: rgb(255 226 196 / .3); --eave: #35215a; --eave-back: #a8437a; --slope: #1f4a62; --slope-back: #2f6d86; --glow: color-mix(in oklab, var(--brand) 45%, transparent);
+}
+html[data-skin=paper][data-palette=rose] { --brand: #c93f25 !important; } /* 預設色在這一款是天燈的橘紅 */
+html[data-skin=paper] body { background: none; }
+html[data-skin=paper] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--cactus); font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .024em currentColor; }
+html[data-skin=paper] #main { padding-top: 1.8rem; }
+html[data-skin=paper] #main :is(h1, h1 + p, .stand-name, .stand-value) { text-shadow: 0 0 3px var(--page), 0 0 9px var(--page), 0 0 14px var(--page); }
+
+/* ── 山谷背景 ── */
+.pa-valley { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--page); }
+.pa-sky, .pa-deep { position: absolute; inset: 0; }
+.pa-sky { background: linear-gradient(#ffeccf, #ffdcc4 34%, #fdc6ba 58%, #ffe6bd 80%); }
+.pa-deep { background: linear-gradient(#fff4e2, #fdeedb); opacity: 0; }
+html[data-skin=paper].dark .pa-sky { background: linear-gradient(#3a2470, #6f3a86 30%, #c9527f 56%, #ffb06f 78%); }
+html[data-skin=paper].dark .pa-deep { background: linear-gradient(#160d38, #1a1240 60%, #10243c); }
+
+/* ── 上方：兩層雲朵形的紙 ── */
+.pa-eaves > i { position: absolute; inset: 0 0 auto; height: calc(100% + 12px); filter: drop-shadow(0 4px 5px var(--lift)); pointer-events: none; }
+.pa-eaves > i:first-child { height: calc(100% + 24px); }
+.pa-eaves > i::before { content: ""; position: absolute; inset: 0; background: var(--grain), var(--eave); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 23px) no-repeat, var(--scallop) 0 100% / 132px 24px repeat-x; }
+.pa-eaves > i:first-child::before { background: var(--grain), var(--eave-back); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 23px) no-repeat, var(--scallop) 74px 100% / 156px 24px repeat-x; }
+.pa-logo { overflow: visible; filter: drop-shadow(0 0 7px rgb(255 178 84 / .75)); animation: pa-sway 5s ease-in-out infinite alternate; transform-origin: 50% 0; }
+@keyframes pa-sway { from { rotate: -4deg } to { rotate: 4deg } }
+html[data-skin=paper] .shell-name { font-size: min(1.6rem, 6.6vw); letter-spacing: .06em; }
+html[data-skin=paper] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .3rem; height: 5px; background: var(--brand); clip-path: polygon(0 40%, 25% 0, 50% 60%, 75% 10%, 100% 50%, 100% 100%, 0 100%); scale: 0 1; transform-origin: 0 50%; transition: scale .3s; }
+html[data-skin=paper] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
+
+/* ── 底部：兩層山坡和升起的太陽 ── */
+html[data-skin=paper] .shell-dock { padding-top: 4px; color: #d5ebe9; }
+.pa-slope > i { position: absolute; inset: -14px 0 0; filter: drop-shadow(0 -4px 5px var(--lift)); pointer-events: none; }
+.pa-slope > i:first-child { inset: -30px 0 0; }
+.pa-slope > i::before { content: ""; position: absolute; inset: 0; background: var(--grain), var(--slope); mask: var(--hill-4) 0 0 / 100% 42px no-repeat, linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 41px) no-repeat; }
+.pa-slope > i:first-child::before { background: var(--grain), var(--slope-back); mask-image: var(--hill-3), linear-gradient(#000 0 0); }
+html[data-skin=paper] .shell-tab[aria-current] { color: #ffd876; }
+html[data-skin=paper] .shell-tab[aria-current] .shell-key { translate: 0 -2px; filter: drop-shadow(0 4px 2px rgb(6 20 30 / .5)); }
+html[data-skin=paper] .shell-tab-mid { color: #fff8e6; }
+/* 放大文字時太陽不可以比自己那一格寬，免得壓到旁邊的「通知」 */
+.pa-sun { width: 106%; height: 106%; overflow: visible; filter: drop-shadow(0 0 12px rgb(255 200 90 / .5)); }
+.pa-sun-star { animation: pa-sway 3.4s ease-in-out infinite alternate; }
+
+/* ── 共用元件：紙 ── */
+html[data-skin=paper] {
+  & .card { border-color: transparent; background: var(--grain), var(--surface); corner-shape: bevel; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .34), 0 0 0 .5px var(--edge), 0 4px 0 -1.5px var(--under), 0 4px 0 -1px var(--edge), 0 14px 20px -8px var(--lift); }
+  & .card:hover { border-color: transparent; }
+  & .ui-btn { border-radius: .8rem; corner-shape: bevel; font-weight: 700; transition: transform .14s, box-shadow .14s, filter .2s; }
+  & .ui-btn-primary { background: var(--grain), var(--brand); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 3px 0 color-mix(in oklab, var(--brand) 66%, #2a0c30), 0 9px 12px -3px var(--lift); }
+  & .ui-btn-primary:hover { background: var(--grain), var(--brand); filter: brightness(1.05); }
+  & .ui-btn-primary:active { transform: translateY(3px); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 0 0 color-mix(in oklab, var(--brand) 66%, #2a0c30), 0 3px 5px -2px var(--lift); }
+  & .ui-btn-soft { color: #45200c; background: var(--grain), #ffd05a; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .6), 0 3px 0 #c98a24, 0 9px 12px -4px var(--lift); }
+  & .ui-btn-outline { border: 0; color: var(--ink); background: var(--grain), var(--surface); box-shadow: inset 0 0 0 1.5px var(--edge), 0 2px 0 var(--under), 0 7px 10px -4px var(--lift); }
+  & .ui-btn-outline:hover { background: var(--grain), var(--tint); }
+  & .ui-btn-danger { color: #fff; background: var(--grain), #97190f; box-shadow: 0 3px 0 #5a0c08, 0 9px 12px -4px var(--lift); }
+  & .ui-btn:is(.ui-btn-soft, .ui-btn-outline, .ui-btn-danger):active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+  & .ui-chip { border-radius: .6rem; corner-shape: bevel; }
+  & .ui-chip:not(.ui-label):not([aria-pressed=true]) { background: var(--grain), var(--surface); box-shadow: 0 0 0 1px var(--edge), 0 4px 6px -2px var(--lift); }
+  & .ui-chip[aria-pressed=true] { color: #45200c; font-weight: 700; background: var(--grain), #ffd05a; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .6), 0 2px 0 #c98a24, 0 6px 9px -3px var(--lift), 0 0 18px rgb(255 200 90 / .4); }
+  & .ui-tabs { border: 0; border-radius: .8rem; corner-shape: bevel; background: var(--grain), color-mix(in oklab, var(--ink) 11%, var(--surface)); box-shadow: inset 0 3px 6px var(--lift); }
+  & .ui-tabs [role=tab] { border-radius: .6rem; corner-shape: bevel; }
+  & .ui-tabs [role=tab][aria-selected=true] { color: #45200c; background: var(--grain), #ffd05a; box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .6), 0 4px 7px -1px var(--lift); }
+  & .ui-input { border: 0; border-radius: .8rem; corner-shape: bevel; background-color: var(--surface); box-shadow: inset 0 3px 6px color-mix(in oklab, var(--lift) 60%, transparent), 0 0 0 1px var(--edge); }
+  & .ui-input option { background: var(--surface); color: var(--ink); }
+  & .ui-switch { background: color-mix(in oklab, var(--ink) 26%, var(--surface)); box-shadow: inset 0 3px 5px var(--lift); }
+  & :checked + .ui-switch { background: radial-gradient(circle at 74% 50%, #ffe08a, #ff9a3d 60%, #e8542f); }
+  & .ui-switch::after { background: var(--grain), #fff8e6; box-shadow: 0 2px 4px var(--lift); }
+  & [role=slider] > span:first-child { height: .62rem; background: color-mix(in oklab, var(--ink) 20%, transparent); box-shadow: inset 0 2px 3px var(--lift); }
+  & [role=slider] > span:first-child > span { background: linear-gradient(90deg, #e8542f, #ff9a3d 60%, #ffe08a); }
+  & [role=slider] > span:nth-child(2) { width: 2.3rem; height: 2.75rem; border: 0; border-radius: 0; background: var(--lamp-lit) center / 100% 100% no-repeat; box-shadow: none; }
+  & input[type=range] { accent-color: #e8542f; }
+  & .ui-sheet { background: var(--grain), var(--surface); box-shadow: 0 -6px 0 -1px var(--eave-back), 0 24px 60px -12px rgb(14 4 28 / .8); }
+  & .ui-sheet > header { border: 0; background: var(--grain), var(--eave-back); color: #3b1836; box-shadow: 0 4px 8px -2px var(--lift); }
+  &.dark .ui-sheet > header { color: #fff4e0; background: var(--grain), #8f3a6e; }
+  & .ui-sheet > header .ui-icon-btn { color: inherit; }
+  & dialog::backdrop { background: rgb(26 12 46 / .62); }
+  & .ui-toast { border-radius: .7rem; corner-shape: bevel; color: #3b1836; background: var(--grain), #fff3dc; box-shadow: 0 3px 0 #e2b98f, 0 18px 30px -10px rgb(14 4 28 / .7); }
+  & .ui-toast > svg { color: #c93f25; }
+  & .ui-toast > span:last-child { background: #ff9a3d; }
+  & .mini-player { border: 0; border-radius: .9rem; corner-shape: bevel; background: var(--grain), var(--surface); box-shadow: 0 0 0 1px var(--edge), 0 4px 0 -1px var(--under), 0 14px 22px -6px var(--lift); }
+  & .mini-player > span:first-child { background: linear-gradient(90deg, #e8542f, #ffd05a); }
+  & .play-orb { color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), 0 0 0 4px #ffd05a, 0 9px 14px -3px var(--lift), 0 0 26px rgb(255 178 84 / .45); }
+  & #main > :first-child:not(.sr-only) h1 { font-size: 2.1rem; }
+  & .track-grid > .animate-pulse { height: 11rem; border-radius: .9rem; corner-shape: bevel; }
+}
+
+/* 換頁：三層紙從左右疊上來，再一層一層抽開 */
+.pa-veil > i { --c: #fff3df; position: absolute; top: -2%; bottom: -2%; right: -14px; width: calc(50% + 46px); filter: drop-shadow(-6px 0 9px rgb(34 10 44 / .5)); }
+.pa-veil > i:nth-child(even) { right: auto; left: -14px; transform-origin: 0 50%; filter: drop-shadow(6px 0 9px rgb(34 10 44 / .5)); }
+.pa-veil > i::before { content: ""; position: absolute; inset: 0; background: var(--grain), var(--c); mask: var(--tear) 0 0 / 60px 100% no-repeat, linear-gradient(#000 0 0) 100% 0 / calc(100% - 58px) 100% no-repeat; }
+.pa-veil > i:nth-child(even)::before { transform: scaleX(-1); }
+.pa-veil > i:nth-child(-n+2) { --c: #8f3f7d; --s: 0s; --e: .2s; }
+.pa-veil > i:nth-child(n+3) { --c: #e8674a; --s: .07s; --e: .1s; }
+.pa-veil > i:nth-child(n+5) { --c: #ffd98f; --s: .14s; --e: 0s; }
+.pa-veil[data-phase=in] > i { animation: pa-close .28s var(--s) cubic-bezier(.3, .1, .2, 1) both; }
+.pa-veil[data-phase=out] > i { animation: pa-draw .42s var(--e) cubic-bezier(.6, 0, .4, 1) both; }
+.pa-veil > i { --from: 108%; }
+.pa-veil > i:nth-child(even) { --from: -108%; }
+@keyframes pa-close { from { transform: translateX(var(--from)) } }
+@keyframes pa-draw { to { transform: translateX(var(--from)) } }
+
+/* ── 山、雲、天燈：首頁、電池、召喚共用 ── */
+.pa-hill { position: absolute; left: 0; right: 0; bottom: 0; filter: drop-shadow(0 -1px 0 rgb(255 255 255 / .34)) drop-shadow(0 -5px 6px rgb(34 10 44 / .46)); pointer-events: none; }
+.pa-hill > i { position: absolute; inset: 0; background: var(--grain), var(--hill); }
+.pa-hill-1 { --hill: #c9527f; } .pa-hill-1 > i { mask: var(--hill-1) 0 0 / 100% 100%; }
+.pa-hill-2 { --hill: #8f3f7d; } .pa-hill-2 > i { mask: var(--hill-2) 0 0 / 100% 100%; }
+.pa-hill-3 { --hill: #2c5f7a; } .pa-hill-3 > i { mask: var(--hill-3) 0 0 / 100% 100%; }
+.pa-hill-4 { --hill: #fbe8c9; } .pa-hill-4 > i { mask: var(--hill-4) 0 0 / 100% 100%; }
+.pa-lamp { position: relative; display: block; width: 100%; aspect-ratio: 104 / 122; filter: drop-shadow(0 5px 5px rgb(34 10 44 / .42)); }
+.pa-lamp > * { position: absolute; inset: 0; }
+.pa-lamp-halo { inset: -46% -52% !important; background: radial-gradient(closest-side, rgb(255 190 84 / .72), rgb(255 150 60 / .26) 55%, transparent); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.pa-lamp-paper { background: var(--grain), linear-gradient(#a84a3c, #c97a52 60%, #dfae7e); mask: var(--lamp) 0 0 / 100% 100%; transition: filter .4s; }
+.pa-lamp-photo { inset: 6% 7% 7% !important; overflow: hidden; mask: var(--lamp) 0 0 / 100% 100%; }
+.pa-lamp-photo > * { width: 100% !important; height: 100% !important; border-radius: 0; }
+.pa-lamp-ribs { background: var(--ribs) 0 0 / 100% 100%; mix-blend-mode: soft-light; pointer-events: none; }
+.pa-lamp-fire { mask: var(--lamp) 0 0 / 100% 100%; background: radial-gradient(60% 34% at 50% 100%, #fffbe2, rgb(255 224 120 / .85) 34%, rgb(255 154 61 / .5) 66%, transparent); opacity: 0; transition: opacity .5s; pointer-events: none; }
+.pa-lamp-on .pa-lamp-halo, .pa-lamp-on .pa-lamp-fire { opacity: 1; }
+.pa-lamp-on .pa-lamp-fire { animation: pa-flicker 1.9s ease-in-out infinite alternate; }
+.pa-lamp-on .pa-lamp-paper { background: var(--grain), linear-gradient(#e8542f, #ff9a3d 55%, #fff0a8); }
+@keyframes pa-flicker { 0% { opacity: .82 } 30% { opacity: 1 } 45% { opacity: .88 } 100% { opacity: 1 } }
+.pa-bob { display: block; animation: pa-bob 4.6s ease-in-out infinite alternate; }
+@keyframes pa-bob { from { transform: translateY(5px) rotate(-1.6deg) } to { transform: translateY(-7px) rotate(1.8deg) } }
+
+/* ── 首頁：立體書一樣的山谷 ── */
+.pa-lead { max-width: 58rem; margin: .4rem auto 1.5rem; }
+.pa-box { position: relative; height: clamp(17rem, 78vw, 26rem); overflow: hidden; border-radius: 1.2rem 1.2rem 0 0; corner-shape: bevel; background: linear-gradient(#5b3b8c, #c55587 46%, #ffbd78 82%); box-shadow: 0 0 0 5px var(--rim), 0 0 0 6px var(--rim-edge), 0 18px 26px -10px var(--lift); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; isolation: isolate; }
+.pa-box::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: bevel; box-shadow: inset 0 9px 14px rgb(34 10 44 / .55), inset 8px 0 10px -6px rgb(34 10 44 / .5), inset -8px 0 10px -6px rgb(34 10 44 / .5); pointer-events: none; mask: linear-gradient(#000 60%, transparent 84%); }
+.pa-box > * { transition: transform .5s cubic-bezier(.2, 1, .3, 1); }
+.pa-box[data-drag] > * { transition: none; }
+.pa-box-moon { position: absolute; right: 11%; top: 9%; width: 31%; max-width: 9rem; aspect-ratio: 1; border-radius: 50%; background: var(--grain), radial-gradient(circle at 30% 34%, rgb(236 176 110 / .4) 0 13%, transparent 14%), radial-gradient(circle at 66% 62%, rgb(236 176 110 / .4) 0 17%, transparent 18%), #ffe9b8; box-shadow: 0 6px 10px rgb(34 10 44 / .4), 0 0 44px rgb(255 226 160 / .6); transform: translateX(calc(var(--drag, 0px) * .03)); }
+.pa-puff { position: absolute; width: 27%; max-width: 9rem; aspect-ratio: 138 / 64; filter: drop-shadow(0 5px 5px rgb(34 10 44 / .4)); transform: translateX(calc(var(--drag, 0px) * .08)); }
+.pa-puff::before { content: ""; position: absolute; inset: 0; background: var(--grain), #ffe0d4; mask: var(--cloud) 0 0 / 100% 100%; animation: pa-drift 11s ease-in-out infinite alternate; }
+.pa-puff-1 { left: 5%; top: 13%; } .pa-puff-2 { right: 1%; top: 36%; width: 22%; }
+.pa-puff-2::before { background: var(--grain), #fff0e6; animation-duration: 15s; animation-direction: alternate-reverse; }
+@keyframes pa-drift { from { transform: translateX(-9px) } to { transform: translateX(13px) } }
+.pa-far { position: absolute; width: 2.2rem; aspect-ratio: 180 / 216; background: var(--lamp-lit) 0 0 / 100% 100%; animation: pa-far 13s linear infinite; }
+.pa-far-1 { left: 27%; animation-delay: -2s; } .pa-far-2 { left: 57%; width: 1.7rem; animation-delay: -6.5s; } .pa-far-3 { left: 86%; animation-delay: -9.6s; } .pa-far-4 { left: 12%; width: 1.5rem; animation-delay: -11s; } .pa-far-5 { left: 70%; width: 1.4rem; animation-delay: -4s; }
+@keyframes pa-far { from { top: 78%; margin-left: -8px } 50% { margin-left: 10px } to { top: -18%; margin-left: -6px } }
+.pa-box .pa-hill { left: -16%; right: -16%; }
+.pa-box .pa-hill-1 { height: 62%; bottom: 8%; transform: translateX(calc(var(--drag, 0px) * .1)); }
+.pa-box .pa-hill-2 { height: 48%; bottom: 4%; transform: translateX(calc(var(--drag, 0px) * .2)); }
+.pa-box .pa-hill-3 { height: 27%; bottom: 5%; transform: translateX(calc(var(--drag, 0px) * .34)); }
+.pa-hill-3 > svg { position: absolute; left: 50%; bottom: 62%; width: min(75%, 36rem); translate: -50% 0; }
+.pa-box .pa-hill-4 { height: 16%; bottom: -1px; transform: translateX(calc(var(--drag, 0px) * .5)); }
+.pa-lead .pa-hill-4 { --hill: #fdf0d8; }
+.pa-rail { position: absolute; left: -6%; right: -6%; bottom: 37%; height: 5px; background: #33203c; box-shadow: 0 3px 3px rgb(34 10 44 / .4); transform: translateX(calc(var(--drag, 0px) * .28)); }
+.pa-train { position: absolute; left: 0; bottom: 3px; width: clamp(7.5rem, 34%, 13rem); filter: drop-shadow(0 3px 3px rgb(34 10 44 / .45)); animation: pa-train 17s linear infinite; }
+@keyframes pa-train { from { left: -40% } to { left: 108% } }
+.pa-beside { position: absolute; left: 4%; bottom: 44%; width: 19%; max-width: 6.4rem; transform: translateX(calc(var(--drag, 0px) * .5)) rotate(-7deg); animation: pa-pop-in .5s .12s cubic-bezier(.2, 1.3, .4, 1) both; }
+.pa-beside-next { left: auto; right: 4%; bottom: 48%; rotate: 13deg; }
+.pa-beside .pa-lamp-paper { background: var(--grain), linear-gradient(#d9593c, #ee9550 60%, #ffd894); }
+@keyframes pa-pop-in { from { opacity: 0; scale: .5; translate: 0 2.4rem } }
+.pa-main { position: absolute; left: 50%; bottom: 17%; width: clamp(8.4rem, 41%, 13.5rem); margin-left: calc(clamp(8.4rem, 41%, 13.5rem) / -2); transform: translateX(calc(var(--drag, 0px) * .85)) rotate(calc(var(--drag, 0px) / 1px * .05deg)); animation: pa-rise .78s cubic-bezier(.2, 1.1, .3, 1) both; }
+@keyframes pa-rise { from { opacity: 0; translate: calc(var(--way) * 46%) 58%; scale: .42 } 40% { opacity: 1 } }
+.pa-main-gone { animation: pa-away .85s cubic-bezier(.5, 0, .7, 1) both; pointer-events: none; }
+@keyframes pa-away { to { translate: calc(var(--way) * -62%) -150%; scale: .28; opacity: .2 } }
+.pa-seal { position: absolute; right: -9%; bottom: 1%; display: grid; place-items: center; width: 3.9rem; height: 3.9rem; border-radius: 50%; color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), 0 0 0 4px #ffd05a, 0 8px 12px rgb(34 10 44 / .5); transition: scale .18s cubic-bezier(.2, 1.7, .4, 1); }
+.pa-main:active .pa-seal { scale: .86; }
+.pa-main-on .pa-bob { animation-duration: 2.2s; }
+.pa-note { position: relative; z-index: 1; margin-top: -2px; color: var(--ink); background: var(--grain), #fdf0d8; border-radius: 0 0 1.2rem 1.2rem; corner-shape: bevel; box-shadow: 0 18px 24px -8px var(--lift); }
+.pa-note::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; corner-shape: bevel; box-shadow: 0 0 0 5px var(--rim), 0 0 0 6px var(--rim-edge); clip-path: inset(4px -10px -10px); }
+.pa-dots { display: flex; justify-content: center; height: 2.75rem; margin-top: -.9rem; }
+.pa-dots > button { flex: 1; max-width: 2.9rem; display: grid; place-items: center; }
+.pa-dots i { width: .8rem; height: .95rem; background: color-mix(in oklab, #69425a 42%, #fdf0d8); mask: var(--lamp) 0 0 / 100% 100%; transition: scale .3s cubic-bezier(.2, 1.7, .4, 1), background-color .3s; }
+.pa-dots [aria-pressed=true] i { scale: 1.6; background: linear-gradient(#e8542f, #ff9a3d 60%, #ffd05a); }
+.pa-note-text { position: relative; display: grid; justify-items: center; gap: .1rem; padding: 0 1.1rem 1.05rem; text-align: center; animation: pa-slip .42s cubic-bezier(.2, 1, .3, 1) both; }
+.pa-note-text > b { font: 400 1.5rem/1.35 var(--cactus); -webkit-text-stroke: .024em currentColor; text-wrap: balance; }
+.pa-note-text > span { color: var(--muted); }
+.pa-note-who { font-weight: 700; color: var(--brand-ink); }
+@keyframes pa-slip { from { opacity: 0; transform: translateX(calc(var(--way, 1) * 1.6rem)) } }
+.pa-heard { position: absolute; left: 1.1rem; right: 1.1rem; bottom: .4rem; height: 5px; overflow: hidden; border-radius: 9px; background: rgb(105 66 90 / .24); }
+.pa-heard > i { display: block; height: 100%; background: linear-gradient(90deg, #e8542f, #ffb03d); }
+
+/* ── 紙籤 ── */
+.pa-slot { display: grid; padding: 4px 6px 16px; margin: -4px -6px -8px; }
+.pa-tag { --paper: #fff6e2; display: grid; grid-template-columns: 7.1rem minmax(0, 1fr); color: #3b1836; border-radius: .95rem; corner-shape: bevel; background: var(--grain), var(--paper); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .85), 0 0 0 .5px rgb(150 86 78 / .5), 0 4px 0 -1px color-mix(in oklab, var(--paper) 80%, #8f3f5a), 0 14px 16px -7px var(--lift); transform-origin: 50% 100%; }
+.pa-slot:nth-child(4n+2) .pa-tag { --paper: #ffe5d6; } .pa-slot:nth-child(4n+3) .pa-tag { --paper: #e6f1e6; } .pa-slot:nth-child(4n) .pa-tag { --paper: #fff0c4; }
+.pa-tag:active { transform: perspective(700px) rotateX(3deg); }
+.pa-tag-left { position: relative; display: grid; align-content: center; justify-items: center; gap: .45rem; padding: .7rem .5rem .6rem; }
+.pa-tag-left::after { content: ""; position: absolute; right: 0; top: .7rem; bottom: .7rem; border-right: 2.5px dashed rgb(105 66 90 / .32); }
+.pa-tag-left > .pa-lamp { width: 5.5rem; transition: transform .5s cubic-bezier(.2, 1.6, .4, 1); }
+.pa-tag-on .pa-tag-left > .pa-lamp { transform: translateY(-.35rem) rotate(-3deg) scale(1.06); }
+.pa-tag-bars { position: absolute; left: 50%; bottom: 1.15rem; translate: -50% 0; color: #a3260f; }
+.pa-tag .kc-lock { width: 100%; min-height: 1.7rem; padding-inline: .1rem; color: #fff8e6; background: #69425a; border-radius: .45rem; corner-shape: bevel; }
+.pa-tag-text { position: relative; display: flex; flex-direction: column; min-width: 0; padding: .8rem .8rem .3rem .9rem; }
+.pa-tag .kc-title { padding-right: 2.1rem; font-family: var(--cactus); font-weight: 400; font-size: 1.24rem; -webkit-text-stroke: .024em currentColor; }
+.pa-tag .kc-acts { margin: auto 0 -.05rem -.25rem; }
+.pa-tag .kc-menu { top: .35rem; right: .3rem; }
+.pa-tag .kc-menu > .ui-icon-btn { color: var(--muted); }
+.pa-tag .kc-play { position: absolute; right: .75rem; bottom: .75rem; color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 4px 6px rgb(92 40 60 / .45); }
+.pa-tag-on .kc-play { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 0 0 3.5px #ffd05a, 0 4px 10px rgb(92 40 60 / .5); }
+.pa-tag .pa-heard { left: .9rem; right: 1rem; bottom: .2rem; }
+/* 播放時從紙籤裡站起來的剪紙：山、松樹、星星 */
+.pa-pop { position: absolute; right: 3.6rem; bottom: .55rem; width: 4.5rem; height: 2.7rem; perspective: 260px; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.pa-pop > i { position: absolute; bottom: 0; transform-origin: 50% 100%; transform: rotateX(-92deg); transition: transform .5s cubic-bezier(.3, 1.9, .5, 1); }
+.pa-pop > i:nth-child(1) { left: 0; width: 3.4rem; height: 1.5rem; background: #7fb3c9; mask: var(--hill-1) 0 0 / 100% 100%; }
+.pa-pop > i:nth-child(2) { right: 0; width: 1.6rem; height: 2.3rem; background: #2f9a7f; clip-path: polygon(50% 0, 78% 31%, 66% 31%, 91% 57%, 73% 57%, 100% 86%, 58% 86%, 58% 100%, 42% 100%, 42% 86%, 0 86%, 27% 57%, 9% 57%, 34% 31%, 22% 31%); transition-delay: .1s; }
+.pa-pop > i:nth-child(3) { left: .9rem; bottom: 1.25rem; width: 1.4rem; height: 1.4rem; background: #f2a62b; clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); transition-delay: .2s; }
+.pa-tag-on .pa-pop { opacity: 1; }
+.pa-tag-on .pa-pop > i { transform: none; }
+.pa-in { animation: pa-stand .6s var(--wait, 0s) cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes pa-stand { from { opacity: 0; transform: perspective(800px) rotateX(-68deg) } }
+
+/* ── 錄音頁 ── */
+html[data-skin=paper] .track-hero { margin: 6px; border-radius: 1.3rem; corner-shape: bevel; background: linear-gradient(#33205f, #5f3278 48%, #1c3f59); box-shadow: 0 0 0 6px var(--surface), 0 0 0 7px var(--edge), 0 22px 30px -10px var(--lift); }
+html[data-skin=paper]:not(.dark) .track-hero { box-shadow: 0 0 0 6px #fff8ea, 0 0 0 7px rgb(150 86 78 / .42), 0 22px 30px -10px rgb(92 40 60 / .4); }
+html[data-skin=paper] .track-hero > img { opacity: .16; }
+html[data-skin=paper] .track-hero > span:nth-of-type(1) { inset: 0; background: linear-gradient(rgb(28 14 58 / .1), rgb(20 16 48 / .72) 62%); box-shadow: inset 0 10px 16px rgb(14 4 28 / .6), inset 9px 0 12px -6px rgb(14 4 28 / .5), inset -9px 0 12px -6px rgb(14 4 28 / .5); }
+html[data-skin=paper] .track-hero::before { content: ""; position: absolute; inset: 0; z-index: -11; background: radial-gradient(1.6px 1.6px at 18% 12%, #ffe9b8, transparent 2px), radial-gradient(2px 2px at 82% 8%, #ffe9b8, transparent 2.4px), radial-gradient(1.4px 1.4px at 68% 24%, #fff, transparent 2px), radial-gradient(1.8px 1.8px at 9% 34%, #ffe9b8, transparent 2.2px), radial-gradient(1.5px 1.5px at 92% 38%, #fff, transparent 2px), var(--grain); }
+.pa-art { position: relative; width: 100%; padding: 2% 8% 8%; }
+.pa-art .pa-lamp-photo { inset: 9% 11% 10% !important; }
+.pa-art .pa-lamp-paper { background: var(--grain), linear-gradient(to top, #fff0a8, #ff9a3d calc(var(--level) * .5), #e8542f var(--level), #b04c3e calc(var(--level) + 1.5%), #8a3a48) !important; }
+.pa-art .pa-lamp-fire { background: radial-gradient(50% 20% at 50% 100%, #fffbe2, rgb(255 224 120 / .8) 40%, rgb(255 154 61 / .35) 70%, transparent); }
+.pa-art .pa-lamp-halo { opacity: .5; }
+.pa-art-on .pa-lamp-halo { opacity: 1; }
+.pa-art:not(.pa-art-on) .pa-bob { animation-play-state: paused; }
+.pa-art-player { width: min(100%, 36dvh); margin-inline: auto; }
+.pa-sparks { position: absolute; left: 34%; right: 34%; bottom: 12%; height: 0; pointer-events: none; }
+.pa-sparks > i { position: absolute; left: calc(var(--i) * 15%); width: 5px; height: 5px; border-radius: 50%; background: #ffe08a; box-shadow: 0 0 6px 2px rgb(255 178 84 / .7); opacity: 0; }
+.pa-art-on .pa-sparks > i { animation: pa-spark 2.8s calc(var(--i) * -.43s) ease-out infinite; }
+@keyframes pa-spark { 0% { opacity: 0; transform: none } 12% { opacity: 1 } 100% { opacity: 0; transform: translate(calc((var(--i) - 3) * 14px), -13rem) } }
+
+/* ── 頒獎台、獎章、皇冠、電池 ── */
+.pa-awards { margin-top: 2.6rem; }
+.pa-awards .stand-face { margin-bottom: 1.15rem; }
+.pa-awards .stand-photo { inset: 6%; border: 3px solid #fff8e6; box-shadow: 0 3px 6px rgb(34 10 44 / .5); }
+.pa-awards .stand-name { font-family: var(--cactus); font-weight: 400; font-size: 1.24rem; -webkit-text-stroke: .024em currentColor; }
+.pa-awards .stand-value { color: var(--ink); }
+.pa-rosette { position: absolute; left: -17%; top: -17%; width: 134%; overflow: visible; }
+.pa-step { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 7px 7px var(--lift)); }
+.pa-awards .stand-block::after { content: counter(pa-n); counter-reset: pa-n var(--place); position: relative; font: 400 2.7rem/1 var(--cactus); color: #fff8e6; -webkit-text-stroke: .04em currentColor; text-shadow: 0 2px 0 rgb(90 36 20 / .55), 0 4px 5px rgb(34 10 44 / .5); }
+html[data-skin=paper] .hall-badge-big::before { content: ""; position: absolute; inset: -13%; z-index: -1; background: radial-gradient(circle, #fff8e6 46%, var(--gem) 47% 60%, color-mix(in oklab, var(--gem) 60%, #3b1836) 61%); clip-path: polygon(50% 0, 58% 9%, 69% 3%, 74% 14%, 86% 13%, 87% 25%, 97% 31%, 91% 42%, 100% 50%, 91% 58%, 97% 69%, 87% 75%, 86% 87%, 74% 86%, 69% 97%, 58% 91%, 50% 100%, 42% 91%, 31% 97%, 26% 86%, 14% 87%, 13% 75%, 3% 69%, 9% 58%, 0 50%, 9% 42%, 3% 31%, 13% 25%, 14% 13%, 26% 14%, 31% 3%, 42% 9%); }
+.pa-crown { width: min(100%, 24rem); overflow: visible; }
+.pa-crown-rays { transform-origin: 150px 98px; animation: pa-turn 60s linear infinite; }
+@keyframes pa-turn { to { transform: rotate(360deg) } }
+.pa-crown-lamp { animation: pa-bob 4s ease-in-out infinite alternate; }
+.pa-crown-cloud { animation: pa-drift 9s ease-in-out infinite alternate; }
+.pa-crown-cloud-2 { animation-duration: 12s; animation-direction: alternate-reverse; }
+html[data-skin=paper] .battery-hero { container-type: inline-size; border-radius: 1.2rem; corner-shape: bevel; min-height: 11rem; background: linear-gradient(100deg, rgb(34 16 70 / .72), rgb(34 16 70 / .3) 60%, transparent), linear-gradient(#5b3b8c, #a8477f 56%, #e8895f); box-shadow: 0 0 0 5px var(--surface), 0 0 0 6px var(--edge), 0 18px 24px -8px var(--lift), inset 0 8px 12px rgb(34 10 44 / .5); margin: 5px; }
+html[data-skin=paper] .battery-hero > :not(.pa-glow) { position: relative; }
+.pa-glow { position: absolute; inset: 0; }
+.pa-glow .pa-hill-2 { height: 46%; } .pa-glow .pa-hill-3 { height: 24%; }
+.pa-glow-lamp { position: absolute; right: 1rem; bottom: calc(4% + var(--level) * 14%); height: 78%; animation: pa-bob 4.6s ease-in-out infinite alternate; }
+.pa-glow-lamp > svg { height: 100%; }
+.pa-glow-fire { animation: pa-flicker 1.7s ease-in-out infinite alternate; }
+.pa-glow-flame { transform-origin: 0 78px; animation: pa-lick .7s ease-in-out infinite alternate; }
+@keyframes pa-lick { from { transform: scale(1, .88) } to { transform: scale(.9, 1.12) } }
+@container (max-width: 17rem) { .pa-glow-lamp { opacity: .3; } }
+
+/* ── 獎章館：紙雕燈箱 ── */
+.pa-hall { background: #2a1a4a; color: #fff4e0; --tint: #56306c; --brand-ink: #ffe3b0; }
+.pa-hall .hall-name { font-family: var(--cactus); -webkit-text-stroke: .024em currentColor; color: #ffe08a; }
+.pa-hall .hall-person { background: var(--grain), var(--tint); border-radius: .7rem; corner-shape: bevel; box-shadow: 0 4px 6px -1px rgb(14 4 28 / .6); }
+.pa-hall .hall-halo { inset: -8%; opacity: .75; }
+.pa-hall .hall-medal { animation-name: pa-unfold; transform-origin: 50% 100%; }
+@keyframes pa-unfold { from { opacity: 0; transform: translateX(calc(var(--side) * 30%)) rotateX(-84deg) scale(.9) } }
+.pa-hall-back, .pa-hall-front { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pa-hall-front > i { position: absolute; bottom: -4px; left: -4%; right: -4%; height: 24%; filter: drop-shadow(0 -4px 6px rgb(14 4 28 / .5)); }
+.pa-hall-front > i::before { content: ""; position: absolute; inset: 0; background: var(--grain), #1f4a62; mask: var(--hill-1) 0 0 / 100% 100%; }
+.pa-hall-front > i + i { height: 14%; }
+.pa-hall-front > i + i::before { background: var(--grain), #2a1a4a; mask-image: var(--hill-3); }
+
+html[data-skin=paper][data-lite] :is(.pa-logo, .pa-sun-star, .pa-lamp-fire, .pa-bob, .pa-puff, .pa-far, .pa-train, .pa-sparks > i, .pa-crown-rays, .pa-crown-lamp, .pa-crown-cloud, .pa-glow-lamp, .pa-glow-fire, .pa-glow-flame), html[data-skin=paper][data-lite] .pa-puff::before { animation: none; }
+html[data-skin=paper][data-lite] .pa-train { left: 22%; }
+html[data-skin=paper][data-lite] .pa-far-1 { top: 22%; } html[data-skin=paper][data-lite] .pa-far-2 { top: 9%; } html[data-skin=paper][data-lite] .pa-far-3 { top: 47%; } html[data-skin=paper][data-lite] .pa-far-4 { top: 41%; } html[data-skin=paper][data-lite] .pa-far-5 { top: 6%; }

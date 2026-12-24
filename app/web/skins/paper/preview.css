@@ -1,0 +1,10 @@
+.pap { position: absolute; inset: 0; overflow: hidden; background: #8f3f7d; }
+.pap > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pap .pa-train { position: static; animation: none; filter: none; }
+.pap-main, .pap-lamp { animation: pap-bob 3.6s ease-in-out infinite alternate; }
+.pap-cloud { animation: pap-drift 7s ease-in-out infinite alternate; }
+.pap-cloud-2 { animation-direction: alternate-reverse; }
+.pap-train { animation: pap-train 13s linear infinite; }
+@keyframes pap-bob { from { transform: translateY(5px) rotate(-2deg) } to { transform: translateY(-8px) rotate(2deg) } }
+@keyframes pap-drift { from { transform: translateX(-7px) } to { transform: translateX(10px) } }
+@keyframes pap-train { from { transform: translateX(-130px) } to { transform: translateX(310px) } }

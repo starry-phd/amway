@@ -14,8 +14,8 @@
 .shell-key { display: grid; place-items: center; width: 2.3rem; height: 2.1rem; transition: transform .26s cubic-bezier(.3, 1.6, .5, 1), scale .2s; }
 .shell-tab:active .shell-key { scale: .86; }
 .shell-hot { transform: translateY(-1rem) scale(1.24); }
-.shell-tab-mid { align-content: end; padding-bottom: .55rem; }
-.shell-tab-mid .shell-key { width: 4.2rem; height: 4.2rem; margin-top: -2.9rem; }
+.shell-tab-mid { grid-template-columns: 100%; justify-items: center; align-content: end; padding-bottom: .55rem; }
+.shell-tab-mid .shell-key { width: min(4.2rem, 21vw); height: min(4.2rem, 21vw); margin-top: -2.9rem; }
 .shell-badge { position: absolute; left: 50%; top: .2rem; margin-left: .5rem; min-width: 1.3rem; padding-inline: .28rem; border-radius: 99px; text-align: center; font: 700 .76rem/1.3rem var(--font-sans); color: #fff; background: #c2281b; }
 /* 換頁時蓋住畫面的那一層，見 veil.ts */
 .veil { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; contain: strict; }
