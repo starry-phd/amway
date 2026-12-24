@@ -6,6 +6,8 @@ import type { Track } from '../../../shared/types';
 export const plainRank = (rank: string) => rank.replace(/^\s*GAR\s*|\s*(GAR)?全球獎銜\s*$/gi, '').trim();
 const order = (rank: string) => (SPEAKER_RANKS as readonly string[]).indexOf(plainRank(rank));
 
+export const hours = (seconds: number) => seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} 分鐘` : `${(seconds / 3600).toFixed(1).replace('.0', '')} 小時`;
+
 export type Speaker = {
   name: string;
   rank: string;

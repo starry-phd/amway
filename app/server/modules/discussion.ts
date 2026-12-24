@@ -4,6 +4,7 @@ import { toBatteries } from '../../shared/battery';
 import { COMMENT_MAX, GUEST_NAME_MAX, type Comment, type CommentSaved, type Newcomer, type NewTrack, type NoticeItem, type NoticeKind, type NotificationFeed } from '../../shared/discussion';
 import { DAY, normalizeDate } from '../../shared/time';
 import type { Person } from '../../shared/types';
+import { withoutNote } from '../ai/rules';
 import { route, type Context, type Module } from '../core/api';
 import type { Env } from '../core/env';
 import { rateLimit } from '../core/guest';
@@ -16,12 +17,14 @@ import { accessOf, coverUrls, openPlayable, openTrack, trackLabel } from '../cor
 import type { Viewer } from '../core/viewer';
 import { reserveCommentReward, reverseCommentReward, settleCommentRewards, waitingUnits } from '../rewards/comments';
 
-const AI_BADGE = 'AI_SPEAKER';
+/** 問 AI 的問題和回答也存成留言，用 authorBadge 分辨；它們有自己的留言板（ai/questions.ts），不混在心得裡。 */
+const AI_BADGE = 'AI_SPEAKER', QUESTION_BADGE = 'AI_QUESTION';
 const isAi = (row: any) => row.id.startsWith('qa-') && row.authorBadge === AI_BADGE;
-/** 舊版 AI 回答結尾固定的一句免責聲明；新版由畫面統一標示，不必每則重複。 */
-const AI_NOTE = /\s*<本留言由\s*ai\s*回覆[^>]*>\s*$/i;
+const isQa = (row: any) => isAi(row) || row.authorBadge === QUESTION_BADGE;
 
 const commentLink = (trackId: string, commentId: string) => `/track/${encodeURIComponent(trackId)}#c-${encodeURIComponent(commentId)}`;
+/** AI 的回答在講師頁的留言板。 */
+const answerLink = (speaker: string, commentId: string) => `/speaker/${encodeURIComponent(speaker)}#c-${encodeURIComponent(commentId)}`;
 const excerpt = (text: string) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > 80 ? `${line.slice(0, 80)}…` : line; };
 const flat = (text: string) => text.replaceAll('＠', '@').toLowerCase();
 
@@ -30,7 +33,7 @@ const flat = (text: string) => text.replaceAll('＠', '@').toLowerCase();
 /** 舊版的回覆會自動在開頭加「@對方」，新版改用縮排呈現，不重複顯示。 */
 function cleanContent(row: any) {
   const text = String(row.content || '');
-  if (isAi(row)) return text.replace(AI_NOTE, '');
+  if (isAi(row)) return withoutNote(text); // 免責聲明由畫面統一標示，不必每則重複
   const mention = row.replyToId && row.replyToAuthor ? `@${String(row.replyToAuthor).trim()}` : '';
   return mention && flat(text).startsWith(flat(mention)) && /^\s/.test(text.slice(mention.length)) ? text.slice(mention.length).trim() : text;
 }
@@ -38,13 +41,22 @@ function cleanContent(row: any) {
 type Reader = Pick<Context, 'env' | 'viewer' | 'reader'>;
 const owns = (row: any, viewer: Viewer | null, reader: string) => Boolean(reader) && (viewer ? row.authorId === viewer.id : !row.authorId && row.deviceId === reader);
 
+/** 以前的問答和心得放在一起，有幾則被夥伴回覆過；那幾串連同問題留在心得區，回覆的人說了什麼才看得懂。 */
+function withoutQa(rows: any[]) {
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const kept = new Set<string>();
+  for (const row of rows) if (!isQa(row)) for (let up = row; up && !kept.has(up.id); up = byId.get(up.replyToId)) kept.add(up.id);
+  return rows.filter(row => kept.has(row.id));
+}
+
 async function readComments({ env, viewer, reader }: Reader, track: any, onlyId = ''): Promise<Comment[]> {
   const me = await reader();
   const { results } = await env.DB.prepare(`SELECT c.*,(SELECT COUNT(*) FROM comment_likes WHERE commentId=c.id) AS likeCount,
       EXISTS(SELECT 1 FROM comment_likes WHERE commentId=c.id AND actor=?1) AS likedByMe
     FROM comments c WHERE c.trackId=?2 AND (?3='' OR c.id=?3) ORDER BY c.createdAt DESC,c.id`).bind(me, track.id, onlyId).all();
-  const members = await people(env, results.map((row: any) => row.authorId));
-  return results.map((row: any): Comment => {
+  const rows = withoutQa(results);
+  const members = await people(env, rows.map((row: any) => row.authorId));
+  return rows.map((row: any): Comment => {
     const mine = owns(row, viewer, me);
     const kind = isAi(row) ? 'ai' : row.authorId || row.authorEmail ? 'member' : 'guest';
     return {
@@ -65,8 +77,8 @@ async function findComment(env: Env, id: string) {
 
 // ── 新增 ────────────────────────────────────────────────────────────────────
 
-/** 會員、訪客，或 AI 扮演的講師（avatar 用錄音的 speakerAvatar 原值）。 */
-export type CommentAuthor = { viewer: Viewer } | { guestId: string; name: string } | { speaker: string; avatar: string };
+/** 會員、訪客，或 AI 扮演的講師（avatar 用錄音的 speakerAvatar 原值）。asking 是問 AI 的問題：不是心得，沒有心得獎勵，也不會 @ 到人。 */
+export type CommentAuthor = { viewer: Viewer; asking?: boolean } | { guestId: string; name: string; asking?: boolean } | { speaker: string; avatar: string };
 
 /** 內容裡 @ 到哪些會員。名字長的先比對，「@王小明」才不會同時通知到「王小」。 */
 async function mentioned(env: Env, content: string): Promise<string[]> {
@@ -91,20 +103,20 @@ export async function createComment(env: Env, track: any, author: CommentAuthor,
   const parent = replyToId ? await env.DB.prepare('SELECT id,authorId,authorName FROM comments WHERE id=? AND trackId=?').bind(replyToId, track.id).first() : null;
   if (replyToId && !parent) throw new HttpError(409, '你要回覆的心得剛剛被刪除了', 'PARENT_GONE');
   const viewer = 'viewer' in author ? author.viewer : null;
-  const ai = 'speaker' in author;
+  const ai = 'speaker' in author, asking = 'asking' in author && Boolean(author.asking);
   const id = `${ai ? 'qa' : 'c'}-${crypto.randomUUID()}`;
   const at = Date.now();
   const name = 'speaker' in author ? author.speaker : 'name' in author ? author.name : author.viewer.name;
   const statements = [env.DB.prepare(`INSERT INTO comments(id,trackId,authorId,authorName,authorAvatar,authorBadge,authorEmail,deviceId,content,createdAt,replyToId,replyToAuthor) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id, track.id, viewer?.id ?? null, name, 'avatar' in author ? author.avatar : '', ai ? AI_BADGE : '', viewer?.email ?? '', 'guestId' in author ? author.guestId : '', content, at, parent?.id ?? null, parent?.authorName ?? null)];
-  if (viewer) statements.push(await reserveCommentReward(env, viewer, track, { id, at, parent }));
+    .bind(id, track.id, viewer?.id ?? null, name, 'avatar' in author ? author.avatar : '', ai ? AI_BADGE : asking ? QUESTION_BADGE : '', viewer?.email ?? '', 'guestId' in author ? author.guestId : '', content, at, parent?.id ?? null, parent?.authorName ?? null)];
+  if (viewer && !asking) statements.push(await reserveCommentReward(env, viewer, track, { id, at, parent }));
 
-  const notice = { message: excerpt(content), link: commentLink(track.id, id) };
+  const notice = { message: excerpt(withoutNote(content)), link: ai ? answerLink(name, id) : commentLink(track.id, id) };
   const notices: Notice[] = [];
   if (parent?.authorId && parent.authorId !== viewer?.id) {
     notices.push({ ...notice, userId: parent.authorId, type: 'comment_reply', title: ai ? `${name}（AI）回答了你的提問` : `${name} 回覆了你的心得`, sourceId: `reply:${id}` });
   }
-  for (const userId of ai ? [] : await mentioned(env, content)) {
+  for (const userId of ai || asking ? [] : await mentioned(env, content)) {
     if (userId !== viewer?.id && userId !== parent?.authorId) notices.push({ ...notice, userId, type: 'comment_mention', title: `${name} 在心得裡提到你`, sourceId: `mention:${id}:${userId}` });
   }
   await env.DB.batch([...statements, ...notices.map(item => noticeStatement(env, item))]);
@@ -202,13 +214,15 @@ export const discussion: Module = {
       if (!mine && viewer?.role !== 'owner' && !(isStaff(viewer) && !row.authorId)) throw forbidden('只能刪除自己的心得');
       // 先收回電池再刪留言：中途失敗時重按一次就好，不會少收
       const units = mine && viewer ? await reverseCommentReward(env, viewer, row) : 0;
-      await env.DB.batch([
+      // 刪問題就連 AI 的回答一起刪
+      const answers = row.authorBadge === QUESTION_BADGE ? (await env.DB.prepare('SELECT id,trackId,authorName FROM comments WHERE replyToId=? AND authorBadge=?').bind(row.id, AI_BADGE).all()).results : [];
+      await env.DB.batch([row, ...answers].reverse().flatMap((gone: any) => [
         // 底下的回覆往上接一層；刪的是最上層，回覆就各自成為一則心得
-        env.DB.prepare('UPDATE comments SET replyToId=? WHERE replyToId=?').bind(row.replyToId ?? null, row.id),
-        env.DB.prepare('DELETE FROM comment_likes WHERE commentId=?').bind(row.id),
-        env.DB.prepare('DELETE FROM member_notifications WHERE link=?').bind(commentLink(row.trackId, row.id)),
-        env.DB.prepare('DELETE FROM comments WHERE id=?').bind(row.id)
-      ]);
+        env.DB.prepare('UPDATE comments SET replyToId=? WHERE replyToId=?').bind(row.replyToId ?? null, gone.id),
+        env.DB.prepare('DELETE FROM comment_likes WHERE commentId=?').bind(gone.id),
+        env.DB.prepare('DELETE FROM member_notifications WHERE link IN (?,?)').bind(commentLink(gone.trackId, gone.id), answerLink(gone.authorName, gone.id)),
+        env.DB.prepare('DELETE FROM comments WHERE id=?').bind(gone.id)
+      ]));
       return { returned: toBatteries(units) };
     }),
     route('PUT', '/api/comments/:id/like', 'public', { body: z.object({ on: z.boolean() }) }, async context => {
