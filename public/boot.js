@@ -13,19 +13,23 @@
     if (dark === 'true' ? paint.dark : paint.light) root.style.background = dark === 'true' ? paint.dark : paint.light;
   } catch (error) { /* 無痕模式 */ }
   // 發布新版的那幾秒，網頁和程式檔可能來自不同版本，畫面會一片空白。等一下重新整理就好，十分鐘內最多三次。
-  // 打開之後才載入的頁面由 App.tsx 的 Boundary 處理。
+  // 介面下載失敗時 main.tsx 也用它；打開之後才載入的頁面由 App.tsx 的 Boundary 處理。回傳 false 就是不會再重來。
   var again = false;
-  window.addEventListener('error', function (event) {
-    var file = event.target, address = file && (file.tagName === 'SCRIPT' ? file.src : file.tagName === 'LINK' ? file.href : '');
-    if (again || document.readyState === 'complete' || !address || address.indexOf('/assets/') < 0) return;
+  window.__ECHO_RETRY__ = function () {
+    if (again) return true;
     try {
       var last = JSON.parse(sessionStorage.getItem('echo_again') || '{}');
       var tries = Date.now() - last.at < 600000 ? last.tries : 0;
-      if (tries >= 3) return;
+      if (tries >= 3) return false;
       sessionStorage.setItem('echo_again', JSON.stringify({ at: Date.now(), tries: tries + 1 }));
       again = true;
       setTimeout(function () { location.reload(); }, 1500 * (tries + 1));
     } catch (error) { /* 記不住次數就不自動重來，免得停不下來 */ }
+    return again;
+  };
+  window.addEventListener('error', function (event) {
+    var file = event.target, address = file && (file.tagName === 'SCRIPT' ? file.src : file.tagName === 'LINK' ? file.href : '');
+    if (document.readyState !== 'complete' && address && address.indexOf('/assets/') >= 0) window.__ECHO_RETRY__();
   }, true);
   window.addEventListener('beforeinstallprompt', function (event) {
     event.preventDefault();

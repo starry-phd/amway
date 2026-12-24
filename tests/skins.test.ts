@@ -15,13 +15,16 @@ Object.assign(globalThis, {
 const WEB = new URL('../app/web/', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, WEB), 'utf8');
 
-const { SKINS, DEFAULT_SKIN, BASE_SKIN } = await import('../app/web/skins/registry');
+const { SKINS, DEFAULT_SKIN } = await import('../app/web/skins/registry');
 const { skin, startSkin, chooseSkin, freshSkins, part, RANDOM } = await import('../app/web/skins/runtime');
+/** 測試環境讀不了樣式檔，真的介面都載不起來，剛好就是「下載失敗」。這裡指定哪幾款下載得到，換成什麼都不畫的假介面。 */
+const real = new Map(SKINS.map(({ id, load }) => [id, load]));
+const online = (...ids: string[]) => { for (const item of SKINS) item.load = ids.includes(item.id) ? async () => ({ default: { parts: {}, dark: false, paint: { light: '#fff', dark: '#000' }, mount: () => () => {}, welcome() {}, aroundNav() {} } as never }) : real.get(item.id)!; };
 
 test('每一款介面都登記完整，資料夾和代碼一致', () => {
   const ids = SKINS.map(({ id }) => id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.ok(ids.includes(DEFAULT_SKIN) && ids.includes(BASE_SKIN));
+  assert.ok(ids.includes(DEFAULT_SKIN));
   for (const { id, name, slogan } of SKINS) {
     assert.ok(name && slogan, id);
     assert.ok(existsSync(new URL(`skins/${id}/index.ts`, WEB)) && existsSync(new URL(`skins/${id}/Preview.tsx`, WEB)), id);
@@ -38,18 +41,28 @@ test('第一次來的人，畫面出現前的底色就是預設那款', () => {
   assert.match(source, new RegExp(`dark: ${first.wantsDark}`));
 });
 
-test('選過才算選過；記得住；下載失敗就用平面版', async () => {
+test('選過才算選過；記得住；下載失敗先用別款頂著，全部失敗才算失敗', async () => {
   assert.equal(skin.get().chosen, false);
-  // 測試環境讀不了樣式檔，剛好就是「下載失敗」
+  online();
+  await assert.rejects(startSkin(), '每一款都下載不到：交給 main.tsx 重試');
+  online('ink');
   await startSkin();
-  assert.equal(skin.get().id, BASE_SKIN);
-  assert.equal(root.dataset.skin, BASE_SKIN);
+  assert.equal(skin.get().id, 'ink');
+  assert.equal(root.dataset.skin, 'ink');
   assert.equal(disk.has('echo_skin'), false, '沒有選就不能記住，下次還要再試預設那款');
   await assert.rejects(chooseSkin('cosmos'));
   assert.equal(skin.get().chosen, false);
-  await chooseSkin('flat');
-  assert.equal(disk.get('echo_skin'), '"flat"');
+  await chooseSkin('ink');
+  assert.equal(disk.get('echo_skin'), '"ink"');
   assert.equal(skin.get().chosen, true);
+});
+
+test('原本選的那款已經拿掉：先用預設那款，並請他重新選', async () => {
+  const { skin: later, startSkin: start } = await (async () => { disk.clear(); disk.set('echo_skin', '"flat"'); disk.set('echo_skin_turns', '["ink","flat"]'); online(DEFAULT_SKIN); return import(`../app/web/skins/runtime?${'gone'}`) as Promise<typeof import('../app/web/skins/runtime')>; })();
+  assert.equal(later.get().chosen, false, '沒選過才會出現選擇畫面');
+  await start();
+  assert.equal(later.get().id, DEFAULT_SKIN);
+  assert.doesNotMatch(readFileSync(new URL('skins/registry.ts', WEB), 'utf8'), /'flat'|平面經典/, '擁有者 2026-12-24 指定徹底移除');
 });
 
 test('有新的介面就要重選一次；選過、沒選過、資料壞掉都不會亂問', async () => {
@@ -57,16 +70,17 @@ test('有新的介面就要重選一次；選過、沒選過、資料壞掉都�
   disk.clear();
   assert.deepEqual(freshSkins(), [], '沒選過的人走第一次的流程');
   set('echo_skin', 'cosmos');
-  assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'flat'].includes(id)), '以前選過、還沒有記錄的人');
+  assert.deepEqual(freshSkins(), all.filter(id => id !== 'cosmos'), '以前選過、還沒有記錄的人');
   set('echo_skin_seen', all.filter(id => id !== 'ink'));
   assert.deepEqual(freshSkins(), ['ink']);
   skin.set({ chosen: true, fresh: ['ink'] });
-  await chooseSkin('flat');
+  online('theatre');
+  await chooseSkin('theatre');
   assert.deepEqual(skin.get().fresh, []);
-  assert.deepEqual(freshSkins(), [], '選過就不再問，選原本那款也算');
+  assert.deepEqual(freshSkins(), [], '選過就不再問');
   assert.deepEqual(JSON.parse(disk.get('echo_skin_seen')!), all);
   set('echo_skin_seen', 'x');
-  assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'flat'].includes(id)));
+  assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'theatre'].includes(id)));
   set('echo_skin_seen', [...all, '以前有過的']);
   assert.deepEqual(freshSkins(), [], '拿掉一款不用重問');
 });
@@ -74,13 +88,14 @@ test('有新的介面就要重選一次；選過、沒選過、資料壞掉都�
 test('隨機：記得住、每次打開輪到下一款、沒下載成功就用上次那款', async () => {
   const all = SKINS.map(({ id }) => id), set = (key: string, value: unknown) => disk.set(key, JSON.stringify(value)), seen = () => JSON.parse(disk.get('echo_skin_turns')!);
   disk.clear();
-  // 只剩平面版沒輪過：一定輪到它（測試環境只有它載得起來）
+  // 只剩紙雕沒輪過：一定輪到它
+  online('paper');
   skin.set({ id: 'cosmos', chosen: false, random: false });
-  set('echo_skin_turns', all.filter(id => id !== 'flat'));
+  set('echo_skin_turns', all.filter(id => id !== 'paper'));
   await chooseSkin(RANDOM);
   assert.equal(disk.get('echo_skin'), '"random"');
-  assert.deepEqual([skin.get().id, skin.get().random, skin.get().chosen], ['flat', true, true]);
-  assert.equal(seen().at(-1), 'flat');
+  assert.deepEqual([skin.get().id, skin.get().random, skin.get().chosen], ['paper', true, true]);
+  assert.equal(seen().at(-1), 'paper');
   assert.deepEqual(freshSkins(), [], '選隨機也算選過');
   // 再按一次一定會換成別款；換不成就維持原狀，不會記成已經輪過
   const before = disk.get('echo_skin_turns');
@@ -89,26 +104,28 @@ test('隨機：記得住、每次打開輪到下一款、沒下載成功就用�
   // 打開網站：輪到的那款沒下載成功，用上次那款
   skin.set({ id: 'cosmos' });
   await startSkin();
-  assert.deepEqual([skin.get().id, disk.get('echo_skin'), disk.get('echo_skin_turns')], ['flat', '"random"', before]);
+  assert.deepEqual([skin.get().id, disk.get('echo_skin'), disk.get('echo_skin_turns')], ['paper', '"random"', before]);
   // 有新的一款，選隨機的會員一樣會被問一次
   set('echo_skin_seen', all.filter(id => id !== 'ink'));
   assert.deepEqual(freshSkins(), ['ink']);
   // 記錄壞掉也不會打不開；改選某一款就不再隨機
   set('echo_skin_turns', 'x');
   await startSkin();
-  assert.equal(skin.get().id, 'flat');
-  await chooseSkin('flat');
-  assert.deepEqual([skin.get().random, disk.get('echo_skin')], [false, '"flat"']);
+  assert.equal(skin.get().id, 'paper');
+  await chooseSkin('paper');
+  assert.deepEqual([skin.get().random, disk.get('echo_skin')], [false, '"paper"']);
 });
 
-test('零件：有做的用自己的，沒做的用平面版', () => {
-  const Art = part('CrownArt', () => createElement('i', null, '平面'));
-  const html = () => renderToStaticMarkup(createElement(Art, {}));
-  assert.equal(html(), '<i>平面</i>');
-  skin.set({ module: { parts: { CrownArt: () => createElement('b', null, '立體') } } });
+test('零件：由目前這款介面提供，每一款都要做齊', () => {
+  const Art = part('CrownArt'), html = () => renderToStaticMarkup(createElement(Art, {}));
+  const wear = (parts: object) => skin.set({ module: { ...skin.get().module, parts: parts as never } });
+  wear({});
+  assert.equal(html(), '', '介面還沒載入完，什麼都不畫');
+  wear({ CrownArt: () => createElement('b', null, '立體') });
   assert.equal(html(), '<b>立體</b>');
-  skin.set({ module: {} });
-  assert.equal(html(), '<i>平面</i>');
+  const names = [...read('skins/types.ts').match(/export type SkinParts = \{([\s\S]*?)\n\};/)![1].matchAll(/^  (\w+): /gm)].map(match => match[1]);
+  assert.equal(names.length, 9);
+  for (const { id } of SKINS) { const parts = read(`skins/${id}/index.ts`).match(/^  parts: \{(.+)\},$/m)![1]; for (const name of names) assert.match(parts, new RegExp(`\\b${name}\\b`), `${id} 少了 ${name}`); }
 });
 
 test('換成別款後，原本那款的樣式不會留下影響', () => {
@@ -123,7 +140,7 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
     cosmos: /^(?:html\[data-(?:skin=cosmos|lite)\]|\.(?:cosmos|star|ring|orb|orbit|medal|podium|cell|crown-art|tilting)\b)/,
     ink: /^(?:html\[data-skin=ink\]|(?:html\[data-lite\] |\[data-open\] )?\.(?:ink|ip)-?)/
   };
-  const mineToo = files.filter(name => /^skins\/\w+\//.test(name) && !/^skins\/(?:cosmos|flat)\/|\/fonts\//.test(name)).map(name => name.slice(6));
+  const mineToo = files.filter(name => /^skins\/\w+\//.test(name) && !/^skins\/cosmos\/|\/fonts\//.test(name)).map(name => name.slice(6));
   for (const file of ['cosmos/cosmos.css', ...mineToo]) {
     const id = file.split('/')[0];
     const css = read(`skins/${file}`).replace(/\/\*[\s\S]*?\*\//g, '');
@@ -141,13 +158,13 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
 });
 
 test('永遠沒有上方工具列：每一款、手機和電腦都只有底部選單', () => {
-  const frames = ['shell/Shell.tsx', ...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name))];
-  assert.ok(frames.length >= 9, frames.join());
+  const frames = [...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name))];
+  assert.ok(frames.length === SKINS.length + 1, frames.join());
   for (const file of [...frames, 'shell/Layout.tsx']) {
     assert.doesNotMatch(read(file), /<header|top-bar|打開選單/, `${file} 不可以有上方工具列（擁有者 2026-12-24 指定永遠移除）`);
     assert.doesNotMatch(read(file), /lg:hidden|max-lg:/, `${file} 的底部選單在電腦上也要看得到，那是唯一的選單`);
   }
-  for (const file of ['shell/Shell.tsx', 'skins/kit/shell.tsx', 'skins/cosmos/Frame.tsx', 'skins/ink/Frame.tsx']) { assert.match(read(file), /<Layout dock=/, file); assert.match(read(file), /aria-label="底部選單"/, file); }
+  for (const file of ['skins/kit/shell.tsx', 'skins/cosmos/Frame.tsx', 'skins/ink/Frame.tsx']) { assert.match(read(file), /<Layout dock=/, file); assert.match(read(file), /aria-label="底部選單"/, file); }
   for (const file of readdirSync(WEB, { recursive: true }).map(String).filter(name => name.endsWith('.css'))) assert.doesNotMatch(read(file), /\.(?:shell-top|shell-bar|cosmos-top|ink-top|top-bar)\b/, file);
 });
 

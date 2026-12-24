@@ -2,7 +2,7 @@ import { memo, type ComponentType } from 'react';
 import { deal, dealt, turns } from '../core/shuffle';
 import { createStore, saved } from '../core/store';
 import { followSkin } from '../core/theme';
-import { BASE_SKIN, DEFAULT_SKIN, SKINS } from './registry';
+import { DEFAULT_SKIN, SKINS } from './registry';
 import type { SkinModule, SkinParts } from './types';
 
 const CHOICE = 'echo_skin', SEEN = 'echo_skin_seen', TURNS = 'echo_skin_turns';
@@ -17,13 +17,13 @@ const choice = () => { const id = saved.get<string | undefined>(CHOICE, undefine
 export function freshSkins(): string[] {
   const mine = choice(), seen = saved.get<unknown>(SEEN, null);
   if (!mine) return [];
-  // 還沒開始記錄以前就選過的人，那時候只有這兩款
-  const before = Array.isArray(seen) ? seen : ['cosmos', 'flat', mine];
+  // 還沒開始記錄以前就選過的人，那時候只有 3D 星際
+  const before = Array.isArray(seen) ? seen : ['cosmos', mine];
   return IDS.filter(id => !before.includes(id));
 }
 
-/** 目前這款介面。random：選的是「隨機」，id 是這次輪到的；chosen：使用者自己選過了；fresh：選過之後又多了哪幾款，登入的會員要重新選一次。 */
-export const skin = createStore<{ id: string; module: SkinModule; random: boolean; chosen: boolean; fresh: string[] }>({ id: BASE_SKIN, module: {}, random: choice() === RANDOM, chosen: Boolean(choice()), fresh: freshSkins() });
+/** 目前這款介面；載入完才會開始畫網站（main.tsx）。random：選的是「隨機」，id 是這次輪到的；chosen：使用者自己選過了；fresh：選過之後又多了哪幾款，登入的會員要重新選一次。 */
+export const skin = createStore<{ id: string; module: SkinModule; random: boolean; chosen: boolean; fresh: string[] }>({ id: DEFAULT_SKIN, module: { parts: {} } as SkinModule, random: choice() === RANDOM, chosen: Boolean(choice()), fresh: freshSkins() });
 /** 給人看的名稱。 */
 export const useSkinName = () => skin.use(({ id, random }) => random ? '隨機' : SKINS.find(item => item.id === id)!.name);
 
@@ -39,7 +39,7 @@ async function apply(id: string): Promise<void> {
   document.documentElement.dataset.skin = id;
   followSkin(id, module);
   skin.set({ id, module });
-  unmount = module.mount?.() ?? (() => {});
+  unmount = module.mount();
 }
 
 /** 輪到下一款。seen：已經輪過的。 */
@@ -49,14 +49,17 @@ async function shuffle(seen: string[]): Promise<void> {
   saved.set(TURNS, dealt(IDS, seen, id));
 }
 
-/** 打開網站時：用上次選的那款，沒選過就用預設。下載失敗先用平面版，下次打開會再試。 */
+/**
+ * 打開網站時：用上次選的那款，沒選過就用預設。下載失敗先用別款頂著，下次打開會再試原本那款。
+ * 全部都下載失敗才會丟出錯誤，那時候什麼都畫不出來。
+ */
 export async function startSkin(): Promise<void> {
-  const mine = choice(), seen = turns(TURNS), last = known(seen.at(-1));
-  try {
-    if (mine !== RANDOM) return await apply(mine || DEFAULT_SKIN);
-    // 沒有網路時輪到還沒下載過的：先用上次那款，它已經在手機裡了
-    await shuffle(seen).catch(error => { if (!last) throw error; return apply(last); });
-  } catch { document.documentElement.dataset.skin = BASE_SKIN; followSkin(BASE_SKIN, {}); }
+  const mine = choice(), seen = turns(TURNS);
+  try { return await (mine === RANDOM ? shuffle(seen) : apply(mine || DEFAULT_SKIN)); } catch (error) {
+    // 沒有網路時，上次輪到的那款通常已經在手機裡，所以排第一
+    for (const id of new Set([known(seen.at(-1)), DEFAULT_SKIN, ...IDS])) if (id && id !== mine) try { return await apply(id); } catch { /* 換下一款試 */ }
+    throw error;
+  }
 }
 
 /** 使用者選了一款，或選「隨機」：馬上換，並記住。 */
@@ -67,14 +70,14 @@ export async function chooseSkin(id: string): Promise<void> {
   saved.set(CHOICE, id);
   saved.set(SEEN, IDS);
   skin.set({ random: id === RANDOM, chosen: true, fresh: [] });
-  skin.get().module.welcome?.();
+  skin.get().module.welcome();
 }
 
-/** 可以被各款介面換掉的零件：`export const TrackCard = part('TrackCard', FlatTrackCard)`。 */
-export function part<Name extends keyof SkinParts>(name: Name, Base: ComponentType<SkinParts[Name]>): ComponentType<SkinParts[Name]> {
+/** 由目前這款介面提供的零件：`export const TrackCard = part('TrackCard')`。 */
+export function part<Name extends keyof SkinParts>(name: Name): ComponentType<SkinParts[Name]> {
   const Part = (props: SkinParts[Name]) => {
-    const Chosen = (skin.use(state => state.module.parts?.[name]) || Base) as ComponentType<SkinParts[Name]>;
-    return <Chosen {...props as any} />;
+    const Chosen = skin.use(state => state.module.parts[name]) as ComponentType<SkinParts[Name]> | undefined;
+    return Chosen ? <Chosen {...props as any} /> : null;
   };
   Part.displayName = `part(${name})`;
   return memo(Part) as unknown as ComponentType<SkinParts[Name]>;

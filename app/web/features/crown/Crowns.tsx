@@ -1,4 +1,4 @@
-import { Crown, ExternalLink, Headphones, PenLine } from 'lucide-react';
+import { ExternalLink, Headphones, PenLine } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { to } from '../../core/links';
@@ -31,7 +31,7 @@ const Ring = ({ children }: { children: ReactNode }) => (
   </span>
 );
 
-const CrownArt = part('CrownArt', () => <Crown className="size-12 text-star" aria-hidden />);
+const CrownArt = part('CrownArt');
 
 export default function Crowns() {
   const me = useMe();

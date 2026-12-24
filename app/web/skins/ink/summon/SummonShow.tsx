@@ -34,11 +34,11 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     alive.current = true;
-    const stage = scene.current = createDragonScene(canvas.current!, (x, y, size) => { const { style } = box.current!; style.setProperty('--x', `${x}px`); style.setProperty('--y', `${y}px`); style.setProperty('--eye', `${size}px`); }); // 做不出來會丟出錯誤，由外面的 Safe 換成平面版
+    const stage = scene.current = createDragonScene(canvas.current!, (x, y, size) => { const { style } = box.current!; style.setProperty('--x', `${x}px`); style.setProperty('--y', `${y}px`); style.setProperty('--eye', `${size}px`); }); // 做不出來會丟出錯誤，由外面的 Safe 換成簡單版
     dragonSounds.enter();
     return () => { alive.current = false; hush.current(); stage.destroy(); };
   }, []);
-  const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成平面版
+  const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成簡單版
 
   async function launch() {
     const stage = scene.current!;

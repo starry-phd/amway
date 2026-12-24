@@ -7,7 +7,7 @@ const FACES: [turn: string, dots: [number, number][]][] = [
 ];
 const paint = (dots: [number, number][]) => dots.map(([x, y]) => `radial-gradient(circle at ${x}% ${y}%, ${dots.length === 1 ? 'var(--red) 15%, #0000 16.5%' : 'var(--dot) 9%, #0000 10.5%'})`).join();
 
-/** 「隨機」的小預覽：八款介面的顏色在轉，一顆骰子一直滾。 */
+/** 「隨機」的小預覽：每一款介面的顏色在轉，一顆骰子一直滾。 */
 export const Dice = () => (
   <span aria-hidden className="skin-preview skin-dice">
     <span className="skin-dice-hop"><span className="skin-dice-cube">

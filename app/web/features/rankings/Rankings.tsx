@@ -46,8 +46,8 @@ export default function Rankings() {
   );
 }
 
-/** 前三名的頒獎台。平面版沒有，直接看清單。 */
-const Podium = part('Podium', () => null);
+/** 前三名的頒獎台。 */
+const Podium = part('Podium');
 
 function List({ rows, me, members, at }: { rows: Row[]; me: Me | null; members: boolean; at: number }) {
   const [q, setQ] = useState('');

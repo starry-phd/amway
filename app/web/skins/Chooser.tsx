@@ -10,7 +10,7 @@ import { chooseSkin, RANDOM } from './runtime';
 import { AUTHOR_CARD, SkinPreview } from './SkinPreview';
 import './chooser.css';
 
-/** 介面每次出現的順序都不一樣。排第一的最顯眼，所以八款輪流，不會連續兩次都是同一款。 */
+/** 介面每次出現的順序都不一樣。排第一的最顯眼，所以每一款輪流，不會連續兩次都是同一款。 */
 const FIRSTS = 'echo_skin_firsts', IDS = SKINS.map(({ id }) => id);
 function order() {
   const first = deal(IDS, turns(FIRSTS));
