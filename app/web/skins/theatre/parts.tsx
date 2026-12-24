@@ -62,7 +62,7 @@ function Acts({ list, resume }: { list: Track[]; resume: Set<string> }) {
 export function Ticket({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'th-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 176)} className="th-slot">
+    <article {...lazyPaint(track.id, 176)} className="kc-slot th-slot">
       <div ref={show} className={cx('kc-card th-ticket', card.on && 'th-torn')}>
         <div className="th-stub">
           <Cover track={track} eager={eager} />

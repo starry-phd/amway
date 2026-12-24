@@ -70,7 +70,7 @@ html[data-skin=simple] {
   & .mini-player, & .mini-tag { border: 2px solid var(--ink); box-shadow: none; }
   & .mini-player { border-radius: 1rem; }
   & .play-orb { box-shadow: none; }
-  & .track-grid { grid-template-columns: 1fr; gap: calc(var(--spacing) * 3); }
+  & .track-grid { grid-template-columns: minmax(0, 1fr); gap: calc(var(--spacing) * 3); }
   & .track-grid > .animate-pulse { height: 9.5rem; }
   & .skin-option { border-radius: 1rem; }
   & .skin-option b { font-size: 1.02rem; }
@@ -84,7 +84,7 @@ html[data-skin=simple] {
   & .ask-box { border: 2px solid var(--muted); border-radius: 1rem; }
 }
 @media (min-width: 640px) { html[data-skin=simple] .ui-sheet { border-radius: 1.2rem; } }
-@media (min-width: 1000px) { html[data-skin=simple] .track-grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1000px) { html[data-skin=simple] .track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* 手指按下去：一圈線往外擴 */
 .si-mark { position: fixed; inset: auto; width: 60px; height: 60px; margin: -30px 0 0 -30px; padding: 0; border: 3px solid var(--brand-strong); border-radius: 50%; background: none; pointer-events: none; animation: si-mark .36s cubic-bezier(.2, .7, .3, 1) both; }

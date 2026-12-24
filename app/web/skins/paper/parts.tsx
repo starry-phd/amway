@@ -72,7 +72,7 @@ function Lanterns({ list, resume }: { list: Track[]; resume: Set<string> }) {
 export function PaperTag({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'pa-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 178)} className="pa-slot">
+    <article {...lazyPaint(track.id, 178)} className="kc-slot pa-slot">
       <div ref={show} className={cx('kc-card pa-tag', card.on && 'pa-tag-on')}>
         <div className="pa-tag-left"><Lamp track={track} lit={card.on} eager={eager} />{card.playing && <span className="pa-tag-bars"><PlayingBars className="h-4" /></span>}{card.lock && <CardLock lock={card.lock} />}</div>
         <div className="pa-tag-text">

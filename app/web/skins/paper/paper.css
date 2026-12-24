@@ -185,7 +185,7 @@ html[data-skin=paper] {
 .pa-tag-bars { position: absolute; left: 50%; bottom: 1.15rem; translate: -50% 0; color: #a3260f; }
 .pa-tag .kc-lock { width: 100%; min-height: 1.7rem; padding-inline: .1rem; color: #fff8e6; background: #69425a; border-radius: .45rem; corner-shape: bevel; }
 .pa-tag-text { position: relative; display: flex; flex-direction: column; min-width: 0; padding: .8rem .8rem .3rem .9rem; }
-.pa-tag .kc-title { padding-right: 2.1rem; font-family: var(--cactus); font-weight: 400; font-size: 1.24rem; -webkit-text-stroke: .024em currentColor; }
+.pa-tag .kc-title { --menu: 2.1rem; font-family: var(--cactus); font-weight: 400; font-size: 1.24rem; -webkit-text-stroke: .024em currentColor; }
 .pa-tag .kc-acts { margin: auto 0 -.05rem -.25rem; }
 .pa-tag .kc-menu { top: .35rem; right: .3rem; }
 .pa-tag .kc-menu > .ui-icon-btn { color: var(--muted); }
@@ -200,6 +200,17 @@ html[data-skin=paper] {
 .pa-pop > i:nth-child(3) { left: .9rem; bottom: 1.25rem; width: 1.4rem; height: 1.4rem; background: #f2a62b; clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 92%, 50% 71%, 20% 92%, 31% 57%, 2% 35%, 38% 35%); transition-delay: .2s; }
 .pa-tag-on .pa-pop { opacity: 1; }
 .pa-tag-on .pa-pop > i { transform: none; }
+@container (max-width: 17.6rem) {
+  .pa-tag { --lamp-wide: calc(var(--side) - 14px); grid-template-columns: var(--side) minmax(0, 1fr); }
+  .pa-tag-left { align-content: start; padding: 14px 6px 12px; }
+  .pa-tag:has(.kc-play) > .pa-tag-left { padding-bottom: calc(var(--ball) + 26px); }
+  .pa-tag-left > .pa-lamp { width: var(--lamp-wide); }
+  .pa-tag-bars { top: calc(var(--lamp-wide) * .75); bottom: auto; }
+  .pa-tag-text { position: static; padding: .8rem 10px .3rem 13px; }
+  .pa-tag .kc-play { left: calc((var(--side) - var(--ball)) / 2); right: auto; top: calc(28px + var(--lamp-wide) * 122 / 104); bottom: auto; }
+  .pa-tag .pa-heard { left: calc(var(--side) + 13px); }
+  .pa-pop { display: none; } /* 沒有空位，會壓在按讚數上 */
+}
 .pa-in { animation: pa-stand .6s var(--wait, 0s) cubic-bezier(.2, 1.3, .4, 1) both; }
 @keyframes pa-stand { from { opacity: 0; transform: perspective(800px) rotateX(-68deg) } }
 
