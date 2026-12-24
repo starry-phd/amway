@@ -51,6 +51,14 @@
   47.3%, 66.6% { transform: rotateX(-26deg) rotateY(236deg); animation-timing-function: cubic-bezier(.3, .2, .3, 1); }
   80.6%, 100% { transform: rotateX(334deg) rotateY(326deg); }
 }
-/* App 作者資訊的封面：從金龍那個畫面拍下來的 */
-.author-cover { background: #a51419 url(./author.webp) center / cover; }
+/* App 作者資訊的封面：五條龍一秒換一張，讓人知道每次打開都不一樣。新的一張蓋在舊的上面淡入，中間不會露出底色 */
+.author-cover { background: #a51419; }
+.author-cover i { position: absolute; inset: 0; background: center / cover; opacity: 0; animation: author-turn 5s calc((var(--i) - 5) * 1s) infinite; }
+.author-cover i:nth-child(1) { background-image: url(../features/credit/covers/gold.webp); }
+.author-cover i:nth-child(2) { background-image: url(../features/credit/covers/baby.webp); }
+.author-cover i:nth-child(3) { background-image: url(../features/credit/covers/ink.webp); }
+.author-cover i:nth-child(4) { background-image: url(../features/credit/covers/dust.webp); }
+.author-cover i:nth-child(5) { background-image: url(../features/credit/covers/solid.webp); }
+@keyframes author-turn { 0% { opacity: 0; scale: 1.08; z-index: 2; } 4% { opacity: 1; } 19.9% { z-index: 2; } 20% { z-index: 1; } 25% { opacity: 1; scale: 1; z-index: 1; } 25.01%, 100% { opacity: 0; scale: 1; z-index: 1; } }
+@media (prefers-reduced-motion: reduce) { .author-cover i { animation: none; } .author-cover i:first-child { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .skin-dice *, .skin-dice::before { animation: none; } }

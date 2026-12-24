@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { deal, dealt } from '../app/web/core/shuffle';
 import { Again } from '../app/web/features/lucky/Again';
-import { Title } from '../app/web/features/lucky/Title';
+import { Names, Title } from '../app/web/features/lucky/Title';
 
 const DRAGONS = ['gold', 'ink', 'dust', 'baby', 'solid'] as const;
 test('輪流：每次都不一樣，五次之內全部看過一輪', () => {
@@ -36,7 +36,18 @@ test('App 作者資訊：放在「我的」和選介面兩個地方，按了才�
   assert.match(read('features/credit/open.tsx'), /await import\('\.\/Author'\)/);
   assert.doesNotMatch(read('features/credit/open.tsx'), /from '\.\//);
   for (const id of DRAGONS) { assert.match(read('features/credit/stage.ts'), new RegExp(`${id}: \\(\\) => import\\('\\./${id}'\\)`)); assert.match(read('features/credit/Author.tsx'), new RegExp(`${id}: \\{ ground`)); }
-  assert.ok(existsSync(new URL('../app/web/skins/author.webp', import.meta.url)));
+  const chooser = read('skins/chooser.css');
+  for (const id of DRAGONS) assert.ok(chooser.includes(`credit/covers/${id}.webp`) && existsSync(new URL(`../app/web/features/credit/covers/${id}.webp`, import.meta.url)), `${id} 的封面`);
+});
+test('怎麼玩的說明：每條龍都有，每一段在手機上放得下', () => {
+  const how = [...readFileSync(new URL('../app/web/features/credit/Author.tsx', import.meta.url), 'utf8').matchAll(/how: '(.+?)'/g)].map(([, text]) => text);
+  assert.equal(how.length, DRAGONS.length);
+  for (const text of how) for (const part of text.match(/[^，、]+[，、]?/g)!) assert.ok(part.length <= 8, `「${part}」太長，320 寬的手機放不下`);
+});
+test('抽到兩位講師時，換行只換在兩個名字中間', () => {
+const html = renderToStaticMarkup(createElement(Names, null, ['馬來西亞李國豐', '戴麗珊']));
+  assert.match(html, /<span class="inline-block">馬來西亞李國豐・<\/span><span class="inline-block">戴麗珊<\/span>/, '「・」留在前一行的最後面');
+  assert.match(html, /\/ 8\)/, '最長的一段是八個字');
 });
 test('抽到的標題只在空格換行，字一個都不少', () => {
   const html = renderToStaticMarkup(createElement(Title, null, '人生道路不服輸  超越自己更傑出'));

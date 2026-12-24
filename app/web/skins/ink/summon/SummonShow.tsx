@@ -1,13 +1,13 @@
-import { BatteryCharging, Play, X } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
-import { formatBatteries } from '../../../../shared/battery';
 import type { LuckyDraw } from '../../../../shared/catalog';
 import { minutesLabel } from '../../../../shared/time';
 import { to } from '../../../core/links';
 import { Again } from '../../../features/lucky/Again';
 import { Ask } from '../../../features/lucky/Ask';
-import { Title } from '../../../features/lucky/Title';
+import { Bonus } from '../../../features/lucky/Bonus';
+import { Names, Title } from '../../../features/lucky/Title';
 import { useFullscreen, useSummon } from '../../../features/lucky/summon';
 import { afterSheet } from '../../../features/shared/urlState';
 import { RankBadge } from '../../../features/speakers/RankBadge';
@@ -15,6 +15,7 @@ import { play } from '../../../player/engine';
 import { Button, Cover, cx } from '../../../ui';
 import { burst } from '../../kit/burst';
 import { gemOf, gemStyle } from '../../kit/gems';
+import { useFit } from '../../kit/fit';
 import { dragonSounds } from '../sounds';
 import { createDragonScene, type DragonScene } from './scene';
 import './summon.css';
@@ -126,11 +127,11 @@ function Dot({ scene, onFull }: { scene: React.RefObject<DragonScene | null>; on
 /** 打開的那幅掛軸：先是墨色的人像，再慢慢染上顏色，最後蓋章。 */
 function Oracle({ draw: { track } }: { draw: LuckyDraw }) {
   return (
-    <div className="ink-oracle" style={gemStyle(track.speakerRank)}>
+    <div data-prize className="ink-oracle" style={gemStyle(track.speakerRank)}>
       <span className="ink-oracle-rod" aria-hidden />
       <div className="ink-oracle-paper">
         <span className="ink-oracle-photo"><Cover track={track} full eager className="ink-oracle-ink" /><Cover track={track} full eager className="ink-oracle-color" /></span>
-        <span className="ink-oracle-name"><b>{track.speakers.map((name, i) => <span key={name} className="inline-block">{i > 0 && '・'}{name}</span>)}</b>{track.speakerRank && <small>{track.speakerRank}</small>}</span>
+        <span className="ink-oracle-name"><b><Names>{track.speakers}</Names></b>{track.speakerRank && <small>{track.speakerRank}</small>}</span>
         <span className="ink-oracle-seal" aria-hidden>{'繁星\n回聲'}</span>
         <RankBadge rank={track.speakerRank} size={44} className="ink-oracle-medal" />
       </div>
@@ -140,13 +141,14 @@ function Oracle({ draw: { track } }: { draw: LuckyDraw }) {
 }
 
 function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
-  const title = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLHeadingElement>(null), panel = useRef<HTMLDivElement>(null);
+  useFit(panel);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
   return (
-    <div className="ink-answer">
+    <div ref={panel} className="ink-answer">
       <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none"><Title>{track.title}</Title></h1>
       <p>{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
-      {bonus > 0 && <p className="inline-flex items-center gap-2 font-semibold text-brand-ink"><BatteryCharging className="size-5" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
+      <Bonus bonus={bonus} className="text-brand-ink" />
       <Button size="lg" block icon={Play} className="mt-1" onClick={onPlay}>現在就聽</Button>
       <div className="mt-1 grid w-full grid-cols-2 gap-3">
         <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onDetail}>看詳細內容</Button>

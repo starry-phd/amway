@@ -2,20 +2,19 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { deal, dealt, turns } from '../../core/shuffle';
 import { saved } from '../../core/store';
-import { Tip } from '../../ui';
 import { toast } from '../../ui/feedback';
 import { useFullscreen } from '../lucky/summon';
 import { openStage, type Dragon } from './stage';
 import './credit.css';
 
 const KEY = 'echo_dragons';
-/** ground：龍還沒出來前的底色。 */
-const LOOKS: Record<Dragon, { ground: string; how: string }> = {
-  gold: { ground: '#a51419', how: '拖著龍珠跑，金龍會追過來。' },
-  ink: { ground: '#f2e8d3', how: '點一下龍的眼睛，牠就飛起來；再按著畫面，牠會跟著你的手指。' },
-  dust: { ground: '#101a45', how: '點一下，名字散成星星，再聚成一條龍。' },
-  baby: { ground: '#ffd043', how: '摸摸牠、把牠抓起來再放開；沒人理牠就會睡著。' },
-  solid: { ground: '#0d4f42', how: '左右拖著可以轉一圈，點一下會噴火。' }
+/** ground：龍還沒出來前的底色；how：怎麼玩，寫在畫面下方；tone：那行字的顏色。 */
+const LOOKS: Record<Dragon, { ground: string; how: string; tone: string }> = {
+  gold: { ground: '#a51419', how: '拖著龍珠跑，龍會追', tone: '#ffe3a0' },
+  ink: { ground: '#f2e8d3', how: '點一下龍的眼睛，牠就飛起來', tone: '#5b4d38' },
+  dust: { ground: '#101a45', how: '點一下，星星變成一條龍', tone: '#d7e2ff' },
+  baby: { ground: '#ffd043', how: '摸牠、抓牠、放開牠', tone: '#6b2f0c' },
+  solid: { ground: '#0d4f42', how: '拖著轉一圈，點一下噴火', tone: '#d9f3e8' }
 };
 const DRAGONS = Object.keys(LOOKS) as Dragon[];
 
@@ -41,10 +40,11 @@ export default function Author({ from, onClose }: { from: { x: number; y: number
   }, [dragon]);
   return (
     <dialog ref={dialog} aria-label="App 作者資訊" className="author" data-dragon={dragon} onCancel={event => { event.preventDefault(); onClose(); }}
-      style={{ '--credit': LOOKS[dragon].ground, '--x': `${from.x}px`, '--y': `${from.y}px` } as React.CSSProperties}>
+      style={{ '--credit': LOOKS[dragon].ground, '--tone': LOOKS[dragon].tone, '--x': `${from.x}px`, '--y': `${from.y}px` } as React.CSSProperties}>
       <p className="sr-only">系統設計 杜杜龍</p>
       <div ref={stage} className="credit-stage" aria-hidden />
-      <span className="credit-tip"><Tip about="怎麼和龍玩">{LOOKS[dragon].how}</Tip></span>
+      {/* 放不下一行時，換在標點後面 */}
+      <p className="author-how">{LOOKS[dragon].how.match(/[^，、]+[，、]?/g)!.map(part => <span key={part}>{part}</span>)}</p>
       <button type="button" aria-label="關閉" onClick={onClose} className="author-close"><X className="size-6" aria-hidden /></button>
     </dialog>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { LuckyDraw } from '../../../../shared/catalog';
+import { Names } from '../../../features/lucky/Title';
 import { RankBadge } from '../../../features/speakers/RankBadge';
 import { Cover, cx } from '../../../ui';
 import { clamp } from '../../kit/art';
@@ -99,7 +100,7 @@ function Prize({ draw: { track }, color, open, onOpen }: { draw: LuckyDraw; colo
       <button ref={button} type="button" data-silent aria-label="打開星星娃娃" disabled={open} onClick={onOpen} className="ne-prize-star"><svg viewBox="-46 -46 92 92" aria-hidden><Plush color={color} wink={2} /></svg></button>
       <div data-prize className="ne-win">
         <span className="ne-win-face"><Cover track={track} full eager /><svg viewBox="0 0 200 200" aria-hidden><Tube d="M100 6a94 94 0 1 1-.1 0Z" color={main} w={5} /><Tube d="M100 17a83 83 0 1 1-.1 0Z" color={pair} w={3.4} className="ne-buzz" /></svg></span>
-        <b>{track.speakers.join('・')}</b>
+        <b><Names>{track.speakers}</Names></b>
         <span className="ne-win-rank"><RankBadge rank={track.speakerRank} size={40} />{track.speakerRank}</span>
       </div>
     </div>

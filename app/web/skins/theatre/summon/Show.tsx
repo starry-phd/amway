@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { LuckyDraw } from '../../../../shared/catalog';
+import { Names } from '../../../features/lucky/Title';
 import { RankBadge } from '../../../features/speakers/RankBadge';
 import { Cover, cx } from '../../../ui';
 import { burst } from '../../kit/burst';
@@ -79,7 +80,7 @@ function Envelope({ draw: { track }, open, onTear }: { draw: LuckyDraw; open: bo
       </div>
       <div data-prize className="th-winner">
         <span className="th-winner-photo"><Cover track={track} full eager /></span>
-        <b>{track.speakers.join('・')}</b>
+        <b><Names>{track.speakers}</Names></b>
         <span className="th-winner-rank"><RankBadge rank={track.speakerRank} size={40} />{track.speakerRank}</span>
       </div>
     </div>

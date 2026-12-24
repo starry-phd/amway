@@ -12,7 +12,7 @@ import './chooser.css';
 const AUTHOR = 'author';
 const CARDS = [
   ...SKINS.map(info => ({ id: info.id, name: info.name, go: '用這一款', art: <SkinPreview info={info} /> })),
-  { id: AUTHOR, name: 'App 作者資訊', go: '打開來看', art: <span aria-hidden className="skin-preview author-cover" /> }
+  { id: AUTHOR, name: 'App 作者資訊', go: '打開來看', art: <span aria-hidden className="skin-preview author-cover">{[0, 1, 2, 3, 4].map(i => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span> }
 ];
 const LAST = CARDS.length - 1;
 /** 前後幾張要先畫好；再遠的在畫面外，不畫，舊手機才不會卡。 */

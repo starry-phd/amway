@@ -1,12 +1,12 @@
-import { BatteryCharging, Play, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { Play, Sparkles, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type { LuckyDraw } from '../../../../shared/catalog';
-import { formatBatteries } from '../../../../shared/battery';
 import { minutesLabel } from '../../../../shared/time';
 import { to } from '../../../core/links';
 import { Again } from '../../../features/lucky/Again';
 import { Ask } from '../../../features/lucky/Ask';
+import { Bonus } from '../../../features/lucky/Bonus';
 import { Title } from '../../../features/lucky/Title';
 import { useFullscreen, useSummon } from '../../../features/lucky/summon';
 import { afterSheet } from '../../../features/shared/urlState';
@@ -39,11 +39,13 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
     const stage = scene.current = createSummonScene(canvas.current!); // 做不出來會丟出錯誤，由外面的 Safe 換成平面版
     const arrange = () => { const area = card.current!.getBoundingClientRect(); stage.arrange((area.top + area.height / 2) / innerHeight, area.height / innerHeight); };
     stage.onFit(arrange); arrange();
+    const place = new ResizeObserver(arrange); // 答案的字比較多時，留給卡片的位置會變矮
+    place.observe(card.current!);
     stage.idle(now.current === 'ask');
     summonSounds.enter();
     void stage.faces(summon.faces(8));
     const still = onLean(stage.lean);
-    return () => { alive.current = false; clearInterval(whoosh.current); still(); stage.destroy(); };
+    return () => { alive.current = false; clearInterval(whoosh.current); still(); place.disconnect(); stage.destroy(); };
   }, []);
   const dialog = useFullscreen(onClose); // 要排在場景後面：場景做不出來時還沒動到返回鍵，才能乾淨地換成平面版
 
@@ -96,7 +98,7 @@ export default function SummonShow({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={dialog} aria-label="召喚繁星" className="summon dark" onCancel={event => { event.preventDefault(); onClose(); }}>
       <canvas ref={canvas} className="summon-stage" data-phase={phase} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-hidden />
-      <div className={cx('summon-room', phase === 'answer' && 'summon-shown')}><div ref={card} className="summon-card" /><div className="summon-gap" /></div>
+      <div className="summon-room"><div ref={card} className="summon-card" /><div className="summon-gap" /></div>
       {phase === 'ask' && <div className="summon-ask"><Ask summon={summon} problem={problem} art={<span className="h-[34dvh]" />} onSummon={() => { scene.current!.idle(); setPhase('charge'); }} onEarn={() => leave(() => navigate(to.battery))} /></div>}
       {phase === 'charge' && <Charge scene={scene} onFull={() => void launch()} />}
       {phase === 'cyclone' && <p role="status" className="summon-hint">繁星正在為你挑選…<small>點一下畫面可以加快</small></p>}
@@ -146,15 +148,21 @@ function Charge({ scene, onFull }: { scene: React.RefObject<SummonScene | null>;
 }
 
 function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
-  const title = useRef<HTMLHeadingElement>(null);
+  const title = useRef<HTMLHeadingElement>(null), panel = useRef<HTMLDivElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    const box = panel.current!, room = box.parentElement!.querySelector<HTMLElement>('.summon-room')!;
+    const size = new ResizeObserver(() => room.style.setProperty('--need', `${box.offsetHeight + 12}px`));
+    size.observe(box);
+    return () => { size.disconnect(); room.style.removeProperty('--need'); };
+  }, []);
   const gem = gemOf(track.speakerRank);
   return (
-    <div className="summon-answer" style={gemStyle(track.speakerRank)}>
+    <div ref={panel} className="summon-answer" style={gemStyle(track.speakerRank)}>
       <p className="summon-light"><span>{gem.name}之光</span></p>
       <h1 ref={title} tabIndex={-1} className="line-clamp-2 text-[1.35rem] font-extrabold leading-snug outline-none"><Title>{track.title}</Title></h1>
       <p className="text-white/85">{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
-      {bonus > 0 && <p className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 font-semibold"><BatteryCharging className="size-5 text-[#ffe08a]" aria-hidden /><span>今天聽完，<span className="inline-block">再送你 {formatBatteries(bonus)} 顆電池</span></span></p>}
+      <Bonus bonus={bonus} className="rounded-full bg-white/15 px-3.5 py-1.5" icon="text-[#ffe08a]" />
       <Button size="lg" block icon={Play} className="mt-1" onClick={onPlay}>現在就聽</Button>
       <div className="grid w-full grid-cols-2 gap-3">
         <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={onDetail}>看詳細內容</Button>

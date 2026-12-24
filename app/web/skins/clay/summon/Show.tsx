@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { LuckyDraw } from '../../../../shared/catalog';
+import { Names } from '../../../features/lucky/Title';
 import { RankBadge } from '../../../features/speakers/RankBadge';
 import { Cover, cx } from '../../../ui';
 import { burst } from '../../kit/burst';
@@ -134,7 +135,7 @@ function Egg({ draw: { track }, open, onTap }: { draw: LuckyDraw; open: boolean;
         <Buddy happy data-prize-part className="cl-prize-buddy" />
         <span data-prize-part className="cl-prize-card">
           <span className="cl-prize-photo"><Cover track={track} full eager /></span>
-          <b>{track.speakers.join('・')}</b>
+          <b><Names>{track.speakers}</Names></b>
           <span className="cl-prize-rank"><RankBadge rank={track.speakerRank} size={40} />{track.speakerRank}</span>
         </span>
       </div>

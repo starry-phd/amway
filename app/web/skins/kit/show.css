@@ -9,7 +9,6 @@
 .show-hint > small { display: block; font-size: 1rem; font-weight: 500; opacity: .92; }
 .show-answer { position: absolute; inset: auto 0 0; z-index: 5; display: grid; justify-items: center; gap: .35rem; max-width: 30rem; margin-inline: auto; padding: 1.1rem 1.25rem calc(env(safe-area-inset-bottom) + 1.1rem); text-align: center; animation: show-up .5s cubic-bezier(.2, .9, .2, 1) both; }
 .show-answer h1 { font-size: 1.55rem; font-weight: 800; }
-.show-bonus { display: inline-flex; align-items: center; gap: .5rem; font-weight: 600; }
 .show-wait { position: fixed; inset: 0; z-index: 50; background: var(--page); }
 @keyframes show-up { from { opacity: 0; transform: translateY(1.6rem) } }
 @media (max-height: 640px) { .show-answer { padding-block: .7rem calc(env(safe-area-inset-bottom) + .7rem); } .show-answer h1 { font-size: 1.25rem; } .show-hint { font-size: 1.15rem; bottom: .8rem; } }

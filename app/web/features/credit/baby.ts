@@ -47,7 +47,7 @@ export default function baby(box: HTMLElement): Scene {
   const onIt = (X: number, Y: number) => Math.hypot((X - x) / 95, (Y - (y - 115 * K)) / 125) < K;
   return {
     size(W, H2) {
-      w = W; h = H2; F = Math.min(w * .27, h * .2, 190); K = F / 116; base = h * .72; svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      w = W; h = H2; F = Math.min(w * .27, h * .2, 190); K = F / 116; base = Math.min(h * .72, h - F * .75 - (w < 540 ? 112 : 64)); /* 名字下面要留位置給說明，手機是兩行 */ svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       const R = Math.hypot(w, h), c = [w / 2, h * .5]; at('rays').innerHTML = `<rect width="${w}" height="${h}" fill="#ffd043"/><g id="spin">${Array.from({ length: 14 }, (_, i) => { const a = i / 14 * 6.283, b = a + .224; return `<path d="M${c} L${c[0] + Math.cos(a) * R} ${c[1] + Math.sin(a) * R} L${c[0] + Math.cos(b) * R} ${c[1] + Math.sin(b) * R}Z" fill="#ffc02a"/>`; }).join('')}</g>`;
       const cloud = (X: number, Y: number, s: number) => `<g transform="translate(${X} ${Y}) scale(${s})" fill="#fff" stroke="${L}" stroke-width="5"><path d="M-70 24C-96 24 -98 -8 -70 -10C-68 -40 -26 -46 -14 -24C4 -50 48 -36 44 -8C76 -12 82 24 54 24Z"/></g>`; at('puffs').innerHTML = cloud(w * .14, h * .13, .5 + F / 400) + cloud(w * .88, h * .22, .4 + F / 500);
       const text = (t: string, X: number, Y: number, S: number, fill: string, id: string, fat = .06) => `<g ${id} transform="translate(${X} ${Y})"><g text-anchor="middle" font-family="dragon-round" font-size="${S}" stroke-linejoin="round"><text y="${S * .07}" fill="${L}" stroke="${L}" stroke-width="${S * (fat + .15)}">${t}</text><text fill="${fill}" stroke="${L}" stroke-width="${S * (fat + .13)}">${t}</text><text fill="${fill}" stroke="${fill}" stroke-width="${S * fat}">${t}</text></g></g>`;
