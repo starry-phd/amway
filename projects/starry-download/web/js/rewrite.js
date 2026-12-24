@@ -9,13 +9,12 @@ import {$, busy, button, clock, day, dialog, h, icon, keepFresh, sign, term, tip
 import {outcome} from './fields-card.js';
 import {fill} from './fields.js';
 import {PLATFORMS} from './filters.js';
+import {fixedDialog, fixedLines, fixedRow, POINTS, POINTS_PER_DAY} from './fixed-card.js';
 import {lane, LOGOS} from './sync-card.js';
 
 const STATES = {old: '可更新', fresh: '已最新', waiting: '更新中', failed: '失敗'};
 const LOOKS = {old: 'waiting', fresh: 'done', waiting: 'working', failed: 'failed'};
 const PAGE = 60;
-/** YouTube 一天 10,000 點額度，改資訊、換封面、放進清單各約 50 點。上傳也用同一份額度，所以抓少一點。 */
-const POINTS = 50, POINTS_PER_DAY = 9000;
 const count = number => number.toLocaleString();
 const logo = (name, label = '') => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: label, title: label, width: 20, height: 20});
 /** 一支影片整體算哪一種：最需要注意的優先。 */
@@ -27,20 +26,23 @@ function listsFor(source, video) {
   return ticked.length ? ticked : all;
 }
 
-/** 確認視窗：選要改哪些平台、哪些內容，並看得到改完的樣子。run 收到 {platforms, info, cover, lists}。 */
+/** 確認視窗：選要改哪些平台、哪些內容，並看得到改完的樣子。run 收到 {platforms, info, cover, lists, fixed}。 */
 function confirmRewrite(source, chosenVideos, run) {
   const videos = [...chosenVideos].sort((one, two) => Object.keys(two.platforms).length - Object.keys(one.platforms).length); // 傳到最多平台的先當範例
-  const {fields, extras} = source.settings, names = Object.keys(PLATFORMS).filter(name => videos.some(({platforms}) => platforms[name]));
+  const {fields, extras, fixed} = source.settings, pins = fixedLines(fixed), names = Object.keys(PLATFORMS).filter(name => videos.some(({platforms}) => platforms[name]));
   const inputs = names.map(name => h('input', {type: 'checkbox', value: name, checked: true, onchange: () => draw()})), picked = () => inputs.filter(({checked}) => checked).map(({value}) => value);
-  const check = () => h('input', {type: 'checkbox', checked: true, onchange: () => draw()}), info = check(), cover = check(), lists = check();
+  const check = () => h('input', {type: 'checkbox', checked: true, onchange: () => draw()}), info = check(), cover = check(), lists = check(), pin = check();
   const covers = h('label', {className: 'check'}, cover, '封面', tip('封面', '換成雲端硬碟裡那支影片旁邊的 -cover 圖檔。', 'YouTube 換封面要多花一倍的額度。封面沒有要改時可以不勾，一天能更新的支數會多一倍。'));
   const parts = h('fieldset', {className: 'parts'}, h('legend', {}, '更新哪些內容'), h('label', {className: 'check'}, info, '標題、說明、標籤、日期'), covers,
     h('label', {className: 'check'}, lists, '播放清單', tip('播放清單', '把影片放進它的分類的播放清單，名稱是「帳號名稱-分類名稱」。',
       term('在 YouTube 刪掉了清單', '勾這個就會重新建立，再把影片放回去。'), term('已經在清單裡', '不會重複放。'), term('不會移出來', '影片如果也在別的清單裡，會留在那裡。'), term('Odysee', '只有公開的影片能放進播放清單。'))));
+  const pinning = h('label', {className: 'check'}, pin, 'YouTube 固定欄位', tip('YouTube 固定欄位', '你指定的這幾項，每支影片都填一樣。改這幾項和改標題算同一次，不會多花額度。', ...pins.map(([name, text]) => term(name, text)))); // 改一次 50 點，不管改幾項
+  parts.append(pinning);
+  const pinned = () => pin.checked && pins.length > 0 && picked().includes('youtube'), aims = () => info.checked || lists.checked ? picked() : pinned() ? ['youtube'] : []; // 固定欄位只有 YouTube 有
   const effects = h('ul', {className: 'effects'}), tabs = h('div', {className: 'tabs', role: 'tablist'}), title = h('strong'), result = h('dl', {className: 'outcome'});
   let shown = names[0], index = 0, sample = null, playlists = null; // YouTube 頻道上現在有的播放清單，null 是還沒讀到
   const other = button('看下一支', () => busy(other, () => load(index + 1)), 'btn small');
-  const yes = button('', () => busy(yes, async () => { await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked}); node.close(); }), 'btn sun');
+  const yes = button('', () => busy(yes, async () => { await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned()}); node.close(); }), 'btn sun');
 
   /** 這個分類在 YouTube 上的清單。被刪掉的會用現在的帳號名稱重建，見 worker/sync.js 的 fileYouTube。 */
   function onYouTube(list, video) {
@@ -58,16 +60,18 @@ function confirmRewrite(source, chosenVideos, run) {
   }
 
   function draw() {
-    const chosen = picked(), youtube = chosen.includes('youtube') ? videos.filter(({platforms}) => platforms.youtube) : [], covered = info.checked && cover.checked;
+    const chosen = aims(), youtube = chosen.includes('youtube') ? videos.filter(({platforms}) => platforms.youtube) : [], covered = info.checked && cover.checked;
     const makes = video => lists.checked ? listsFor(source, video).map(list => onYouTube(list, video)).filter(({missing}) => missing).map(({title}) => title) : [], made = [...new Set(youtube.flatMap(makes))];
-    const points = youtube.reduce((sum, video) => sum + POINTS * (Number(info.checked) + Number(covered && fields.youtube.includes('cover')) + makes(video).length), 0), days = Math.ceil(points / POINTS_PER_DAY);
+    const points = youtube.reduce((sum, video) => sum + POINTS * (Number(info.checked || pinned()) + Number(covered && fields.youtube.includes('cover')) + makes(video).length), 0), days = Math.ceil(points / POINTS_PER_DAY);
     const loose = videos.filter(video => !listsFor(source, video).length).length;
     const here = videos[index], open = chosen.filter(name => here.platforms[name]);
-    yes.disabled = !chosen.length || !info.checked && !lists.checked;
-    yes.textContent = chosen.length && yes.disabled ? '至少選一項內容' : chosen.length ? `確認更新 ${count(videos.filter(({platforms}) => chosen.some(name => platforms[name])).length)} 支` : '至少選一個平台';
+    yes.disabled = !chosen.length;
+    yes.textContent = yes.disabled && picked().length ? '至少選一項內容' : chosen.length ? `確認更新 ${count(videos.filter(({platforms}) => chosen.some(name => platforms[name])).length)} 支` : '至少選一個平台';
+    pinning.hidden = !pins.length || !picked().includes('youtube');
     covers.hidden = !info.checked || !chosen.some(name => fields[name].includes('cover'));
     effects.replaceChildren(...[
       info.checked && '平台上現在的標題、說明、標籤和日期，會被蓋掉，換成最新的「欄位對應」。你在平台上自己改過的也會蓋掉。',
+      pinned() && `YouTube 的${pins.map(([name]) => `「${name}」`).join('')}，會換成你指定的。`,
       made.length > 0 && `YouTube 上沒有這${made.length > 1 ? ` ${count(made.length)} 個` : '個'}播放清單，會新建：${quoted(made.slice(0, 5))}${made.length > 5 ? '等' : ''}。`,
       lists.checked && loose > 0 && `${count(loose)} 支還沒有分類，不會放進播放清單。`,
       `影片不重新上傳。網址、觀看次數、誰看得到${info.checked ? '' : '、標題、說明、封面'}${lists.checked ? '' : '、播放清單'}都不變。`,
@@ -80,7 +84,7 @@ function confirmRewrite(source, chosenVideos, run) {
     result.hidden = !sample || !open.length || yes.disabled;
     if (!result.hidden) result.replaceChildren(...[
       lists.checked && h('div', {}, h('dt', {}, '播放清單'), h('dd', {}, placeOf(shown, here))),
-      ...info.checked ? outcome(shown, fill(shown, fields[shown], sample, extras[shown]), cover.checked ? '換成雲端硬碟裡的' : '不換') : [],
+      ...info.checked ? outcome(shown, {...fill(shown, fields[shown], sample, extras[shown]), ...(pinned() && {fixed})}, cover.checked ? '換成雲端硬碟裡的' : '不換') : shown === 'youtube' && pinned() ? pins.map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text))) : [],
     ].filter(Boolean));
   }
   const load = async next => {
@@ -112,6 +116,7 @@ function rewriter(sources, wanted) {
   const group = h('select', {'aria-label': '分類', onchange: () => draw()});
   const all = h('input', {type: 'checkbox', onchange: () => { for (const {id} of shown) if (all.checked) ticked.add(id); else ticked.delete(id); draw(false); }});
   const allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
+  const pinned = fixedRow(() => fixedDialog(source, async next => { if (next) Object.assign(source, next); pinned.update(source.settings.fixed); await load(true); scrollTo({top: 0, behavior: 'smooth'}); }));
   const list = h('ul', {className: 'sorting'}), empty = h('p', {hidden: true}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
 
   // ---------- 進度 ----------
@@ -164,6 +169,7 @@ function rewriter(sources, wanted) {
   // ---------- 影片 ----------
   function row(video) {
     const state = stateOf(video), entries = Object.entries(video.platforms), problems = entries.filter(([, {error, note}]) => error || note).map(([name, {error, note}]) => `${PLATFORMS[name]}：${error || note}`);
+    if (state === 'old' && video.platforms.youtube?.unfixed) problems.unshift('YouTube 固定欄位還沒填');
     const box = h('input', {type: 'checkbox', checked: ticked.has(video.id), 'aria-label': `勾選「${video.title}」`, onchange: () => { if (box.checked) ticked.add(video.id); else ticked.delete(video.id); node.toggleAttribute('data-on', box.checked); drawBar(); }});
     const about = [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, '')].filter(Boolean).join('・');
     const node = h('li', {dataset: {video: video.id, ...(ticked.has(video.id) && {on: ''})}},
@@ -208,6 +214,7 @@ function rewriter(sources, wanted) {
 
   async function load(quiet = false) {
     const turn = ++asked;
+    pinned.update(source.settings.fixed);
     if (!quiet) {
       data = null;
       view = '';
@@ -235,7 +242,7 @@ function rewriter(sources, wanted) {
     data.progress = progress;
     if (!progress?.left || Date.now() - readAt > 60000) await load(true); else drawProgress();
   });
-  return [status, h('section', {className: 'box'}, account, tabs, h('div', {className: 'filters'}, words, group), allRow, list, empty), bar];
+  return [status, h('section', {className: 'box'}, account, pinned.node, tabs, h('div', {className: 'filters'}, words, group), allRow, list, empty), bar];
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
@@ -245,6 +252,7 @@ $('h1').append(tip('更新影片資訊',
   '改了「欄位對應」，或在 YouTube 刪掉播放清單以後，已經上傳的影片不會自己變。在這裡勾選影片，一次換成最新的設定。',
   term('會換掉的', '標題、說明、標籤、封面、日期。內容來自雲端硬碟裡每支影片的 .json 和封面圖，不查微信、不花錢。'),
   term('播放清單', '把影片放進正確的清單，清單不見了就重新建立。'),
+  term('YouTube 固定欄位', '影片語言、類別、付費宣傳這些微信沒有的資料，選一次，全部影片填一樣。'),
   term('不會變的', '影片檔、網址、觀看次數、誰看得到。'),
   sign('waiting', '可更新', '傳上去之後，欄位對應改過了，或以前沒有記錄是用哪一份設定。'), sign('done', '已最新', '和現在的欄位對應一樣。改過 .json 或封面圖的，也可以勾起來再更新一次。'), sign('working', '更新中', '排好了，正在一支一支改。'), sign('failed', '失敗', '原因寫在影片下面，按「重試」再試一次。'),
   term('平台圖示', '這支影片傳到了哪些平台，點一下就打開。黃框是更新中，紅框是失敗。'),

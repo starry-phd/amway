@@ -11,14 +11,20 @@ async function must(response, what) {
   return response.json();
 }
 
-export function buildUpload({title, description, tags = [], privacy = 'private', publishAt = '', recordingDate = '', containsSyntheticMedia = false}) {
+/** 擁有者指定的固定欄位（web/js/fields.js 的 FIXED）放在 YouTube 的哪裡，沒有指定的不寫。 */
+const fixedSnippet = ({audio, language, category}) => ({...(category && {categoryId: category}), ...(language && {defaultLanguage: language}), ...(audio && {defaultAudioLanguage: audio})});
+const fixedStatus = ({license, embed}) => ({...(license && {license}), ...(embed && {embeddable: embed === 'yes'})});
+const fixedPaid = ({paid}) => paid ? {paidProductPlacementDetails: {hasPaidProductPlacement: paid === 'yes'}} : {};
+
+export function buildUpload({title, description, tags = [], privacy = 'private', publishAt = '', recordingDate = '', containsSyntheticMedia = false, fixed = {}}) {
   const body = {
-    snippet: {title, description, tags, categoryId: '22', defaultLanguage: 'zh-TW'},
+    snippet: {title, description, tags, categoryId: '22', defaultLanguage: 'zh-TW', ...fixedSnippet(fixed)},
     // 預約公開的影片，在時間到以前一定是私人的。
     status: {
       privacyStatus: publishAt ? 'private' : privacy, ...(publishAt && {publishAt}), selfDeclaredMadeForKids: false, containsSyntheticMedia: Boolean(containsSyntheticMedia),
-      license: 'youtube', embeddable: true, publicStatsViewable: true,
+      license: 'youtube', embeddable: true, publicStatsViewable: true, ...fixedStatus(fixed),
     },
+    ...fixedPaid(fixed),
     ...(recordingDate && {recordingDetails: {recordingDate: `${recordingDate}T00:00:00Z`}}),
   };
   return {body, query: new URLSearchParams({uploadType: 'resumable', part: Object.keys(body).join(), notifySubscribers: 'false'})};
@@ -129,29 +135,37 @@ export async function changePrivacy(access, videos) {
   return result;
 }
 
-const sameTags = (one, other) => [...one].sort().join('\n') === [...other].sort().join('\n');
+const same = (one, other) => Array.isArray(one) ? [...one].sort().join('\n') === [...other || []].sort().join('\n') : one === other;
+/** next 裡有沒有和 now 不同的。 */
+const differs = (next, now) => Object.entries(next).some(([name, value]) => !same(value, now[name]));
 /**
- * 把已經上傳的影片換成新的標題、說明、標籤、拍攝日期與封面。瀏覽權限、預約時間、分類等其他設定都不變。
- * 改文字 50 點額度、換封面 50 點；內容已經相同的不重送，所以做到一半停下來，再做一次也不會多花。
+ * 更新已經上傳的影片：標題、說明、標籤、拍攝日期（沒有給 title 就都不動），指定的固定欄位（fixed），以及封面。
+ * 只送真的有改的部分，其他設定都不變；內容已經相同的不重送，所以做到一半停下來，再做一次也不會多花。
+ * 改一次 50 點額度，不管改幾項；換封面另外 50 點。
  * 回傳 {ok: true, note}；refused 是這支影片不能改的原因；其他的拒絕（status, error）換一支也一樣，要等一下再試。
  */
-export async function rewriteVideo(access, id, {title, description, tags = [], recordingDate = '', containsSyntheticMedia = false, cover = null}) {
-  const response = await get(access, 'videos', {part: 'snippet,status,recordingDetails', id});
+export async function rewriteVideo(access, id, {title, description = '', tags = [], recordingDate = '', containsSyntheticMedia = false, cover = null, fixed = {}}) {
+  const paid = fixedPaid(fixed), response = await get(access, 'videos', {part: ['snippet', 'status', 'recordingDetails', ...Object.keys(paid)].join(), id});
   if (!response.ok) return refusal(response);
   const [video] = (await response.json()).items || [];
   if (!video) return {ok: false, refused: GONE};
   const {snippet = {}, status = {}, recordingDetails = {}} = video;
-  // 擁有者可能在 YouTube Studio 自己勾了「變造或合成內容」，不可以幫他拿掉。
-  const synthetic = Boolean(containsSyntheticMedia || status.containsSyntheticMedia);
-  if (snippet.title !== title || (snippet.description || '') !== description || !sameTags(snippet.tags || [], tags) || synthetic !== Boolean(status.containsSyntheticMedia)
-    || (recordingDate && String(recordingDetails.recordingDate || '').slice(0, 10) !== recordingDate)) {
-    const {privacyStatus, publishAt} = status, {categoryId = '22', defaultLanguage = 'zh-TW', defaultAudioLanguage} = snippet;
-    const body = {
-      id, snippet: {title, description, tags, categoryId, defaultLanguage, ...(defaultAudioLanguage && {defaultAudioLanguage})},
-      status: {privacyStatus, ...(Date.parse(publishAt) > Date.now() && {publishAt}), ...keptStatus(status), containsSyntheticMedia: synthetic},
-      ...(recordingDate && {recordingDetails: {recordingDate: `${recordingDate}T00:00:00Z`}}),
-    };
-    const update = await fetch(`${API}/videos?${new URLSearchParams({part: Object.keys(body).slice(1).join()})}`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify(body)});
+  const words = {title: snippet.title, description: snippet.description || '', tags: snippet.tags || []}, body = {};
+  const text = {...(title !== undefined && {title, description, tags}), ...fixedSnippet(fixed)}, setting = {...(containsSyntheticMedia && {containsSyntheticMedia: true}), ...fixedStatus(fixed)};
+  if (differs(text, {...snippet, ...words})) {
+    const {categoryId = '22', defaultLanguage = 'zh-TW', defaultAudioLanguage} = snippet;
+    body.snippet = {...words, categoryId, defaultLanguage, ...(defaultAudioLanguage && {defaultAudioLanguage}), ...text};
+  }
+  // YouTube 讀取時不回報「AI 使用」有沒有勾，送 status 又可能把它清掉，所以沒有要改的就整個不送。
+  if (differs(setting, status)) {
+    const {privacyStatus, publishAt} = status;
+    body.status = {privacyStatus, ...(Date.parse(publishAt) > Date.now() && {publishAt}), ...keptStatus(status), ...setting};
+  }
+  if (title !== undefined && recordingDate && String(recordingDetails.recordingDate || '').slice(0, 10) !== recordingDate) body.recordingDetails = {recordingDate: `${recordingDate}T00:00:00Z`};
+  // 還沒有聲明過和「不含」讀起來可能一樣，所以指定「不含」時一律送出，才不會留空白。
+  if (paid.paidProductPlacementDetails && !(fixed.paid === 'yes' && video.paidProductPlacementDetails?.hasPaidProductPlacement)) Object.assign(body, paid);
+  if (Object.keys(body).length) {
+    const update = await fetch(`${API}/videos?${new URLSearchParams({part: Object.keys(body).join()})}`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify({id, ...body})});
     if (!update.ok) {
       const refused = await refusal(update);
       return wide(refused) ? refused : {ok: false, refused: whyNot(refused)};

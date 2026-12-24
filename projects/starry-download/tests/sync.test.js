@@ -1679,10 +1679,14 @@ test('the choice of fields can be kept as the default, which new accounts start 
   const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {odysee: {ending: '再見'}}});
   assert.deepEqual(saved.mine.extras.odysee, {ending: '再見', tags: []});
   assert.deepEqual(saved.mine.fields, {youtube: ['title', 'caption', 'published'], gjw: ['title', 'caption', 'cover', 'music'], odysee: ['title']});
-  assert.deepEqual((await w.api('GET', '/api/sync/fields')).mine, saved.mine);
+  // 只存固定欄位時，其他的照舊。
+  const {mine: kept} = await w.api('POST', '/api/sync/fields', {fixed: {audio: 'zh-CN'}});
+  assert.deepEqual([kept.fields, kept.extras, kept.fixed.audio], [saved.mine.fields, saved.mine.extras, 'zh-CN']);
+  assert.equal((await w.api('POST', '/api/sync/fields', {})).code, 400);
+  assert.deepEqual((await w.api('GET', '/api/sync/fields')).mine, kept);
   const id = await add();
   const {settings} = await read();
-  assert.deepEqual({fields: settings.fields, extras: settings.extras}, saved.mine);
+  assert.deepEqual({fields: settings.fields, extras: settings.extras, fixed: settings.fixed}, kept);
   assert.equal((await w.api('GET', `/api/sync/${id}/fields`)).sample, null, '還沒有存好的影片');
 });
 
@@ -2400,6 +2404,67 @@ test('uploaded videos get the newest field settings without being uploaded or pa
   page = await renew(id, {videos: [idOf(2)], platforms: ['youtube'], cover: false});
   assert.deepEqual([page.progress.total, w.renewed.map(([name, {id: video, cover}]) => [name, video, cover])], [1, [['youtube', 'yt2', null]]]);
   assert.deepEqual(await states(), Array(3).fill('fresh,fresh,fresh'));
+});
+
+test('the owner fixes the YouTube fields WeChat has no data for once, and every uploaded video gets them in one go', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat', perDay: 2});
+  await start(id);
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  const all = {videos: 'all', platforms: ['youtube'], info: false, fixed: true};
+  const states = async () => (await w.api('GET', `/api/sync/${id}/rewrite`)).videos.map(({platforms: {youtube, odysee}}) => [youtube.state, Boolean(youtube.unfixed), odysee.state].join());
+  assert.deepEqual(w.uploads.youtube.map(({fixed}) => fixed), [undefined, undefined]);
+  assert.equal((await renew(id, all)).code, 400); // 還沒有指定
+
+  let {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {audio: 'zh-CN', category: 27, paid: 'maybe', other: 'x'}}});
+  assert.deepEqual(settings.fixed, {audio: 'zh-CN', language: '', category: '27', paid: '', license: '', embed: ''}); // 不認得的不收
+  ({settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {paid: 'no'}}}));
+  assert.deepEqual([settings.fixed.audio, settings.fixed.paid], ['zh-CN', 'no']); // 只送要改的
+  assert.deepEqual(await states(), Array(2).fill('old,true,fresh'));
+
+  // 只填固定欄位：不讀雲端硬碟，標題、說明、封面都不送，Odysee 沒有這些欄位就不排。
+  const {handle: open} = w.drive;
+  w.drive.handle = (url, init) => /alt=media/.test(url) ? new Response('busy', {status: 503}) : open(url, init);
+  assert.equal((await renew(id, {...all, platforms: ['odysee']})).code, 400);
+  let page = await renew(id, {...all, platforms: ['youtube', 'odysee']});
+  w.drive.handle = open;
+  assert.deepEqual([page.progress.total, page.progress.done], [2, 2]);
+  assert.deepEqual(w.renewed.map(([name, {id: video, title, cover, fixed}]) => [name, video, title, cover, fixed]).sort(), ['yt1', 'yt2'].map(video => ['youtube', video, undefined, null, settings.fixed]));
+  assert.deepEqual(await states(), Array(2).fill('fresh,false,fresh'));
+  assert.equal(page.videos[0].platforms.youtube.note, '固定欄位填好了');
+
+  // 之後上傳的自動填，不會再顯示可更新；取消指定也不必再更新。
+  await start(id);
+  await w.rows("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.perDay', 0) RETURNING 1");
+  await w.tick();
+  assert.deepEqual(w.uploads.youtube.at(-1).fixed, settings.fixed);
+  assert.deepEqual(await states(), Array(3).fill('fresh,false,fresh'));
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {audio: '', category: '', paid: ''}}});
+  assert.deepEqual(await states(), Array(3).fill('fresh,false,fresh'));
+
+  // 授權會連 AI 聲明一起送，所以要先知道影片有沒有；更新標題等資訊時，固定欄位也一起填，除非說不要。
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {license: 'creativeCommon'}}});
+  w.renewed = [];
+  await renew(id, {...all, videos: [idOf(1)]});
+  await renew(id, {videos: [idOf(1)], platforms: ['youtube'], fixed: false});
+  assert.deepEqual((await states()).at(-1), 'fresh,false,fresh');
+  await renew(id, {videos: [idOf(2)], platforms: ['youtube']});
+  assert.deepEqual(renewed('youtube').map(({title, containsSyntheticMedia, fixed}) => [Boolean(title), Boolean(containsSyntheticMedia), fixed?.license]), [[false, false, 'creativeCommon'], [true, false, undefined], [true, false, 'creativeCommon']]);
+
+  // 還在排隊時又選了別的：兩次選的都做。
+  await w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1');
+  w.renewed = [];
+  await renew(id, {...all, videos: [idOf(3)]});
+  await renew(id, {videos: [idOf(3)], platforms: ['youtube'], info: false, lists: true});
+  await renew(id, {...all, videos: [idOf(2)]});
+  await renew(id, {videos: [idOf(2)], platforms: ['youtube'], cover: false, fixed: false});
+  await w.open();
+  await w.tick();
+  assert.deepEqual(renewed('youtube').map(({title, fixed}) => [Boolean(title), fixed?.license]).sort(), [[false, 'creativeCommon'], [true, 'creativeCommon']]);
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.match(page.videos[0].platforms.youtube.note, /播放清單|放進/);
 });
 
 test('rewriting waits for the YouTube quota, goes on with the other platforms, and can be stopped or retried', async () => {

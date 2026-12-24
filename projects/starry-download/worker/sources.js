@@ -1,5 +1,5 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
-import {cleanExtras, cleanFields} from '../web/js/fields.js';
+import {cleanExtras, cleanFields, cleanFixed} from '../web/js/fields.js';
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {renameFolder} from './drive.js';
@@ -59,6 +59,7 @@ export function cleanSettings(input, current = DEFAULTS) {
   if (['new', 'old'].includes(input.order)) next.order = input.order;
   if (input.fields) next.fields = cleanFields(input.fields, next.fields);
   if (input.extras) next.extras = cleanExtras(input.extras, next.extras);
+  if (input.fixed) next.fixed = cleanFixed(input.fixed, next.fixed);
   if (Array.isArray(input.batches)) next.batches = input.batches.slice(0, 20).map(cleanBatch);
   const perDay = input.perDay ?? next.perDay; // YouTube 每天最多接受 100 支，留一些給手動上傳；0 是不限，傳到 YouTube 說額度用完為止
   next.perDay = perDay === 0 || perDay === '0' ? 0 : within(perDay, 1, 80, next.perDay);
@@ -397,8 +398,7 @@ export async function changeSourcePrivacy(request, env, ctx, member, id) {
 /** 把已經上傳的影片換成最新的欄位對應，規則見 rewrite.js。 */
 export const readSourceRewrites = async (request, env, member, id) => readRewrites(env, await owned(env, member, id), new URL(request.url).searchParams.get('progress') === '1');
 export async function changeSourceRewrites(request, env, ctx, member, id) {
-  await owned(env, member, id);
-  await changeRewrites(request, env, id);
+  await changeRewrites(request, env, await owned(env, member, id));
   kick(env, ctx, id);
   return readSourceRewrites(request, env, member, id);
 }
