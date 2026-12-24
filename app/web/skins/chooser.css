@@ -18,6 +18,11 @@
 .chooser-arrow { position: absolute; top: 50%; z-index: 1; display: none; place-items: center; width: 3.4rem; height: 3.4rem; margin-top: -1.7rem; border-radius: 50%; color: #fff; background: rgb(20 24 60 / .75); border: 1px solid rgb(255 255 255 / .4); transition: opacity .2s; }
 .chooser-arrow:disabled { opacity: 0; pointer-events: none; }
 @media (hover: hover) and (pointer: fine) { .chooser-arrow { display: grid; } }
+/* 隨機：不管滑到哪一張都按得到 */
+.chooser-random { position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: .6rem; width: min(calc(100% - 2.5rem), 26rem); min-height: max(2.75rem, min(3.3rem, 7dvh)); margin: .5rem auto 0; border-radius: 99px; border: 1.5px solid rgb(255 255 255 / .6); font-weight: 700; font-size: min(1.2rem, 5.6vw); color: #fff; background: rgb(255 255 255 / .12); transition: background .2s, scale .15s; }
+.chooser-random svg { width: 1.5em; height: 1.5em; }
+.chooser-random:active { scale: .97; background: rgb(255 255 255 / .24); }
+@media (hover: hover) { .chooser-random:hover { background: rgb(255 255 255 / .2); } }
 .chooser-dots { position: relative; flex: none; display: flex; justify-content: center; gap: .55rem; padding-block: .3rem; }
 .chooser-dots i { width: .6rem; height: .6rem; border-radius: 99px; background: rgb(255 255 255 / .35); transition: width .3s, background .3s; }
 .chooser-dots .chooser-dot-on { width: 1.7rem; background: #fff; }
@@ -25,9 +30,27 @@
 
 /* 設定頁：捲到才畫，預覽圖的動畫不會全部一起跑 */
 .skin-option { content-visibility: auto; contain-intrinsic-size: auto 22rem; }
-/* 手機一排兩張，單數的最後一張橫著放，不會落單 */
+/* 手機一排兩張。第一張「隨機」橫著放，後面剩一張時也橫著放，不會落單 */
 @media (max-width: 639.9px) {
-  .skin-option:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
+  .skin-option:first-child, .skin-option:last-child:nth-child(even) { grid-column: 1 / -1; display: grid; grid-template-columns: 34% 1fr; align-items: center; gap: .6rem; padding-bottom: .4rem; }
 }
 .skin-preview { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 1.3rem; container-type: size; isolation: isolate; }
-.skin-tag { position: absolute; left: .6rem; top: .6rem; padding: .1rem .7rem; border-radius: 99px; font-size: .85rem; font-weight: 700; color: #3a2400; background: linear-gradient(#ffe9a8, #ffc23d); box-shadow: 0 3px 8px rgb(0 0 0 / .4); }
+/* 隨機：骰子 */
+.skin-dice { --half: 22cqw; --red: #d5243a; --dot: #1c1a4a; display: grid; place-items: center; perspective: 190cqw; background: #181343; }
+.skin-dice::before { content: ""; position: absolute; left: 50%; top: 50%; width: 180cqw; aspect-ratio: 1; margin: -90cqw; border-radius: 50%; background: radial-gradient(closest-side, #181343 14%, #18134300 46%, #18134300 62%, #181343 98%), conic-gradient(#3f7bff 0 12.5%, #f1e6cb 0 25%, #c81f32 0 37.5%, #ff43a8 0 50%, #e08a2c 0 62.5%, #ffd24d 0 75%, #7d4bc0 0 87.5%, #2f9e7f 0); animation: dice-rays 26s linear infinite; }
+.skin-dice-hop { position: relative; transform-style: preserve-3d; animation: dice-hop 2.4s infinite; }
+.skin-dice-cube { position: relative; display: block; width: calc(var(--half) * 2); height: calc(var(--half) * 2); transform-style: preserve-3d; transform: rotateX(-26deg) rotateY(-34deg); animation: dice-roll 7.2s infinite; }
+.skin-dice-cube > * { position: absolute; inset: 0; backface-visibility: hidden; }
+.skin-dice-cube i { border-radius: 17%; background-color: #fbfaff; box-shadow: inset 0 0 5cqw #8d8fd0, inset 0 0 1cqw #fff; }
+.skin-dice-cube b { background: #c3c5ec; border-radius: 9%; }
+@keyframes dice-rays { to { rotate: 1turn; } }
+@keyframes dice-hop { 0%, 46%, 100% { translate: 0 0; animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 18% { translate: 0 -20cqw; animation-timing-function: cubic-bezier(.6, 0, .8, .4); } 34% { translate: 0 0; animation-timing-function: ease-out; } 40% { translate: 0 -4cqw; animation-timing-function: ease-in; } }
+@keyframes dice-roll {
+  0% { transform: rotateX(-26deg) rotateY(-34deg); animation-timing-function: cubic-bezier(.3, .2, .3, 1); }
+  14%, 33.3% { transform: rotateX(334deg) rotateY(56deg); animation-timing-function: cubic-bezier(.3, .2, .3, 1); }
+  47.3%, 66.6% { transform: rotateX(-26deg) rotateY(236deg); animation-timing-function: cubic-bezier(.3, .2, .3, 1); }
+  80.6%, 100% { transform: rotateX(334deg) rotateY(326deg); }
+}
+/* App 作者資訊的封面：從金龍那個畫面拍下來的 */
+.author-cover { background: #a51419 url(./author.webp) center / cover; }
+@media (prefers-reduced-motion: reduce) { .skin-dice *, .skin-dice::before { animation: none; } }

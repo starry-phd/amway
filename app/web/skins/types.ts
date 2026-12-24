@@ -48,8 +48,6 @@ export type SkinInfo = {
   id: string;
   name: string;
   slogan: string;
-  /** 名稱旁的小標，例如「全新」。 */
-  tag?: string;
   /** 這一款用得到的設定；沒有的不會出現在設定頁。 */
   options?: { sound?: boolean; haptics?: boolean; motion?: boolean };
   Preview: ComponentType;

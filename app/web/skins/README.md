@@ -1,6 +1,6 @@
 # 介面模組
 
-整個網站的樣子可以一款一款換。每一款是 `app/web/skins/` 裡的一個資料夾，在 `registry.ts` 登記後，選擇畫面和「介面設定」頁會自動列出來。使用者選的那款存在他的裝置（`echo_skin`），下次打開直接用。
+整個網站的樣子可以一款一款換。每一款是 `app/web/skins/` 裡的一個資料夾，在 `registry.ts` 登記後，選擇畫面和「介面設定」頁會自動列出來。使用者選的那款存在他的裝置（`echo_skin`），下次打開直接用。選「隨機」時存的是 `random`，每次打開輪到下一款（`core/shuffle.ts`，輪過的記在 `echo_skin_turns`），新登記的款會自動加入。
 
 選擇畫面什麼時候出現（`FirstChoice.tsx`）：第一次進首頁；或是**登記了新的一款之後，登入的會員下次打開網站，不管哪一頁都要重新選一次，不能跳過**。靠 `echo_skin_seen`（上次選的時候有哪幾款）判斷，加一款就會自動發生，不用另外設定。每台裝置各問一次；訪客不會被重問。
 
@@ -19,7 +19,7 @@ kit/            每一款都能用的工具，新的一款先看這裡有什麼
   stage veil mount               背景的畫布與省電、換頁時蓋住畫面的那一層、接聲音震動
   swipe appear art               左右撥、第一次捲到才進場、畫圖用的小工具
   fonts/                         圓體、粗宋、仿宋。用 scripts/skin-fonts.py 產生
-FirstChoice、Chooser、SkinPreview   選擇介面的畫面（左右滑，整頁不上下捲）
+FirstChoice、Chooser、SkinPreview、Dice   選擇介面的畫面（左右滑，整頁不上下捲；最後一張是 App 作者資訊）、「隨機」的骰子
 flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
 ink/            水墨丹青

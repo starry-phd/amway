@@ -1,11 +1,12 @@
 import { Check, Volume1, Volume2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Appearance } from '../../shell/Appearance';
 import { cue } from '../../skins/cue';
+import { Dice } from '../../skins/Dice';
 import { buzz, canBuzz } from '../../skins/kit/haptics';
 import { prefs, setPref } from '../../skins/kit/prefs';
 import { SKINS } from '../../skins/registry';
-import { chooseSkin, skin } from '../../skins/runtime';
+import { chooseSkin, RANDOM, skin } from '../../skins/runtime';
 import { SkinPreview } from '../../skins/SkinPreview';
 import type { SkinInfo } from '../../skins/types';
 import { Card, cx, Page, Switch, Tip } from '../../ui';
@@ -27,28 +28,35 @@ export default function Settings() {
   );
 }
 
+const nameOf = (id: string) => SKINS.find(item => item.id === id)!.name;
+
 function Skins({ current }: { current: string }) {
-  const [loading, setLoading] = useState('');
+  const [loading, setLoading] = useState(''), random = skin.use(state => state.random);
   const choose = async (id: string) => {
-    if (id === current || loading) return;
+    if (loading || (id === current && !random)) return;
     setLoading(id);
-    try { await chooseSkin(id); toast.ok(`換成「${SKINS.find(item => item.id === id)!.name}」了`); } catch { toast.error('沒有下載成功，請檢查網路後再試一次'); }
+    try { await chooseSkin(id); toast.ok(id === RANDOM ? `這次輪到「${nameOf(skin.get().id)}」` : `換成「${nameOf(id)}」了`); } catch { toast.error('沒有下載成功，請檢查網路後再試一次'); }
     setLoading('');
   };
+  const option = (id: string, name: string, about: string, art: ReactNode, on: boolean, action: string) => (
+    <div key={id} className={cx('skin-option relative grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition has-[[role=radio]:active]:scale-[.98]', on ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
+      {art}
+      <span className="grid content-center gap-1">
+        <b className="flex items-center justify-center text-lg">{name}<Tip about={name} className="z-10">{about}</Tip></b>
+        <span className="flex items-center justify-center gap-1 font-semibold text-brand-ink">{on && <Check className="size-5" strokeWidth={3} aria-hidden />}{loading === id ? '下載中…' : action}</span>
+      </span>
+      {/* 整張卡都能點，只有驚嘆號浮在上面 */}
+      <button type="button" role="radio" aria-checked={on} aria-label={name} onClick={() => void choose(id)} className="absolute inset-0 rounded-[1.4rem]" />
+    </div>
+  );
   return (
     <Card title="選一款介面">
       <div role="radiogroup" aria-label="介面" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-        {SKINS.map(item => (
-          <div key={item.id} className={cx('skin-option relative grid content-start gap-2 rounded-[1.6rem] border-2 p-1.5 pb-3 text-center transition has-[[role=radio]:active]:scale-[.98]', item.id === current ? 'border-brand bg-tint' : 'border-line hover:border-brand/60')}>
-            <SkinPreview info={item} />
-            <span className="grid content-center gap-1">
-              <b className="flex items-center justify-center text-lg">{item.id === current && <Check className="mr-1.5 size-5 text-brand-ink" strokeWidth={3} aria-hidden />}{item.name}<Tip about={item.name} className="z-10">{item.slogan}</Tip></b>
-              <span className="font-semibold text-brand-ink">{item.id === current ? '使用中' : loading === item.id ? '下載中…' : '換成這款'}</span>
-            </span>
-            {/* 整張卡都能點，只有驚嘆號浮在上面 */}
-            <button type="button" role="radio" aria-checked={item.id === current} aria-label={item.name} onClick={() => void choose(item.id)} className="absolute inset-0 rounded-[1.4rem]" />
-          </div>
-        ))}
+        {option(RANDOM, '隨機', `每次打開 App 都換一款，${SKINS.length} 款輪過一遍才會重複。`, <Dice />, random, random ? '再換一款' : '每次換一款')}
+        {SKINS.map(item => {
+          const here = item.id === current;
+          return option(item.id, item.name, item.slogan, <SkinPreview info={item} />, here && !random, !here ? '換成這款' : random ? '固定用這款' : '使用中');
+        })}
       </div>
     </Card>
   );

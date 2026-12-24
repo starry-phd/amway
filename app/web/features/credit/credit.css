@@ -1,13 +1,16 @@
-/* 頁面最底下的署名：系統設計 杜杜龍。每次進來隨機換一條龍。 */
+/* App 作者資訊：系統設計 杜杜龍。蓋滿整個畫面，每次打開隨機換一條龍。 */
 @font-face { font-family: dragon-song; src: url(./fonts/song.woff2) format('woff2'); font-display: block; }
 @font-face { font-family: dragon-brush; src: url(./fonts/brush.woff2) format('woff2'); font-display: block; }
 @font-face { font-family: dragon-round; src: url(./fonts/round.woff2) format('woff2'); font-display: block; }
-.credit { position: relative; height: clamp(22rem, 62vh, 34rem); margin-top: 2.5rem; border-radius: 1.75rem; overflow: hidden; isolation: isolate; background: var(--credit); box-shadow: var(--shadow-float); }
-.credit-stage { position: absolute; inset: 0; container-type: size; touch-action: pan-y; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; line-height: 1.5; }
+.author { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; overscroll-behavior: none; touch-action: none; color: #fff; background: var(--credit); animation: author-in .75s cubic-bezier(.3, .1, .2, 1) backwards; }
+@keyframes author-in { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
+.author-close { position: absolute; right: .8rem; top: calc(env(safe-area-inset-top) + .8rem); z-index: 2; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; color: #fff; background: rgb(0 0 0 / .4); }
+.author-close:active { scale: .88; }
+.credit-stage { position: absolute; inset: 0; container-type: size; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; line-height: 1.5; }
 .credit-stage[data-on] { animation: credit-in .6s both; }
 @keyframes credit-in { from { opacity: 0; } }
 .credit-fill { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; pointer-events: none; }
-.credit-tip { position: absolute; right: .9rem; bottom: .8rem; z-index: 2; color: #fff; }
+.credit-tip { position: absolute; right: 1rem; bottom: calc(env(safe-area-inset-bottom) + 1rem); z-index: 2; color: #fff; }
 .credit-tip .ui-tip { color: #fff; border-color: currentColor; background: rgb(0 0 0 / .3); opacity: 1; }
 .credit-name { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; justify-items: center; white-space: nowrap; pointer-events: none; line-height: 1.1; }
 .credit-name b { font-weight: 400; font-size: clamp(60px, min(24cqw, 27cqh), 190px); }
@@ -31,4 +34,4 @@
 /* 立體 */
 [data-dragon=solid] .credit-stage { background: radial-gradient(circle at 50% 42%, #1d8069, #0d4f42 42%, #04211d); }
 .credit-moon { position: absolute; left: 50%; top: 50%; width: min(92cqw, 92cqh); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 2px solid #e9c46a66; box-shadow: 0 0 0 14px #e9c46a14, 0 0 90px #ffdf9a33 inset; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .credit * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .author, .author * { animation: none !important; } }
