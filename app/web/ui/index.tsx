@@ -123,10 +123,12 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   return <span className="relative block"><select className={cx(INPUT, 'appearance-none pr-11', className)} {...rest}>{children}</select><ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden /></span>;
 }
 export function Switch({ checked, onChange, label, hint, note, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; /** 說明，收在驚嘆號裡 */ hint?: ReactNode; /** 直接寫出來的現況或金額 */ note?: ReactNode; disabled?: boolean }) {
+  // 一定要指名是哪一個開關：沒指名時，瀏覽器會把整列的點擊送給裡面第一個可以按的東西，也就是「!」
+  const id = useId();
   return (
-    <label className="flex min-h-12 items-center gap-3">
+    <label htmlFor={id} className="flex min-h-12 items-center gap-3">
       <span className="min-w-0 flex-1"><span className="block font-semibold">{label}{hint && <Tip about={label}>{hint}</Tip>}</span>{note && <span className="block text-sm text-muted">{note}</span>}</span>
-      <input type="checkbox" role="switch" aria-label={label} className="peer sr-only" checked={checked} disabled={disabled} onChange={event => { cue(event.target.checked ? 'toggle-on' : 'toggle-off'); onChange(event.target.checked); }} />
+      <input id={id} type="checkbox" role="switch" aria-label={label} className="peer sr-only" checked={checked} disabled={disabled} onChange={event => { cue(event.target.checked ? 'toggle-on' : 'toggle-off'); onChange(event.target.checked); }} />
       <span aria-hidden className="ui-switch relative h-8 w-14 shrink-0 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50 after:absolute after:left-1 after:top-1 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-6" />
     </label>
   );

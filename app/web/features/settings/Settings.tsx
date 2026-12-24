@@ -81,7 +81,7 @@ function Effects({ options }: { options: NonNullable<SkinInfo['options']> }) {
             <input type="range" min={.1} max={1} step={.1} value={volume} style={{ '--at': `${(volume - .1) / .9 * 100}%` } as React.CSSProperties} onChange={event => { setPref('volume', Number(event.target.value)); cue('tick', { level: Number(event.target.value) }); }} className="h-11 min-w-0 flex-1 accent-brand" /><Volume2 className="size-6 text-muted" aria-hidden /></label>}
         </div>}
         {options.haptics && canBuzz() && <Switch label="震動" hint="按按鈕、抽卡時手機會震一下。部分 iPhone 不支援。" checked={haptics} onChange={on => { setPref('haptics', on); if (on) buzz([20, 40, 30]); }} />}
-        {options.motion && <Switch label="省電模式" hint="減少背景動畫和粒子，手機覺得熱或卡時打開。" checked={lite} onChange={on => setPref('motion', on ? 'lite' : 'full')} />}
+        {options.motion && <Switch label="省電模式" hint="減少背景動畫和粒子，手機覺得熱或卡時打開。打開後「體感」會先收起來。" checked={lite} onChange={on => setPref('motion', on ? 'lite' : 'full')} />}
         {options.motion && !lite && matchMedia('(pointer: coarse)').matches && <Switch label="體感" hint="轉動手機，背景會跟著動。" checked={gyro} onChange={on => void setGyro(on)} />}
       </div>
     </Card>
