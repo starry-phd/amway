@@ -35,6 +35,14 @@ def test_the_sharpest_playable_version_wins(monkeypatch):
     assert wechat_quality.label(found[1]).startswith('1920×1080・H.264・900 kbps')
 
 
+def test_a_few_pixels_do_not_beat_the_original(monkeypatch):
+    """真實案例：作者原檔 932×1088，轉檔的補成 936×1088，資料量卻只有一半。"""
+    files = {'xV3': (13, 936, 1088, 1741), 'xV0': (22, 932, 1088, 3004), 'xV9': (6, 936, 1088, 880), 'small': (30, 640, 746, 9000)}
+    monkeypatch.setattr(wechat_quality, '_peek', lambda url: (files[url][0], True))
+    monkeypatch.setattr(wechat_quality, '_probe', lambda url: {'width': files[url][1], 'height': files[url][2], 'codec': 'h264', 'bitrate': files[url][3] * 1000, 'duration': 60.0})
+    assert [item['name'] for item in wechat_quality.measure([(name, name) for name in files])] == ['xV0', 'xV3', 'xV9', 'small']
+
+
 def test_real_file_over_http(tmp_path):
     command = ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1280x720:rate=10:duration=1', '-pix_fmt', 'yuv420p', str(tmp_path / 'a.mp4')]
     try:

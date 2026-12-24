@@ -17,6 +17,7 @@ HEADERS = {'Referer': 'https://channels.weixin.qq.com/', 'User-Agent': 'Mozilla/
 HEAD_BYTES = 4 * 1024 * 1024
 # 作者上傳的原始檔常把影片資訊放在最後面，要另外讀。
 TAIL_BYTES = 32 * 1024 * 1024
+SAME_AREA = 0.97  # 畫面大小差不到 3% 算一樣大
 CODECS = {'h264': 'H.264', 'hevc': 'H.265', 'av1': 'AV1'}
 
 
@@ -123,7 +124,13 @@ def measure(candidates: list[tuple[str, str]], unlock: Callable[[Path], object] 
         unique = {size or url: (name, url, size, playable) for name, url, size, playable in reversed(list(pool.map(peek, candidates))) if playable or (unlock and size)}
         found = [item for item in pool.map(probe, reversed(list(unique.values()))) if item]
     # 先比解析度，再比流量；H.265 同流量下比 H.264 清楚，所以加權。
-    return sorted(found, key=lambda item: (item['width'] * item['height'], item['bitrate'] * (1.5 if item['codec'] == 'hevc' else 1)), reverse=True)
+    # 轉檔時寬高會湊成 8 的倍數（作者原檔 932×1088，轉檔後 936×1088），差這麼一點算一樣大，否則會選到較差的轉檔。
+    most = max((item['width'] * item['height'] for item in found), default=0)
+
+    def quality(item):
+        area = item['width'] * item['height']
+        return most if area >= most * SAME_AREA else area, item['bitrate'] * (1.5 if item['codec'] == 'hevc' else 1)
+    return sorted(found, key=quality, reverse=True)
 
 
 def notes(item: dict) -> list[dict]:

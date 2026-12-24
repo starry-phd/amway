@@ -1745,6 +1745,7 @@ test('the best size is the one of the highest resolution, whatever the codec', (
   const spec = (width, height, codingFormat, size) => ({width, height, codingFormat, bypass: `{"size_ps":${size}}`});
   assert.equal(bestSize([spec(720, 1280, 'h264', 900), spec(1080, 1920, 'h264', 500), spec(1080, 1920, 'h264', 700)]), 700);
   assert.equal(bestSize([spec(1080, 1920, 'h264', 700), spec(1080, 1920, 'h265', 500)]), 500);
+  assert.equal(bestSize([spec(936, 1088, 'h264', 500), spec(932, 1088, 'h264', 900), spec(640, 746, 'h264', 2000)]), 900, '只差幾個像素算一樣大');
   assert.deepEqual([bestSize([spec(0, 0, 'h264', 5)]), bestSize([{fileFormat: 'xWT111'}]), bestSize(undefined)], [5, 0, 0]);
 });
 
