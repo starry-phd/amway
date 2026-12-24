@@ -33,6 +33,9 @@ const TABLES = [
     duration INTEGER NOT NULL DEFAULT 0, fresh INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'waiting', done TEXT NOT NULL DEFAULT '{}', error TEXT NOT NULL DEFAULT '', tries INTEGER NOT NULL DEFAULT 0,
     nextAt INTEGER NOT NULL DEFAULT 0, uploadedAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sourceId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_videos_next ON downloadstarry_sync_videos(sourceId, status, nextAt)',
+  // 單次同步選了哪些影片（worker/once.js），下一次按的時候換掉。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_turns (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
   // 單支影片向 TikHub 查到的下載網址，重貼同一支時先試這個，就不必再付費。
   `CREATE TABLE IF NOT EXISTS downloadstarry_original_links (
     userId TEXT NOT NULL, url TEXT NOT NULL, publishedAt TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '',

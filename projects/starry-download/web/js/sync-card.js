@@ -4,6 +4,7 @@ import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
+import {askOnce} from './once.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
 import {buyShares} from './shares.js';
 import {autoTitle} from './tally.js';
@@ -111,19 +112,23 @@ function driveState(source) {
   return ['全部都存好了', '', 'done'];
 }
 
+/** 第二階段打開了，或正在單次同步。 */
+const publishing = ({settings, once}) => settings.publish || Boolean(once && !once.over);
+
 /** 第二階段。 */
 function publishState(source) {
-  const {now, count: {total, waiting, filing, failed}, settings, problems, pauses} = source, quota = pauses.find(({platform}) => platform === 'youtube');
-  if (!settings.publish) return [source.backup.done ? '沒有打開，隨時可以開始' : '沒有打開', '', ''];
+  const {now, count: {total, waiting, filing, failed}, settings, problems, pauses, once} = source, quota = pauses.find(({platform}) => platform === 'youtube'), single = once && `單次同步 ${once.done}／${once.total}`;
+  if (!settings.publish && once?.over) return [`單次同步${once.failed ? '停了' : '完成'}：傳好 ${once.done} 支${once.failed ? `，失敗 ${once.failed} 支` : ''}`, once.failed ? '按「重試」再試一次。' : '已經停下來，不會再自動傳。', once.failed ? 'bad' : 'done'];
+  if (!settings.publish && !once) return [source.backup.done ? '沒有打開，隨時可以開始' : '沒有打開', '', ''];
   if (problems.upload) return ['先停下來了', again(problems.upload), 'bad'];
-  if (now?.kind === 'upload') return ['正在上傳', now.title, 'work'];
+  if (now?.kind === 'upload') return [single || '正在上傳', now.title, 'work'];
   if (!source.indexed) return ['等第一階段讀好影片清單', '', 'wait'];
-  if (!total) return ['沒有符合條件的影片', source.lists.some(({enabled}) => enabled) ? '改一下「要傳哪些影片」。' : '先到「要傳哪些影片」勾要傳的播放清單。', 'wait'];
-  if (!waiting && !filing) return failed ? [`傳完了，但有 ${failed} 支失敗`, '按「重試」再試一次。', 'bad'] : ['符合條件的都傳完了', '', 'done'];
+  if (!total && !once) return ['沒有符合條件的影片', source.lists.some(({enabled}) => enabled) ? '改一下「要傳哪些影片」。' : '先到「要傳哪些影片」勾要傳的播放清單。', 'wait'];
+  if (!waiting && !filing && !once) return failed ? [`傳完了，但有 ${failed} 支失敗`, '按「重試」再試一次。', 'bad'] : ['符合條件的都傳完了', '', 'done'];
   if (quota) return ['YouTube 先休息', `${quota.reason}（${when(quota.until)} 繼續）`, 'wait'];
-  if (!waiting) return ['影片都傳好了，正在放進播放清單', '幾分鐘內完成。', 'work'];
+  if (!waiting && !once) return ['影片都傳好了，正在放進播放清單', '幾分鐘內完成。', 'work'];
   if (source.resumeAt > Date.now()) return [`今天的 ${settings.perDay} 支傳完了`, `${when(source.resumeAt)} 之後自動傳下一批。`, 'rest'];
-  return ['正在上傳', '幾分鐘內接著傳下一支。', 'work'];
+  return [single || '正在上傳', once ? '幾分鐘內開始，傳完自動停。' : '幾分鐘內接著傳下一支。', 'work'];
 }
 
 /** 帳號清單上的一行：存了幾支、傳了幾支，有沒有問題。 */
@@ -132,7 +137,7 @@ export function summaryOf(source) {
   const bad = states.find(([, , tone]) => tone === 'bad');
   const sent = Object.entries(source.platforms).map(([name, {done}]) => `${PLATFORMS[name]} ${done}`).join('、');
   return {
-    text: bad || !source.indexed && !backup.done ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${resting(source) ? '清單先暫停' : !source.indexed ? '還在讀清單' : settings.publish ? sent : '還沒打開上傳'}`,
+    text: bad || !source.indexed && !backup.done ? (bad || states[0])[0] : `已存 ${backup.done}／${backup.total}・${resting(source) ? '清單先暫停' : !source.indexed ? '還在讀清單' : settings.publish || source.count.done ? sent : '還沒打開上傳'}`,
     tone: bad ? 'bad' : states.some(([, , tone]) => tone === 'work') ? 'work' : states[0][2] === 'done' ? 'done' : '',
     share: backup.total ? backup.done / backup.total : 0,
   };
@@ -296,10 +301,11 @@ const ABOUT_PUBLISH = [
   '把雲端硬碟裡的影片傳到你選的平台，不花錢。每支影片都要有明確的分類才會傳，沒有分類的只存在雲端硬碟。', '先選好要傳哪些影片，再打開開關；打開前會再確認一次。',
   '標題、說明、標籤這些欄位，用的是每支影片自己的 .json。還沒有的，輪到它上傳時會先做好那一支再傳，所以不必等全部的 .json 都做完。',
   '傳過的都記得，關掉再打開會從那裡接著傳。之後的新影片，符合條件也會自動傳。關掉網頁也會繼續。',
+  term('單次同步', '開關關著也能按。選這次傳幾支，傳完自動停。'),
 ];
 
 function platformLane(name, source) {
-  const counts = source.platforms[name], {failed} = counts, on = source.settings.publish;
+  const counts = source.platforms[name], {failed} = counts, on = publishing(source);
   const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && source.now?.platforms?.[name] === 'working';
   const note = blocked || [pause ? again(pause) : failed > 0 && `${failed} 支失敗`];
   return lane(name, counts, {live, held: blocked || pause, note: note.filter(Boolean)});
@@ -487,7 +493,17 @@ export function sourceCard(source, reload, redraw) {
     return confirmPublish(source, () => post({settings: {publish: true}}));
   });
   const publishAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始')), retry = button('', retryAct);
-  const publishPanel = panel(publishAgain, retry), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
+  const single = button('單次同步', () => busy(single, async () => {
+    if (Object.keys(draft).length || listDraft.size) throw new Error('還有修改沒確認，請先按下面的「確認修改」或「取消」');
+    await filters.flush();
+    const {settings, count, platforms} = source, names = Object.keys(platforms), ready = names.filter(name => !missing(name, settings)), called = list => list.map(name => PLATFORMS[name]);
+    if (!count.waiting) throw new Error(count.total ? '符合條件的都傳完了' : '沒有符合條件的影片，先到「要傳哪些影片」勾要傳的播放清單');
+    if (!ready.length) throw new Error('選的平台都還沒連接，請先到設定頁連接');
+    askOnce({most: count.waiting, to: called(ready), off: called(names.filter(name => !ready.includes(name))), privacy: PRIVACY[settings.privacy], perDay: settings.perDay, first: settings.batches.length ? '照你排的順序先傳' : `${ORDER[settings.order]}先傳`,
+      run: async wanted => { await post({action: 'once', count: wanted}); toast('幾分鐘內就會開始'); }});
+  }), 'btn small');
+  const halt = button('停止', event => confirm('停止單次同步？已經傳好的都會保留。') && act(event, {action: 'pause'}, '已經停止'), 'btn small');
+  const publishPanel = panel(single, halt, publishAgain, retry), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
   const filters = filterBox(source.id, next => update(next));
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, stage));
   const perDay = h('select', {onchange: () => stage({perDay: Number(perDay.value)})},
@@ -574,13 +590,15 @@ export function sourceCard(source, reload, redraw) {
 
     publish.input.checked = on;
     publish.input.disabled = source.privacy.active;
-    publishAgain.hidden = !on || !(problems.upload || Object.keys(PLATFORMS).some(held));
+    single.hidden = on || publishing(source) || !source.indexed || !backup.done;
+    halt.hidden = on || !publishing(source);
+    publishAgain.hidden = !publishing(source) || !(problems.upload || Object.keys(PLATFORMS).some(held));
     retry.hidden = !failed;
     retry.textContent = `重試失敗的 ${failed} 支`;
     publishPanel.show(publishState(source));
     lanes.replaceChildren(...Object.keys(source.platforms).map(name => platformLane(name, source)));
     lanes.hidden = !total;
-    options.value.textContent = `${PRIVACY[wanted.privacy]}・每天${wanted.perDay ? ` ${wanted.perDay} 支` : '不限'}`;
+    options.value.textContent = `${PRIVACY[wanted.privacy]}・${wanted.perDay ? `每天 ${wanted.perDay}` : '不限量'}`;
     filters.update(source, draft);
     for (const picker of pickers) picker.update(wanted);
     targets.update(wanted.targets);

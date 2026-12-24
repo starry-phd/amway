@@ -18,6 +18,7 @@ import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
 import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord, takeOutOfDrive} from './drive.js';
+import {endOnce, picked, sending} from './once.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
@@ -56,6 +57,7 @@ export const DEFAULTS = {
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
   fields: FACTORY, extras: NOTHING, // 每個平台要放哪些欄位、固定加上什麼，見 web/js/fields.js
+  once: null, // 單次同步，見 once.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
 /** 資料庫裡的設定，補上預設值、去掉舊版的項目。舊版把雲端硬碟也算在平台裡。 */
@@ -137,7 +139,7 @@ const matches = ({list, seconds, most, from, to, words, tags}) => [
 ].filter(Boolean).join(' AND ') || '1';
 /** 影片排在第幾批（從 0 開始）：符合好幾批時算最前面的，都不符合的排最後。 */
 export const batchOf = ({batches}) => `CASE ${batches.map((batch, index) => `WHEN ${matches(batch)} THEN ${index}`).join(' ')} ELSE ${batches.length} END`;
-const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
+export const queue = settings => `${settings.batches.length ? `${batchOf(settings)}, ` : ''}v.publishedAt ${settings.order === 'old' ? 'ASC' : 'DESC'}, v.videoId`;
 /** 第二階段要傳的影片。沒有分批就是全部；有分批時，都不符合的要不要傳看 rest。 */
 const batched = settings => settings.batches.length && !settings.rest ? ` AND ${batchOf(settings)} < ${settings.batches.length}` : '';
 export const chosen = settings => `(${included(settings)}${batched(settings)})`;
@@ -182,7 +184,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
     db.prepare("UPDATE downloadstarry_sync_links SET link = '' WHERE link != '' AND linkAt < ?").bind(Date.now() - tikhub.KEEP_LINKS),
     db.prepare('DELETE FROM downloadstarry_original_links WHERE savedAt < ?').bind(Date.now() - tikhub.KEEP_LINKS),
     // 影片都存好、第二階段沒開的帳號只要看一眼，放最前面，資料檔就能在旁邊慢慢寫。其餘的，還在讀清單的先做：它們的下載網址會過期。
-    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '' AND json_extract(s.settings, '$.publish') IS NOT 1 DESC, COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
+    db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '' AND json_extract(s.settings, '$.publish') IS NOT 1 AND (json_extract(s.settings, '$.once.at') IS NULL OR json_extract(s.settings, '$.once.over') IS NOT NULL) DESC, COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
   if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
@@ -276,15 +278,18 @@ class Run {
     }
   }
 
+  /** 第二階段打開了，或正在單次同步。 */
+  get publishing() { return this.settings.publish || sending(this.settings); }
+
   /** 使用者可能在途中改設定、關掉這個階段，或隱藏帳號。 */
   async refresh(stage) {
     const row = await this.sql('SELECT settings FROM downloadstarry_sync_sources WHERE id = ?', this.id).first();
     if (row) this.settings = settingsOf(row.settings);
-    return Boolean(row && this.settings[stage] && !this.settings.hidden);
+    return Boolean(row && (stage === 'publish' ? this.publishing : this.settings[stage]) && !this.settings.hidden);
   }
 
   async start(upload) {
-    const {backup, publish} = this.settings;
+    const {publishing, settings: {backup}} = this;
     this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
     if (!this.state.compared) {
       try {
@@ -292,7 +297,7 @@ class Run {
         this.state.compared = true;
       } catch (error) { console.error('repeats not compared', error); } // 下一輪再比對
     }
-    let reading = Boolean(backup || publish);
+    let reading = Boolean(backup || publishing);
     const lists = reading && this.attempt('read', () => this.readLists()).finally(() => { reading = false; });
     // 清單可能要讀一個多小時，下載網址卻會過期：一邊讀，一邊把已經讀到的存進雲端硬碟，不等整份讀完。
     if (upload && backup && this.state.phase) await this.attempt('backup', () => this.backUp(() => reading));
@@ -301,7 +306,9 @@ class Run {
     if (upload && this.state.indexed && (!this.state.phase || this.stuck('read'))) {
       await this.attempt('upload', async () => {
         await this.recover();
-        if (publish) await this.publishAll();
+        if (!publishing) return;
+        await this.publishAll();
+        await endOnce(this.env, this.id, this.settings);
       });
     }
     if (upload && backup && !this.late) await this.attempt('backup', () => this.backUp());
@@ -350,7 +357,7 @@ class Run {
       this.room = first > 0 ? first : Math.floor((known - rest) * 100 / SAVED) - known + 1; // 剛好存到 SAVED 就再讀一頁
     }
     // 每一頁都要付費，所以兩個階段都關掉時馬上停。
-    while (state.phase && this.room > 0 && !this.late && (await this.refresh('backup') || this.settings.publish)) {
+    while (state.phase && this.room > 0 && !this.late && (await this.refresh('backup') || this.publishing)) {
       if (state.limit && state.spent >= state.limit) { // 擁有者同意的金額到這裡為止，其餘的下次檢查再讀
         const {phase, buffer, pages, queue, pass, found} = state;
         Object.assign(state, {rest: {phase, buffer, pages, queue, pass, found}, phase: '', buffer: '', pages: 0, queue: undefined, pass: undefined, found: undefined});
@@ -574,7 +581,7 @@ class Run {
       SELECT v.* FROM downloadstarry_sync_videos v
         LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
         LEFT JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId
-      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${chosen(this.settings)}
+      WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${chosen(this.settings)} ${this.settings.publish ? '' : `AND ${picked}`}
         ${this.settings.backup ? `AND NOT (COALESCE(${lower}, 0) AND f.tries < ${TRIES} AND COALESCE(l.link, '') != '')` : ''}
         ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND ${again}` : ''}
       ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, ${queue(this.settings)} LIMIT 1
