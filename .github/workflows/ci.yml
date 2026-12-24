@@ -35,16 +35,21 @@ jobs:
     needs: check
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with: # 要有歷史紀錄才能和正式站的版本比對；只抓提交與目錄，不抓舊檔案的內容
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: 等 Cloudflare 部署完再檢查正式網站（只讀公開內容）
+      - name: 等正式網站換成這次提交的版本（最多 20 分鐘，等不到就算失敗）
+        run: node scripts/wait-deploy.ts
+      - name: 檢查正式網站（只讀公開內容）
         run: |
-          for attempt in 1 2 3 4 5; do
-            sleep 90
+          for attempt in 1 2 3; do
             node scripts/smoke.mjs && exit 0
+            [ "$attempt" = 3 ] || sleep 30
           done
           exit 1

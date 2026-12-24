@@ -25,7 +25,12 @@ npm run dev
 npm run smoke
 ```
 
-只讀公開內容。GitHub 在合併到 `main` 之後也會自動跑一次。
+只讀公開內容。GitHub 在合併到 `main` 之後也會自動跑一次（「上線後檢查」）：
+
+1. `scripts/wait-deploy.ts` 每 30 秒看一次正式站的 `/version.json`，等它變成這次提交的版本。最多等 20 分鐘，等不到就顯示失敗並說明原因，這時請看 Cloudflare 的建置紀錄。
+2. 確定是新版才跑 `scripts/smoke.mjs`，沒過會再試兩次。
+
+`/version.json` 是打包時寫進去的 commit 代碼。只改 `projects/` 的提交不會重新部署這個網站（Cloudflare 的 Build watch paths 排除 `projects/*`），所以比對的是「除了 `projects/` 以外內容完全相同」；要改那個設定，`wait-deploy.ts` 的 `sameSite()` 也要一起改。
 
 ## 出問題時退回上一版
 
