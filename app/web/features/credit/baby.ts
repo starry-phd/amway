@@ -79,7 +79,6 @@ export default function baby(box: HTMLElement): Scene {
     },
     down(X, Y) { idle = 0; target = { x: X, y: Y }; const over = onIt(X, Y); press = { x: X, y: Y, over }; if (!over) { if (mood === 'sleep') feel('wow', .9); const i = letters.reduce((b, o, k) => Math.abs(o.x - X) < Math.abs(letters[b].x - X) ? k : b, 0); if (Math.abs(Y - base + F * .4) < F * .7) letters[i].vy = 380; hop(i, 1 + Math.random() * .4); } },
     move(X, Y, down) { target = { x: X, y: Y }; idle = Math.min(idle, 6); if (down && press?.over && state !== 'held' && Math.hypot(X - press.x, Y - press.y) > 12) { state = 'held'; mood = 'calm'; vx = vy = 0; play.squeak(1.2); } if (state === 'held') held = { x: X, y: Y }; },
-    holds: onIt,
     up() { if (state === 'held') { state = 'air'; on = letters.reduce((b, o, k) => Math.abs(o.x - x) < Math.abs(letters[b].x - x) ? k : b, 0); const far = Math.max(20, ground() - y), g = 1500 * K; vy = Math.min(vy, 0) * .4; const T = (-vy + Math.sqrt(vy * vy + 2 * g * far)) / g; vx = (letters[on].x - x) / T; feel('wow', T); } else if (press?.over) react(); press = null; }
   };
 }

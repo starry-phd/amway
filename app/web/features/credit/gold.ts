@@ -84,7 +84,7 @@ export default function gold(box: HTMLElement): Scene {
   let w = 1, h = 1, size = 30, time = 0, held = false, inside = false, path: Trail, word: Spot & { w: number; h: number }, head: Head, phase = 0, sparks: (Spot & { vx: number; vy: number; age: number; long: number; r: number; spin: number })[] = [], joy = 0;
   const pearl = { x: 0, y: 0, size: 1 };
   const route = (t: number): Spot => ({ x: w / 2 + Math.min(w * .43, 330) * Math.sin(t), y: word.y + word.h * .5 + Math.min(h * .27, 210) * Math.sin(t * 2 + .5) * (.75 + .25 * Math.sin(t * .37)) });
-  function burst(x: number, y: number) { joy = 1; play.pearl(); for (let i = 0; i < 64; i += 1) { const a = Math.random() * TAU, v = 60 + Math.random() * 330; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, age: 0, long: .7 + Math.random() * .9, r: 1.5 + Math.random() * 4, spin: Math.random() * 6 }); } name.animate([{ transform: 'translate(-50%,-50%) scale(1)' }, { transform: 'translate(-50%,-50%) scale(1.09)' }, { transform: 'translate(-50%,-50%) scale(1)' }], { duration: 620, easing: 'cubic-bezier(.3,1.6,.5,1)' }); name.classList.remove('credit-shine'); void name.offsetWidth; name.classList.add('credit-shine'); }
+  function burst(x: number, y: number) { joy = 1; play.pearl(); for (let i = 0; i < 64; i += 1) { const a = Math.random() * TAU, v = 60 + Math.random() * 330; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 90, age: 0, long: .7 + Math.random() * .9, r: 1.5 + Math.random() * 4, spin: Math.random() * 6 }); } name.animate([{ scale: 1 }, { scale: 1.09 }, { scale: 1 }], { duration: 620, easing: 'cubic-bezier(.3,1.6,.5,1)' }); name.classList.remove('credit-shine'); void name.offsetWidth; name.classList.add('credit-shine'); }
   const drawPearl = (pen: Pen) => {
     const r = size * .52 * pearl.size, { x, y } = pearl; if (r < 1) return;
     pen.save(); pen.globalCompositeOperation = 'lighter'; pen.fillStyle = shine(pen, x, y, r * 5, [[0, '#ffb84acc'], [.35, '#ff6a1f55'], [1, '#ff6a1f00']]); pen.beginPath(); pen.arc(x, y, r * 5, 0, 7); pen.fill(); pen.restore();
@@ -106,6 +106,6 @@ export default function gold(box: HTMLElement): Scene {
       behind.wipe(w, h); front.wipe(w, h); dragon.draw(behind.pen, pose, step, -1); dragon.draw(front.pen, pose, step, 1); drawPearl(front.pen);
       const pen = front.pen; pen.save(); pen.globalCompositeOperation = 'lighter'; sparks = sparks.filter(s => (s.age += step) < s.long); for (const s of sparks) { s.vy += 260 * step; s.x += s.vx * step; s.y += s.vy * step; s.vx *= .985; const k = 1 - s.age / s.long; pen.globalAlpha = k; pen.fillStyle = k > .5 ? '#fff0b0' : '#ffae2e'; pen.save(); pen.translate(s.x, s.y); pen.rotate(s.spin + time * 5); pen.fillRect(-s.r, -s.r * .28, s.r * 2, s.r * .56); pen.fillRect(-s.r * .28, -s.r, s.r * .56, s.r * 2); pen.restore(); } pen.restore();
     },
-    down(x, y) { held = true; pearl.x = x; pearl.y = y; play.tap(); }, move(x, y, on) { if (on && held) { pearl.x = x; pearl.y = y; } }, up() { held = false; }, holds: (x, y) => Math.hypot(x - pearl.x, y - pearl.y) < size * 1.8
+    down(x, y) { held = true; pearl.x = x; pearl.y = y; play.tap(); }, move(x, y, on) { if (on && held) { pearl.x = x; pearl.y = y; } }, up() { held = false; }
   };
 }

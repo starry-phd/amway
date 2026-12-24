@@ -17,27 +17,27 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./ink/Preview')), load: () => import('./ink/index')
   },
   {
-    id: 'theatre', name: '金色劇院', tag: '全新', slogan: '走進頒獎典禮。布幕、聚光燈、入場券，拉下金繩揭曉今晚的主角。',
+    id: 'theatre', name: '金色劇院', slogan: '走進頒獎典禮。布幕、聚光燈、入場券，拉下金繩揭曉今晚的主角。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./theatre/Preview')), load: () => import('./theatre/index')
   },
   {
-    id: 'neon', name: '霓虹夜市', tag: '全新', slogan: '晚上去逛夜市。燈籠、攤車、霓虹招牌，還有一台真的能玩的夾娃娃機。',
+    id: 'neon', name: '霓虹夜市', slogan: '晚上去逛夜市。燈籠、攤車、霓虹招牌，還有一台真的能玩的夾娃娃機。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./neon/Preview')), load: () => import('./neon/index')
   },
   {
-    id: 'vinyl', name: '黑膠時光', tag: '全新', slogan: '回到老唱片行。放下唱針就開始播，手指還能搓唱片，投幣點唱召喚繁星。',
+    id: 'vinyl', name: '黑膠時光', slogan: '回到老唱片行。放下唱針就開始播，手指還能搓唱片，投幣點唱召喚繁星。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./vinyl/Preview')), load: () => import('./vinyl/index')
   },
   {
-    id: 'clay', name: '黏土樂園', tag: '全新', slogan: '走進手捏的黏土世界。星星夥伴陪你聽，按鈕軟軟的，轉扭蛋機召喚繁星。',
+    id: 'clay', name: '黏土樂園', slogan: '走進手捏的黏土世界。星星夥伴陪你聽，按鈕軟軟的，轉扭蛋機召喚繁星。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./clay/Preview')), load: () => import('./clay/index')
   },
   {
-    id: 'paper', name: '紙雕天燈', tag: '全新', slogan: '走進一本立體書。層層紙山、平溪小火車，寫下心願放一盞天燈。',
+    id: 'paper', name: '紙雕天燈', slogan: '走進一本立體書。層層紙山、平溪小火車，寫下心願放一盞天燈。',
     options: { sound: true, haptics: true, motion: true },
     Preview: lazy(() => import('./paper/Preview')), load: () => import('./paper/index')
   },

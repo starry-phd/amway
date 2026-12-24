@@ -5,7 +5,6 @@ import type { Pen } from '../../skins/kit/brush';
 export type Scene = {
   size(w: number, h: number): void; frame(step: number): void;
   down?(x: number, y: number): void; move?(x: number, y: number, held: boolean): void; up?(x: number, y: number, tap: boolean): void;
-  /** 這個位置可以抓起來拖；手指放上去時頁面就不捲動。 */ holds?(x: number, y: number): boolean;
   end?(): void;
 };
 export type Spot = { x: number; y: number };

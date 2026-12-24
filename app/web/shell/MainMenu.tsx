@@ -5,8 +5,7 @@ import { to } from '../core/links';
 import { askLogin, logout } from '../core/login';
 import { useMe } from '../core/query';
 import { install } from '../install/steps';
-import { SKINS } from '../skins/registry';
-import { skin } from '../skins/runtime';
+import { useSkinName } from '../skins/runtime';
 import { Avatar, Batteries, Button, Sheet } from '../ui';
 import { toast } from '../ui/feedback';
 import { Appearance } from './Appearance';
@@ -19,7 +18,7 @@ function MenuLink({ href, icon: Icon, children, badge, onGo }: { href: string; i
 /** 全部頁面的選單，每一款介面共用。 */
 export function MainMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const me = useMe();
-  const current = skin.use(state => state.id);
+  const skinName = useSkinName();
   const staff = me && me.role !== 'member';
   return (
     <Sheet open={open} onClose={onClose} title="選單">
@@ -42,7 +41,7 @@ export function MainMenu({ open, onClose }: { open: boolean; onClose: () => void
         {me?.canUpload && <MenuLink href={to.studio} icon={UploadCloud} onGo={onClose}>音檔管理</MenuLink>}
         {staff && <MenuLink href={to.manage} icon={Settings} onGo={onClose}>後台管理</MenuLink>}
         <hr className="my-2 border-line" />
-        <MenuLink href={to.settings} icon={Boxes} onGo={onClose} badge={<span className="text-sm font-medium text-muted">{SKINS.find(({ id }) => id === current)?.name}</span>}>介面設定</MenuLink>
+        <MenuLink href={to.settings} icon={Boxes} onGo={onClose} badge={<span className="text-sm font-medium text-muted">{skinName}</span>}>介面設定</MenuLink>
         <MenuLink href={to.guide} icon={BookOpen} onGo={onClose}>使用教學</MenuLink>
         <MenuLink href={to.changelog} icon={ScrollText} onGo={onClose}>更新紀錄</MenuLink>
         <button type="button" onClick={() => { onClose(); void install(); }} className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-left font-semibold hover:bg-tint"><Download className="size-5 text-brand-ink" aria-hidden />安裝到手機桌面</button>

@@ -16,7 +16,7 @@ const WEB = new URL('../app/web/', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, WEB), 'utf8');
 
 const { SKINS, DEFAULT_SKIN, BASE_SKIN } = await import('../app/web/skins/registry');
-const { skin, startSkin, chooseSkin, freshSkins, part } = await import('../app/web/skins/runtime');
+const { skin, startSkin, chooseSkin, freshSkins, part, RANDOM } = await import('../app/web/skins/runtime');
 
 test('每一款介面都登記完整，資料夾和代碼一致', () => {
   const ids = SKINS.map(({ id }) => id);
@@ -69,6 +69,36 @@ test('有新的介面就要重選一次；選過、沒選過、資料壞掉都�
   assert.deepEqual(freshSkins(), all.filter(id => !['cosmos', 'flat'].includes(id)));
   set('echo_skin_seen', [...all, '以前有過的']);
   assert.deepEqual(freshSkins(), [], '拿掉一款不用重問');
+});
+
+test('隨機：記得住、每次打開輪到下一款、沒下載成功就用上次那款', async () => {
+  const all = SKINS.map(({ id }) => id), set = (key: string, value: unknown) => disk.set(key, JSON.stringify(value)), seen = () => JSON.parse(disk.get('echo_skin_turns')!);
+  disk.clear();
+  // 只剩平面版沒輪過：一定輪到它（測試環境只有它載得起來）
+  skin.set({ id: 'cosmos', chosen: false, random: false });
+  set('echo_skin_turns', all.filter(id => id !== 'flat'));
+  await chooseSkin(RANDOM);
+  assert.equal(disk.get('echo_skin'), '"random"');
+  assert.deepEqual([skin.get().id, skin.get().random, skin.get().chosen], ['flat', true, true]);
+  assert.equal(seen().at(-1), 'flat');
+  assert.deepEqual(freshSkins(), [], '選隨機也算選過');
+  // 再按一次一定會換成別款；換不成就維持原狀，不會記成已經輪過
+  const before = disk.get('echo_skin_turns');
+  await assert.rejects(chooseSkin(RANDOM));
+  assert.equal(disk.get('echo_skin_turns'), before);
+  // 打開網站：輪到的那款沒下載成功，用上次那款
+  skin.set({ id: 'cosmos' });
+  await startSkin();
+  assert.deepEqual([skin.get().id, disk.get('echo_skin'), disk.get('echo_skin_turns')], ['flat', '"random"', before]);
+  // 有新的一款，選隨機的會員一樣會被問一次
+  set('echo_skin_seen', all.filter(id => id !== 'ink'));
+  assert.deepEqual(freshSkins(), ['ink']);
+  // 記錄壞掉也不會打不開；改選某一款就不再隨機
+  set('echo_skin_turns', 'x');
+  await startSkin();
+  assert.equal(skin.get().id, 'flat');
+  await chooseSkin('flat');
+  assert.deepEqual([skin.get().random, disk.get('echo_skin')], [false, '"flat"']);
 });
 
 test('零件：有做的用自己的，沒做的用平面版', () => {
