@@ -45,6 +45,14 @@ const BatteryPicture = ({ rules }: { rules?: BatteryRules }) => (
   </Picture>
 );
 
+const AskPicture = () => (
+  <Picture>
+    <span className="ml-auto rounded-3xl rounded-br-md bg-brand px-4 py-2 text-white">被拒絕怎麼辦？</span>
+    <span className="mr-auto rounded-3xl rounded-tl-md bg-surface px-4 py-2 font-normal">我也被拒絕過，先別急著放棄…</span>
+    <span className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-white"><Play className="ml-0.5 size-4" fill="currentColor" /></span><span className="min-w-0 truncate text-sm">「每一次拒絕都是練習」</span></span>
+  </Picture>
+);
+
 const SharePicture = () => (
   <Picture>
     <span className="flex justify-end"><span className="grid size-11 place-items-center rounded-full bg-brand text-white"><EllipsisVertical className="size-6" /></span></span>
@@ -73,6 +81,7 @@ export default function Guide() {
     { id: 'play', title: '播放', picture: <PlayPicture />, steps: ['點封面上的播放鍵就開始，鎖上螢幕也會繼續播。', '點畫面下方的播放列放大，可以調速度、前後跳、設睡眠計時。', '往下滑時播放列會自動收起來，右下角的照片和暫停鍵還在；往回滑或點照片就回來。', '聽到一半離開沒關係，下次會從停下來的地方接著播。'], more: <ButtonLink href={to.history} variant="soft">看收聽紀錄</ButtonLink> },
     { id: 'unlock', title: '解鎖錄音', picture: <UnlockPicture />, steps: ['封面下方會寫還差什麼：登入、獎銜、電池或密碼。', '點進錄音，照畫面上的按鈕做就能聽。', '要更新獎銜，到「我的」按「編輯資料」。'], more: <ButtonLink href={to.editProfile} variant="soft">更新我的獎銜</ButtonLink> },
     { id: 'battery', title: '賺電池', picture: <BatteryPicture rules={rules} />, steps: ['聽完錄音，寫下心得就有電池。', '評分、按讚、加關鍵字、回覆別人，也都有。', '真的聽滿八成、播到結尾才算聽完，直接拖到最後不算。'], more: <ButtonLink href={to.battery} variant="soft">看完整的電池規則</ButtonLink> },
+    { id: 'ask', title: '問 AI 講師', picture: <AskPicture />, steps: ['在錄音頁封面下方，或講師頁，直接打上你的問題。', 'AI 讀完這位講師的演講再回答。下面附的出處，點一下就從那一句開始聽。', '想再問深一點，在回答下面接著問。大家的問答都看得到。'], more: <ButtonLink href={to.ask} variant="soft">選一位講師來問</ButtonLink> },
     { id: 'share', title: '分享給朋友', picture: <SharePicture />, steps: ['點錄音右上角的「⋮」，再點「分享給朋友」。', '選 LINE 或其他 App 傳出去，對方點開就會到這場錄音。', '想做成圖片，到錄音頁按「圖卡」。'], more: <ButtonLink href={to.card} variant="soft">做我的學習卡</ButtonLink> },
     { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在播放畫面按「離線播放」。', '沒有網路時，打開「收聽紀錄」的「離線播放」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> },
     { id: 'skin', title: '換介面', picture: <SkinPicture />, steps: ['打開「我的」，按「介面設定」。', `有 ${SKINS.length} 款，每一款的畫面、聲音和召喚繁星的玩法都不一樣。點一下馬上就會換，之後會記住。`, '音效、震動、省電模式也在同一頁。'], more: <ButtonLink href={to.settings} variant="soft">去介面設定</ButtonLink> }
