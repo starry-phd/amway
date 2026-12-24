@@ -1,4 +1,4 @@
-import { answerCostUsd, QA_OFF, QUESTION_MAX, readingChars, type QaAnswered, type QaBoard, type QaConfig, type QaPreview, type QaRules, type QaScope, type QaStatus } from '../../shared/ai';
+import { answerCostUsd, QA_OFF, QUESTION_MAX, readingChars, WRITING, type QaAnswered, type QaBoard, type QaConfig, type QaPreview, type QaRules, type QaScope, type QaStatus } from '../../shared/ai';
 import { toUnits } from '../../shared/battery';
 import { rankLevel, RANKS } from '../../shared/ranks';
 import { taiwanDay } from '../../shared/time';
@@ -82,7 +82,7 @@ export type Asking = { question: string; trackId?: string; scope: QaScope; cost:
 type Task = { reading: Reading; history: Exchange[]; question: string };
 type Composed = Omit<QaPreview, 'previewsLeft'>;
 
-/** 一題最多：三個模型各試一次，加上一次修改格式。修改後還是不合格，就用比較接近的那一版。 */
+/** 一題最多：選定的模型和備用的各試一次，加上一次修改格式。修改後還是不合格，就用比較接近的那一版。 */
 export async function compose(env: Env, model: string, rules: QaRules, { reading, history, question }: Task): Promise<Composed> {
   const messagesFor = (id: string) => questionMessages(rules, { speaker: reading.speaker, evidence: evidence(reading, fit(reading.passages, question, readingChars(id))), history, question });
   const first = await runWithBackup(env, model, messagesFor);
@@ -90,7 +90,7 @@ export async function compose(env: Env, model: string, rules: QaRules, { reading
   const draft = read(first.text);
   if (!draft.text) return { answer: '', citations: [], model: '', repaired: false, issues: [] };
   const issues = checkAnswer(draft.text, rules);
-  const second = issues.length ? await runModel(env, { model: first.model, messages: repairMessages(messagesFor(first.model), first.text, issues, rules), maxTokens: 1400 }).then(read).catch(() => null) : null;
+  const second = issues.length ? await runModel(env, { model: first.model, messages: repairMessages(messagesFor(first.model), first.text, issues, rules), maxTokens: WRITING.repair }).then(read).catch(() => null) : null;
   const left = second?.text ? checkAnswer(second.text, rules) : issues;
   const repaired = Boolean(second?.text) && left.length <= issues.length;
   const best = repaired ? second! : draft;

@@ -57,10 +57,11 @@ export function checkAnswer(answer: string, rules: QaRules): string[] {
   ].filter(issue => typeof issue === 'string');
 }
 
+/** 改格式只要指令、問題和草稿；不重送演講內容，一題的費用才不會變成兩倍。 */
 export const repairMessages = (messages: Message[], draft: string, issues: string[], rules: QaRules): Message[] => [
-  ...messages,
+  messages[0], messages[messages.length - 1],
   { role: 'assistant', content: draft.slice(0, 2500) },
-  { role: 'user', content: `請僅改寫你上一則回答，修正以下格式要求：${issues.join('；')}。至少 ${rules.emojiMin} 個 Emoji。只能用原本的演講內容，不得新增事實、身分或個人故事；句尾的段落編號照樣保留；最後用一個相關問句收尾。不要輸出免責聲明或來源清單。` }
+  { role: 'user', content: `請僅改寫你上一則回答，修正以下格式要求：${issues.join('；')}。至少 ${rules.emojiMin} 個 Emoji。只能用草稿裡原本的內容，不得新增事實、身分或個人故事；句尾的段落編號照樣保留；最後用一個相關問句收尾。不要輸出免責聲明或來源清單。` }
 ];
 
 /** 每一則 AI 回答都要附上的聲明。畫面和舊版都靠它認得，文字不能改。 */

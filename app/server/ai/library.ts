@@ -116,11 +116,14 @@ export function fit(passages: Passage[], question: string, room: number): Passag
   return passages.filter((_, i) => kept.has(i));
 }
 
+/** 已確認的經歷最多放多少字；內容演講裡都有，這裡只是幫 AI 分清楚是誰的故事。 */
+const FACT_CHARS = 3000;
 /** 交給 AI 讀的樣子：每一場一個標題，底下每一段前面有編號。 */
 export function evidence({ talks }: Reading, passages: Passage[]): string {
+  let room = FACT_CHARS;
   return talks.map((talk, i) => {
     const lines = passages.filter(passage => passage.trackId === talk.id).map(passage => `[${passage.n}] ${textOf(passage)}`);
-    return [`■ 第 ${i + 1} 場：${talk.title}（${talk.note}）`, ...talk.facts.map(fact => `已確認的經歷：${fact}`), ...lines].join('\n');
+    return [`■ 第 ${i + 1} 場：${talk.title}（${talk.note}）`, ...talk.facts.filter(fact => (room -= fact.length + 8) >= 0).map(fact => `已確認的經歷：${fact}`), ...lines].join('\n');
   }).join('\n\n');
 }
 

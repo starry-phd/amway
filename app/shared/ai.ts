@@ -41,13 +41,28 @@ export const QA_OFF = '問答功能目前無法使用';
 export type BiographyState = 'pending' | 'processing' | 'ready' | 'failed' | 'waiting_sources' | 'review_required';
 export type SpeakerBioView = { state: BiographyState; biography: string; updatedAt: number };
 
+/** 每個模型的官方價格（美元／每百萬 token）：讀進去、寫出來。2026-12-24 查的；ChatGPT 的讀取用含快取寫入的較高價。 */
+const PRICES: Record<string, [read: number, write: number]> = {
+  'gpt-6-luna': [.125, .5], '@cf/zai-org/glm-4.7-flash': [.0605, .4], '@cf/google/gemma-4-26b-a4b-it': [.1, .3], '@cf/qwen/qwen3.8-27b': [.45, 3.2]
+};
+/** 沒有回答時改用的模型，只換一次。 */
+export const backupOf = (model: string) => model === '@cf/zai-org/glm-4.7-flash' ? '@cf/google/gemma-4-26b-a4b-it' : '@cf/zai-org/glm-4.7-flash';
+/** 一次最多給 AI 讀多少字的演講：ChatGPT 大約是三個小時的演講，放得下就整份讀完；其他模型只讀最相關的部分。 */
+export const readingChars = (model: string) => model.startsWith('@cf/') ? 9000 : 60_000;
+/** 每一次呼叫最多寫多少 token：回答、備用模型回答、修改格式。 */
+export const WRITING = { answer: 1800, backup: 1200, repair: 1400 };
+/** 演講以外的字（指令、對話、問題、已確認的經歷、場次標題）加起來的上限。 */
+export const OTHER_CHARS = 22_000;
 /**
- * 會花錢的動作的最高金額（美元），給確認視窗用。程式限制了呼叫次數、輸入字數和輸出長度，所以不會超過。
- * 問一題：選定的模型最多用兩次（回答、修改格式），備用模型各一次；每次最多讀 readingChars 個字、寫 1800 個字元。
+ * 會花錢的動作的最高金額（美元），給確認視窗用；照官方價格算，再進位到分。
+ * 問一題最多三次呼叫：選定的模型、備用模型、修改格式（只送草稿，不重讀演講）。每個中文字實測約 0.9 個 token，這裡算 1.1。
  */
-export const answerCostUsd = (model: string) => model.startsWith('@cf/') ? .05 : .1;
-/** 一次最多給 AI 讀多少字的演講。小模型讀不了長文章，只給最相關的部分。 */
-export const readingChars = (model: string) => model.startsWith('@cf/') ? 9000 : 120_000;
+export const answerCostUsd = (model: string) => {
+  const call = (id: string, chars: number, write: number) => { const [read, out] = PRICES[id] ?? [.5, 3.5]; return (chars * 1.1 * read + write * out) / 1e6; };
+  const backup = backupOf(model), full = (id: string) => readingChars(id) * 1.05 + OTHER_CHARS;
+  const most = call(model, full(model), WRITING.answer) + call(backup, full(backup), WRITING.backup) + Math.max(...[model, backup].map(id => call(id, OTHER_CHARS, WRITING.repair)));
+  return Math.ceil(most * 100) / 100;
+};
 export const BIOGRAPHY_USD = .01;
 /** 故事歸屬每批最多 25 句或 5400 字，相鄰兩批合起來一定超過其中一個上限；多算一批是中斷後接續。 */
 export const storyCostUsd = (segments: number, chars: number) => Math.ceil((Math.ceil(segments / 25) + Math.ceil((chars + segments * 20) / 2700) + 1) * .3) / 100;

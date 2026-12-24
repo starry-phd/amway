@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { wholeSentences, writeNextBiography } from '../app/server/ai/biography';
 import { evidence, fit, guess, readMarks, relevance, type Passage, type Reading } from '../app/server/ai/library';
-import { finalText } from '../app/server/ai/models';
+import { finalText, QA_MODELS } from '../app/server/ai/models';
 import { closeStuckQuestions, compose, tierOf } from '../app/server/ai/qa';
 import { checkAnswer, DEFAULT_RULES, tidyAnswer, withNote, withoutNote } from '../app/server/ai/rules';
 import { analyzeNextStory, nextBatch, parseClaims } from '../app/server/ai/stories';
 import { migrate } from '../app/server/db/migrate';
-import { answerCostUsd, readingChars } from '../app/shared/ai';
+import { answerCostUsd, backupOf, OTHER_CHARS, readingChars } from '../app/shared/ai';
 import { taiwanDay } from '../app/shared/time';
 import { conversations, starters } from '../app/web/features/qa/data';
 import { testApp, type TestApp } from './support/app';
@@ -281,25 +281,43 @@ test('刪除問題會連回答和通知一起刪；問 AI 沒有心得獎勵，�
 
 test('格式不合格只修改一次；修改後還是差一點就用比較好的那一版，出處沿用原本標好的', async () => {
   const { app, calls } = await setup({ replies: ['請列名單[1]。', '我相信你可以列好名單，加油！'] });
-  const result = await compose(app.env, '@cf/qwen/qwen3-30b-a3b-fp8', DEFAULT_RULES, { reading: reading([passage(1, lines[0])]), history: [], question: '怎麼列名單' });
+  const result = await compose(app.env, '@cf/zai-org/glm-4.7-flash', DEFAULT_RULES, { reading: reading([passage(1, lines[0])]), history: [], question: '怎麼列名單' });
   assert.deepEqual([result.answer, result.repaired, result.issues.length, calls.length, result.citations.map(item => item.trackId)], ['我相信你可以列好名單，加油！', true, 2, 2, ['t']]);
 });
 
-test('費用上限由程式守住：每個模型一次能讀多少字是固定的，最多呼叫四次', async () => {
-  const { app, calls } = await setup({ replies: ['', '請列名單。'] });
+test('費用上限由程式守住：能讀多少字是固定的，最多呼叫三次，改格式不重送演講', async () => {
+  const { app, calls } = await setup({ replies: ['請列名單。', '請列名單。'] });
   app.env.OPENAI_API_KEY = 'test';
   const sent: any[] = [], real = globalThis.fetch;
-  globalThis.fetch = (async (_: string, init: any) => { sent.push(JSON.parse(init.body)); return Response.json({ output: [] }); }) as any;
-  try {
-    const book = reading(Array.from({ length: 4000 }, (_, i) => passage(i + 1, `第${i}段：今天要聊的是名單和跟進，還有怎麼堅持到底，每天做一點點就會看到改變，慢慢來比較快。`)));
-    await compose(app.env, 'gpt-6-luna', DEFAULT_RULES, { reading: book, history: [], question: '名單怎麼跟進？' });
-  } finally { globalThis.fetch = real; }
-  assert.equal(sent.length + calls.length, 4, '選定的一次、備用兩個各一次、修改一次');
-  assert.ok(sent[0].input.length > 100_000 && sent[0].input.length < readingChars('gpt-6-luna') * 1.05);
-  assert.ok(sent[0].input.indexOf('學員問：') > 100_000, '演講放前面，連續提問時可以沿用');
-  assert.ok(calls.every(call => given(call).length < readingChars('@cf/x') * 1.1));
-  // 每個字最多算兩個 token、每百萬 token 0.125 美元（含快取寫入），兩次呼叫加上輸出還在上限內
-  assert.ok((readingChars('gpt-6-luna') * 1.05 + 20_000) * 2 * 2 * .125 / 1e6 + 2 * 1800 * .5 / 1e6 < answerCostUsd('gpt-6-luna'));
+  // 每一種「演講以外的字」都給到上限
+  const rules = { ...DEFAULT_RULES, roleDirections: '角'.repeat(2400), styleDirections: '色'.repeat(2400), qualityDirections: '質'.repeat(2400) };
+  const history = Array.from({ length: 3 }, () => ({ question: '問'.repeat(600), answer: '答'.repeat(1700) }));
+  const book = reading(Array.from({ length: 4000 }, (_, i) => passage(i + 1, `第${i}段：今天要聊的是名單和跟進，還有怎麼堅持到底，每天做一點點就會看到改變，慢慢來比較快。`)));
+  book.talks[0].facts = Array.from({ length: 600 }, (_, i) => `第${i}件事：他曾經花三年的時間陪夥伴把名單一個一個聯絡完。`);
+  const run = async (output: any) => {
+    sent.length = calls.length = 0;
+    globalThis.fetch = (async (_: string, init: any) => { sent.push(JSON.parse(init.body)); return Response.json({ output }); }) as any;
+    try { await compose(app.env, 'gpt-6-luna', rules, { reading: book, history, question: '名'.repeat(600) }); } finally { globalThis.fetch = real; }
+  };
+  const size = (body: any) => body.instructions.length + body.input.length;
+  const whole = (call: any) => call.input.messages.reduce((sum: number, message: any) => sum + message.content.length, 0);
+
+  await run([]);
+  assert.deepEqual([sent.length, calls.length], [1, 2], 'ChatGPT 沒有回答：備用一次、修改一次');
+  assert.ok(size(sent[0]) > readingChars('gpt-6-luna') && size(sent[0]) < readingChars('gpt-6-luna') * 1.05 + OTHER_CHARS, `讀了 ${size(sent[0])} 字`);
+  assert.ok(sent[0].input.indexOf('學員') > 50_000, '演講放前面，連續提問時可以沿用');
+  assert.ok(whole(calls[0]) < readingChars('@cf/x') * 1.05 + OTHER_CHARS, `備用讀了 ${whole(calls[0])} 字`);
+  assert.ok(whole(calls[1]) < OTHER_CHARS, '改格式不重送演講');
+
+  await run([{ type: 'message', content: [{ type: 'output_text', text: '請列名單。' }] }]);
+  assert.deepEqual([sent.length, calls.length], [2, 0], '有回答：只多一次修改');
+  assert.ok(size(sent[1]) < OTHER_CHARS, `改格式送了 ${size(sent[1])} 字`);
+  assert.doesNotMatch(sent[1].input, /第3999段/);
+});
+
+test('問 AI 的最高金額：ChatGPT 一題 US$0.02，每個可以選的模型都有價格和不同的備用模型', () => {
+  assert.equal(answerCostUsd('gpt-6-luna'), .02, '擁有者 2026-12-24 覺得 0.10 太貴；要調高必須先問');
+  for (const { id } of QA_MODELS) { assert.ok(answerCostUsd(id) <= .04, id); assert.notEqual(backupOf(id), id); assert.ok(QA_MODELS.some(model => model.id === backupOf(id)), '備用的也要是清單上的模型'); }
 });
 
 test('回答中斷：十分鐘後收尾、還回次數、退電池，不會再呼叫 AI', async () => {
