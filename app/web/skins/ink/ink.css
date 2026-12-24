@@ -106,16 +106,15 @@ html[data-skin=ink] #main > h2, html[data-skin=ink] #main > section > h2 { font-
 @keyframes ink-write { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
 
 /* ── 上方題款 ── */
-.ink-top { container-type: inline-size; position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .5rem) .75rem .85rem; background: linear-gradient(var(--page) 70%, color-mix(in oklab, var(--page) 70%, transparent) 84%, transparent); }
-.ink-bar { display: flex; align-items: center; gap: .3rem; height: 3.4rem; max-width: 80rem; margin-inline: auto; padding-inline: .35rem .1rem; }
-.ink-logo { display: grid; place-items: center; flex-shrink: 0; width: 2.75rem; height: 2.75rem; color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font: 1.06rem/1.03 var(--mao); writing-mode: vertical-rl; letter-spacing: 0; transform: rotate(-2deg); }
-.ink-name { white-space: nowrap; font: min(1.6rem, 6.6vw)/1.2 var(--mao); letter-spacing: .06em; }
-@container (max-width: 17.5rem) { .ink-logo { width: 2.2rem; height: 2.2rem; font-size: .84rem; } .ink-bar { gap: 0; padding-inline: 0; } .ink-gourd { padding-inline: .2rem; } }
-.ink-link { position: relative; display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1rem; font: 1.2rem/1.2 var(--mao); white-space: nowrap; }
-.ink-link::after { content: ""; position: absolute; inset: auto .55rem .2rem; height: .5rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .32s cubic-bezier(.3, .7, .2, 1); }
+.ink-top { position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .5rem) .75rem .85rem; background: linear-gradient(var(--page) 70%, color-mix(in oklab, var(--page) 70%, transparent) 84%, transparent); }
+.ink-bar { --name: min(var(--unit) * 1.6, 6.6vw); display: flex; align-items: center; gap: calc(var(--unit) * .3); height: calc(var(--unit) * 3.4); max-width: 80rem; margin-inline: auto; padding-inline: calc(var(--unit) * .35) calc(var(--unit) * .1); }
+.ink-logo { display: grid; place-items: center; flex-shrink: 0; width: calc(var(--unit) * 2.75); height: calc(var(--unit) * 2.75); color: #fdf3e0; background: var(--brand); mask: var(--chip) center / 100% 100% no-repeat; font: 1.06em/1.03 var(--mao); writing-mode: vertical-rl; letter-spacing: 0; transform: rotate(-2deg); }
+.ink-name { line-height: 1.2; font-family: var(--mao); letter-spacing: .06em; }
+.ink-link { position: relative; display: flex; align-items: center; min-height: calc(var(--unit) * 2.75); padding-inline: var(--unit); font: 1.2em/1.2 var(--mao); white-space: nowrap; }
+.ink-link::after { content: ""; position: absolute; inset: auto calc(var(--unit) * .55) .2rem; height: .5rem; background: var(--brand); mask: var(--rule) center / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .32s cubic-bezier(.3, .7, .2, 1); }
 .ink-link:hover::after, .ink-link[aria-current]::after { clip-path: inset(0 -5% 0 0); }
 .ink-link[aria-current] { color: var(--brand-ink); }
-.ink-gourd { display: flex; align-items: center; min-height: 2.75rem; padding-inline: .5rem; font-size: min(1.05rem, 4.6vw); color: var(--gild); filter: saturate(1.1); }
+.ink-gourd { display: flex; align-items: center; min-height: max(44px, var(--unit) * 2.75); padding-inline: calc(var(--unit) * .5); font-size: min(var(--unit) * 1.05, 4.6vw); color: var(--gild); filter: saturate(1.1); }
 html[data-skin=ink]:not(.dark) .ink-gourd { color: #7d5a12; }
 
 /* ── 底部：濃墨橫掃一筆，選到的蓋上朱印 ── */

@@ -62,16 +62,16 @@ html[data-skin=cosmos][data-lite] #main { animation: fade .2s ease-out backwards
 
 /* ── 上方控制台 ── */
 .cosmos-top { position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .5rem) .625rem .25rem; }
-.cosmos-console { position: relative; display: flex; align-items: center; gap: .25rem; height: 3.75rem; max-width: 80rem; margin-inline: auto; padding-inline: .7rem .4rem; border: 1px solid var(--line); border-radius: 1.4rem; backdrop-filter: blur(14px); }
+.cosmos-console { --name: min(var(--unit) * 1.25, 5.4vw); position: relative; display: flex; align-items: center; gap: calc(var(--unit) * .25); height: calc(var(--unit) * 3.75); max-width: 80rem; margin-inline: auto; padding-inline: calc(var(--unit) * .7) calc(var(--unit) * .4); border: 1px solid var(--line); border-radius: 1.4rem; backdrop-filter: blur(14px); }
 .cosmos-coin { position: relative; flex-shrink: 0; width: 38px; height: 38px; transform-style: preserve-3d; animation: coin 9s cubic-bezier(.5, 0, .3, 1) infinite; }
 .cosmos-coin img { position: absolute; inset: 0; border-radius: 50%; backface-visibility: hidden; box-shadow: 0 0 0 2px #ffe3a3, 0 0 14px var(--glow); transform: translateZ(2px); }
 .cosmos-coin img:last-child { transform: rotateY(180deg) translateZ(2px); }
 @keyframes coin { 0%, 62% { transform: perspective(300px) rotateY(0) } 88%, 100% { transform: perspective(300px) rotateY(360deg) } }
-.cosmos-name { white-space: nowrap; font-size: min(1.25rem, 5.4vw); font-weight: 800; letter-spacing: .06em; background: linear-gradient(100deg, var(--brand-ink), var(--ink) 45%, var(--brand-ink)); background-clip: text; color: transparent; }
-.cosmos-link { display: flex; align-items: center; min-height: 2.6rem; padding-inline: 1rem; border-radius: 99px; font-weight: 600; color: var(--muted); transition: transform .15s, color .15s; }
+.cosmos-name { font-weight: 800; letter-spacing: .06em; background: linear-gradient(100deg, var(--brand-ink), var(--ink) 45%, var(--brand-ink)); background-clip: text; color: transparent; }
+.cosmos-link { display: flex; align-items: center; min-height: calc(var(--unit) * 2.6); padding-inline: var(--unit); border-radius: 99px; font-weight: 600; color: var(--muted); transition: transform .15s, color .15s; }
 .cosmos-link:hover { color: var(--brand-ink); transform: translateY(-2px); }
 .cosmos-link[aria-current] { color: #fff; background: linear-gradient(color-mix(in oklab, var(--brand) 86%, white), var(--brand)); box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 3px 0 color-mix(in oklab, var(--brand) 55%, black); }
-.cosmos-fuel { display: flex; align-items: center; min-height: 2.5rem; padding-inline: .8rem; border-radius: 99px; font-size: min(1rem, 4.6vw); color: #4a2f00; background: linear-gradient(#ffeeb0, #ffc93f 60%, #f3a71d); box-shadow: 0 1px 0 #fff9 inset, 0 3px 0 #a86a08, 0 8px 14px -6px var(--cast); }
+.cosmos-fuel { display: flex; align-items: center; min-height: max(44px, var(--unit) * 2.75); padding-inline: calc(var(--unit) * .8); border-radius: 99px; font-size: min(var(--unit), 4.6vw); color: #4a2f00; background: linear-gradient(#ffeeb0, #ffc93f 60%, #f3a71d); box-shadow: 0 1px 0 #fff9 inset, 0 3px 0 #a86a08, 0 8px 14px -6px var(--cast); }
 .cosmos-fuel:active { transform: translateY(2px); box-shadow: 0 1px 0 #a86a08; }
 
 /* ── 底座 ── */

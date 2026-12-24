@@ -22,7 +22,7 @@ import { HiddenSpeakers } from './HiddenSpeakers';
 function GuestBanner({ tracks }: { tracks: Track[] }) {
   return (
     <section className="card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 bg-gradient-to-br from-tint to-surface p-4 sm:p-5">
-      <p className="min-w-56 flex-1 text-lg">訪客可以聽 <b className="text-brand-ink">{tracks.filter(track => track.access === 'play').length}</b> 場，全站共有 <b className="text-brand-ink">{tracks.length}</b> 場</p>
+      <p className="min-w-[min(14rem,100%)] flex-1 text-lg">訪客可以聽 <b className="text-brand-ink">{tracks.filter(track => track.access === 'play').length}</b> 場，全站共有 <b className="text-brand-ink">{tracks.length}</b> 場</p>
       <Button icon={LogIn} className="max-sm:w-full" onClick={() => askLogin('免費註冊，就能聽更多錄音、收藏喜歡的講師，換手機也接著聽。')}>註冊會員，解鎖更多</Button>
     </section>
   );

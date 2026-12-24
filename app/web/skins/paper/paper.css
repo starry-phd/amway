@@ -37,8 +37,9 @@ html[data-skin=paper].dark .pa-deep { background: linear-gradient(#160d38, #1a12
 .pa-eaves > i:first-child::before { background: var(--grain), var(--eave-back); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 23px) no-repeat, var(--scallop) 74px 100% / 156px 24px repeat-x; }
 .pa-logo { overflow: visible; filter: drop-shadow(0 0 7px rgb(255 178 84 / .75)); animation: pa-sway 5s ease-in-out infinite alternate; transform-origin: 50% 0; }
 @keyframes pa-sway { from { rotate: -4deg } to { rotate: 4deg } }
-html[data-skin=paper] .shell-name { font-size: min(1.6rem, 6.6vw); letter-spacing: .06em; }
-html[data-skin=paper] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .3rem; height: 5px; background: var(--brand); clip-path: polygon(0 40%, 25% 0, 50% 60%, 75% 10%, 100% 50%, 100% 100%, 0 100%); scale: 0 1; transform-origin: 0 50%; transition: scale .3s; }
+html[data-skin=paper] .shell-bar { --name: min(var(--unit) * 1.6, 6.6vw); }
+html[data-skin=paper] .shell-name { letter-spacing: .06em; }
+html[data-skin=paper] .shell-link::after { content: ""; position: absolute; inset: auto var(--unit) .3rem; height: 5px; background: var(--brand); clip-path: polygon(0 40%, 25% 0, 50% 60%, 75% 10%, 100% 50%, 100% 100%, 0 100%); scale: 0 1; transform-origin: 0 50%; transition: scale .3s; }
 html[data-skin=paper] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
 
 /* ── 底部：兩層山坡和升起的太陽 ── */

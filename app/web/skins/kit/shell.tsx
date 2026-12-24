@@ -39,8 +39,8 @@ export function createFrame({ Logo, Icon = ({ item }) => <item.icon className="s
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-brand focus:px-4 focus:py-2 focus:text-white">跳到內容</a>
         <header className="shell-top">
           {top}
-          <div className="shell-bar">
-            <Link href={to.home} aria-label="繁星回聲" className="shell-home"><span className="shell-logo" aria-hidden><Logo /></span><span className="shell-name" aria-hidden>繁星回聲</span></Link>
+          <div className="shell-bar top-bar">
+            <Link href={to.home} aria-label="繁星回聲" className="shell-home"><span className="shell-logo" aria-hidden><Logo /></span><span className="site-name" aria-hidden><span className="shell-name">繁星回聲</span></span></Link>
             <nav aria-label="快速選單" className="ml-4 hidden flex-1 items-center gap-1 lg:flex">{links.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className="shell-link">{label}</Link>)}</nav>
             <span className="flex-1 lg:hidden" />
             {me && <Link href={to.battery} aria-label={`我的電池 ${me.batteries} 顆`} className="shell-battery"><Batteries amount={me.batteries} /></Link>}

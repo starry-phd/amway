@@ -42,7 +42,7 @@ html[data-skin=vinyl].dark .shell-top { background: linear-gradient(rgb(0 0 0 / 
 html[data-skin=vinyl] .shell-name { letter-spacing: .1em; text-shadow: 0 2px 0 #2c1204, 0 -1px 0 rgb(255 255 255 / .2); }
 html[data-skin=vinyl] .shell-top :is(.ui-icon-btn, .shell-battery) { color: var(--cream); }
 html[data-skin=vinyl] .shell-link { color: #f0d9ae; border-radius: .5rem; }
-html[data-skin=vinyl] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .2rem; height: 7px; background: var(--stripes); scale: 0 1; transform-origin: 0 50%; transition: scale .3s cubic-bezier(.3, 1.2, .4, 1); }
+html[data-skin=vinyl] .shell-link::after { content: ""; position: absolute; inset: auto var(--unit) .2rem; height: 7px; background: var(--stripes); scale: 0 1; transform-origin: 0 50%; transition: scale .3s cubic-bezier(.3, 1.2, .4, 1); }
 html[data-skin=vinyl] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
 html[data-skin=vinyl] .shell-link[aria-current] { color: #fff6e2; }
 .vi-logo-turn { transform-origin: 24px 24px; }
