@@ -274,7 +274,7 @@ function driveTools(source, redraw) {
   const {folder, backup} = source, link = (label, href, more = {}) => h('a', {className: 'btn small', href, ...more}, label);
   const again = button('檢查畫質', () => review(source, redraw).catch(error => toast(error.message, 'bad')), 'btn small');
   again.disabled = Boolean(reviews.get(source.id)?.busy);
-  return [link('影片庫', `/videos?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source), repeatsButton(source)].filter(Boolean);
+  return [link('影片庫', `/videos?source=${source.id}`), source.settings.lists && link('整理分類', `/sort?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source), repeatsButton(source)].filter(Boolean);
 }
 
 /** 第一階段的說明。 */
