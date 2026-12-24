@@ -7,6 +7,12 @@ import {LOGOS} from './sync-card.js';
 const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING};
 const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 22, height: 22});
 
+/** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，art 是有放封面時要寫的字。 */
+export function outcome(target, {title, description, tags, cover, cut, published, recordingDate, containsSyntheticMedia}, art = '放上去') {
+  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
+  return rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短'))));
+}
+
 /** 存成預設也要先看過「原本 → 改成」，按了確認才存。 */
 function confirmDefault(before, after, run) {
   const changes = difference(before, after);
@@ -101,9 +107,7 @@ export function fieldDialog(source, settings, onsave) {
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
-    const {title, description, tags: put, cover, cut, published, recordingDate, containsSyntheticMedia} = fill(shown, chosen.fields[shown], sample, extra);
-    const rows = [['標題', title], ['封面', cover ? '放上去' : '不放，平台自己選一張畫面'], shown !== 'gjw' && ['標籤', put.join('、')], shown === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], shown === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
-    result.replaceChildren(...rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短')))));
+    result.replaceChildren(...outcome(shown, fill(shown, chosen.fields[shown], sample, extra)));
   }
 
   const load = async skip => {

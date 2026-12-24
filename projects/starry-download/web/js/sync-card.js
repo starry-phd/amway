@@ -159,7 +159,7 @@ function panel(...actions) {
 const LANE = {...PLATFORMS, gdrive: '雲端硬碟', cover: '封面圖', json: '.json', quality: '最高畫質'}, ICONS = {...LOGOS, cover: 'cover', json: 'json', quality: 'quality'};
 
 /** 一列進度：圖示、名稱、進度條、數字。note 只放現在的問題或要等多久，用途寫在「!」裡。 */
-function lane(name, {done, total}, {live, held, note = []}) {
+export function lane(name, {done, total}, {live, held, note = []}) {
   const bar = h('div', {className: 'bar', role: 'progressbar', 'aria-label': LANE[name], 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done}, h('i'));
   bar.firstChild.style.width = `${total ? done / total * 100 : 0}%`;
   return h('li', {dataset: {platform: name, ...(live && {live: ''}), ...(held && {held: ''}), ...(done > 0 && {some: ''})}},
@@ -306,7 +306,7 @@ const ABOUT_PUBLISH = [
 
 function platformLane(name, source) {
   const counts = source.platforms[name], {failed} = counts, on = publishing(source);
-  const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && source.now?.platforms?.[name] === 'working';
+  const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && source.now?.kind === 'upload' && source.now.platforms?.[name] === 'working';
   const note = blocked || [pause ? again(pause) : failed > 0 && `${failed} 支失敗`];
   return lane(name, counts, {live, held: blocked || pause, note: note.filter(Boolean)});
 }
@@ -440,7 +440,7 @@ export function sourceCard(source, reload, redraw) {
     if (changes.length) { const next = await api(`${path}/lists`, {changes}); listDraft = new Map(); update(next); }
     update(source);
     if (renamed) await reload(); // 上面那一列的名稱也要換
-    toast('修改已經生效');
+    toast((settings.fields || settings.extras) && source.privacy.videos ? '修改已經生效。已上傳的影片不會自己變，要換的到「更新已上傳的影片」選' : '修改已經生效');
   }, drop);
   const showChanges = () => {
     const {lists} = source, changes = Object.entries(draft).filter(([name]) => SETTINGS[name]).map(([name, value]) => [SETTINGS[name], tell(name, saved(name)), tell(name, value)]);
@@ -516,6 +516,8 @@ export function sourceCard(source, reload, redraw) {
   };
   const naming = {name: typed('name', '帳號名稱', rename), driveFolder: typed('driveFolder', '雲端硬碟資料夾')};
   const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
+  // 欄位對應改過以後，已經上傳的影片要自己選哪些要跟著換。
+  const renewCount = h('em'), renewing = h('a', {className: 'fields-row', href: `/rewrite?source=${source.id}`}, h('strong', {}, '更新已上傳的影片'), renewCount, icon('next'));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
   const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
     targets.node, pickers.map(({node}) => node), privacy.node,
@@ -525,7 +527,7 @@ export function sourceCard(source, reload, redraw) {
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
-    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, options.node, listsBox, recentBox));
+    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, renewing, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
@@ -604,6 +606,9 @@ export function sourceCard(source, reload, redraw) {
     targets.update(wanted.targets);
     privacy.update(wanted.privacy);
     fieldList.update(wanted.fields);
+    const sentOut = source.privacy.videos, {rewrite} = source;
+    renewing.hidden = !sentOut;
+    renewCount.textContent = rewrite?.left ? `更新中 ${rewrite.done + rewrite.failed}／${rewrite.total}` : rewrite?.failed ? `${rewrite.failed} 項失敗` : `${sentOut.toLocaleString()} 支`;
     order.update(wanted.order);
     if (document.activeElement !== perDay) perDay.value = wanted.perDay;
     listsBox.hidden = !source.lists.length;

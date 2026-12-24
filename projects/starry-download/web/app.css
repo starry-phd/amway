@@ -737,6 +737,28 @@ body:has(.pending) { padding-bottom: 260px; }
 .sorting .places [aria-pressed="true"] { background: var(--blue); box-shadow: none; color: var(--card); }
 .sorting .places [aria-pressed="true"] b { background: var(--card); color: var(--blue); }
 body[data-picking] { padding-bottom: 220px; }
+/* 更新影片資訊：和整理分類一樣的列表，右邊是傳到哪些平台 */
+.states [data-renew="old"] { --tone: #a9b4d6; }
+.states [data-renew="fresh"] { --tone: var(--mint); }
+.states [data-renew="waiting"] { --tone: var(--sun); }
+.states [data-renew="failed"] { --tone: var(--coral); }
+.rewrite-page #rewrite { display: grid; gap: 14px; }
+.rewrite-page .live .row:not([hidden]) { display: flex; }
+a.fields-row { color: inherit; text-decoration: none; }
+a.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font-variant-numeric: tabular-nums; }
+.sorting .why .bad { flex: 1 1 100%; order: 1; color: var(--coral-text); }
+.sorting .why .seen { display: flex; gap: 12px; margin-left: auto; }
+.seen i, .seen a, .seen img { display: block; }
+.seen img { width: 22px; height: 22px; border-radius: 6px; }
+.seen a { position: relative; }
+.seen a::after { content: ""; position: absolute; inset: -9px -6px; } /* 圖示小，按得到的範圍大一點 */
+.seen [data-result="working"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--sun); }
+.seen [data-result="failed"] img { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--coral); }
+.renewing .effects { margin: 12px 0; }
+.renewing .check { margin-top: 10px; }
+.renewing .preview .sum-line strong { min-width: 0; overflow-wrap: anywhere; }
+.renewing .preview .btn { flex: none; justify-self: auto; }
+.renewing > .row.ends { position: sticky; bottom: -20px; margin: 14px -20px -20px; padding: 12px 20px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }
 .pick-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px max(16px, calc(50vw - 470px)) max(14px, env(safe-area-inset-bottom)); border-top: 3px solid var(--blue); background: var(--card); box-shadow: 0 -8px 26px rgb(10 13 45 / .28); }
 .pick-bar > div { display: flex; align-items: center; gap: 12px; }
 .pick-bar strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -991,7 +1013,8 @@ body[data-picking] { padding-bottom: 220px; }
   .sum-line select { min-height: 34px; padding: 2px 4px; border: 0; background: none; font-weight: 700; }
   .videos > li { padding: 6px 0; }
   .videos strong { font-size: 15px; }
-  .sort-page .states { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sort-page:not(.rewrite-page) .states { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .renewing > .row.ends { bottom: -14px; margin: 12px -14px -14px; padding: 9px 14px; }
   .sorting { gap: 7px; }
   .sorting > li { gap: 6px 8px; padding: 9px 10px; border-radius: 14px; }
   .sorting strong { font-size: 15px; }
