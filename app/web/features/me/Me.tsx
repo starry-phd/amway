@@ -1,4 +1,4 @@
-import { BadgeCheck, BadgeInfo, BatteryCharging, BookOpen, Boxes, ChevronRight, Crown, Download, Heart, History, Hourglass, IdCard, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BadgeInfo, BatteryCharging, BookOpen, Boxes, ChevronRight, Crown, Download, Heart, History, Hourglass, IdCard, LogIn, LogOut, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
@@ -44,7 +44,6 @@ export default function Me() {
             <Row href={to.card} icon={IdCard}>學習卡</Row>
             <Row href={to.team} icon={UsersRound}>我的組織</Row>
           </>}
-          <Row href={to.ask} icon={MessageCircleQuestion}>問 AI 講師</Row>
           <Row href={to.speakers} icon={Mic}>講師</Row>
           <Row href={to.crowns} icon={Crown}>臺灣皇冠大使</Row>
           {me?.canUpload && <Row href={to.studio} icon={UploadCloud}>音檔管理</Row>}

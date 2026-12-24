@@ -1,22 +1,46 @@
 import { BatteryCharging, MessageCircle } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocationProperty } from 'wouter/use-browser-location';
 import type { TrackDetail } from '../../../shared/types';
 import { formatBatteries } from '../../../shared/battery';
 import { useMe } from '../../core/query';
 import { saved } from '../../core/store';
 import { Card, Chip, Empty, ErrorNote, Skeleton } from '../../ui';
-import { useHashTarget } from '../shared/hashTarget';
+import { toast } from '../../ui/feedback';
 import { CommentItem } from './CommentItem';
 import { Composer } from './Composer';
 import { useComments } from './data';
 import { threads, type Sort } from './threads';
+
+/** 網址指到某一則心得（#c-代碼）或心得區（#comments）時捲過去，並讓那一則亮一下。 */
+function useHashTarget(ready: boolean) {
+  const hash = useLocationProperty(() => location.hash);
+  const [lit, setLit] = useState('');
+  useEffect(() => {
+    if (!ready || !hash) return;
+    let id = hash.slice(1);
+    try { id = decodeURIComponent(id); } catch { /* 網址不完整就照原樣找 */ }
+    const isComment = id.startsWith('c-');
+    if (!document.getElementById(id)) { if (isComment) toast.error('這則心得已經被刪除了'); return; }
+    // 圖片和其他區塊晚一點才長高，會把位置推走，所以多捲幾次；使用者自己動了就不再搶
+    let moved = false;
+    const release = () => { moved = true; };
+    const events = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+    events.forEach(name => addEventListener(name, release, { passive: true, once: true }));
+    const timers = [0, 250, 700, 1400].map(ms => setTimeout(() => { if (!moved) document.getElementById(id)?.scrollIntoView({ block: isComment ? 'center' : 'start' }); }, ms));
+    if (isComment) setLit(id.slice(2));
+    timers.push(setTimeout(() => setLit(''), 3500));
+    return () => { timers.forEach(clearTimeout); events.forEach(name => removeEventListener(name, release)); };
+  }, [ready, hash]);
+  return lit;
+}
 
 /** 心得與回覆。 */
 export function Comments({ track }: { track: TrackDetail }) {
   const me = useMe();
   const { data, error, refetch } = useComments(track.id);
   const [sort, setSort] = useState<Sort>(() => saved.get('echo_comment_sort', 'new'));
-  const lit = useHashTarget(Boolean(data), 'comments', '這則心得已經被刪除了');
+  const lit = useHashTarget(Boolean(data));
   const list = useMemo(() => threads(data || [], sort), [data, sort]);
   const byId = useMemo(() => new Map(data?.map(comment => [comment.id, comment])), [data]);
   const names = useMemo(() => [...new Set([...track.speakers, ...(data || []).map(comment => comment.author.name)])].filter(name => name !== me?.name), [data, track.speakers, me?.name]);

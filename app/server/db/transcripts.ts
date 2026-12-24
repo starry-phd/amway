@@ -14,10 +14,5 @@ export const transcripts: Migration[] = [
     'CREATE INDEX IF NOT EXISTS transcript_correction_events_recent ON transcript_correction_events(createdAt)',
     'CREATE INDEX IF NOT EXISTS transcript_corrections_user ON transcript_corrections(userId)',
     'CREATE INDEX IF NOT EXISTS transcript_unlocks_track ON transcript_unlocks(trackId)'
-  ] },
-  // 問 AI 有自己的留言板：記下問的是哪一位講師，問題和心得分開
-  { id: 'transcripts-003-ask', sql: [
-    "ALTER TABLE qa_claims ADD COLUMN speaker TEXT NOT NULL DEFAULT ''",
-    "UPDATE comments SET authorBadge='AI_QUESTION' WHERE id IN (SELECT commentId FROM qa_claims)"
   ] }
 ];

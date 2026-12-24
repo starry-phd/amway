@@ -7,12 +7,12 @@ import { useTracks } from '../../core/query';
 import { usePlaylist } from '../../player/engine';
 import { Button, ButtonLink, Card, Cover, Empty, ErrorNote, Page, Spinner, Stars } from '../../ui';
 import { SpeakerBio } from '../ai/SpeakerBio';
-import { AskBoard } from '../qa/AskBoard';
 import { hideSpeaker, isHiddenBy, showSpeaker, useHiddenSpeakers } from '../shared/hidden';
 import { TrackCard, TrackGrid } from '../shared/TrackCard';
 import { RankBadge } from './RankBadge';
-import { groupSpeakers, hours, type Speaker as SpeakerInfo } from './speakers';
+import { groupSpeakers, type Speaker as SpeakerInfo } from './speakers';
 
+const hours = (seconds: number) => seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} 分鐘` : `${(seconds / 3600).toFixed(1).replace('.0', '')} 小時`;
 const decode = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
 
 function Profile({ speaker }: { speaker: SpeakerInfo }) {
@@ -66,7 +66,6 @@ export default function Speaker({ params }: { params: { name: string } }) {
         : !speaker ? <Empty icon={Mic} title={`沒有${name}的錄音`} action={<ButtonLink href={to.speakers}>看全部講師</ButtonLink>}>可能已經改名，或你目前的獎銜還看不到。</Empty>
         : <>
           <Profile speaker={speaker} />
-          <AskBoard speakers={[name]} className="mb-6" />
           <SpeakerBio name={name} />
           <Partners speakers={speakers.filter(item => speaker.partners.includes(item.name))} />
           <h2 className="mb-3 text-xl font-bold">{name}的錄音</h2>

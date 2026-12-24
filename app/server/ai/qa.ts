@@ -1,6 +1,7 @@
-import { answerCostUsd, QA_OFF, QUESTION_MAX, readingChars, type QaAnswered, type QaBoard, type QaConfig, type QaPreview, type QaRules, type QaScope, type QaStatus } from '../../shared/ai';
-import { toUnits } from '../../shared/battery';
+import { answerCostUsd, QUESTION_MAX, type QaAnswered, type QaPreview, type QaRules, type QaScope, type QaStatus, type QaView } from '../../shared/ai';
+import { toBatteries, toUnits } from '../../shared/battery';
 import { rankLevel, RANKS } from '../../shared/ranks';
+import { speakerNames } from '../../shared/studio';
 import { taiwanDay } from '../../shared/time';
 import type { Context } from '../core/api';
 import { APP_ID, type Env } from '../core/env';
@@ -10,12 +11,14 @@ import { balanceOf, record } from '../core/ledger';
 import { openPlayable, trackLabel } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 import { createComment } from '../modules/discussion';
-import { evidence, fit, guess, openest, readMarks, readShelf, shelfOf, type Reading, type Shelf } from './library';
+import { settleCommentRewards } from '../rewards/comments';
+import { cite, evidence, findExcerpts, type Excerpt } from './excerpts';
 import { isOpenAi, openAiReady, requireConsent, runModel, runWithBackup } from './models';
 import { loadQaConfig } from './qaSettings';
-import { boardEntries, conversation, failedQuestion, identityOf } from './questions';
+import { identityOf, myQuestions, othersAsked } from './questions';
 import { giveBack, GLOBAL, take } from './quota';
-import { checkAnswer, questionMessages, repairMessages, tidyAnswer, withNote, type Exchange } from './rules';
+import { checkAnswer, questionMessages, repairMessages, tidyAnswer, withNote } from './rules';
+import { loadPilots, type Pilot } from './stories';
 
 export const tierOf = (viewer: Viewer | null) => {
   if (!viewer) return 0;
@@ -37,13 +40,14 @@ async function limitsFor(context: Reader) {
   return { config, unlimited: viewer?.role === 'owner', ...config.policies[tierOf(viewer)], mine: used.get(identity) || 0, everyone: used.get(GLOBAL) || 0 };
 }
 
-async function statusFor(context: Reader, shelf: Shelf): Promise<QaStatus> {
+async function statusFor(context: Reader, trackId: string, pilot?: Pilot): Promise<QaStatus> {
   const { env, viewer } = context;
   const { config, unlimited, daily, free, cost: price, mine, everyone } = await limitsFor(context);
   const cost = unlimited || mine < free ? 0 : price;
   const reason = async () => {
-    if (!config.enabled && !unlimited || !qaAvailable(env, config.model)) return QA_OFF;
-    if (!shelf.talks.length) return !shelf.more ? '他的演講逐字稿完成後，就可以在這裡提問' : viewer ? '先解鎖他的任何一場演講，就可以問他問題' : '登入會員後，就可以問他問題';
+    if (!config.enabled && !unlimited || !qaAvailable(env, config.model)) return '問答功能目前無法使用';
+    if (!await env.DB.prepare("SELECT 1 FROM transcript_index WHERE trackId=? AND COALESCE(r2Key,'')<>''").bind(trackId).first()) return '這場的逐字稿完成後，就可以在這裡提問';
+    if (pilot && !pilot.ready) return '這場有多位講師，還在整理誰說了什麼，整理好就可以提問';
     if (unlimited) return '';
     if (everyone >= config.globalDaily) return '今天全站的提問次數用完了，明天再來';
     if (mine >= daily) return viewer ? `你今天的 ${daily} 次提問用完了，明天再來` : '今天的提問次數用完了，登入會員可以繼續問';
@@ -51,13 +55,14 @@ async function statusFor(context: Reader, shelf: Shelf): Promise<QaStatus> {
     return cost && await balanceOf(env, viewer!.centralId) < toUnits(cost) ? `電池不夠，再問一題需要 ${cost} 顆` : '';
   };
   const text = await reason();
-  return { open: !text, reason: text, unlimited, freeLeft: Math.max(0, free - mine), left: Math.max(0, daily - mine), cost, usd: unlimited ? answerCostUsd(config.model) : 0 };
+  return { open: !text, reason: text, unlimited, freeLeft: Math.max(0, free - mine), left: Math.max(0, daily - mine), cost, speakers: pilot?.ready ? pilot.speakers : [], usd: unlimited ? answerCostUsd(config.model) : 0 };
 }
 
-export async function qaBoard(context: Reader, name: string, hereId: string): Promise<QaBoard> {
-  const shelf = await shelfOf(context, name, hereId);
-  const [status, entries] = await Promise.all([statusFor(context, shelf), boardEntries(context, shelf)]);
-  return { speaker: name, talks: shelf.talks.map(({ id, title, duration }) => ({ id, title, seconds: duration })), more: shelf.more, status, entries };
+export async function qaView(context: Reader, trackId: string): Promise<QaView> {
+  const { row } = await openPlayable(context, trackId);
+  const pilot = (await loadPilots(context.env)).get(trackId);
+  const [status, entries, others] = await Promise.all([statusFor(context, trackId, pilot), myQuestions(context, { id: trackId, speakers: speakerNames([row.speaker]) }), othersAsked(context, trackId)]);
+  return { status, entries, others };
 }
 
 // ── 次數 ────────────────────────────────────────────────────────────────────
@@ -77,79 +82,70 @@ async function reserve({ env, viewer, request }: Reader, identity: string, day: 
 
 // ── 回答 ────────────────────────────────────────────────────────────────────
 
-/** trackId 是目前所在的錄音頁；follow 是接著自己的哪一個問題問；again 是重問沒成功的那一題。 */
-export type Asking = { question: string; trackId?: string; scope: QaScope; cost: number; follow?: string; again?: string; pay?: boolean };
-type Task = { reading: Reading; history: Exchange[]; question: string };
-type Composed = Omit<QaPreview, 'previewsLeft'>;
+export type Asking = { question: string; scope: QaScope; speaker: string; cost: number; again?: string; pay?: boolean };
 
 /** 一題最多：三個模型各試一次，加上一次修改格式。修改後還是不合格，就用比較接近的那一版。 */
-export async function compose(env: Env, model: string, rules: QaRules, { reading, history, question }: Task): Promise<Composed> {
-  const messagesFor = (id: string) => questionMessages(rules, { speaker: reading.speaker, evidence: evidence(reading, fit(reading.passages, question, readingChars(id))), history, question });
-  const first = await runWithBackup(env, model, messagesFor);
-  const read = (raw: string) => { const { text, ...marks } = readMarks(raw.slice(0, 2000), reading); return { ...marks, text: tidyAnswer(text) }; };
-  const draft = read(first.text);
-  if (!draft.text) return { answer: '', citations: [], model: '', repaired: false, issues: [] };
-  const issues = checkAnswer(draft.text, rules);
-  const second = issues.length ? await runModel(env, { model: first.model, messages: repairMessages(messagesFor(first.model), first.text, issues, rules), maxTokens: 1400 }).then(read).catch(() => null) : null;
-  const left = second?.text ? checkAnswer(second.text, rules) : issues;
-  const repaired = Boolean(second?.text) && left.length <= issues.length;
-  const best = repaired ? second! : draft;
-  // 改寫時常常漏掉編號，出處就沿用第一版的；兩版都沒標才用比對的
-  const source = best.marked ? best : draft;
-  return { answer: best.text, citations: source.marked ? source.citations : guess(best.text, reading), model: first.model, repaired, issues: repaired ? left : issues };
+export async function compose(env: Env, model: string, rules: QaRules, question: string, excerpts: Excerpt[]): Promise<Omit<QaPreview, 'previewsLeft'>> {
+  const messages = questionMessages(rules, question, evidence(excerpts));
+  const first = await runWithBackup(env, model, messages);
+  const draft = tidyAnswer(first.text.slice(0, 1700));
+  if (!draft) return { answer: '', model: '', repaired: false, issues: [] };
+  const issues = checkAnswer(draft, rules);
+  if (!issues.length) return { answer: draft, model: first.model, repaired: false, issues };
+  const second = await runModel(env, { model: first.model, messages: repairMessages(messages, draft, issues, rules), maxTokens: 1400 }).then(text => tidyAnswer(text.slice(0, 1700))).catch(() => '');
+  const left = second ? checkAnswer(second, rules) : issues;
+  return second && left.length <= issues.length ? { answer: second, model: first.model, repaired: true, issues: left } : { answer: draft, model: first.model, repaired: false, issues };
 }
 
-export async function ask(context: Context<Viewer | null, any, any>, name: string, asking: Asking): Promise<QaAnswered> {
+export async function ask(context: Context<Viewer | null, any, any>, trackId: string, asking: Asking): Promise<QaAnswered> {
   const { env, viewer } = context;
+  const { row } = await openPlayable(context, trackId);
+  const pilots = await loadPilots(env);
+  const pilot = pilots.get(trackId);
   const actor = await context.actor();
   await rateLimit(env, `qa:${actor}`, 6, 60, '問得太快了，請休息一分鐘再問');
   const reader = { ...context, reader: async () => actor };
-  const shelf = await shelfOf(reader, name, asking.trackId);
-  const status = await statusFor(reader, shelf);
+  const status = await statusFor(reader, trackId, pilot);
   if (!status.open) throw new HttpError(409, status.reason, 'QA_CLOSED');
   if (status.unlimited) requireConsent(asking);
+  const speakers = speakerNames([row.speaker]);
+  if (pilot && !speakers.includes(asking.speaker)) throw new HttpError(400, '請選擇要由哪一位講師回答');
+  const speaker = pilot ? asking.speaker : speakers.length === 1 ? speakers[0] : '';
 
   const identity = identityOf(context, actor);
-  const again = asking.again ? await failedQuestion(env, asking.again, identity) : null;
+  const again = asking.again ? await env.DB.prepare(`SELECT q.id,q.content FROM comments q JOIN qa_claims k ON k.commentId=q.id WHERE q.id=? AND k.identity=? AND k.trackId=? AND k.status='failed'`).bind(asking.again, identity, trackId).first() : null;
   if (asking.again && !again) throw notFound('這個問題');
-  const previous = again?.follows || asking.follow;
-  const talked = previous ? await conversation(env, previous, identity) : null;
-  if (asking.follow && !talked) throw notFound('你要接著問的那個問題');
   const question = String(again?.content ?? asking.question).slice(0, QUESTION_MAX);
-
-  // 問題記在哪一場：重問和追問跟著原本那一場，在錄音頁問就是那一場，在講師頁問就選最多人聽得到的
-  const here = shelf.talks.find(track => track.id === asking.trackId);
-  const home = shelf.talks.find(track => track.id === (again?.trackId || talked?.trackId)) || here || openest(shelf.talks);
-  const { row } = await openPlayable(reader, home.id);
-  // 先確認讀得到演講內容，再佔用次數
-  const reading = await readShelf(context, name, asking.scope === 'current' && here ? [here] : shelf.talks);
-  if (!reading.passages.length) throw new HttpError(409, '他的逐字稿還沒有內容可以回答', 'QA_CLOSED');
+  // 先確認找得到依據，再佔用次數
+  const excerpts = await findExcerpts(reader, { row, speakers, speaker, scope: asking.scope, question, pilots });
+  if (!excerpts.length) throw new HttpError(409, '這場的逐字稿還沒有內容可以回答', 'QA_CLOSED');
 
   const day = taiwanDay();
   const limits = await limitsFor(reader);
   const cost = await reserve(reader, identity, day, limits, asking.cost);
   let id: string;
   try {
-    id = again?.id ?? await createComment(env, row, viewer ? { viewer, asking: true } : { guestId: actor, name: '訪客', asking: true }, question, talked?.trackId === home.id ? talked.answerId : null);
-    await env.DB.prepare(`INSERT INTO qa_claims(commentId,identity,day,trackId,mode,speaker,status,createdAt) VALUES(?,?,?,?,?,?,'pending',?)
-      ON CONFLICT(commentId) DO UPDATE SET status='pending',error=NULL,day=excluded.day,mode=excluded.mode,speaker=excluded.speaker,createdAt=excluded.createdAt WHERE status='failed'`).bind(id, identity, day, home.id, asking.scope, name, Date.now()).run();
+    id = again?.id ?? await createComment(env, row, viewer ? { viewer } : { guestId: actor, name: '訪客' }, question);
+    await env.DB.prepare(`INSERT INTO qa_claims(commentId,identity,day,trackId,mode,status,createdAt) VALUES(?,?,?,?,?,'pending',?)
+      ON CONFLICT(commentId) DO UPDATE SET status='pending',error=NULL,day=excluded.day,mode=excluded.mode,createdAt=excluded.createdAt WHERE status='failed'`).bind(id, identity, day, trackId, asking.scope, Date.now()).run();
   } catch (error) {
     if (!limits.unlimited) await giveBack(env, day, GLOBAL, identity);
     throw error;
   }
-  const work = answer(env, { id, row, viewer, cost, name, config: limits.config, task: { reading, history: talked?.history || [], question } });
+  const work = answer(env, { id, row, viewer, cost, question, excerpts, name: speaker || row.speaker, config: limits.config });
   // 手機切到別的 App 會斷線，回答還是要做完；做好會有通知
   context.background.waitUntil(work);
   await work;
-  const [entry] = await boardEntries(reader, shelf, id);
-  return { entry, status: await statusFor(reader, shelf) };
+  if (viewer) await settleCommentRewards(env, viewer, trackId);
+  const [entry] = await myQuestions(reader, { id: trackId, speakers }, id);
+  return { entry, status: await statusFor(reader, trackId, pilot) };
 }
 
-type Work = { id: string; row: any; viewer: Viewer | null; cost: number; name: string; config: QaConfig; task: Task };
+type Work = { id: string; row: any; viewer: Viewer | null; cost: number; question: string; excerpts: Excerpt[]; name: string; config: Awaited<ReturnType<typeof loadQaConfig>> };
 
-async function answer(env: Env, { id, row, viewer, cost, name, config, task }: Work) {
+async function answer(env: Env, { id, row, viewer, cost, question, excerpts, name, config }: Work) {
   try {
-    const { answer: text, citations } = await compose(env, config.model, config.rules, task);
+    const { answer: text } = await compose(env, config.model, config.rules, question, excerpts);
     if (!text) return await fail(env, id, 'AI 這次沒有回答出來，沒有扣電池');
     // 有答案才扣電池；鑰匙是這則問題，重試不會重複扣
     if (cost && viewer) {
@@ -159,10 +155,8 @@ async function answer(env: Env, { id, row, viewer, cost, name, config, task }: W
       });
       if (paid.status === 'insufficient') return await fail(env, id, '電池不夠，沒有扣款');
     }
-    // 先記出處再公開回答：出處決定誰看得到
-    await env.DB.prepare('UPDATE qa_claims SET citations=? WHERE commentId=?').bind(JSON.stringify(citations), id).run();
     await createComment(env, row, { speaker: name, avatar: row.speakerAvatar || '' }, withNote(text), id);
-    await env.DB.prepare("UPDATE qa_claims SET status='done',error=NULL WHERE commentId=?").bind(id).run();
+    await env.DB.prepare("UPDATE qa_claims SET status='done',error=NULL,citations=? WHERE commentId=?").bind(JSON.stringify(cite(text, excerpts)), id).run();
   } catch (error) {
     console.error('qa failed', id, String(error).slice(0, 200));
     await fail(env, id, '服務暫時無法回答，沒有扣電池');
@@ -194,12 +188,15 @@ const PREVIEWS = 10;
 export const previewsLeft = async (env: Env, owner: string) =>
   PREVIEWS - Number(await env.DB.prepare('SELECT used FROM qa_admin_preview_daily WHERE day=? AND owner=?').bind(taiwanDay(), owner).first('used') || 0);
 
-export async function previewAnswer(context: Context<Viewer, any, any>, { speaker, question, model, rules }: { speaker: string; question: string; model: string; rules: QaRules }): Promise<QaPreview> {
+export async function previewAnswer(context: Context<Viewer, any, any>, { trackId, question, model, rules, speaker }: { trackId: string; question: string; model: string; rules: QaRules; speaker: string }): Promise<QaPreview> {
   const { env, viewer } = context;
   if (!qaAvailable(env, model) || isOpenAi(model) && !openAiReady(env)) throw new HttpError(503, '這個模型目前無法使用', 'AI_UNAVAILABLE');
-  const reading = await readShelf(context, speaker, (await shelfOf(context, speaker)).talks);
-  if (!reading.passages.length) throw new HttpError(409, '他還沒有可以引用的逐字稿');
+  const { row } = await openPlayable(context, trackId);
+  const pilots = await loadPilots(env);
+  const speakers = speakerNames([row.speaker]);
+  const excerpts = await findExcerpts(context, { row, speakers, speaker: pilots.has(trackId) ? speaker || speakers[0] : speakers.length === 1 ? speakers[0] : '', scope: 'current', question, pilots });
+  if (!excerpts.length) throw new HttpError(409, '這場還沒有可以引用的逐字稿');
   const used = await env.DB.prepare('INSERT INTO qa_admin_preview_daily(day,owner,used) VALUES(?1,?2,1) ON CONFLICT(day,owner) DO UPDATE SET used=used+1 WHERE used<?3 RETURNING used').bind(taiwanDay(), viewer.id, PREVIEWS).first('used');
   if (!used) throw new HttpError(429, `今天的預覽 ${PREVIEWS} 次用完了，明天再試`, 'QA_LIMIT');
-  return { ...await compose(env, model, rules, { reading, history: [], question }), previewsLeft: PREVIEWS - used };
+  return { ...await compose(env, model, rules, question, excerpts), previewsLeft: PREVIEWS - used };
 }

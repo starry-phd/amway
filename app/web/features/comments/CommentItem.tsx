@@ -41,7 +41,7 @@ export function CommentItem({ track, comment, names, replyingTo, lit }: { track:
     ...comment.canDelete ? [[Trash2, '刪除', () => void askRemove()] as [LucideIcon, string, () => void]] : []
   ];
   return (
-    <article id={comment.kind === 'ai' ? undefined /* 這個代碼屬於「問 AI」留言板裡的那一則 */ : `c-${comment.id}`} className={cx('scroll-mt-24 -mx-2 rounded-2xl p-2 transition-colors duration-700', lit && 'bg-tint')}>
+    <article id={`c-${comment.id}`} className={cx('scroll-mt-24 -mx-2 rounded-2xl p-2 transition-colors duration-700', lit && 'bg-tint')}>
       <div className="flex items-start gap-3">
         <Avatar person={author} size={44} />
         <div className="min-w-0 flex-1">

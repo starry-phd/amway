@@ -45,8 +45,7 @@ const SELECT = `SELECT t.*,
   (SELECT COUNT(*) FROM track_likes WHERE trackId=t.id) AS likeCount,
   (SELECT COUNT(*) FROM track_ratings WHERE trackId=t.id) AS scoreCount,
   (SELECT AVG(score) FROM track_ratings WHERE trackId=t.id) AS scoreAverage,
-  (SELECT COUNT(*) FROM comments WHERE trackId=t.id AND COALESCE(authorBadge,'') NOT IN ('AI_SPEAKER','AI_QUESTION')) AS commentTotal,
-  EXISTS(SELECT 1 FROM transcript_index WHERE trackId=t.id AND COALESCE(r2Key,'')<>'') AS transcribed,
+  (SELECT COUNT(*) FROM comments WHERE trackId=t.id) AS commentTotal,
   EXISTS(SELECT 1 FROM track_likes WHERE trackId=t.id AND actor=?1) AS likedByMe,
   EXISTS(SELECT 1 FROM track_favorites WHERE trackId=t.id AND userId=?1) AS favoritedByMe,
   EXISTS(SELECT 1 FROM sticker_unlocks WHERE trackId=t.id AND userId=?1) AS unlocked,
@@ -69,16 +68,13 @@ export function toTrack(row: any, viewer: Viewer | null, proof: TrackProof = {})
     unlockCost: access.unlockCost, commentReward: Math.max(0, Number(row.commentStickerReward) || 0),
     access: trackAccess(access, viewer, { ...proof, unlocked: Boolean(row.unlocked) }), canEdit: canEditTrack(viewer, access),
     rating: Math.round((row.scoreAverage || 0) * 10) / 10, ratingCount: row.scoreCount, myRating: row.myScore || 0,
-    likes: row.likeCount, liked: Boolean(row.likedByMe), favorited: Boolean(row.favoritedByMe), comments: row.commentTotal, plays: Number(row.playCount) || 0, hasTranscript: Boolean(row.transcribed),
+    likes: row.likeCount, liked: Boolean(row.likedByMe), favorited: Boolean(row.favoritedByMe), comments: row.commentTotal, plays: Number(row.playCount) || 0,
     listen: row.listenLastAt ? { position: row.listenPosition, progress: Math.round(row.listenProgress), completed: Boolean(row.listenCompletedAt), lastAt: row.listenLastAt } : null
   };
 }
 
-/** 看得到的錄音，新的在前。給 speaker 就只讀那位講師的。 */
-export async function listTracks(env: Env, viewer: Viewer | null, actor: string, speaker = ''): Promise<Track[]> {
-  const { results } = await (speaker
-    ? env.DB.prepare(`${SELECT} WHERE t.id IN (SELECT trackId FROM track_speakers WHERE speakerName=?2) ORDER BY t.createdAt DESC,t.id DESC`).bind(actor, speaker)
-    : env.DB.prepare(`${SELECT} ORDER BY t.createdAt DESC,t.id DESC`).bind(actor)).all();
+export async function listTracks(env: Env, viewer: Viewer | null, actor: string): Promise<Track[]> {
+  const { results } = await env.DB.prepare(`${SELECT} ORDER BY t.createdAt DESC,t.id DESC`).bind(actor).all();
   return results.filter((row: any) => isListed(accessOf(row), viewer)).map((row: any) => toTrack(row, viewer));
 }
 
@@ -130,10 +126,13 @@ export async function openPlayable(context: Reader, id: string): Promise<OpenTra
 
 export async function trackDetail(context: Reader, id: string): Promise<TrackDetail> {
   const { row, proof } = await openTrack(context, id);
-  const uploaders = await people(context.env, [row.uploaderId]);
+  const [uploaders, transcript] = await Promise.all([
+    people(context.env, [row.uploaderId]),
+    context.env.DB.prepare("SELECT 1 AS ok FROM transcript_index WHERE trackId=? AND COALESCE(r2Key,'')<>''").bind(id).first()
+  ]);
   return {
     ...toTrack(row, context.viewer, proof), description: String(row.description || ''), videos: links(row.externalVideos), slides: links(row.externalPpts), files: links(row.externalFiles),
-    socials: parseJson<SocialLink[]>(row.socialLinks, []), uploader: uploaders.get(row.uploaderId) || null
+    socials: parseJson<SocialLink[]>(row.socialLinks, []), uploader: uploaders.get(row.uploaderId) || null, hasTranscript: Boolean(transcript)
   };
 }
 
