@@ -34,7 +34,7 @@ html[data-skin=theatre] .shell-top { padding-bottom: .1rem; color: #fbeed0; back
 html[data-skin=theatre] .shell-name { background: var(--gilt); background-clip: text; color: transparent; letter-spacing: .08em; }
 html[data-skin=theatre] .shell-top :is(.ui-icon-btn, .shell-battery) { color: #f7dc8c; }
 html[data-skin=theatre] .shell-link { color: #e9cf9d; }
-html[data-skin=theatre] .shell-link::after { content: ""; position: absolute; inset: auto 1rem .35rem; height: 2px; background: #e2b04a; scale: 0 1; transition: scale .3s; }
+html[data-skin=theatre] .shell-link::after { content: ""; position: absolute; inset: auto var(--unit) .35rem; height: 2px; background: #e2b04a; scale: 0 1; transition: scale .3s; }
 html[data-skin=theatre] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
 html[data-skin=theatre] .shell-link[aria-current] { color: #fff3bf; }
 

@@ -140,6 +140,22 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   }
 });
 
+test('頁首：每一款都用同一套縮放，窄手機把字級放大也不會換行、不會擠出畫面', () => {
+  const frames = ['shell/Shell.tsx', ...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name) && read(name).includes('<header'))];
+  assert.ok(frames.length >= 4, frames.join());
+  for (const file of frames) {
+    assert.match(read(file), /<header[\s\S]+?className="[^"]*\btop-bar\b/, `${file} 的頁首要加 top-bar`);
+    assert.match(read(file), /className="site-name"[^>]*><span[^>]*>繁星回聲<\/span>/, `${file} 的網站名稱要包在 site-name 裡`);
+  }
+  const rule = (selector: string) => read('styles.css').split('\n').find(line => line.startsWith(`${selector} {`)) || '';
+  assert.match(rule('.top-bar'), /--unit: min\(1rem, 5vw\)/);
+  assert.match(rule('.top-bar .ui-btn'), /min-height: max\(44px,.+white-space: nowrap/);
+  assert.match(rule('.site-name > span'), /white-space: nowrap; font-size: calc\(100cqi \/ 4\.4\)/);
+  // 頁首裡的大小直接寫 rem，字級放大時就會擠出去
+  const bars = [['skins/kit/shell.css', '.shell-bar'], ['skins/cosmos/cosmos.css', '.cosmos-console'], ['skins/ink/ink.css', '.ink-bar']];
+  for (const [file, bar] of bars) assert.doesNotMatch(read(file).split('\n').find(line => line.startsWith(`${bar} {`))!, /(?:gap|height|padding-inline|--name):[^;]*rem/, file);
+});
+
 test('字型：有授權檔，登記的檔案都在，不連到外面', () => {
  for (const path of ['ink/fonts', ...readdirSync(new URL('skins/kit/fonts/', WEB)).map(name => `kit/fonts/${name}`)]) {
   const folder = new URL(`skins/${path}/`, WEB), files = readdirSync(folder), css = read(`skins/${path}/${files.find(name => name.endsWith('.css'))}`);
