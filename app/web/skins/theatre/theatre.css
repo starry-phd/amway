@@ -4,7 +4,7 @@
  */
 html[data-skin=theatre] {
   --page: #f6ecd8; --surface: #fffaf0; --sunken: rgb(120 74 20 / .09); --tint: color-mix(in oklab, var(--brand) 12%, #f7e9cd); --line: #dcc391;
-  --ink: #33100f; --muted: #6f4a3c; --brand-strong: color-mix(in oklab, var(--brand) 86%, #33100f); --brand-ink: color-mix(in oklab, var(--brand) 82%, #33100f); --star: #a87408; --good: #2b6b45; --bad: #a3221c;
+  --ink: #33100f; --muted: #6f4a3c; --brand-strong: color-mix(in oklab, var(--brand) 86%, #33100f); --brand-ink: color-mix(in oklab, var(--brand) 70%, #33100f); --star: #a87408; --good: #2b6b45; --bad: #a3221c;
   --velvet: color-mix(in oklab, var(--brand) 84%, #3a0008); --gold: #b1812a; --gold-line: rgb(168 116 32 / .55); --glow: color-mix(in oklab, var(--brand) 26%, transparent); color-scheme: light;
   --gilt: linear-gradient(#fff3bf, #e9bd5c 46%, #bb8527 56%, #f3d483); --song: "Echo Song", "Noto Serif TC", "Songti TC", "PMingLiU", serif;
   --bar: calc(env(safe-area-inset-bottom) + 72px); --radius-card: .6rem; --radius-xl: .5rem; --radius-2xl: .6rem; --radius-3xl: .8rem;
