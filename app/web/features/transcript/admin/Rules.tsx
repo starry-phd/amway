@@ -75,8 +75,7 @@ function Cleanup({ settings }: { settings: CleanupSettings }) {
   const replace = (i: number, change: Partial<{ from: string; to: string }>) => set({ replacements: draft.replacements.map((item, at) => at === i ? { ...item, ...change } : item) });
   return (
     <>
-      <Card title="常錯字">
-        <p className="mb-3 text-muted">同音字、專有名詞常被聽錯。存好後，所有逐字稿立刻換成正確的字。</p>
+      <Card title="常錯字" hint="同音字、專有名詞常被聽錯。存好後，所有逐字稿立刻換成正確的字。">
         <ul className="grid grid-cols-1 gap-2">
           {draft.replacements.map((item, i) => (
             <li key={i} className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-1.5">

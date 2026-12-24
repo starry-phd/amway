@@ -9,8 +9,8 @@ import { to } from '../../core/links';
 import { patchTrack, queryClient, useMe, useTracks } from '../../core/query';
 import { play, player, toggle, usePlaylist } from '../../player/engine';
 import { canSaveOffline, offline } from '../../player/offline';
-import { askRemoveOffline, megabytes } from '../../player/SaveOffline';
-import { Button, ButtonLink, Cover, Empty, ErrorNote, IconButton, Page, Sheet, Skeleton, Stars, Tabs, cx } from '../../ui';
+import { askRemoveOffline, megabytes, OFFLINE_HELP } from '../../player/SaveOffline';
+import { Button, ButtonLink, Cover, Empty, ErrorNote, IconButton, Page, Sheet, Skeleton, Stars, Tabs, cx, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { MembersOnly } from '../me/MembersOnly';
 import { SearchBox } from '../shared/SearchBox';
@@ -93,7 +93,7 @@ const EMPTY: Record<Filter, [LucideIcon, string, string]> = {
   all: [Headphones, '還沒有收聽紀錄', '聽過的錄音會自動記在這裡，下次從上次停的地方接著聽。'],
   half: [Headphones, '沒有聽一半的錄音', '每一場都聽完了。'],
   done: [CircleCheck, '還沒有聽完的錄音', '真的聽滿八成、也播到結尾，就會算聽完。'],
-  saved: [FileAudio, '還沒有存下來的錄音', '在錄音頁或播放畫面按「存到手機」，沒有網路也能聽。']
+  saved: [FileAudio, '還沒有離線播放的錄音', '在錄音頁或播放畫面按「離線播放」，沒有網路也能聽。']
 };
 
 function Listening() {
@@ -139,10 +139,10 @@ function Listening() {
     <Page title="收聽紀錄" subtitle={data && data.entries.length > 0 ? `聽完 ${data.summary.completed} 場，總共聽了 ${spent(data.summary.seconds)}` : undefined}
       actions={<ButtonLink href={to.card} size="sm" variant="soft" icon={ImageDown}>學習卡</ButtonLink>}>
       <div className="mb-5 grid gap-3">
-        <Tabs label="篩選收聽紀錄" value={filter} onChange={setFilter} options={[{ value: 'all', label: '全部' }, { value: 'half', label: '聽一半' }, { value: 'done', label: '聽完了' }, ...(canSaveOffline ? [{ value: 'saved' as const, label: '已存' }] : [])]} />
+        <Tabs label="篩選收聽紀錄" value={filter} onChange={setFilter} options={[{ value: 'all', label: '全部' }, { value: 'half', label: '聽一半' }, { value: 'done', label: '聽完了' }, ...(canSaveOffline ? [{ value: 'saved' as const, label: '離線播放' }] : [])]} />
         <SearchBox label="搜尋聽過的錄音、講師" value={search} onSearch={setSearch} />
       </div>
-      {filter === 'saved' && total > 0 && <p className="mb-3 text-muted">{Object.keys(items).length} 場，共用了 {megabytes(total)}。登出時會自動清掉。</p>}
+      {filter === 'saved' && total > 0 && <p className="mb-3 text-muted">{Object.keys(items).length} 場，共用了 {megabytes(total)}<Tip about="離線播放">{OFFLINE_HELP}</Tip></p>}
       {error && filter !== 'saved' ? <ErrorNote error={error} onRetry={() => void refetch()} />
         : !data && filter !== 'saved' ? <div className="grid gap-3">{[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-24" />)}</div>
         : !found.length ? search ? <Empty icon={SearchX} title={`找不到「${search}」`}>換個講師名字或標題裡的字試試看。</Empty>

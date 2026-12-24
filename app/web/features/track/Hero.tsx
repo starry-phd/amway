@@ -4,9 +4,9 @@ import { Link } from 'wouter';
 import { minutesLabel } from '../../../shared/time';
 import type { TrackDetail } from '../../../shared/types';
 import { to } from '../../core/links';
-import { SaveOffline } from '../../player/SaveOffline';
+import { OFFLINE_HELP, useOffline } from '../../player/SaveOffline';
 import { Artwork } from '../../player/Artwork';
-import { Chip, cx, Stars } from '../../ui';
+import { Chip, cx, Stars, Tip } from '../../ui';
 import { homeLink } from '../home/filters';
 import { rate, toggleFavorite, toggleLike } from '../shared/actions';
 import { CardSheet } from '../share/card/CardSheet';
@@ -15,7 +15,7 @@ import { RankBadge } from '../speakers/RankBadge';
 import { Listen } from './Listen';
 import { Locked } from './Locked';
 
-const ACTION = 'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl text-sm font-semibold tabular-nums transition hover:bg-tint active:scale-95';
+const ACTION = 'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl text-[min(.875rem,4.1vw)] font-semibold tabular-nums transition hover:bg-tint active:scale-95';
 function Action({ icon: Icon, active, label, onClick, children }: { icon: LucideIcon; active?: boolean; label: string; onClick: () => void; children: ReactNode }) {
   return <button type="button" aria-label={label} aria-pressed={active} onClick={onClick} className={cx(ACTION, active && 'text-star')}><Icon className="size-6" fill={active ? 'currentColor' : 'none'} aria-hidden />{children}</button>;
 }
@@ -23,6 +23,7 @@ function Action({ icon: Icon, active, label, onClick, children }: { icon: Lucide
 /** 詳細頁的上半部：不管網站是淺色或深色，這一塊都是夜空（dark 讓裡面的元件用深色配色）。 */
 export function Hero({ track }: { track: TrackDetail }) {
   const [card, setCard] = useState(false);
+  const offline = useOffline(track);
   return (
     <section className="track-hero dark relative isolate overflow-clip rounded-[1.75rem] bg-[#101532] text-ink shadow-float">
       {track.thumb && <img src={track.thumb} alt="" className="absolute inset-0 -z-20 size-full scale-125 object-cover opacity-45 blur-3xl" />}
@@ -52,14 +53,17 @@ export function Hero({ track }: { track: TrackDetail }) {
             </p>
           </div>
           {track.access === 'play' ? <Listen track={track} /> : <Locked track={track} />}
-          <SaveOffline track={track} size="sm" className="justify-self-center lg:justify-self-start" />
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-white/12 pt-4 lg:justify-start [&_.text-line]:text-white/45">
             {track.access === 'play' && <span className="font-semibold">{track.myRating ? '我的評分' : '給個評分'}</span>}
             <Stars value={track.rating} count={track.ratingCount} mine={track.myRating} size={28} onRate={track.access === 'play' ? score => void rate(track, score) : undefined} />
           </div>
-          <div className="-mx-2 -mb-2 grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))]">
+          <div className="-mx-2 -mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(3.75rem,15.5vw),1fr))]">
             <Action icon={Heart} active={track.liked} label={`喜歡，目前 ${track.likes}`} onClick={() => void toggleLike(track)}>{track.likes || '喜歡'}</Action>
             <Action icon={track.favorited ? BookmarkCheck : BookmarkPlus} label={track.favorited ? '取消收藏' : '收藏'} onClick={() => void toggleFavorite(track)}>{track.favorited ? '已收藏' : '收藏'}</Action>
+            {offline && <span className="relative grid">
+              <Action icon={offline.icon} label={offline.label} onClick={offline.run}><span className="whitespace-nowrap">{offline.text}</span></Action>
+              <Tip about="離線播放" className="absolute! left-[calc(50%+.85rem)] top-1.5 ms-0!">{OFFLINE_HELP}</Tip>
+            </span>}
             <a href="#comments" aria-label={`看 ${track.comments} 則心得`} className={ACTION} onClick={event => { event.preventDefault(); document.getElementById('comments')?.scrollIntoView({ behavior: 'smooth' }); }}><MessageCircle className="size-6" aria-hidden />{track.comments || '心得'}</a>
             {(!track.isVip || track.canEdit) && <Action icon={Share2} label="分享" onClick={() => void shareTrack(track)}>分享</Action>}
             <Action icon={ImageDown} label="做成圖卡" onClick={() => setCard(true)}>圖卡</Action>

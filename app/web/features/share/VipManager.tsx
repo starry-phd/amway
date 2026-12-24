@@ -22,10 +22,10 @@ export function VipManager({ track }: { track: TrackDetail }) {
   const expired = Boolean(data?.expiresAt && data.expiresAt < Date.now());
   const text = data && `${track.speakers.join('、')}《${track.title}》\n${data.url}`;
   return (
-    <Card title={<span className="flex items-center gap-2"><KeyRound className="size-5 text-brand-ink" aria-hidden />私密分享</span>}
+    <Card title={<><KeyRound className="mr-2 inline size-5 text-brand-ink" aria-hidden />私密分享</>} hint="這場錄音只有拿到連結和密碼的人才能聽。"
       actions={data?.url && <Button size="sm" variant="soft" icon={Settings2} className="min-h-11!" onClick={() => setEditing(true)}>設定</Button>}>
       {error ? <ErrorNote error={error} onRetry={refetch} /> : !data ? <Skeleton className="h-28" /> : !data.url ? (
-        <div className="grid grid-cols-1 gap-3"><p>這場錄音只有拿到連結和密碼的人才能聽。</p><Button block icon={KeyRound} onClick={() => setEditing(true)}>產生分享連結</Button></div>
+        <Button block icon={KeyRound} onClick={() => setEditing(true)}>產生分享連結</Button>
       ) : (
         <div className="grid grid-cols-1 gap-3">
           <p className="break-all rounded-2xl bg-sunken px-4 py-3 font-medium">{data.url}</p>
@@ -62,7 +62,7 @@ function Editor({ current, expired, save, onClose }: { current: VipShare; expire
   return (
     <Sheet open onClose={onClose} title="私密分享設定" footer={<Button block busy={busy} disabled={!valid} onClick={() => void submit()}>{current.url ? '儲存' : '產生連結'}</Button>}>
       <div className="grid grid-cols-1 gap-5">
-        <Field label="密碼" error={valid ? '' : '密碼要是 4 到 12 個數字'} hint={changed ? '換密碼後，之前發出去的連結會立刻失效。' : ''}>
+        <Field label="密碼" error={valid ? '' : '密碼要是 4 到 12 個數字'} hint={current.url ? '換密碼後，之前發出去的連結會立刻失效。' : ''}>
           {props => <div className="flex gap-2">
             <Input {...props} inputMode="numeric" autoComplete="off" maxLength={12} value={password} className="text-xl font-bold tracking-widest" onChange={event => setPassword(event.target.value.replace(/\D/g, ''))} />
             <Button variant="soft" icon={Dices} className="shrink-0" onClick={() => setPassword(randomDigits(6))}>換一組</Button>

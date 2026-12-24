@@ -56,8 +56,7 @@ function Rules() {
 function Locked() {
   const { data, error, refetch } = useQuery({ queryKey: ['battery-locked'], queryFn: () => api.get<{ members: LockedMember[] }>('/api/batteries/locked').then(result => result.members) });
   return (
-    <Card title="白金工具檢查">
-      <p className="mb-2 text-muted">填了白金以上、審核還沒通過的會員。通過之前不能送電池，也不能邀請下線。</p>
+    <Card title="白金工具檢查" hint="填了白金以上、審核還沒通過的會員。通過之前不能送電池，也不能邀請下線。">
       {error ? <ErrorNote error={error} onRetry={refetch} /> : !data ? <Spinner /> : !data.length ? <Empty icon={ShieldCheck} title="都審核完了" /> : (
         <ul className="divide-y divide-line">{data.map(({ person, claimedRank, pending }) => (
           <li key={person.id} className="flex min-h-16 items-center gap-3"><Avatar person={person} /><span className="min-w-0 flex-1 truncate font-semibold">{person.name}</span><span>{claimedRank}</span><span className={cx('text-sm font-semibold', pending ? 'text-brand-ink' : 'text-bad')}>{pending ? '等待審核' : '沒有通過'}</span></li>

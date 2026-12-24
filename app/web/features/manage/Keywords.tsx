@@ -5,7 +5,7 @@ import { MAX_KEYWORD_LENGTH, plain } from '../../../shared/catalog';
 import type { KeywordRow } from '../../../shared/manage';
 import { api } from '../../core/api';
 import { queryClient } from '../../core/query';
-import { Button, Chip, Empty, ErrorNote, Field, Input, Sheet, Spinner } from '../../ui';
+import { Button, Chip, Empty, ErrorNote, Field, Input, Sheet, Spinner, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { StickyBar } from '../me/StickyBar';
 import { SearchBox } from '../shared/SearchBox';
@@ -38,7 +38,7 @@ export function Keywords() {
   return (
     <div className="grid grid-cols-1 gap-3">
       <SearchBox value={q} onSearch={setQ} label="找關鍵字" />
-      <p className="font-semibold text-muted" role="status">共 {data.length} 個，點選後可以改名、合併或刪除</p>
+      <p className="font-semibold text-muted" role="status">共 {data.length} 個<Tip about="關鍵字">點選後可以改名、合併或刪除。</Tip></p>
       {shown.length ? <ul className="card grid gap-x-6 px-4 sm:grid-cols-2">{shown.map(({ name, count }) => (
         <li key={name}><label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-line">
           <input type="checkbox" className="size-5 shrink-0 accent-brand" checked={picked.includes(name)} onChange={event => setPicked(list => event.target.checked ? [...list, name] : list.filter(item => item !== name))} />

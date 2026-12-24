@@ -11,8 +11,7 @@ export function TranslateSheet({ sentences, active, open, onClose }: { sentences
   let text = '';
   for (const sentence of sentences.slice(Math.max(0, active))) { if (text.length + sentence.text.length > MAX) break; text += `${sentence.text}\n`; }
   return (
-    <Sheet open={open} onClose={onClose} title="翻譯成哪一種語言？">
-      <p className="mb-4 text-muted">會打開 Google 翻譯，並帶入{active > 0 ? '目前播放位置之後' : '開頭'}的內容。</p>
+    <Sheet open={open} onClose={onClose} title="翻譯成哪一種語言？" hint={`會打開 Google 翻譯，並帶入${active > 0 ? '目前播放位置之後' : '開頭'}的內容。`}>
       <ul className="grid grid-cols-2 gap-3">
         {LANGUAGES.map(([code, name]) => <li key={code}><a target="_blank" rel="noreferrer" href={`https://translate.google.com/?op=translate&sl=auto&tl=${code}&text=${encodeURIComponent(text)}`} onClick={onClose}
           className="flex min-h-14 items-center justify-between rounded-2xl border border-line px-4 font-semibold transition hover:border-brand">{name}<ExternalLink className="size-5 text-muted" aria-hidden /></a></li>)}

@@ -101,14 +101,13 @@ export function LoginSheet() {
 
   const failed = !['loading', 'ready', 'busy'].includes(state);
   return (
-    <Sheet open={open} onClose={() => dialog.set({ open: false })} title="登入繁星回聲">
+    <Sheet open={open} onClose={() => dialog.set({ open: false })} title="登入繁星回聲" hint="第一次登入會自動建立會員，基本資料可以之後再填。">
       <div className="grid justify-items-center gap-4 pb-4 text-center">
         <span className="grid size-16 place-items-center rounded-full bg-tint text-brand-ink"><LogIn className="size-8" aria-hidden /></span>
         <p>{reason}</p>
         {(state === 'loading' || state === 'busy') && <Spinner label={state === 'busy' ? '登入中' : '準備登入'} />}
         <div ref={host} className={state === 'busy' ? 'hidden' : 'min-h-11'} style={{ colorScheme: 'light' }} />
         {failed && <p role="alert" className="text-bad">{state}</p>}
-        <p className="text-sm text-muted">第一次登入會自動建立會員，基本資料可以之後再填。</p>
       </div>
     </Sheet>
   );

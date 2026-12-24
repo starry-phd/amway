@@ -9,7 +9,7 @@ import { relativeTime } from '../../../shared/time';
 import { api, url } from '../../core/api';
 import { to } from '../../core/links';
 import { useMe } from '../../core/query';
-import { Avatar, Button, ButtonLink, ErrorNote, Field, Input, Select, Sheet, Spinner, Switch, cx } from '../../ui';
+import { Avatar, Button, ButtonLink, ErrorNote, Field, Input, Select, Sheet, Spinner, Switch, cx, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { spent, useLearning } from '../history/learning';
 import { NumerologyGrid } from '../me/NumerologyGrid';
@@ -65,8 +65,7 @@ function RemoveMember({ member, onClose, onDone }: { member: MemberDetail; onClo
     <TypedConfirm title={`刪除${member.person.name}？`} onClose={onClose} onDone={onDone} onConfirm={word => api.delete(path, { confirm: word })}>
       {error ? <ErrorNote error={error} /> : !data ? <Spinner /> : <div className="grid gap-3">
         <div className="rounded-2xl bg-sunken px-4 py-3"><p className="font-bold text-bad">會永久刪除</p>{list(data.deletes)}</div>
-        <div className="rounded-2xl bg-sunken px-4 py-3"><p className="font-bold">會留下來</p>{list(data.keeps)}</div>
-        <p className="text-muted">會員資料和電池是所有繁星 App 共用的，會留著。他之後再登入，會是全新的會員。只是暫時不讓他使用的話，請改用「停用」。</p>
+        <div className="rounded-2xl bg-sunken px-4 py-3"><p className="font-bold">會留下來<Tip about="會留下來的資料">會員資料和電池是所有繁星 App 共用的，會留著。他之後再登入，會是全新的會員。只是暫時不讓他使用的話，請改用「停用」。</Tip></p>{list(data.keeps)}</div>
       </div>}
     </TypedConfirm>
   );
@@ -84,7 +83,7 @@ function Access({ member, mine, save }: { member: MemberDetail; mine: boolean; s
   return (
     <Part title="權限">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="核定獎銜" hint={rankApproved ? '' : `申請的是${claimedRank}，還沒審核`}>{props => (
+        <Field label="核定獎銜" note={rankApproved ? '' : `申請的是${claimedRank}，還沒審核`}>{props => (
           <span className="flex gap-2 *:first:flex-1">
             <Select {...props} value={rank} onChange={event => setRank(event.target.value)}>{[...new Set([...RANKS, now])].map(name => <option key={name}>{name}</option>)}</Select>
             {(!rankApproved || rank !== now) && <Button onClick={() => void save({ rank }, '獎銜核定好了')}>核定</Button>}

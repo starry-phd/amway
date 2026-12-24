@@ -50,7 +50,7 @@ function Preview({ config, left }: { config: QaConfig; left: number }) {
       <div className="grid grid-cols-1 gap-4">
         <Field label="錄音">{props => <Select {...props} value={trackId} onChange={event => setTrackId(event.target.value)}><option value="">請選擇</option>{tracks.map(track => <option key={track.id} value={track.id}>{track.speakers.join('、')}｜{track.title}</option>)}</Select>}</Field>
         {speakers.length > 1 && <Field label="由誰回答">{props => <Select {...props} value={speaker} onChange={event => setChosen(event.target.value)}>{speakers.map(name => <option key={name}>{name}</option>)}</Select>}</Field>}
-        <Field label="問題" hint={`用上面的設定回答，不會公開。今天還能試 ${left} 次`}>{props => <Textarea {...props} rows={2} maxLength={QUESTION_MAX} value={question} onChange={event => setQuestion(event.target.value)} />}</Field>
+        <Field label="問題" hint="用上面的設定回答，不會公開。" note={`今天還能試 ${left} 次`}>{props => <Textarea {...props} rows={2} maxLength={QUESTION_MAX} value={question} onChange={event => setQuestion(event.target.value)} />}</Field>
         <Button variant="soft" busy={busy} disabled={!trackId || question.trim().length < 2 || !left} onClick={run}>試問（需付費）</Button>
         {result && <div className="rounded-2xl bg-sunken p-4">
           <p className="whitespace-pre-line break-words text-lg">{result.answer || 'AI 這次沒有回答出來'}</p>
@@ -108,9 +108,9 @@ function Settings({ data }: { data: QaAdminData }) {
       {!data.available && <p className="rounded-2xl bg-tint px-4 py-3 font-semibold text-brand-ink">AI 服務目前無法使用，會員暫時不能提問。</p>}
       <Card title="問答">
         <div className="grid grid-cols-1 gap-4">
-          <Switch label="開放會員提問" hint={`今天已經問了 ${data.usedToday} 題`} checked={draft.enabled} onChange={enabled => set({ enabled })} />
+          <Switch label="開放會員提問" note={`今天已經問了 ${data.usedToday} 題`} checked={draft.enabled} onChange={enabled => set({ enabled })} />
           <Field label="回答的模型" hint={data.models.find(model => model.id === draft.model)?.strength}>{props => <Select {...props} value={draft.model} onChange={event => set({ model: event.target.value })}>{data.models.map(model => <option key={model.id} value={model.id} disabled={!model.id.startsWith('@cf/') && !data.openAiReady}>{model.label}</option>)}</Select>}</Field>
-          <Field label="全站每天最多幾題" hint={daily > 0 ? `一天的 AI 費用最高 ${usd(daily)}` : undefined}>{props => <Input {...props} type="number" inputMode="numeric" min={1} max={100} value={draft.globalDaily} onChange={event => set({ globalDaily: event.target.value })} />}</Field>
+          <Field label="全站每天最多幾題" note={daily > 0 ? `一天的 AI 費用最高 ${usd(daily)}` : undefined}>{props => <Input {...props} type="number" inputMode="numeric" min={1} max={100} value={draft.globalDaily} onChange={event => set({ globalDaily: event.target.value })} />}</Field>
         </div>
       </Card>
       <Card title="每個人的次數">

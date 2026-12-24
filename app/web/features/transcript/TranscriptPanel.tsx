@@ -8,7 +8,7 @@ import { to } from '../../core/links';
 import { askLogin } from '../../core/login';
 import { useMe } from '../../core/query';
 import { play, player } from '../../player/engine';
-import { Button, ButtonLink, Card, cx, ErrorNote, ScrollRow } from '../../ui';
+import { Button, ButtonLink, Card, cx, ErrorNote, ScrollRow, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { refreshBatteries } from '../battery/data';
 import { SearchBox } from '../shared/SearchBox';
@@ -84,7 +84,7 @@ function Locked({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
   };
   return (
     <Card title="逐字稿">
-      <p className="mb-4 text-lg">整場共 {view.words.toLocaleString()} 字。播放時字幕會跟著走，點任何一句就能從那裡聽，還能搜尋重點。</p>
+      <p className="mb-4 text-lg">整場共 {view.words.toLocaleString()} 字<Tip about="逐字稿">播放時字幕會跟著走，點任何一句就能從那裡聽，還能搜尋重點。</Tip></p>
       {view.state === 'login' ? <Button size="lg" block icon={LogIn} onClick={() => askLogin('登入後就能看這場的逐字稿。')}>登入看逐字稿</Button>
         : short ? <ButtonLink size="lg" block icon={BatteryCharging} href={to.battery}>還差 {formatBatteries(cost - me.batteries)} 顆，看怎麼拿到電池</ButtonLink>
         : <Button size="lg" block icon={BatteryCharging} busy={busy} onClick={unlock}>用 {formatBatteries(cost)} 顆電池解鎖</Button>}
