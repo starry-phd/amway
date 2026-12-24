@@ -127,7 +127,9 @@ html[data-skin=neon] {
 .ne-lamps [aria-pressed=true] i { scale: 1.35; opacity: 1; background-color: #ff5a36; box-shadow: 0 -.62rem 0 -.36rem #ffd23f, 0 .62rem 0 -.36rem #ffd23f, 0 0 16px 5px rgb(255 100 50 / .7); }
 
 /* ── 燈箱招牌 ── */
-.ne-slot { --hi: #fffbe3; --lo: #ffd84f; --pop: #860d1b; --shine: 255 214 80; display: grid; padding: 6px 6px 16px; margin: -6px -6px -4px; --muted: color-mix(in oklab, var(--pop) 74%, #3a3040); --brand-ink: var(--pop); --good: #0b5a3a; --star: #8a4b00; }
+.ne-slot { --hi: #fffbe3; --lo: #ffd84f; --pop: #860d1b; --shine: 255 214 80; display: grid; padding: 6px 6px 16px; margin: -6px -6px -4px; }
+/* 招牌是亮的，裡面的字要用深色；卡片選單是另開的視窗，不能一起變深 */
+.ne-box > :not(.kc-menu) { --muted: color-mix(in oklab, var(--pop) 74%, #3a3040); --brand-ink: var(--pop); --good: #0b5a3a; --star: #8a4b00; }
 .ne-slot:nth-child(5n+2) { --hi: #e6fff4; --lo: #63e6aa; --pop: #04402b; --shine: 70 240 160; }
 .ne-slot:nth-child(5n+3) { --hi: #fff0f8; --lo: #ffa3d2; --pop: #76084a; --shine: 255 110 190; }
 .ne-slot:nth-child(5n+4) { --hi: #e6fbff; --lo: #72defb; --pop: #053a5b; --shine: 60 215 255; }
@@ -146,7 +148,7 @@ html[data-skin=neon]:not(.dark) .ne-box { box-shadow: inset 0 0 18px rgb(255 255
 .ne-knob { margin-bottom: .1rem; color: #fff; background: #1a0b30; box-shadow: 0 0 0 2.5px rgb(255 255 255 / .9), 0 0 0 5px #1a0b30, 0 4px 10px rgb(0 0 0 / .4); }
 .ne-knob::before { content: ""; position: absolute; inset: -.3rem; }
 .ne-box .kc-menu { top: .2rem; right: .15rem; }
-.ne-box .kc-menu .ui-icon-btn { color: var(--pop); }
+.ne-box .kc-menu > .ui-icon-btn { color: var(--pop); }
 .ne-heard { position: absolute; left: .7rem; right: .7rem; bottom: .18rem; height: 4px; border-radius: 4px; background: color-mix(in oklab, var(--pop) 22%, transparent); }
 .ne-heard > i { display: block; height: 100%; border-radius: inherit; background: var(--pop); }
 .ne-live { box-shadow: inset 0 0 26px #fff, 0 0 0 4px #2f1b55, 0 5px 0 4px #1c0e36, 0 0 44px rgb(var(--shine) / .85) !important; }
