@@ -175,12 +175,12 @@ html[data-skin=paper] {
 
 /* ── 紙籤 ── */
 .pa-slot { display: grid; padding: 4px 6px 16px; margin: -4px -6px -8px; }
-.pa-tag { --paper: #fff6e2; display: grid; grid-template-columns: 7.1rem minmax(0, 1fr); color: #3b1836; border-radius: .95rem; corner-shape: bevel; background: var(--grain), var(--paper); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .85), 0 0 0 .5px rgb(150 86 78 / .5), 0 4px 0 -1px color-mix(in oklab, var(--paper) 80%, #8f3f5a), 0 14px 16px -7px var(--lift); transform-origin: 50% 100%; }
+.pa-tag { --paper: #fff6e2; display: grid; grid-template-columns: min(7.1rem, 32vw) minmax(0, 1fr); color: #3b1836; border-radius: .95rem; corner-shape: bevel; background: var(--grain), var(--paper); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .85), 0 0 0 .5px rgb(150 86 78 / .5), 0 4px 0 -1px color-mix(in oklab, var(--paper) 80%, #8f3f5a), 0 14px 16px -7px var(--lift); transform-origin: 50% 100%; }
 .pa-slot:nth-child(4n+2) .pa-tag { --paper: #ffe5d6; } .pa-slot:nth-child(4n+3) .pa-tag { --paper: #e6f1e6; } .pa-slot:nth-child(4n) .pa-tag { --paper: #fff0c4; }
 .pa-tag:active { transform: perspective(700px) rotateX(3deg); }
 .pa-tag-left { position: relative; display: grid; align-content: center; justify-items: center; gap: .45rem; padding: .7rem .5rem .6rem; }
 .pa-tag-left::after { content: ""; position: absolute; right: 0; top: .7rem; bottom: .7rem; border-right: 2.5px dashed rgb(105 66 90 / .32); }
-.pa-tag-left > .pa-lamp { width: 5.5rem; transition: transform .5s cubic-bezier(.2, 1.6, .4, 1); }
+.pa-tag-left > .pa-lamp { width: min(5.5rem, 25vw); transition: transform .5s cubic-bezier(.2, 1.6, .4, 1); }
 .pa-tag-on .pa-tag-left > .pa-lamp { transform: translateY(-.35rem) rotate(-3deg) scale(1.06); }
 .pa-tag-bars { position: absolute; left: 50%; bottom: 1.15rem; translate: -50% 0; color: #a3260f; }
 .pa-tag .kc-lock { width: 100%; min-height: 1.7rem; padding-inline: .1rem; color: #fff8e6; background: #69425a; border-radius: .45rem; corner-shape: bevel; }
@@ -189,7 +189,7 @@ html[data-skin=paper] {
 .pa-tag .kc-acts { margin: auto 0 -.05rem -.25rem; }
 .pa-tag .kc-menu { top: .35rem; right: .3rem; }
 .pa-tag .kc-menu > .ui-icon-btn { color: var(--muted); }
-.pa-tag .kc-play { position: absolute; right: .75rem; bottom: .75rem; color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 4px 6px rgb(92 40 60 / .45); }
+.pa-tag .kc-play { position: absolute; right: min(.75rem, 2.4vw); bottom: .75rem; color: #fff8e6; background: var(--grain), radial-gradient(circle at 38% 28%, #ff8a55, #d9462a 62%, #b93820); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 4px 6px rgb(92 40 60 / .45); }
 .pa-tag-on .kc-play { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .4), 0 0 0 3.5px #ffd05a, 0 4px 10px rgb(92 40 60 / .5); }
 .pa-tag .pa-heard { left: .9rem; right: 1rem; bottom: .2rem; }
 /* 播放時從紙籤裡站起來的剪紙：山、松樹、星星 */

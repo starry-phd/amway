@@ -136,7 +136,7 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   const mine = (id: string, short: string) => new RegExp(`^(?:html\\[data-skin=${id}\\]|\\.${short}p?\\b)`);
   const own: Record<string, RegExp> = {
     kit: /^(?:html\[data-lite\] |\[data-[\w-]+(?:=[\w-]+)?\] > )?\.(?:shell|kc|show|hall|stand|veil|drop|lead)\b/,
-    theatre: mine('theatre', 'th'), neon: mine('neon', 'ne'), vinyl: mine('vinyl', 'vi'), clay: mine('clay', 'cl'), paper: mine('paper', 'pa'),
+    theatre: mine('theatre', 'th'), neon: mine('neon', 'ne'), vinyl: mine('vinyl', 'vi'), clay: mine('clay', 'cl'), paper: mine('paper', 'pa'), simple: mine('simple', 'si'),
     cosmos: /^(?:html\[data-(?:skin=cosmos|lite)\]|\.(?:cosmos|star|ring|orb|orbit|medal|podium|cell|crown-art|tilting)\b)/,
     ink: /^(?:html\[data-skin=ink\]|(?:html\[data-lite\] |\[data-open\] )?\.(?:ink|ip)-?)/
   };
@@ -155,6 +155,20 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
     assert.equal(depth, 0, file);
     assert.deepEqual(selectors.filter(head => !head.startsWith('@') && !head.split(/,(?![^(]*\))/).every(one => own[id].test(one.trim()))), [], file);
   }
+});
+
+test('至尊簡約：字比別款大、只有一個重點色、每一種字都看得清楚', () => {
+  const css = read('skins/simple/simple.css').replace(/\/\*[\s\S]*?\*\//g, ''), all = [css, read('skins/simple/summon/summon.css')].join();
+  assert.match(css, /font-size: min\(calc\(19px \* var\(--font-zoom, 1\)\)/, '擁有者 2026-12-24 指定大字體，也要跟著使用者選的字級');
+  assert.doesNotMatch(all, /url\(|radial-gradient|conic-gradient\(|backdrop-filter/, '不花俏：沒有背景圖和光暈');
+  // WCAG 的對比：一般的字至少 7（AAA）
+  const light = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+  const contrast = (a: string, b: string) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y); return (high + .05) / (low + .05); };
+  const blocks = [...css.matchAll(/--page: [^}]+/g)].map(([block]) => Object.fromEntries([...block.matchAll(/--(page|surface|sunken|tint|ink|muted): (#\w{6})/g)].map(match => [match[1], match[2]])));
+  assert.equal(blocks.length, 2, '淺色和深色');
+  for (const colors of blocks) for (const text of ['ink', 'muted']) for (const back of ['page', 'surface', 'sunken', 'tint']) assert.ok(contrast(colors[text], colors[back]) >= 7, `${text} 在 ${back} 上：${contrast(colors[text], colors[back]).toFixed(1)}`);
+  const red = css.match(/data-palette=rose\] \{ --brand: (#\w{6})/)![1];
+  assert.ok(contrast('#ffffff', red) >= 6, '按鈕上的白字');
 });
 
 test('永遠沒有上方工具列：每一款、手機和電腦都只有底部選單', () => {
