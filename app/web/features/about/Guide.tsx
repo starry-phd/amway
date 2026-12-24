@@ -56,8 +56,8 @@ const OfflinePicture = () => (
   <Picture>
     <span className="mx-auto grid w-44 gap-3 rounded-[1.75rem] border-4 border-ink/70 bg-surface p-3">
       <span className="mx-auto h-1.5 w-14 rounded-full bg-line" />
-      <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-tint text-brand-ink"><Download className="size-5" />存到手機</span>
-      <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-good text-white"><Check className="size-5" />已存在手機</span>
+      <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-tint text-brand-ink"><Download className="size-5" />離線播放</span>
+      <span className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-good text-white"><Check className="size-5" />已下載</span>
     </span>
   </Picture>
 );
@@ -74,7 +74,7 @@ export default function Guide() {
     { id: 'unlock', title: '解鎖錄音', picture: <UnlockPicture />, steps: ['封面下方會寫還差什麼：登入、獎銜、電池或密碼。', '點進錄音，照畫面上的按鈕做就能聽。', '要更新獎銜，到「我的」按「編輯資料」。'], more: <ButtonLink href={to.editProfile} variant="soft">更新我的獎銜</ButtonLink> },
     { id: 'battery', title: '賺電池', picture: <BatteryPicture rules={rules} />, steps: ['聽完錄音，寫下心得就有電池。', '評分、按讚、加關鍵字、回覆別人，也都有。', '真的聽滿八成、播到結尾才算聽完，直接拖到最後不算。'], more: <ButtonLink href={to.battery} variant="soft">看完整的電池規則</ButtonLink> },
     { id: 'share', title: '分享給朋友', picture: <SharePicture />, steps: ['點錄音右上角的「⋮」，再點「分享給朋友」。', '選 LINE 或其他 App 傳出去，對方點開就會到這場錄音。', '想做成圖片，到錄音頁按「圖卡」。'], more: <ButtonLink href={to.card} variant="soft">做我的學習卡</ButtonLink> },
-    { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在播放畫面按「存到手機」。', '沒有網路時，打開「收聽紀錄」的「已存」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> },
+    { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在播放畫面按「離線播放」。', '沒有網路時，打開「收聽紀錄」的「離線播放」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> },
     { id: 'skin', title: '換介面', picture: <SkinPicture />, steps: ['打開選單，按「介面設定」。', `有 ${SKINS.length} 款，每一款的畫面、聲音和召喚繁星的玩法都不一樣。點一下馬上就會換，之後會記住。`, '音效、震動、省電模式也在同一頁。'], more: <ButtonLink href={to.settings} variant="soft">去介面設定</ButtonLink> }
   ];
   return (

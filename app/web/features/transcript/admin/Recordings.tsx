@@ -5,7 +5,7 @@ import { clock, relativeTime } from '../../../../shared/time';
 import { api, url } from '../../../core/api';
 import { useTracks } from '../../../core/query';
 import { play } from '../../../player/engine';
-import { Button, Chip, cx, Empty, Field, ScrollRow, Select, Sheet } from '../../../ui';
+import { Button, Chip, cx, Empty, Field, ScrollRow, Select, Sheet, Tip } from '../../../ui';
 import { toast } from '../../../ui/feedback';
 import { SearchBox } from '../../shared/SearchBox';
 import { isActive, refresh } from './data';
@@ -30,12 +30,11 @@ function Redo({ row, onClose }: { row: TranscriptRow; onClose: () => void }) {
     } catch (error) { toast.error(error); } finally { setBusy(false); void refresh(); }
   };
   return (
-    <Sheet open onClose={onClose} title={row.hasDraft ? '重新轉錄這場？' : '轉錄這場？'} footer={<><Button block variant="outline" onClick={onClose}>取消</Button><Button block busy={busy} onClick={submit}>同意付費，開始轉錄</Button></>}>
+    <Sheet open onClose={onClose} title={row.hasDraft ? '重新轉錄這場？' : '轉錄這場？'} hint={row.hasDraft && '完成前大家看到的還是現在這一份。會員修正過的句子會換成新的辨識結果。'} footer={<><Button block variant="outline" onClick={onClose}>取消</Button><Button block busy={busy} onClick={submit}>同意付費，開始轉錄</Button></>}>
       <div className="grid gap-4">
         <p className="text-lg font-semibold">{row.title}</p>
         <p>最高 <b className="text-xl">US${usd.toFixed(2)}</b>（{clock(row.duration)}，Cloudflare AI 語音辨識）</p>
         <Field label="主要說哪一種語言" hint="選對語言，辨識會更準">{props => <Select {...props} value={language} onChange={event => setLanguage(event.target.value as LanguageHint)}>{LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select>}</Field>
-        {row.hasDraft && <p className="text-muted">完成前大家看到的還是現在這一份。會員修正過的句子會換成新的辨識結果。</p>}
       </div>
     </Sheet>
   );
@@ -47,9 +46,8 @@ function Row({ row, available, onOpen, onRedo }: { row: TranscriptRow; available
       <div className="min-w-0">
         <p className="truncate text-lg font-bold">{row.title}</p>
         <p className="truncate text-muted">{row.speaker} · {clock(row.duration)}{row.words > 0 && ` · ${row.words.toLocaleString()} 字`}{row.language !== 'auto' && ` · ${LANGUAGES.find(([code]) => code === row.language)?.[1]}`}</p>
-        <p className={cx('font-semibold', row.status === 'failed' ? 'text-bad' : row.status === 'ready' ? 'text-good' : 'text-brand-ink')}>{STATUS[row.status]}{row.updatedAt > 0 && <span className="font-normal text-muted"> · {relativeTime(row.updatedAt)}</span>}</p>
+        <p className={cx('font-semibold', row.status === 'failed' ? 'text-bad' : row.status === 'ready' ? 'text-good' : 'text-brand-ink')}>{STATUS[row.status]}{row.updatedAt > 0 && <span className="font-normal text-muted"> · {relativeTime(row.updatedAt)}</span>}{row.status === 'pending' && <Tip about="排隊">一次轉錄一場，每天最多 50 場。</Tip>}</p>
         {row.error && <p className="break-words text-sm text-muted">{row.error}</p>}
-        {row.status === 'pending' && !row.error && <p className="text-sm text-muted">一次轉錄一場，每天最多 50 場</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {row.hasDraft && <Button size="sm" variant="soft" icon={FileText} onClick={onOpen}>看內容</Button>}

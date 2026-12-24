@@ -61,7 +61,7 @@ function GiftForm({ person, batteries, onDone, onBack }: { person: Person; batte
   };
   return (
     <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void send(); }}>
-      <Field label="要送幾顆" hint={batteries.freeGift ? undefined : `你有 ${formatBatteries(batteries.balance)} 顆`} error={short ? `電池不夠，你有 ${formatBatteries(batteries.balance)} 顆` : undefined}>
+      <Field label="要送幾顆" note={batteries.freeGift ? undefined : `你有 ${formatBatteries(batteries.balance)} 顆`} error={short ? `電池不夠，你有 ${formatBatteries(batteries.balance)} 顆` : undefined}>
         {props => <Input {...props} type="number" inputMode="decimal" min={0.1} max={1000} step={0.1} required autoFocus value={amount} onChange={event => setAmount(event.target.value)} />}
       </Field>
       <Field label="想對他說的話">{props => <Input {...props} required maxLength={500} value={reason} placeholder="例：這週聽完三場，太棒了" onChange={event => setReason(event.target.value)} />}</Field>

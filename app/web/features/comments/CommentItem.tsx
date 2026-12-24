@@ -4,7 +4,7 @@ import type { Comment } from '../../../shared/discussion';
 import { relativeTime } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { useMe } from '../../core/query';
-import { Avatar, Chip, cx, IconButton, Sheet } from '../../ui';
+import { Avatar, Chip, cx, IconButton, Sheet, Tip } from '../../ui';
 import { confirm } from '../../ui/feedback';
 import { CardSheet } from '../share/card/CardSheet';
 import { afterSheet } from '../shared/urlState';
@@ -47,7 +47,7 @@ export function CommentItem({ track, comment, names, replyingTo, lit }: { track:
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 leading-snug">
             <b className="break-words">{author.name}</b>
-            {comment.kind === 'ai' ? <Chip icon={Sparkles} className="min-h-6!">AI 回答</Chip>
+            {comment.kind === 'ai' ? <><Chip icon={Sparkles} className="min-h-6!">AI 回答</Chip><Tip about="AI 回答" className="ms-0!">由 AI 依演講內容回答，僅供參考，不是講師本人的回覆。</Tip></>
               : comment.kind === 'guest' ? <span className="text-sm text-muted">訪客</span>
               : author.rank && author.rank !== '無' && <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-ink"><RankBadge rank={author.rank} size={20} />{author.rank}</span>}
           </p>
@@ -60,7 +60,6 @@ export function CommentItem({ track, comment, names, replyingTo, lit }: { track:
         : <>
           <p className={cx('mt-2 whitespace-pre-line break-words', collapsed && 'line-clamp-6')}><Rich text={content} /></p>
           {(collapsed || open) && <button type="button" aria-expanded={open} className="min-h-11 font-semibold text-brand-ink" onClick={() => setOpen(!open)}>{open ? '收起' : '看完整內容'}</button>}
-          {comment.kind === 'ai' && <p className="mt-1 text-sm text-muted">由 AI 依演講內容回答，僅供參考，不是講師本人的回覆。</p>}
           <div className="-ml-3 flex gap-1 text-sm font-semibold text-muted">
             <button type="button" disabled={comment.mine} aria-pressed={comment.liked} aria-label={`喜歡這則心得，目前 ${comment.likes}`} onClick={() => void like(track.id, comment)}
               className={cx('inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 tabular-nums transition enabled:active:scale-90', comment.liked && 'text-brand-ink')}><Heart className="size-5" fill={comment.liked ? 'currentColor' : 'none'} aria-hidden />{comment.likes || (comment.mine ? 0 : '喜歡')}</button>

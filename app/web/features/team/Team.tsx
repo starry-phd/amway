@@ -6,7 +6,7 @@ import type { Person } from '../../../shared/types';
 import { api } from '../../core/api';
 import { queryClient, useMe } from '../../core/query';
 import { to } from '../../core/links';
-import { Avatar, Button, ButtonLink, Card, Chip, Empty, ErrorNote, Field, Input, Page, Sheet, Spinner, cx } from '../../ui';
+import { Avatar, Button, ButtonLink, Card, Chip, Empty, ErrorNote, Field, Input, Page, Sheet, Spinner, cx, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { GiftSheet } from '../battery/GiftSheet';
 import { useBatteries } from '../battery/data';
@@ -61,8 +61,7 @@ function Leader({ leader }: { leader: NonNullable<TeamData['leader']> }) {
   const share = () => navigator.share({ title: '加入我的組織', text: '點開連結，加入我在繁星回聲的組織', url: leader.inviteUrl }).catch(error => { if (error.name !== 'AbortError') toast.error(error); });
   return (
     <>
-      <Card title="邀請夥伴加入">
-        <p className="mb-3 text-muted">夥伴點開連結並確認後，「{UPLINE_LABELS[leader.kind]}」就會設成你。</p>
+      <Card title="邀請夥伴加入" hint={`夥伴點開連結並確認後，「${UPLINE_LABELS[leader.kind]}」就會設成你。`}>
         <p className="mb-3 truncate rounded-2xl bg-sunken px-4 py-3 text-sm">{leader.inviteUrl}</p>
         <div className="flex gap-2">
           <Button block icon={copied ? Check : Copy} variant={'share' in navigator ? 'outline' : 'primary'} onClick={copy}>{copied ? '複製好了' : '複製連結'}</Button>
@@ -112,13 +111,12 @@ function Partner({ spouse, dealerId }: { spouse: Spouse | null; dealerId: string
     await run(() => api.put('/api/team/spouse', { accept }), accept ? '你們已經是共同經營者' : '已經拒絕這次的邀請');
   };
   return (
-    <Card title="夫妻共同經營">
+    <Card title="夫妻共同經營" hint="夫妻共用同一個直銷商編號時，輸入另一半帳號裡的編號，由對方確認後就會連在一起。">
       {!spouse && (
         <form className="grid gap-3" onSubmit={async event => {
           event.preventDefault();
           if (await run(() => api.post('/api/team/spouse', { dealerId: number }), '邀請送出了，等對方確認')) setNumber('');
         }}>
-          <p className="text-muted">夫妻共用同一個直銷商編號時，輸入另一半帳號裡的編號，由對方確認後就會連在一起。</p>
           <Field label="另一半的直銷商編號">{props => <div className="flex gap-2"><Input {...props} required inputMode="numeric" pattern="[0-9]+" maxLength={20} value={number} onChange={event => setNumber(event.target.value)} className="min-w-0 flex-1" /><Button type="submit" busy={busy} icon={HeartHandshake}>邀請</Button></div>}</Field>
         </form>
       )}
@@ -156,14 +154,12 @@ function Unlink({ open, name, dealerId, busy, onClose, onConfirm }: { open: bool
       <fieldset className="grid gap-2">
         <legend className="mb-2 font-semibold">編號 {dealerId} 由誰保留？</legend>
         {([['partner', `${name}保留，我換新編號`], ['me', `我保留，${name}換新編號`]] as const).map(([value, label]) => (
-          <label key={value} className={cx('flex min-h-14 items-center gap-3 rounded-2xl border px-4 font-semibold', keep === value ? 'border-brand bg-tint' : 'border-line')}><input type="radio" name="keep" className="size-5 accent-brand" checked={keep === value} onChange={() => setKeep(value)} />{label}</label>
+          <label key={value} className={cx('flex min-h-14 items-center gap-3 rounded-2xl border px-4 font-semibold', keep === value ? 'border-brand bg-tint' : 'border-line')}><input type="radio" name="keep" className="size-5 accent-brand" checked={keep === value} onChange={() => setKeep(value)} /><span className="min-w-0 flex-1">{label}{value === 'me' && <Tip about={label}>{name}會收到通知，編號先換成 n 開頭的代號，之後可以自己修改。</Tip>}</span></label>
         ))}
       </fieldset>
-      <div className="mt-4">
-        {keep === 'partner'
-          ? <Field label="我的新編號" hint="還沒有就先空著，系統會給你一個 n 開頭的代號">{props => <Input {...props} inputMode="numeric" maxLength={20} value={number} onChange={event => setNumber(event.target.value)} />}</Field>
-          : <p className="text-muted">{name}會收到通知，編號先換成 n 開頭的代號，之後可以自己修改。</p>}
-      </div>
+      {keep === 'partner' && <div className="mt-4">
+        <Field label="我的新編號" hint="還沒有就先空著，系統會給你一個 n 開頭的代號">{props => <Input {...props} inputMode="numeric" maxLength={20} value={number} onChange={event => setNumber(event.target.value)} />}</Field>
+      </div>}
     </Sheet>
   );
 }

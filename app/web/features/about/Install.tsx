@@ -20,7 +20,7 @@ const Step = ({ mark, title, children }: { mark: ReactNode; title: ReactNode; ch
 export default function Install() {
   const [device, setDevice] = useState<Device>(mine);
   return (
-    <Page title="安裝到桌面" subtitle="像 App 一樣，從桌面點一下就打開">
+    <Page title="安裝到桌面" hint="裝好之後就像 App 一樣，從桌面點一下就打開。">
       {isStandalone()
         ? <Card className="mb-5 flex items-center gap-4"><CircleCheck className="size-10 shrink-0 text-good" aria-hidden /><p className="text-lg font-bold">這台裝置已經裝好了</p></Card>
         : mine() === 'android' && <Button block size="lg" icon={Download} className="mb-5" onClick={() => void install()}>現在就安裝</Button>}

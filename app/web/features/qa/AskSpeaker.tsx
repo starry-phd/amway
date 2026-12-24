@@ -88,14 +88,14 @@ export function AskSpeaker({ track }: { track: TrackDetail }) {
     } catch (reason) { toast.error(reason); } finally { setBusy(''); }
   };
   return (
-    <Card title="問問講師">
+    <Card title="問問講師" hint="AI 依演講內容回答，不是講師本人。">
       {status.open ? (
         <form className="grid grid-cols-1 gap-3" onSubmit={event => { event.preventDefault(); void send(text.trim()); }}>
           <Textarea aria-label="你想問的問題" rows={3} maxLength={QUESTION_MAX} className="text-lg" placeholder="例如：列名單要怎麼開始？" value={text} onChange={event => setText(event.target.value)} />
           <Tabs value={scope} onChange={setScope} label="從哪裡找答案" options={[{ value: 'current', label: '這場演講' }, { value: 'all', label: '講師的所有演講' }]} />
           {speakers.length > 0 && <div role="group" aria-label="由誰回答" className="flex flex-wrap items-center gap-2"><span className="font-semibold">由誰回答</span>{speakers.map(name => <Chip key={name} active={name === speaker} className="min-h-11" onClick={() => setChosen(name)}>{name}</Chip>)}</div>}
           <Button type="submit" size="lg" block icon={cost ? BatteryCharging : SendHorizontal} busy={Boolean(busy)} disabled={text.trim().length < 2}>{busy ? '正在回答，大約 20 秒' : cost ? `用 ${formatBatteries(cost)} 顆電池提問` : usd ? '送出問題（需付費）' : '送出問題'}</Button>
-          <p className="text-center text-muted">{status.unlimited ? 'AI 依演講內容回答，不是講師本人' : `${status.freeLeft ? `今天還能免費問 ${status.freeLeft} 題` : `今天還能問 ${status.left} 題`}。AI 依演講內容回答，不是講師本人`}</p>
+          {!status.unlimited && <p className="text-center text-muted">{status.freeLeft ? `今天還能免費問 ${status.freeLeft} 題` : `今天還能問 ${status.left} 題`}</p>}
         </form>
       ) : <p className="rounded-2xl bg-sunken px-4 py-3">{status.reason}</p>}
       {entries.length > 0 && <ul className="mt-6 grid grid-cols-1 gap-4">{(all ? entries : entries.slice(0, SHOWN)).map(entry => <Entry key={entry.id} track={track} entry={entry} status={status} onAgain={item => void send(item.question, item.id)} />)}</ul>}

@@ -48,7 +48,7 @@ export function AudioCard({ form, current, file, onFile, onResume, error }: { fo
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); void choose(event.dataTransfer.files[0]); };
   const status = { idle: '', reading: '正在讀取檔案…', ready: '填好標題和講師就會開始上傳', sending: `正在上傳 ${megabytes(state.sent)}／${megabytes(state.size)} MB`, waiting: '上次傳到一半，重新選同一個檔案就會接著傳', done: '上傳完成', error: state.error }[state.status];
   return (
-    <Card title="錄音檔">
+    <Card title="錄音檔" hint="選好錄音檔，會自動帶入標題、講師和封面。">
       <input ref={input} type="file" hidden accept={`audio/*,${AUDIO_EXTENSIONS.map(name => `.${name}`).join(',')}`} onChange={event => void choose(event.target.files?.[0])} />
       <div onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop} className={cx('rounded-2xl transition', over && 'ring-4 ring-brand')}>
         {mine ? (
@@ -74,7 +74,6 @@ export function AudioCard({ form, current, file, onFile, onResume, error }: { fo
           <button type="button" onClick={() => input.current?.click()} className={cx('grid w-full justify-items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition hover:border-brand', error ? 'border-bad' : 'border-line')}>
             <CloudUpload className="mb-1 size-10 text-brand-ink" aria-hidden />
             <span className="text-lg font-bold">選擇錄音檔</span>
-            <span className="text-muted">自動帶入標題、講師和封面</span>
           </button>
         )}
       </div>

@@ -6,10 +6,10 @@ import { to } from '../core/links';
 import { keys, queryClient, useTracks } from '../core/query';
 import { toggleFavorite, toggleLike } from '../features/shared/actions';
 import { afterSheet } from '../features/shared/urlState';
-import { Sheet, Switch, cx } from '../ui';
+import { Sheet, Switch, Tip, cx } from '../ui';
 import { Artwork } from './Artwork';
 import { expand, neighbour, playNeighbour, player, RATES, setAutoNext, setRate, setSleep, skip, toggle } from './engine';
-import { SaveOffline } from './SaveOffline';
+import { OFFLINE_HELP, useOffline } from './SaveOffline';
 import { SeekBar } from './SeekBar';
 
 /** 播放器記的是開始播放當下的資料；按讚、收藏要看最新的。 */
@@ -21,14 +21,14 @@ function useLatest(track: Track): Track {
 function Skip({ seconds }: { seconds: number }) {
   const Icon = seconds < 0 ? RotateCcw : RotateCw;
   return (
-    <button type="button" aria-label={`${seconds < 0 ? '倒退' : '前進'} ${Math.abs(seconds)} 秒`} onClick={() => skip(seconds)} className="relative grid size-14 place-items-center rounded-full text-ink transition hover:bg-tint active:scale-90">
-      <Icon className="size-11" strokeWidth={1.4} aria-hidden /><span className="absolute translate-y-px text-sm font-bold tabular-nums" aria-hidden>{Math.abs(seconds)}</span>
+    <button type="button" aria-label={`${seconds < 0 ? '倒退' : '前進'} ${Math.abs(seconds)} 秒`} onClick={() => skip(seconds)} className="relative grid size-[min(3.5rem,15vw)] place-items-center rounded-full text-ink transition hover:bg-tint active:scale-90">
+      <Icon className="size-[78%]" strokeWidth={1.4} aria-hidden /><span className="absolute translate-y-px text-[min(.875rem,4vw)] font-bold tabular-nums" aria-hidden>{Math.abs(seconds)}</span>
     </button>
   );
 }
 
 const Option = ({ active, onClick, children, label }: { active: boolean; onClick: () => void; children: ReactNode; label?: string }) => (
-  <button type="button" aria-pressed={active} aria-label={label} onClick={onClick} className={cx('min-h-11 flex-1 whitespace-nowrap rounded-full px-1 font-semibold tabular-nums transition', active ? 'bg-brand text-white' : 'bg-tint text-brand-ink')}>{children}</button>
+  <button type="button" aria-pressed={active} aria-label={label} onClick={onClick} className={cx('min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-full px-1 font-semibold tabular-nums transition', active ? 'bg-brand text-white' : 'bg-tint text-brand-ink')}>{children}</button>
 );
 
 function Sleep() {
@@ -61,7 +61,8 @@ function Now({ track: started }: { track: Track }) {
   const playing = status === 'playing';
   const [, go] = useLocation();
   const page = to.track(track.id);
-  const action = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-tint px-4 font-semibold text-brand-ink transition active:scale-95';
+  const offline = useOffline(track);
+  const action = 'inline-flex min-h-12 items-center justify-center gap-[.4em] whitespace-nowrap rounded-full bg-tint px-[.85em] font-semibold text-brand-ink transition active:scale-95';
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-[15rem_1fr] sm:gap-x-8">
       <div className="grid content-start justify-items-center gap-4 text-center">
@@ -78,12 +79,12 @@ function Now({ track: started }: { track: Track }) {
         {error && <p role="status" className={cx('text-center font-medium', status === 'error' ? 'text-bad' : 'text-muted')}>{error}</p>}
         <div className="flex items-center justify-between sm:justify-center sm:gap-3">
           <Skip seconds={-30} /><Skip seconds={-10} />
-          <button type="button" onClick={toggle} aria-label={playing || status === 'loading' ? '暫停' : '播放'} className="play-orb grid size-20 place-items-center rounded-full bg-brand text-white shadow-[0_14px_30px_-12px_var(--glow)] transition active:scale-95">
+          <button type="button" onClick={toggle} aria-label={playing || status === 'loading' ? '暫停' : '播放'} className="play-orb grid size-[min(5rem,21vw)] place-items-center rounded-full bg-brand text-white shadow-[0_14px_30px_-12px_var(--glow)] transition active:scale-95">
             {status === 'loading' ? <LoaderCircle className="size-9 animate-spin" aria-hidden /> : playing ? <Pause className="size-9" fill="currentColor" aria-hidden /> : <Play className="size-9 translate-x-0.5" fill="currentColor" aria-hidden />}
           </button>
           <Skip seconds={10} /><Skip seconds={30} />
         </div>
-        <div className="flex gap-1.5" role="group" aria-label="播放速度">
+        <div className="flex gap-1.5 text-[min(1rem,3.7vw)]" role="group" aria-label="播放速度">
           {RATES.map(value => <Option key={value} active={rate === value} label={`${value} 倍速`} onClick={() => setRate(value)}>{value}x</Option>)}
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -93,10 +94,14 @@ function Now({ track: started }: { track: Track }) {
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" aria-pressed={track.liked} aria-label={`按讚，目前 ${track.likes}`} onClick={() => void toggleLike(track)} className={action}><Heart className="size-5" fill={track.liked ? 'currentColor' : 'none'} aria-hidden />{track.likes}</button>
-          <button type="button" aria-pressed={track.favorited} onClick={() => void toggleFavorite(track)} className={action}><Bookmark className="size-5" fill={track.favorited ? 'currentColor' : 'none'} aria-hidden />{track.favorited ? '已收藏' : '收藏'}</button>
-          <SaveOffline track={track} />
+        {/* 三顆放同一列：字級放大或手機比較窄時，字跟著縮，不換行 */}
+        <div className="flex gap-2 text-[min(1rem,3.9vw)] [&_svg]:size-[1.25em]">
+          <button type="button" aria-pressed={track.liked} aria-label={`按讚，目前 ${track.likes}`} onClick={() => void toggleLike(track)} className={action}><Heart fill={track.liked ? 'currentColor' : 'none'} aria-hidden />{track.likes}</button>
+          <button type="button" aria-pressed={track.favorited} onClick={() => void toggleFavorite(track)} className={action}><Bookmark fill={track.favorited ? 'currentColor' : 'none'} aria-hidden />{track.favorited ? '已收藏' : '收藏'}</button>
+          {offline && <span className="relative inline-flex min-w-0 items-center">
+            <button type="button" aria-label={offline.label} onClick={offline.run} className={cx(action, 'pr-[2.3em]!')}><offline.icon aria-hidden /><span className="tabular-nums">{offline.text}</span></button>
+            <Tip about="離線播放" className="absolute! right-[.8em]">{OFFLINE_HELP}</Tip>
+          </span>}
         </div>
         <div className="border-t border-line pt-2">
           <Sleep />

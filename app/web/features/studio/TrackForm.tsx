@@ -11,7 +11,7 @@ import type { LinkItem } from '../../../shared/types';
 import { api, RequestError, url } from '../../core/api';
 import { to } from '../../core/links';
 import { refreshSession, useMe } from '../../core/query';
-import { Button, Card, Chip, ErrorNote, Field, Input, Page, Select, Spinner, Switch, Textarea, cx } from '../../ui';
+import { Button, Card, Chip, ErrorNote, Field, Input, Page, Select, Spinner, Switch, Textarea, cx, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { StickyBar } from '../me/StickyBar';
 import { AudioCard } from './AudioCard';
@@ -172,7 +172,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
     <div className="grid grid-cols-1 gap-4">
       {restored && <div className="card flex flex-wrap items-center gap-3 bg-tint p-4"><p className="min-w-0 flex-1 font-medium">已經幫你接回上次沒存完的內容。</p><Button size="sm" variant="outline" icon={Undo2} className="min-h-11!" onClick={startOver}>{original ? '放棄這些修改' : '重新填寫'}</Button></div>}
       <div id="form-audio" className="scroll-mt-20"><AudioCard form={id} current={original ? original.duration : null} file={file} onFile={picked => void pick(picked)} onResume={resume} error={errors.audio} /></div>
-      {!original && canTranscribe && <div className="card px-5 py-3"><Switch label="產生逐字稿" hint={price} checked={transcribe} onChange={setTranscribe} /></div>}
+      {!original && canTranscribe && <div className="card px-5 py-3"><Switch label="產生逐字稿" note={price} checked={transcribe} onChange={setTranscribe} /></div>}
 
       <div id="form-basic" className="scroll-mt-20"><Card title="基本資料"><div className="grid grid-cols-1 gap-5">
         <div className="grid grid-cols-1 gap-5" onFocus={() => setNaming(true)} onBlur={() => setNaming(false)}>
@@ -187,7 +187,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
         </div>
         <div className="grid gap-1.5"><span className="font-semibold">封面</span><CoverPicker cover={input.cover} fresh={fresh} speakers={input.speakers} onFresh={setFresh}
           onPick={item => { setFresh(null); if (!item) return set({ cover: '' }); set({ cover: item.cover }); if (!input.speakers.length && suggestions.latest.has(item.name)) setSpeakers([item.name]); }} /></div>
-        <div className="grid gap-2" role="group" aria-label="分類"><span className="font-semibold">分類<span className="ml-2 text-sm font-normal text-muted">最多 {MAX_CATEGORIES} 個</span></span>
+        <div className="grid gap-2" role="group" aria-label="分類"><span className="font-semibold">分類<Tip about="分類">最多選 {MAX_CATEGORIES} 個。</Tip></span>
           <div className="flex flex-wrap gap-2">{categories.data?.map(({ name }) => <Chip key={name} active={input.categories.includes(name)} className="min-h-11" onClick={() => category(name)}>{name}</Chip>)}</div></div>
       </div></Card></div>
 
@@ -204,7 +204,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
           <Switch label="隱藏" hint="只有聽得到的會員看得到這場錄音" checked={input.isHidden} onChange={isHidden => set({ isHidden, guestVisible: isHidden ? false : publicRank, hiddenShare: false })} />
           {input.isHidden && <Switch label="隱藏但可以分享" hint="拿到分享連結的人打得開" checked={input.hiddenShare} onChange={hiddenShare => set({ hiddenShare })} />}
           <Switch label="私密錄音" checked={input.isVip} disabled={!input.isVip && !original?.input.isVip && options.vipLeft === 0} onChange={isVip => set({ isVip })}
-            hint={!input.isVip && options.vipLeft === 0 ? `私密錄音已經達到 ${MAX_VIP_TRACKS} 場的上限` : chargesVip ? `第一次設定要用 ${formatBatteries(options.vipCost)} 顆電池` : '只有拿到連結和密碼的人能聽'} />
+            hint="只有拿到連結和密碼的人能聽。" note={!input.isVip && options.vipLeft === 0 ? `已經達到 ${MAX_VIP_TRACKS} 場的上限` : chargesVip ? `第一次設定要用 ${formatBatteries(options.vipCost)} 顆電池` : undefined} />
         </div>
       </div></Card>
 

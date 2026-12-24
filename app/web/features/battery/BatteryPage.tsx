@@ -5,7 +5,7 @@ import type { BatteryEntry, BatteryFilter, BatteryOverview, BatteryRules } from 
 import { formatBatteries } from '../../../shared/battery';
 import { relativeTime } from '../../../shared/time';
 import { to } from '../../core/links';
-import { Button, Card, Empty, ErrorNote, Page, Spinner, Tabs, cx } from '../../ui';
+import { Button, Card, Empty, ErrorNote, Page, Spinner, Tabs, cx, Tip } from '../../ui';
 import { part } from '../../skins/runtime';
 import { MembersOnly } from '../me/MembersOnly';
 import { GiftSheet } from './GiftSheet';
@@ -58,17 +58,16 @@ function Earn({ rules, multiplier }: { rules: BatteryRules; multiplier: number }
     [UserRoundPen, '填完基本資料', '一次', boosted(rules.profile)]
   ] as [LucideIcon, string, string, number | null][]).filter(([, , , amount]) => amount !== 0);
   return (
-    <Card title="怎麼拿到電池">
+    <Card title="怎麼拿到電池" hint={`召喚繁星一次用 ${formatBatteries(rules.luckyCost)} 顆；標示「解鎖」的錄音，解鎖一次就能一直聽。`}>
       <ul className="grid gap-x-6 sm:grid-cols-2">
         {ways.map(([Icon, title, note, amount]) => (
           <li key={title} className="flex min-h-16 items-center gap-3 border-b border-line py-2">
             <span className="grid size-11 shrink-0 place-items-center rounded-full bg-tint text-brand-ink"><Icon className="size-5" aria-hidden /></span>
-            <span className="min-w-0 flex-1"><b className="block font-semibold">{title}</b><span className="block text-sm text-muted">{note}</span></span>
+            <span className="min-w-0 flex-1"><b className="font-semibold">{title}</b><Tip about={title}>{note}</Tip></span>
             {amount !== null && <span className="shrink-0 text-lg font-bold tabular-nums text-good">+{formatBatteries(amount)}</span>}
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-muted">召喚繁星一次用 {formatBatteries(rules.luckyCost)} 顆；標示「解鎖」的錄音，解鎖一次就能一直聽。</p>
     </Card>
   );
 }

@@ -5,8 +5,9 @@ import type { Person } from '../../shared/types';
 import { formatBatteries } from '../../shared/battery';
 import { cue } from '../skins/cue';
 import { ScrollRow } from './ScrollRow';
+import { Tip } from './Tip';
 
-export { ScrollRow };
+export { ScrollRow, Tip };
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 
@@ -55,13 +56,13 @@ export const IconButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTM
 
 // ── 版面 ────────────────────────────────────────────────────────────────────
 
-/** 每一頁的外框。title 會同步成瀏覽器分頁標題。 */
-export function Page({ title, subtitle, actions, children, wide, hideTitle }: { title: string; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean; hideTitle?: boolean }) {
+/** 每一頁的外框。title 會同步成瀏覽器分頁標題；subtitle 是現況（幾場、幾位），hint 是說明，收在驚嘆號裡。 */
+export function Page({ title, subtitle, hint, actions, children, wide, hideTitle }: { title: string; subtitle?: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean; hideTitle?: boolean }) {
   useEffect(() => { document.title = title === '繁星回聲' ? title : `${title}｜繁星回聲`; }, [title]);
   return (
     <main id="main" className={cx('ui-page mx-auto w-full px-4 pb-10 pt-4 sm:px-6 animate-fade', wide ? 'max-w-7xl' : 'max-w-3xl')}>
       <div className={cx('mb-5 flex flex-wrap items-center gap-x-4 gap-y-3', hideTitle && 'sr-only')}>
-        <div className="min-w-0 flex-1"><h1 className="text-2xl font-bold">{title}</h1>{subtitle && <p className="text-muted">{subtitle}</p>}</div>
+        <div className="min-w-0 flex-1"><h1 className="text-2xl font-bold">{title}{hint && <Tip about={title}>{hint}</Tip>}</h1>{subtitle && <p className="text-muted">{subtitle}</p>}</div>
         {actions}
       </div>
       {children}
@@ -69,10 +70,10 @@ export function Page({ title, subtitle, actions, children, wide, hideTitle }: { 
   );
 }
 
-export function Card({ children, className, title, actions }: { children: ReactNode; className?: string; title?: ReactNode; actions?: ReactNode }) {
+export function Card({ children, className, title, hint, actions }: { children: ReactNode; className?: string; title?: ReactNode; /** 說明，收在驚嘆號裡 */ hint?: ReactNode; actions?: ReactNode }) {
   return (
     <section className={cx('card p-4 sm:p-5', className)}>
-      {(title || actions) && <header className="mb-3 flex items-center gap-3"><h2 className="min-w-0 flex-1 text-lg font-bold">{title}</h2>{actions}</header>}
+      {(title || actions) && <header className="mb-3 flex items-center gap-3"><h2 className="min-w-0 flex-1 text-lg font-bold">{title}{hint && <Tip about={typeof title === 'string' ? title : '這一塊'}>{hint}</Tip>}</h2>{actions}</header>}
       {children}
     </section>
   );
@@ -104,12 +105,13 @@ export function Tabs<T extends string>({ value, onChange, options, label }: { va
 
 const INPUT = 'ui-input w-full min-h-12 rounded-2xl border border-line bg-surface px-4 text-ink placeholder:text-muted/80 transition focus:border-brand focus:outline-none focus:ring-4 focus:ring-[var(--glow)] aria-[invalid=true]:border-bad disabled:opacity-60';
 
-export function Field({ label, hint, error, required, children }: { label: ReactNode; hint?: ReactNode; error?: string; required?: boolean; children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode }) {
+/** 表單的一格。hint 是說明，收在驚嘆號裡；note 是現在就要看到的（剩幾次、金額），直接寫在下面。 */
+export function Field({ label, hint, note: always, error, required, children }: { label: ReactNode; hint?: ReactNode; note?: ReactNode; error?: string; required?: boolean; children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode }) {
   const id = useId();
-  const note = error || hint;
+  const note = error || always;
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={id} className="font-semibold">{label}{required && <span className="ml-1 text-bad" aria-hidden>*</span>}</label>
+      <span className="flex items-center"><label htmlFor={id} className="font-semibold">{label}{required && <span className="ml-1 text-bad" aria-hidden>*</span>}</label>{hint && <Tip about={typeof label === 'string' ? label : '這一格'}>{hint}</Tip>}</span>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? `${id}-note` : undefined })}
       {note && <p id={`${id}-note`} className={cx('text-sm', error ? 'text-bad' : 'text-muted')}>{note}</p>}
     </div>
@@ -120,11 +122,11 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return <span className="relative block"><select className={cx(INPUT, 'appearance-none pr-11', className)} {...rest}>{children}</select><ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden /></span>;
 }
-export function Switch({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: ReactNode; hint?: ReactNode; disabled?: boolean }) {
+export function Switch({ checked, onChange, label, hint, note, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; /** 說明，收在驚嘆號裡 */ hint?: ReactNode; /** 直接寫出來的現況或金額 */ note?: ReactNode; disabled?: boolean }) {
   return (
     <label className="flex min-h-12 items-center gap-3">
-      <span className="min-w-0 flex-1"><span className="block font-semibold">{label}</span>{hint && <span className="block text-sm text-muted">{hint}</span>}</span>
-      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={event => { cue(event.target.checked ? 'toggle-on' : 'toggle-off'); onChange(event.target.checked); }} />
+      <span className="min-w-0 flex-1"><span className="block font-semibold">{label}{hint && <Tip about={label}>{hint}</Tip>}</span>{note && <span className="block text-sm text-muted">{note}</span>}</span>
+      <input type="checkbox" role="switch" aria-label={label} className="peer sr-only" checked={checked} disabled={disabled} onChange={event => { cue(event.target.checked ? 'toggle-on' : 'toggle-off'); onChange(event.target.checked); }} />
       <span aria-hidden className="ui-switch relative h-8 w-14 shrink-0 rounded-full bg-line transition peer-checked:bg-brand peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand peer-disabled:opacity-50 after:absolute after:left-1 after:top-1 after:size-6 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-6" />
     </label>
   );
@@ -155,14 +157,14 @@ export function Cover({ track, full, className, eager }: { track: { cover: strin
 export function Stars({ value, count, onRate, mine = 0, size = 20 }: { value: number; count?: number; onRate?: (score: number) => void; mine?: number; size?: number }) {
   const shown = onRate && mine ? mine : value;
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex flex-wrap items-center justify-center gap-x-2">
       <span className="inline-flex" role={onRate ? 'radiogroup' : 'img'} aria-label={count ? `平均 ${value} 分，${count} 人評分` : '還沒有人評分'}>
         {[1, 2, 3, 4, 5].map(score => {
           const icon = <Star style={{ width: size, height: size }} className={shown >= score - .25 ? 'text-star' : 'text-line'} fill={shown >= score - .25 ? 'currentColor' : 'none'} strokeWidth={1.8} aria-hidden />;
           return onRate ? <button key={score} type="button" role="radio" aria-checked={mine === score} aria-label={`${score} 顆星`} onClick={() => onRate(score)} className="grid min-h-11 min-w-9 place-items-center transition active:scale-90">{icon}</button> : <span key={score}>{icon}</span>;
         })}
       </span>
-      {count !== undefined && <span className="text-sm text-muted tabular-nums">{count ? <><b className="text-ink">{value.toFixed(1)}</b>（{count}）</> : '尚無評分'}</span>}
+      {count !== undefined && <span className="whitespace-nowrap text-sm text-muted tabular-nums">{count ? <><b className="text-ink">{value.toFixed(1)}</b>（{count}）</> : '尚無評分'}</span>}
     </span>
   );
 }
@@ -188,7 +190,7 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
 
 let sheets = Date.now();
 /** 手機從下方滑出、桌機在中間。按返回鍵、Esc 或旁邊空白處都會關閉。 */
-export function Sheet({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+export function Sheet({ open, onClose, title, hint, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; /** 說明，收在驚嘆號裡 */ hint?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -218,8 +220,8 @@ export function Sheet({ open, onClose, title, children, footer, wide }: { open: 
   return (
     <dialog ref={ref} aria-label={typeof title === 'string' ? title : undefined} onCancel={event => { event.preventDefault(); onClose(); }} onClick={event => { if (event.target === event.currentTarget) onClose(); }}
       className={cx('ui-sheet fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[1.75rem] border-0 bg-surface p-0 text-ink shadow-float open:flex animate-[sheet_.32s_var(--ease-out)_both] sm:inset-0 sm:m-auto sm:h-fit sm:rounded-[1.75rem] sm:animate-rise', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
-      <header className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2"><h2 tabIndex={-1} className="min-w-0 flex-1 text-lg font-bold outline-none">{title}</h2><IconButton label="關閉" icon={X} onClick={onClose} /></header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+      <header className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2"><h2 tabIndex={-1} className="min-w-0 flex-1 text-lg font-bold outline-none">{title}{hint && <Tip about={typeof title === 'string' ? title : '這個視窗'}>{hint}</Tip>}</h2><IconButton label="關閉" icon={X} onClick={onClose} /></header>
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-5">{children}</div>
       {footer && <footer className="flex gap-3 border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+.9rem)] pt-3">{footer}</footer>}
     </dialog>
   );
