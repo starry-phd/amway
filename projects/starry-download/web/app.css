@@ -458,11 +458,14 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 
 /* 要傳哪些影片：會傳幾支固定在最上面，往下改條件時一直看得到 */
 .tally-bar { position: sticky; top: 6px; z-index: 4; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 12px; border-radius: 14px; background: var(--ink); color: var(--page); box-shadow: 0 5px 16px rgb(10 13 45 / .3); font-variant-numeric: tabular-nums; }
-.tally-bar > div { flex: 1; min-width: 0; }
-.tally-bar strong { display: block; font-size: 20px; font-weight: 900; line-height: 1.25; }
+.tally-bar > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tally-bar strong { display: flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 900; line-height: 1.25; }
 .tally-bar span { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; }
 .tally-bar small { flex: none; font-size: 13px; font-weight: 700; }
-.tally-bar[data-wait] div { opacity: .5; }
+.tally-bar strong { white-space: nowrap; }
+.tally-bar strong .i { flex: none; width: 17px; height: 17px; stroke-width: 3; opacity: .55; }
+@media (max-width: 319px) { .tally-bar strong { font-size: 17px; } .tally-bar strong .i { display: none; } }
+.tally-bar[data-wait] > button:first-child { opacity: .5; }
 
 .ruler { --knob: 26px; display: grid; gap: 6px; }
 .ruler-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -488,11 +491,29 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .presets span { display: block; font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .presets [aria-pressed="true"] { background: var(--blue); color: var(--card); }
 
-.filter-part { display: grid; gap: 8px; }
+.filter-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .part-head { display: flex; align-items: center; gap: 12px; }
 .part-head strong { font-weight: 800; }
 .part-head small { flex: 1; color: var(--muted); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .sync .part-head .link, .sync .ruler-head .link { padding: 6px 0; color: var(--blue); font-size: 14px; white-space: nowrap; }
+/* 固定三行的高度，拖動或勾選時下面的東西才不會跳動 */
+.peek { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; min-height: 93px; margin: 0; padding: 0; list-style: none; }
+.peek li { display: flex; align-items: center; gap: 10px; height: 29px; padding: 0 9px; border-radius: 8px; background: var(--well); font-size: 14px; }
+.peek span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.peek em { color: var(--muted); font-size: 13px; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dialog.tall[open] { display: flex; flex-direction: column; overflow: hidden; }
+.titles { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px; overflow: auto; overscroll-behavior: contain; list-style: none; counter-reset: title; }
+.titles li { counter-increment: title; border-top: 2px solid var(--line); }
+.titles li:first-child { border-top: 0; }
+.titles .end { height: 1px; border: 0; }
+.titles :is(a, div) { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 7px 0; color: inherit; text-decoration: none; }
+.titles :is(a, div)::before { content: counter(title); flex: none; min-width: 26px; color: var(--muted); font-size: 13px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.titles span { flex: 1; min-width: 0; }
+.titles strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.titles small { color: var(--muted); font-size: 13px; font-weight: 600; }
+.titles em { margin-left: 8px; padding: 1px 7px; border-radius: 7px; background: var(--well); font-size: 12px; font-style: normal; font-weight: 800; }
+.titles em[data-state="2"] { color: var(--coral-text); }
+.titles img { flex: none; }
 /* 兩欄對齊，勾選的有顏色；右邊的數字是符合條件的支數 */
 .list-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(136px, 48%), 1fr)); gap: 5px; }
 .list-chip { position: relative; cursor: pointer; }

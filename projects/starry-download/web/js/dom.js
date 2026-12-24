@@ -147,6 +147,12 @@ export function clock(seconds) {
   return hours ? `${hours}:${parts.join(':')}` : parts.join(':');
 }
 
+/** 今年的只寫月和日，其他的年份寫兩位數，手機上才放得進一行。 */
+export const day = value => {
+  const date = new Date(value || NaN), year = date.getFullYear();
+  return Number.isNaN(year) ? '' : `${year === new Date().getFullYear() ? '' : `${String(year).slice(2)}/`}${date.getMonth() + 1}/${date.getDate()}`;
+};
+
 /** 全部加起來有多長。 */
 export const lasting = seconds => seconds >= 3600 ? `${Math.round(seconds / 3600).toLocaleString()} 小時` : `${Math.ceil(seconds / 60)} 分鐘`;
 

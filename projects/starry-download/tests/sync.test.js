@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {beforeEach, mock, test} from 'node:test';
 import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
-import {listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {cleanSettings} from '../worker/sources.js';
+import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING} from '../web/js/fields.js';
-import {tally} from '../web/js/tally.js';
+import {lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
@@ -1797,6 +1798,22 @@ test('the numbers worked out in the browser while dragging are the same as the d
     }
   }
   assert.equal(checked, 175);
+  // 預覽的標題：和第二階段真的會傳的影片相同，順序也相同；清單以外的影片不在裡面。
+  const settings = {batches, rest: true, skipSeconds: 40, maxSeconds: 0, without: '抽獎', loose: false, lists: true, order: 'old'}, on = new Set([lists[0].id, lists[2].id]);
+  const figures = await w.api('POST', `/api/sync/${id}/figures`, {settings}), titles = new Map((await w.api('GET', `/api/sync/${id}/titles`)).videos.map(([key, ...about]) => [key, about]));
+  assert.deepEqual([...titles.keys()].sort((one, other) => one - other), [...figures.keys].sort((one, other) => one - other));
+  const {picked} = tally(figures, settings, on), named = lineUp(figures, titles, 'old').filter(index => picked.includes(index)).map(index => titles.get(figures.keys[index])[0]);
+  const wanted = {...settings, batches: cleanSettings({batches}).batches, on: [...on]};
+  assert.deepEqual(named, (await w.rows(`SELECT v.title FROM downloadstarry_sync_videos v WHERE v.status != 'skipped' AND ${chosen(wanted)} ORDER BY v.status = 'done', ${batchOf(wanted)}, v.publishedAt, v.rowid`)).map(({title}) => title));
+  assert.ok(named.length > 5);
+  const keys = [...figures.keys].sort((one, other) => one - other);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/titles?after=${keys.at(-3)}`)).videos.map(([key]) => key).sort((one, other) => one - other), keys.slice(-2));
+  // 點標題會到雲端硬碟；還沒存的、別人的都打不開。
+  const watch = async (key, source = id) => { const response = await handle(new Request(`https://download.starry.phd/api/sync/${source}/watch?video=${key}`, {headers: {Cookie: `downloadstarry_session=${SESSION}`}}), w.env, {waitUntil() {}}); return [response.status, response.headers.get('Location')]; };
+  await w.rows(`UPDATE downloadstarry_sync_videos SET done = CASE rowid WHEN ${keys[0]} THEN '{"gdrive":{"id":"D1","url":"https://drive.google.com/file/d/D1/view"}}' WHEN ${keys[1]} THEN '{"gdrive":{"url":"https://other.test/"}}' ELSE '{}' END RETURNING 1`);
+  assert.deepEqual(await watch(keys[0]), [302, 'https://drive.google.com/file/d/D1/view']);
+  for (const key of [keys[1], keys[2], 999999, 'x', '']) assert.deepEqual(await watch(key), [404, null]);
+  assert.equal((await watch(keys[0], '99999999-2222-3333-4444-555555555555'))[0], 404);
   assert.equal((await w.api('POST', `/api/sync/${id}/figures`, {settings: {}})).videos.length, 48); // 圖文與略過的不算
 });
 

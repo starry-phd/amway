@@ -170,7 +170,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - YouTube 額度用完：新的影片停到太平洋時間午夜再傳；已經在 YouTube 上的影片照樣補傳到其他平台，備份也繼續。其他平台的額度、授權或餘額問題只暫停那一個平台，其餘照常，恢復後再補。
   - TikHub 金鑰或餘額有問題：讀清單停 6 小時，或等使用者按「馬上再試」；兩個階段照常。
   - 單支影片失敗：最多試 3 次。連續 3 支失敗，那個階段就先停一陣子。影音服務正在重新啟動時只等 1 分鐘，不算影片失敗。
-- 短影片：`skipSeconds`（預設 40）以下的不上傳（雲端硬碟照存），0 是全部都傳。長度取自清單，清單沒有寫的在下載前量；改了設定會立刻重新計算，不必重讀清單。`maxSeconds` 以上的、標題有 `without` 任何一個字的、# 標籤符合 `withoutTags` 的也不上傳（「中國」是標籤裡有這些字，「#中國」是剛好這個標籤；標籤存在 `downloadstarry_sync_videos.tags`，篩選時不必多讀別的表）。網頁的數量在瀏覽器裡算：打開時用 `POST /api/sync/{id}/figures` 讀一次每支影片的長度、清單與狀態，拖拉時間軸（`length.js`）時由 `tally.js` 重算，不查資料庫。`tally.js` 的規則要和 `sync.js` 的 `included` 等一致，`tests/sync.test.js` 會逐一比對。其他 App 可以用 `POST /api/sync/{id}/preview` 試算。
+- 短影片：`skipSeconds`（預設 40）以下的不上傳（雲端硬碟照存），0 是全部都傳。長度取自清單，清單沒有寫的在下載前量；改了設定會立刻重新計算，不必重讀清單。`maxSeconds` 以上的、標題有 `without` 任何一個字的、# 標籤符合 `withoutTags` 的也不上傳（「中國」是標籤裡有這些字，「#中國」是剛好這個標籤；標籤存在 `downloadstarry_sync_videos.tags`，篩選時不必多讀別的表）。網頁的數量在瀏覽器裡算：打開時用 `POST /api/sync/{id}/figures` 讀一次每支影片的長度、清單與狀態，拖拉時間軸（`length.js`）時由 `tally.js` 重算，不查資料庫。`tally.js` 的規則要和 `sync.js` 的 `included` 等一致，`tests/sync.test.js` 會逐一比對。時間軸下面固定三行標題，「看全部」列出每一支（`titles.js`），照上傳的順序；標題打開時用 `GET /api/sync/{id}/titles` 讀一次，之後只拿新增的。其他 App 可以用 `POST /api/sync/{id}/preview` 試算。
 - 影片庫（`/videos`）：每支影片標示已同步、部分同步、未同步、同步中、異常或不同步，並列出各平台的結果；可以搜尋、篩選、分享到 LINE（私人影片和雲端硬碟的不提供）。資料來自 `GET /api/sync/{id}/videos`，其他 App（例如行動大學）也用它。
 - 全部改成私人：`POST /api/sync/{id}/privacy`，`{"action": "hide", "confirm": "全部改成私人"}`、`restore` 或 `stop`。
   - 只有本人登入網站才能用，API 金鑰會被拒絕；網頁有兩個確認視窗。

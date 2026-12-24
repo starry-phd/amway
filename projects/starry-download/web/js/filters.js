@@ -3,6 +3,7 @@ import {api} from './api.js';
 import {busy, button, dialog, h, icon, item, lasting, term, tip, toast} from './dom.js';
 import {lengthPicker, tellSpan} from './length.js';
 import {tally} from './tally.js';
+import {titleList} from './titles.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
 const MOST = 80; // 不限時，YouTube 一天大約也只能傳這麼多
@@ -179,8 +180,8 @@ export function filterBox(id, apply) {
   };
 
   // ---------- 畫面 ----------
-  const total = h('strong', {role: 'status'}), detail = h('span'), state = h('small', {role: 'status'}), back = button('復原', undo, 'btn small');
-  const bar = h('div', {className: 'tally-bar'}, h('div', {}, total, detail), state, back);
+  const total = h('b', {role: 'status'}), titles = titleList(id), detail = h('span'), state = h('small', {role: 'status'}), back = button('復原', undo, 'btn small');
+  const bar = h('div', {className: 'tally-bar'}, h('button', {type: 'button', title: '看會傳的影片', onclick: titles.open}, h('strong', {}, total, icon('list')), detail), state, back);
   const span = lengthPicker(now => { sliding = now; draw(); }, now => { sliding = null; change(now); });
 
   const chips = h('div', {className: 'list-chips', role: 'group', 'aria-label': '播放清單'}), listCount = h('small');
@@ -222,7 +223,7 @@ export function filterBox(id, apply) {
   const left = h('p', {className: 'left-out'}), see = h('a', {className: 'btn small', href: `/videos?source=${id}&state=excluded`}, '看不傳的影片');
   const clear = button('清除全部篩選', () => change({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, loose: true}, source.lists.map(({id: list}) => [list, true])), 'btn small');
   const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '拖動時間軸選長度，上面的長條是各種長度有幾支。', '播放清單後面的數字，是符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
-    bar, span.node, listBox, more.node, left, h('div', {className: 'acts'}, see, clear));
+    bar, span.node, titles.node, listBox, more.node, left, h('div', {className: 'acts'}, see, clear));
   node.addEventListener('toggle', () => { read(); });
 
   function draw() {
@@ -239,6 +240,7 @@ export function filterBox(id, apply) {
     state.textContent = waitingFor ? '計算中…' : saving || dirty() ? '儲存中…' : past.length ? '已儲存' : '';
     back.hidden = !past.length || Boolean(saving) || dirty();
     span.update(now, sum?.lengths);
+    titles.update(figures, sum, now.order, new Map(source.lists.map(list => [list.id, shortTitle(list, source.settings.prefix)])));
 
     // 播放清單
     listBox.hidden = !now.lists || !source.lists.length;
@@ -282,9 +284,9 @@ export function filterBox(id, apply) {
     /** 存好、確認沒有還沒存的，才可以打開第二階段。 */
     async flush() { await save(); },
     close() { save(); open.delete(self); },
-    update(next, unconfirmed) { source = next; draft = pick({...next.settings, ...unconfirmed}, ['lists', 'perDay']); read(); draw(); },
+    update(next, unconfirmed) { source = next; draft = pick({...next.settings, ...unconfirmed}, ['lists', 'perDay', 'order']); read(); draw(); },
   };
 }
 
-/** 每一個清單的名稱開頭都一樣，選的時候不必重複寫。 */
-const shortTitle = ({title, name}, prefix) => (prefix && title.startsWith(prefix) && title.slice(prefix.length).replace(/^[\s｜|・:：_-]+/, '')) || title || name;
+/** 每一個清單的名稱開頭都一樣，選的時候不必重複寫；名稱最後就是原本的名稱時，只寫原本的。 */
+const shortTitle = ({title, name}, prefix) => (name && title.endsWith(name) && name) || (prefix && title.startsWith(prefix) && title.slice(prefix.length).replace(/^[\s｜|・:：_-]+/, '')) || title || name;

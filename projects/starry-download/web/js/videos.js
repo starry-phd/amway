@@ -1,7 +1,7 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, busy, clock, h, keepFresh, lasting, size, tip, toast} from './dom.js';
+import {$, busy, clock, day, h, keepFresh, lasting, size, tip, toast} from './dom.js';
 import {buyShares} from './shares.js';
 import {LOGOS, NAMES} from './sync-card.js';
 
@@ -12,12 +12,6 @@ const LENGTHS = {'': '全部長度', '0-60': '不到 1 分鐘', '60-180': '1～3
 /** 雲端硬碟裡實際檔案大小的選項：從幾 MB 到不滿幾 MB。 */
 const SIZES = {'': '全部大小', '0-10': '不到 10 MB', '10-30': '10～30 MB', '30-100': '30～100 MB', '100-0': '100 MB 以上', own: '自訂大小…', low: '不是最高畫質的'};
 const SORTS = {new: '最新優先', old: '最舊優先', longest: '最長優先', shortest: '最短優先', largest: '檔案大優先', smallest: '檔案小優先'};
-/** 今年的只寫月和日，其他的年份寫兩位數，手機上才放得進一行。 */
-const day = value => {
-  const date = new Date(value || NaN), year = date.getFullYear();
-  return Number.isNaN(year) ? '' : `${year === new Date().getFullYear() ? '' : `${String(year).slice(2)}/`}${date.getMonth() + 1}/${date.getDate()}`;
-};
-
 /** 分享給別人看得到的網址：私人的影片和雲端硬碟只有自己打得開。 */
 function shareable({platforms}) {
   const open = ['youtube', 'gjw', 'odysee'].map(name => platforms[name]).find(item => item?.state === 'done' && item.url && item.privacy !== 'private');

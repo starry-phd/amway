@@ -223,7 +223,7 @@ export async function previewSource(request, env, member, id) {
 
 /**
  * 每支影片的長度、合集與狀況，讓網頁自己算數量：拖動時間軸、勾清單時馬上看得到剩幾支，不必每動一下就查一次資料庫。
- * 每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
+ * keys 是每支影片的編號，和 videos 一樣的順序，標題另外用 readTitles 讀。每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
  * 怎麼算在 web/js/tally.js，結果要和 describe 相同。
  */
 export async function readFigures(request, env, member, id) {
@@ -231,13 +231,32 @@ export async function readFigures(request, env, member, id) {
   const [{results: lists}, {results}] = await db.batch([
     db.prepare('SELECT listId FROM downloadstarry_sync_lists WHERE sourceId = ? ORDER BY position, name').bind(id),
     db.prepare(`
-      SELECT v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
+      SELECT v.rowid AS place, v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, v.status,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(id),
   ]);
   const places = new Map(lists.map(({listId}, index) => [listId, index]));
-  return json({lists: [...places.keys()], videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
+  return json({lists: [...places.keys()], keys: results.map(({place}) => place), videos: results.map(video => [video.duration, video.reason, video.batch, ['done', 'failed'].indexOf(video.status) + 1, ...JSON.parse(video.lists).map(list => places.get(list) ?? -1)])});
+}
+
+/** 每支影片的標題，給篩選結果的預覽用：[編號（和 readFigures 的 keys 相同）, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟]。after 是已經有的最大編號，只拿之後新增的。 */
+export async function readTitles(request, env, member, id) {
+  await owned(env, member, id);
+  const after = Math.max(0, Math.floor(Number(new URL(request.url).searchParams.get('after'))) || 0);
+  const {results} = await env.STARRY_ID_DB.prepare(`
+    SELECT v.rowid AS place, substr(v.title, 1, 80) AS title, v.publishedAt, json_extract(v.done, '$.gdrive.url') IS NOT NULL AS saved FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.rowid > ? AND v.status != 'skipped'
+  `).bind(id, after).all();
+  return json({videos: results.map(({place, title, publishedAt, saved}) => [place, title, publishedAt, saved])});
+}
+
+/** 打開雲端硬碟裡的那支影片。標題有幾千個，不必先把每一支的網址都送到手機。 */
+export async function watchVideo(request, env, member, id) {
+  await owned(env, member, id);
+  const place = Number(new URL(request.url).searchParams.get('video'));
+  const row = Number.isSafeInteger(place) && await env.STARRY_ID_DB.prepare("SELECT json_extract(done, '$.gdrive.url') AS url FROM downloadstarry_sync_videos WHERE rowid = ? AND sourceId = ?").bind(place, id).first();
+  if (!row?.url?.startsWith('https://drive.google.com/')) throw new HttpError(404, '這支影片還沒存到雲端硬碟');
+  return new Response(null, {status: 302, headers: {Location: row.url, 'Cache-Control': 'no-store'}});
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
