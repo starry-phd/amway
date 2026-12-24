@@ -64,6 +64,8 @@ export type Track = {
   favorited: boolean;
   comments: number;
   plays: number;
+  /** 有逐字稿：看得到文字，也能問 AI。 */
+  hasTranscript: boolean;
   /** 我聽到哪裡；沒聽過是 null。 */
   listen: Listen | null;
 };
@@ -77,7 +79,6 @@ export type TrackDetail = Track & {
   files: LinkItem[];
   socials: SocialLink[];
   uploader: Person | null;
-  hasTranscript: boolean;
 };
 
 export type PlayTicket = { url: string; expiresAt: number };

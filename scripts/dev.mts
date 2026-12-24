@@ -75,17 +75,21 @@ await worker.fetch(new Request('http://localhost/api/session'), app.env, { waitU
     app.db.insert('transcript_index', { trackId: t.id, status: 'ready', r2Key, segmentCount: count, wordCount: count * 28, createdAt: 1, updatedAt: now - i * 3600_000 });
   }
   app.db.insert('qa_settings', { key: 'enabled', value: 'true', updatedAt: 1 });
-  const answer = '我相信你做得到！😊🌟💪 我剛剛分享的時候提到，先寫下一百個名字，不要替別人決定。\n\n名單分成三類，熟的朋友先聯絡，不熟的先關心。今天就從第一通電話開始，你想先打給誰呢？';
+  const answer = '我相信你做得到！😊🌟💪 我剛剛分享的時候提到，先寫下一百個名字，不要替別人決定[2]。\n\n名單分成三類，熟的朋友先聯絡，不熟的先關心[9]。今天就從第一通電話開始，你想先打給誰呢？';
   app.env.AI = { run: async (_: string, input: any) => { await new Promise(done => setTimeout(done, 1500)); return { response: /故事歸屬/.test(input.messages?.[0]?.content || '') ? '[]' : answer }; } } as any;
   app.env.TRANSCRIPT_WORKFLOW = { create: async () => ({ id: 'x' }) } as any; app.env.AUDIO_SEGMENTER = {} as any;
   const claims = JSON.stringify([{ trackId: list[0].id, title: list[0].title, start: 21, text: talk[3] }, { trackId: list[0].id, title: list[0].title, start: 28, text: talk[4] }]);
   await migrate(app.env);
-  const asks: [string, string, string, string][] = [['silver', '列名單要怎麼開始？', 'done', ''], ['silver', '家人反對怎麼辦？', 'failed', '服務暫時無法回答，沒有扣電池'], ['platinum', '低潮的時候怎麼撐過來？', 'done', ''], ['m3', '跟進要多久一次？', 'done', '']];
-  for (const [n, [who, content, status, error]] of asks.entries()) {
-    const at = now - (n + 1) * 5400_000;
-    app.db.insert('comments', { id: `c-qa${n}`, trackId: list[0].id, authorId: who, authorName: who, content, createdAt: at });
-    app.db.insert('qa_claims', { commentId: `c-qa${n}`, identity: `member:${who}`, day: '2026-12-22', trackId: list[0].id, mode: 'current', status, error: error || null, citations: status === 'done' ? claims : '[]', createdAt: at });
-    if (status === 'done') app.db.insert('comments', { id: `qa-${n}`, trackId: list[0].id, authorName: list[0].speaker, authorBadge: 'AI_SPEAKER', content: `${answer}\n<本留言由ai回覆，僅供參考，非本人回覆！>`, createdAt: at + 20_000, replyToId: `c-qa${n}` });
+  const said = answer.replace(/\[\d+\]/g, ''), him = list[0].speakers?.[0] || list[0].speaker;
+  const asks: { who: string; text: string; status?: string; error?: string; follows?: number }[] = [
+    { who: 'silver', text: '列名單要怎麼開始？' }, { who: 'silver', text: '先從大學同學開始，但是好久沒聯絡了，會不會很突然？', follows: 0 }, { who: 'platinum', text: '低潮的時候怎麼撐過來？' }, { who: 'm3', text: '跟進要多久一次？' },
+    { who: 'silver', text: '家人反對怎麼辦？', status: 'failed', error: '服務暫時無法回答，沒有扣電池' }, { who: 'm4', text: '第一次上台分享很緊張，怎麼準備？' }, { who: 'm5', text: '小孩還小，時間怎麼安排？' }
+  ];
+  for (const [n, { who, text, status = 'done', error = null, follows }] of asks.entries()) {
+    const at = now - (asks.length - n) * 5400_000;
+    app.db.insert('comments', { id: `c-qa${n}`, trackId: list[0].id, authorId: who, authorName: who, authorBadge: 'AI_QUESTION', content: text, createdAt: at, replyToId: follows === undefined ? null : `qa-${follows}` });
+    app.db.insert('qa_claims', { commentId: `c-qa${n}`, identity: `member:${who}`, day: '2026-12-22', trackId: list[0].id, mode: 'all', speaker: him, status, error, citations: status === 'done' ? claims : '[]', createdAt: at });
+    if (status === 'done') app.db.insert('comments', { id: `qa-${n}`, trackId: list[0].id, authorName: him, authorBadge: 'AI_SPEAKER', content: `${said}\n<本留言由ai回覆，僅供參考，非本人回覆！>`, createdAt: at + 20_000, replyToId: `c-qa${n}` });
   }
   const names = [...new Set(list.flatMap(t => t.speakers?.length ? t.speakers : [t.speaker]))] as string[];
   names.forEach((name, i) => app.db.insert('ai_speaker_profiles', { id: `sp${i}`, nameKey: cleanName(name).replace(/\s+/g, '').toLowerCase(), displayName: name, bioStatus: i % 11 === 5 ? 'failed' : i % 11 === 8 ? 'pending' : 'ready', biography: i % 11 === 8 ? '' : `${name}從一份兼差開始，花了三年的時間，把每天打三通電話的小習慣，變成整個團隊的文化。他常說堅持不是做大事，而是把小事每天做好。\n\n在演講中，他多次提到媽媽的支持，以及在低潮時上手陪伴的故事。`, error: i % 11 === 5 ? '公開逐字稿目前讀不到' : null, bioUpdatedAt: now - i * day, sourceRevision: 'x', updatedAt: now }));

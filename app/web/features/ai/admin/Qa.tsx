@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { answerCostUsd, qaDailyUsd, QUESTION_MAX, type QaAdminData, type QaConfig, type QaPolicy, type QaPreview, type QaRecord, type QaRules } from '../../../../shared/ai';
-import { relativeTime } from '../../../../shared/time';
+import { clock, relativeTime } from '../../../../shared/time';
 import { api } from '../../../core/api';
 import { queryClient, useTracks } from '../../../core/query';
 import { Button, Card, cx, ErrorNote, Field, Input, Select, Spinner, Switch, Textarea } from '../../../ui';
 import { confirm, toast } from '../../../ui/feedback';
 import { StickyBar } from '../../me/StickyBar';
+import { groupSpeakers } from '../../speakers/speakers';
 
 const KEY = ['manage-qa'];
 const usd = (amount: number) => `US$${amount.toFixed(2)}`;
@@ -29,18 +30,16 @@ const DIRECTIONS: ['roleDirections' | 'styleDirections' | 'qualityDirections', s
 /** 用畫面上還沒儲存的設定試問一題，不會公開。 */
 function Preview({ config, left }: { config: QaConfig; left: number }) {
   const { data: tracks = [] } = useTracks();
-  const [trackId, setTrackId] = useState('');
-  const [chosen, setChosen] = useState('');
+  const speakers = groupSpeakers(tracks.filter(track => track.hasTranscript)).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  const [speaker, setSpeaker] = useState('');
   const [question, setQuestion] = useState('');
   const [result, setResult] = useState<QaPreview | null>(null);
   const [busy, setBusy] = useState(false);
-  const speakers = tracks.find(track => track.id === trackId)?.speakers || [];
-  const speaker = speakers.includes(chosen) ? chosen : speakers[0] || '';
   const run = async () => {
     if (!await confirm({ title: '試問這一題？', confirm: '同意付費，試問', body: `AI 回答一題最高 ${usd(answerCostUsd(config.model))}。` })) return;
     setBusy(true);
     try {
-      const preview = await api.post<QaPreview>('/api/manage/qa/preview', { trackId, question, speaker, model: config.model, rules: config.rules, pay: true });
+      const preview = await api.post<QaPreview>('/api/manage/qa/preview', { speaker, question, model: config.model, rules: config.rules, pay: true });
       setResult(preview);
       queryClient.setQueryData<QaAdminData>(KEY, data => data && { ...data, previewsLeft: preview.previewsLeft });
     } catch (error) { toast.error(error); } finally { setBusy(false); }
@@ -48,12 +47,12 @@ function Preview({ config, left }: { config: QaConfig; left: number }) {
   return (
     <Card title="試問">
       <div className="grid grid-cols-1 gap-4">
-        <Field label="錄音">{props => <Select {...props} value={trackId} onChange={event => setTrackId(event.target.value)}><option value="">請選擇</option>{tracks.map(track => <option key={track.id} value={track.id}>{track.speakers.join('、')}｜{track.title}</option>)}</Select>}</Field>
-        {speakers.length > 1 && <Field label="由誰回答">{props => <Select {...props} value={speaker} onChange={event => setChosen(event.target.value)}>{speakers.map(name => <option key={name}>{name}</option>)}</Select>}</Field>}
+        <Field label="問哪一位講師">{props => <Select {...props} value={speaker} onChange={event => setSpeaker(event.target.value)}><option value="">請選擇</option>{speakers.map(({ name, tracks: own }) => <option key={name} value={name}>{name}（{own.length} 場）</option>)}</Select>}</Field>
         <Field label="問題" hint="用上面的設定回答，不會公開。" note={`今天還能試 ${left} 次`}>{props => <Textarea {...props} rows={2} maxLength={QUESTION_MAX} value={question} onChange={event => setQuestion(event.target.value)} />}</Field>
-        <Button variant="soft" busy={busy} disabled={!trackId || question.trim().length < 2 || !left} onClick={run}>試問（需付費）</Button>
+        <Button variant="soft" busy={busy} disabled={!speaker || question.trim().length < 2 || !left} onClick={run}>試問（需付費）</Button>
         {result && <div className="rounded-2xl bg-sunken p-4">
           <p className="whitespace-pre-line break-words text-lg">{result.answer || 'AI 這次沒有回答出來'}</p>
+          {result.citations.map(item => <p key={`${item.trackId}:${item.start}`} className="mt-2 text-sm text-muted">{clock(item.start)} · {item.title}「{item.text}」</p>)}
           {result.issues.length > 0 && <p className="mt-2 text-sm text-bad">還沒做到：{result.issues.join('、')}</p>}
           {result.model && <p className="mt-2 break-all text-sm text-muted">{result.model}{result.repaired && ' · 修改過一次'}</p>}
         </div>}
@@ -71,7 +70,7 @@ function Records({ records }: { records: QaRecord[] }) {
       <ul className="divide-y divide-line">{records.slice(0, limit).map(record => (
         <li key={record.id} className="py-3">
           <p className="flex gap-3"><b className="min-w-0 flex-1 truncate">{record.asker}</b><span className={cx('font-semibold', record.status === 'failed' ? 'text-bad' : record.status === 'done' ? 'text-good' : 'text-brand-ink')}>{STATUS[record.status]}</span></p>
-          <p className="truncate text-muted">{relativeTime(record.at)} · {record.title}</p>
+          <p className="truncate text-muted">{relativeTime(record.at)} · {record.speaker ? `問${record.speaker}` : record.title}</p>
           {record.error && <p className="break-words text-sm text-muted">{record.error}</p>}
         </li>
       ))}</ul>

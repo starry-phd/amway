@@ -189,7 +189,7 @@ export async function removeMember(env: Env, viewer: Viewer, id: string) {
     db.prepare(`DELETE FROM playback_memories WHERE LOWER(userIdentifier) IN (SELECT value FROM json_each(?)) ${ONCE}`).bind(identities),
     db.prepare('DELETE FROM organization_groups WHERE id NOT IN (SELECT groupId FROM organization_members) AND id NOT IN (SELECT groupId FROM upline_bindings)'),
     db.prepare('UPDATE comments SET replyToAuthor=? WHERE replyToId IN (SELECT id FROM comments WHERE authorId=?)').bind(GONE, id),
-    db.prepare("UPDATE comments SET authorName=?,authorAvatar='',authorEmail=NULL,authorBadge='',deviceId=NULL,authorId=NULL WHERE authorId=?").bind(GONE, id),
+    db.prepare("UPDATE comments SET authorName=?,authorAvatar='',authorEmail=NULL,authorBadge=CASE WHEN authorBadge='AI_QUESTION' THEN authorBadge ELSE '' END,deviceId=NULL,authorId=NULL WHERE authorId=?").bind(GONE, id),
     db.prepare("UPDATE transcript_corrections SET userId='' WHERE userId=?").bind(id),
     db.prepare("UPDATE transcript_correction_events SET userId='',userName=? WHERE userId=?").bind(GONE, id),
     db.prepare('UPDATE audio_uploads SET userId=? WHERE userId=?').bind(viewer.id, id),

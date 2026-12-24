@@ -54,11 +54,11 @@ export const WRITER_MODEL = '@cf/zai-org/glm-4.7-flash';
 export const runWriter = async (env: Env, system: string, user: string, maxTokens: number, temperature: number): Promise<string> =>
   finalText(await env.AI.run(WRITER_MODEL, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: maxTokens, temperature, chat_template_kwargs: { enable_thinking: false } }));
 
-/** 先用選定的模型，沒有回答才換備用的；一題最多試三個。 */
-export async function runWithBackup(env: Env, model: string, messages: Message[]): Promise<{ text: string; model: string }> {
+/** 先用選定的模型，沒有回答才換備用的；一題最多試三個。各個模型一次讀得了多長不一樣，所以指令由 messagesFor 分別準備。 */
+export async function runWithBackup(env: Env, model: string, messagesFor: (model: string) => Message[]): Promise<{ text: string; model: string }> {
   for (const [i, candidate] of [...new Set([model, ...BACKUPS])].slice(0, 3).entries()) {
     try {
-      const text = await runModel(env, { model: candidate, messages, maxTokens: i ? 1200 : 1800 });
+      const text = await runModel(env, { model: candidate, messages: messagesFor(candidate), maxTokens: i ? 1200 : 1800 });
       if (text) return { text, model: candidate };
     } catch (error) { console.warn('問答模型沒有回應', candidate, String(error).slice(0, 160)); }
   }
