@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { backupOf, WRITING, type QaModel } from '../../shared/ai';
+import { backupOf, FREE_MODEL, WRITING, type QaModel } from '../../shared/ai';
 import type { Env } from '../core/env';
 import { HttpError } from '../core/http';
+import { charge, messagesUsd, runWorkersAi, usageUsd, type Tab } from './budget';
 
 export type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 export type Ask = { model: string; messages: Message[]; maxTokens: number };
@@ -9,8 +10,8 @@ export type Ask = { model: string; messages: Message[]; maxTokens: number };
 const OPENAI_MODEL = 'gpt-6-luna';
 /** 第一個是沒有設定過時用的。Cloudflare 會下架舊模型，新增或更換時要確認清單上還有，並把價格寫進 shared/ai.ts 的 PRICES。 */
 export const QA_MODELS: QaModel[] = [
-  { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM-4.7 Flash', strength: '多語對話，最省錢' },
-  { id: OPENAI_MODEL, label: 'ChatGPT API · GPT-6 Luna', strength: '讀完整份演講再回答，對話最自然' },
+  { id: FREE_MODEL, label: 'GLM-4.7 Flash', strength: '讀完整份演講再回答，一題大約 150 點，最省額度' },
+  { id: OPENAI_MODEL, label: 'ChatGPT API · GPT-6 Luna', strength: '讀完整份演講再回答，每一題都要花錢' },
   { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4', strength: '長文整理、摘要' },
   { id: '@cf/qwen/qwen3.8-27b', label: 'Qwen 3.8 27B', strength: '繁體中文問答' }
 ];
@@ -43,19 +44,28 @@ async function askOpenAi(env: Env, { model, messages, maxTokens }: Ask) {
   return response.json();
 }
 
-export const runModel = async (env: Env, ask: Ask): Promise<string> =>
-  finalText(isOpenAi(ask.model) ? await askOpenAi(env, ask) : await env.AI.run(ask.model, { messages: ask.messages, max_tokens: ask.maxTokens, temperature: .1, chat_template_kwargs: { enable_thinking: false } }));
+/** 用量記在 tab：先記這次呼叫的最高金額，有回報才換成實際的。 */
+export async function runModel(env: Env, ask: Ask, tab: Tab): Promise<string> {
+  const { model, messages, maxTokens } = ask;
+  const most = messagesUsd(model, messages, maxTokens);
+  charge(tab, model, most);
+  const reply = isOpenAi(model) ? await askOpenAi(env, ask) : await env.AI.run(model, { messages, max_tokens: maxTokens, temperature: .1, chat_template_kwargs: { enable_thinking: false } });
+  charge(tab, model, (usageUsd(model, reply) ?? most) - most);
+  return finalText(reply);
+}
 
 /** 背景整理文章用的模型。關掉思考過程，否則額度會先被它用光，沒有答案。 */
 export const WRITER_MODEL = '@cf/zai-org/glm-4.7-flash';
-export const runWriter = async (env: Env, system: string, user: string, maxTokens: number, temperature: number): Promise<string> =>
-  finalText(await env.AI.run(WRITER_MODEL, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: maxTokens, temperature, chat_template_kwargs: { enable_thinking: false } }));
+export async function runWriter(env: Env, system: string, user: string, maxTokens: number, temperature: number): Promise<string> {
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  return finalText(await runWorkersAi(env, WRITER_MODEL, { messages, max_tokens: maxTokens, temperature, chat_template_kwargs: { enable_thinking: false } }, messagesUsd(WRITER_MODEL, messages, maxTokens)));
+}
 
-/** 先用選定的模型，沒有回答才換備用的，只換一次。各個模型一次讀得了多長不一樣，所以指令由 messagesFor 分別準備。 */
-export async function runWithBackup(env: Env, model: string, messagesFor: (model: string) => Message[]): Promise<{ text: string; model: string }> {
+/** 先用選定的模型，沒有回答才換備用的，只換一次。備用的讀得比較少，所以指令由 messagesFor 分別準備。 */
+export async function runWithBackup(env: Env, model: string, messagesFor: (model: string, backup: boolean) => Message[], tab: Tab): Promise<{ text: string; model: string }> {
   for (const [i, candidate] of [model, backupOf(model)].entries()) {
     try {
-      const text = await runModel(env, { model: candidate, messages: messagesFor(candidate), maxTokens: i ? WRITING.backup : WRITING.answer });
+      const text = await runModel(env, { model: candidate, messages: messagesFor(candidate, i > 0), maxTokens: i ? WRITING.backup : WRITING.answer }, tab);
       if (text) return { text, model: candidate };
     } catch (error) { console.warn('問答模型沒有回應', candidate, String(error).slice(0, 160)); }
   }

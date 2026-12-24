@@ -1,12 +1,13 @@
 import { Buffer } from 'node:buffer';
 import { markSpeakersDirty } from '../ai/biography';
+import { runWorkersAi } from '../ai/budget';
 import type { Env } from '../core/env';
 import { fileKey } from '../core/tracks';
 import { BATCH, isChinese, toTraditional } from './chinese';
 import { cleanSegments, loadCleanup } from './cleanup';
 import { startNextTranscript } from './schedule';
 import type { TranscriptFile } from './store';
-import { CHUNK_SECONDS, joinSpeech, readSpeech, spokenPrompt, toVtt, WHISPER_MODEL } from './whisper';
+import { CHUNK_SECONDS, joinSpeech, readSpeech, spokenPrompt, toVtt, WHISPER_MODEL, WHISPER_USD } from './whisper';
 
 export type Step = { do<T>(name: string, options: object, run: () => Promise<T>): Promise<T> };
 
@@ -68,8 +69,9 @@ export async function transcribe(env: Env, payload: { trackId?: string } | strin
     for (let start = 0; start < duration; start += CHUNK_SECONDS) {
       const result = await step.do<unknown>(`transcribe-${number(chunks.length + 1)}`, RETRY, async () => {
         await alive();
-        const mp3 = await cut(start, Math.max(1, Math.min(CHUNK_SECONDS, duration - start)));
-        return env.AI.run(WHISPER_MODEL, { audio: Buffer.from(mp3).toString('base64'), task: 'transcribe', vad_filter: true, condition_on_previous_text: true, initial_prompt: spokenPrompt(track, languageHint) });
+        const seconds = Math.max(1, Math.min(CHUNK_SECONDS, duration - start));
+        const mp3 = await cut(start, seconds);
+        return runWorkersAi(env, WHISPER_MODEL, { audio: Buffer.from(mp3).toString('base64'), task: 'transcribe', vad_filter: true, condition_on_previous_text: true, initial_prompt: spokenPrompt(track, languageHint) }, seconds / 60 * WHISPER_USD);
       });
       chunks.push(readSpeech(result));
     }

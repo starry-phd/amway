@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DEFAULT_CLEANUP, type CleanupRules, type CleanupSettings } from '../../shared/transcripts';
+import { messagesUsd, runWorkersAi } from '../ai/budget';
 import { finalText } from '../ai/models';
 import type { Env } from '../core/env';
 import { HttpError } from '../core/http';
@@ -94,7 +95,8 @@ async function judge(env: Env, texts: string[], rules: CleanupRules): Promise<Re
   const doubtful = texts.map((text, i) => ({ i, text: text.slice(0, 550), candidates: fillerCandidates(text, rules).slice(0, 30).map(({ id, word }) => ({ id, word })) })).filter(item => item.candidates.length);
   if (!doubtful.length) return {};
   try {
-    const reply = finalText(await env.AI.run(CLEANUP_MODEL, { messages: [{ role: 'system', content: JUDGE }, { role: 'user', content: JSON.stringify(doubtful) }], temperature: 0, max_tokens: 750 }));
+    const messages = [{ role: 'system', content: JUDGE }, { role: 'user', content: JSON.stringify(doubtful) }];
+    const reply = finalText(await runWorkersAi(env, CLEANUP_MODEL, { messages, temperature: 0, max_tokens: 750 }, messagesUsd(CLEANUP_MODEL, messages, 750)));
     const selected = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)).selected ?? {};
     return Object.fromEntries(Object.entries(selected).filter(([, ids]) => Array.isArray(ids))) as Record<string, string[]>;
   } catch (error) {

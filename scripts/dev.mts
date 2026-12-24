@@ -75,6 +75,7 @@ await worker.fetch(new Request('http://localhost/api/session'), app.env, { waitU
     app.db.insert('transcript_index', { trackId: t.id, status: 'ready', r2Key, segmentCount: count, wordCount: count * 28, createdAt: 1, updatedAt: now - i * 3600_000 });
   }
   app.db.insert('qa_settings', { key: 'enabled', value: 'true', updatedAt: 1 });
+  app.central.insert('starryguard_state', { name: 'status', value: JSON.stringify({ okAt: now + 86400_000, items: [{ id: 'ai', used: 423 }] }), updatedAt: now });
   const answer = '我相信你做得到！😊🌟💪 我剛剛分享的時候提到，先寫下一百個名字，不要替別人決定[2]。\n\n名單分成三類，熟的朋友先聯絡，不熟的先關心[9]。今天就從第一通電話開始，你想先打給誰呢？';
   app.env.AI = { run: async (_: string, input: any) => { await new Promise(done => setTimeout(done, 1500)); return { response: /故事歸屬/.test(input.messages?.[0]?.content || '') ? '[]' : answer }; } } as any;
   app.env.TRANSCRIPT_WORKFLOW = { create: async () => ({ id: 'x' }) } as any; app.env.AUDIO_SEGMENTER = {} as any;

@@ -93,3 +93,4 @@ CREATE TRIGGER profile_schema_option_delete AFTER DELETE ON profile_option_value
 CREATE TRIGGER profile_schema_option_insert AFTER INSERT ON profile_option_values BEGIN UPDATE profile_schema_meta SET version=version+1,updatedAt=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE id=1; END;
 CREATE TRIGGER profile_schema_option_update AFTER UPDATE ON profile_option_values BEGIN UPDATE profile_schema_meta SET version=version+1,updatedAt=CAST(strftime('%s','now') AS INTEGER)*1000 WHERE id=1; END;
 CREATE TRIGGER public_cards_bump_sequence AFTER UPDATE OF cardNumber ON public_cards WHEN NEW.cardNumber GLOB 'n[0-9]*' AND SUBSTR(NEW.cardNumber, 2) NOT GLOB '*[^0-9]*' AND LENGTH(SUBSTR(NEW.cardNumber, 2)) > 0 BEGIN UPDATE sqlite_sequence SET seq = MAX(seq, CAST(SUBSTR(NEW.cardNumber, 2) AS INTEGER)) WHERE name = 'public_cards'; END;
+CREATE TABLE starryguard_state (name TEXT PRIMARY KEY, value TEXT NOT NULL, updatedAt INTEGER NOT NULL);

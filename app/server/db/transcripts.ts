@@ -19,5 +19,7 @@ export const transcripts: Migration[] = [
   { id: 'transcripts-003-ask', sql: [
     "ALTER TABLE qa_claims ADD COLUMN speaker TEXT NOT NULL DEFAULT ''",
     "UPDATE comments SET authorBadge='AI_QUESTION' WHERE id IN (SELECT commentId FROM qa_claims)"
-  ] }
+  ] },
+  // AI 的花費帳：每五分鐘一列，見 ai/budget.ts
+  { id: 'transcripts-004-spend', sql: ['CREATE TABLE IF NOT EXISTS ai_spend(slot INTEGER PRIMARY KEY,points REAL NOT NULL DEFAULT 0,micros INTEGER NOT NULL DEFAULT 0)'] }
 ];

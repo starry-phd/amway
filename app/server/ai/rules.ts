@@ -52,16 +52,16 @@ export function checkAnswer(answer: string, rules: QaRules): string[] {
     /我/.test(answer) || '請以演講者的第一人稱「我」回答',
     !/逐字稿|參考資料|根據(?:資料|文本|逐字|音檔)|原始資料|文字紀錄|資料來源/.test(answer) || '正文不要提到逐字稿、資料來源等後台術語',
     /鼓勵|相信|你能|你可以|很棒|肯定|值得|加油|欣賞|做得到|努力|進步|有能力|很不錯|你一定/.test(answer) || '加入一段自然真誠的肯定或鼓勵',
-    (answer.match(/\p{Extended_Pictographic}/gu) || []).length >= rules.emojiMin || '補上設定的 Emoji 數量',
+    (answer.match(/\p{Extended_Pictographic}/gu) || []).length >= rules.emojiMin || `正文裡的表情符號不夠，加到至少 ${rules.emojiMin} 個，例如 😊💪✨`,
     /[？?][\s\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u.test(answer) || '正文最後以一個與學員問題相關的問句結尾'
   ].filter(issue => typeof issue === 'string');
 }
 
 /** 改格式只要指令、問題和草稿；不重送演講內容，一題的費用才不會變成兩倍。 */
-export const repairMessages = (messages: Message[], draft: string, issues: string[], rules: QaRules): Message[] => [
+export const repairMessages = (messages: Message[], draft: string, issues: string[]): Message[] => [
   messages[0], messages[messages.length - 1],
   { role: 'assistant', content: draft.slice(0, 2500) },
-  { role: 'user', content: `請僅改寫你上一則回答，修正以下格式要求：${issues.join('；')}。至少 ${rules.emojiMin} 個 Emoji。只能用草稿裡原本的內容，不得新增事實、身分或個人故事；句尾的段落編號照樣保留；最後用一個相關問句收尾。不要輸出免責聲明或來源清單。` }
+  { role: 'user', content: `你上一則回答還有地方沒做到，請改好再完整寫一次：\n${issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n')}\n\n只能用原本回答裡的內容，不得新增事實、身分或個人故事；句尾的 [編號] 照樣保留；最後用一個相關問句收尾。只要寫出改好的回答，不要免責聲明或來源清單。` }
 ];
 
 /** 每一則 AI 回答都要附上的聲明。畫面和舊版都靠它認得，文字不能改。 */

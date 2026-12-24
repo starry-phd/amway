@@ -132,9 +132,16 @@ export function evidence({ talks }: Reading, passages: Passage[]): string {
 const MARK = /\s*[[［【]\s*(?:段落?\s*)?(\d{1,5}(?:\s*[,，、;；~～–—-]\s*\d{1,5})*)\s*[\]］】]/g;
 const CITED = 4;
 
+/** 那一句話和標的段落（含前後一段）有沒有講到同樣的東西；模型偶爾會亂標編號，對不上的不能當出處。 */
+function matches(sentence: string, passages: Passage[]): (n: number) => boolean {
+  const scores = relevance(sentence, passages.map(textOf));
+  const best = Math.max(...scores, 0), byNumber = new Map(passages.map((passage, i) => [passage.n, scores[i]]));
+  return n => best > 0 && Math.max(...[n - 1, n, n + 1].map(near => byNumber.get(near) ?? 0)) >= best * .25;
+}
+
 /**
  * AI 在句尾用 [編號] 標出根據哪一段。這裡把編號拿掉、換成可以點的出處。
- * 編號不存在就不算，所以不會出現假的出處；[0] 表示他在演講裡沒有講過這件事。
+ * 編號不存在、或和那句話對不上就不算，所以不會出現假的出處；[0] 表示他在演講裡沒有講過這件事。
  */
 export function readMarks(raw: string, { talks, passages }: Reading): { text: string; citations: Citation[]; marked: boolean } {
   const byNumber = new Map(passages.map(passage => [passage.n, passage]));
@@ -142,10 +149,12 @@ export function readMarks(raw: string, { talks, passages }: Reading): { text: st
   const picked: { passage: Passage; sentence: string }[] = [];
   let marked = false;
   for (const match of raw.matchAll(MARK)) {
-    marked = true;
     const sentence = raw.slice(0, match.index).replace(MARK, '').split(/[。！？!?\n]/).filter(part => part.trim()).at(-1) || '';
+    const fits = matches(sentence, passages);
     for (const number of match[1].match(/\d+/g)!) {
       const passage = byNumber.get(Number(number));
+      if (Number(number) && !(passage && fits(passage.n))) continue;
+      marked = true;
       // 相鄰的兩段講的是同一件事，只留前面那段
       if (passage && !picked.some(item => item.passage.trackId === passage.trackId && Math.abs(item.passage.n - passage.n) <= 1)) picked.push({ passage, sentence });
     }

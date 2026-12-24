@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { wholeSentences, writeNextBiography } from '../app/server/ai/biography';
 import { evidence, fit, guess, readMarks, relevance, type Passage, type Reading } from '../app/server/ai/library';
@@ -7,7 +8,8 @@ import { closeStuckQuestions, compose, tierOf } from '../app/server/ai/qa';
 import { checkAnswer, DEFAULT_RULES, tidyAnswer, withNote, withoutNote } from '../app/server/ai/rules';
 import { analyzeNextStory, nextBatch, parseClaims } from '../app/server/ai/stories';
 import { migrate } from '../app/server/db/migrate';
-import { answerCostUsd, backupOf, OTHER_CHARS, readingChars } from '../app/shared/ai';
+import { book, newTab, runWorkersAi, settle, spentToday } from '../app/server/ai/budget';
+import { answerCostUsd, backupOf, callUsd, FREE_LIMIT, FREE_MODEL, FREE_POINTS, mostUsd, OTHER_CHARS, readingChars, routes, toPoints } from '../app/shared/ai';
 import { taiwanDay } from '../app/shared/time';
 import { conversations, starters } from '../app/web/features/qa/data';
 import { testApp, type TestApp } from './support/app';
@@ -22,6 +24,12 @@ async function addTranscript(app: TestApp, trackId: string, texts?: string[]) {
   app.db.insert('transcript_index', { trackId, status: 'ready', r2Key, segmentCount: 8, wordCount: 100, createdAt: 1, updatedAt: 5000 });
 }
 const speakers = (app: TestApp, trackId: string, ...names: string[]) => names.forEach((speakerName, position) => app.db.insert('track_speakers', { trackId, speakerName, position }));
+
+/** 用量保全查到整個帳號今天用了幾點；okAt 是它最後一次查成功的時間。 */
+const guard = (app: TestApp, used: number, okAt = Date.now(), extra = {}) =>
+  app.central.sqlite.prepare("INSERT OR REPLACE INTO starryguard_state VALUES('status',?,1)").run(JSON.stringify({ checkedAt: Date.now(), okAt, items: [{ id: 'd1Read', used: 5 }, { id: 'ai', used, included: 10000, ...extra }] }));
+const allow = (app: TestApp, dailyUsd: number, model = 'gpt-6-luna') => { for (const [key, value] of [['dailyUsd', dailyUsd], ['model', model]]) app.db.sqlite.exec(`INSERT OR REPLACE INTO qa_settings(key,value,updatedAt) VALUES('${key}','${value}',1)`); };
+const spent = (app: TestApp) => app.db.rows('SELECT COALESCE(SUM(points),0) AS points,COALESCE(SUM(micros),0) AS micros FROM ai_spend')[0];
 
 async function setup({ enabled = true, replies = [GOOD] as (string | Error)[] } = {}) {
   const app = await testApp();
@@ -39,6 +47,7 @@ async function setup({ enabled = true, replies = [GOOD] as (string | Error)[] } 
   await addTranscript(app, 'gold', ['列名單的秘密只給金章以上聽。']);
   await addTranscript(app, 'second', ['跟進要在四十八小時內完成。', '跟進的時候先關心對方。']);
   if (enabled) app.db.insert('qa_settings', { key: 'enabled', value: 'true', updatedAt: 1 });
+  guard(app, 0);
   const calls: any[] = [];
   app.env.AI = { run: async (model: string, input: any) => {
     calls.push({ model, input });
@@ -95,12 +104,14 @@ test('讀演講：放得下就全部給；放不下先給最相關的和前後�
 
 test('出處：編號換成可以跳轉的片段，不存在的編號不算，從最像的那一句開始', () => {
   const book = reading([...lines.map((text, i) => passage(i + 1, text)), passage(20, '另一場也講名單', 'u')]);
-  const { text, citations, marked } = readMarks('名單分成三類，熟的先聯絡[4]。每天跟進兩位朋友 ［6，7］，就會進步【20】！別忘了 [99]。', book);
-  assert.equal(text, '名單分成三類，熟的先聯絡。每天跟進兩位朋友，就會進步！別忘了。');
-  assert.deepEqual(citations.map(item => [item.trackId, item.start]), [['t', 45], ['t', 65], ['u', 200]], '相鄰的兩段只留一個');
+  const { text, citations, marked } = readMarks('名單分成三類，熟的先聯絡[4]。每天跟進兩位朋友 ［6，7］，也講名單【20】！別忘了 [99]。', book);
+  assert.equal(text, '名單分成三類，熟的先聯絡。每天跟進兩位朋友，也講名單！別忘了。');
+  assert.deepEqual(citations.map(item => [item.trackId, item.start]), [['t', 45], ['t', 65], ['u', 205]], '相鄰的兩段只留一個');
   assert.equal(marked, true);
   assert.deepEqual(readMarks('這個我沒有特別講過[0]。', book), { text: '這個我沒有特別講過。', citations: [], marked: true });
   assert.equal(readMarks('沒有標', book).marked, false);
+  assert.equal(readMarks('名單要分成三類[3]。', book).citations.length, 1, '標到隔壁一段算對');
+  assert.deepEqual(readMarks('打電話的時候要有笑容[8]。', book), { text: '打電話的時候要有笑容。', citations: [], marked: false }, '編號存在但講的不是同一件事，不能當出處');
   assert.deepEqual([guess('把名單分成三類，先聯絡熟的朋友', book)[0].start, guess('xyz', book)], [45, []]);
 });
 
@@ -209,8 +220,7 @@ test('次數上限：個人、全站、同時送出都守得住；超級管理�
   setUsed(app, '__global__', 12);
   assert.match((await qa(app, 'newbie')).data.status.reason, /全站/);
   assert.equal((await ask(app, 'newbie')).status, 409);
-  assert.equal((await ask(app, 'owner')).status, 402);
-  assert.equal((await ask(app, 'owner', { pay: true })).data.entry.status, 'done');
+  assert.equal((await ask(app, 'owner')).data.entry.status, 'done', '免費額度不用花錢，不必先同意');
   assert.equal(used(app, '__global__'), 12);
 });
 
@@ -250,7 +260,7 @@ test('私密錄音：只有在自己那一頁才會讀到，問答也不會出�
   const { app, calls } = await setup();
   app.db.sqlite.exec("UPDATE tracks SET isPrivateVip=1,requiredRank='無' WHERE id='gold'");
   assert.deepEqual((await qa(app, 'owner')).data.talks.map((t: any) => t.id).sort(), ['second', 'talk']);
-  assert.equal((await ask(app, 'owner', { pay: true }, 'gold')).data.entry.status, 'done');
+  assert.equal((await ask(app, 'owner', {}, 'gold')).data.entry.status, 'done');
   assert.match(given(calls[0]), /秘密/);
   assert.deepEqual([(await qa(app, 'platinum')).data.entries.length, (await qa(app, 'guest', '')).data.entries.length], [0, 0]);
 });
@@ -297,7 +307,9 @@ test('費用上限由程式守住：能讀多少字是固定的，最多呼叫�
   const run = async (output: any) => {
     sent.length = calls.length = 0;
     globalThis.fetch = (async (_: string, init: any) => { sent.push(JSON.parse(init.body)); return Response.json({ output }); }) as any;
-    try { await compose(app.env, 'gpt-6-luna', rules, { reading: book, history, question: '名'.repeat(600) }); } finally { globalThis.fetch = real; }
+    const tab = newTab();
+    try { await compose(app.env, 'gpt-6-luna', rules, { reading: book, history, question: '名'.repeat(600) }, tab); } finally { globalThis.fetch = real; }
+    assert.ok(tab.usd <= answerCostUsd('gpt-6-luna'), `沒有回報用量時照最高的算，也不會超過 ${tab.usd}`);
   };
   const size = (body: any) => body.instructions.length + body.input.length;
   const whole = (call: any) => call.input.messages.reduce((sum: number, message: any) => sum + message.content.length, 0);
@@ -306,7 +318,7 @@ test('費用上限由程式守住：能讀多少字是固定的，最多呼叫�
   assert.deepEqual([sent.length, calls.length], [1, 2], 'ChatGPT 沒有回答：備用一次、修改一次');
   assert.ok(size(sent[0]) > readingChars('gpt-6-luna') && size(sent[0]) < readingChars('gpt-6-luna') * 1.05 + OTHER_CHARS, `讀了 ${size(sent[0])} 字`);
   assert.ok(sent[0].input.indexOf('學員') > 50_000, '演講放前面，連續提問時可以沿用');
-  assert.ok(whole(calls[0]) < readingChars('@cf/x') * 1.05 + OTHER_CHARS, `備用讀了 ${whole(calls[0])} 字`);
+  assert.ok(whole(calls[0]) < readingChars(FREE_MODEL, true) * 1.05 + OTHER_CHARS, `備用讀了 ${whole(calls[0])} 字`);
   assert.ok(whole(calls[1]) < OTHER_CHARS, '改格式不重送演講');
 
   await run([{ type: 'message', content: [{ type: 'output_text', text: '請列名單。' }] }]);
@@ -318,6 +330,114 @@ test('費用上限由程式守住：能讀多少字是固定的，最多呼叫�
 test('問 AI 的最高金額：ChatGPT 一題 US$0.02，每個可以選的模型都有價格和不同的備用模型', () => {
   assert.equal(answerCostUsd('gpt-6-luna'), .02, '擁有者 2026-12-24 覺得 0.10 太貴；要調高必須先問');
   for (const { id } of QA_MODELS) { assert.ok(answerCostUsd(id) <= .04, id); assert.notEqual(backupOf(id), id); assert.ok(QA_MODELS.some(model => model.id === backupOf(id)), '備用的也要是清單上的模型'); }
+});
+
+// ── 花多少錢 ────────────────────────────────────────────────────────────────
+
+test('預設 0 元：沒有打開花錢就不會呼叫 ChatGPT，免費額度用完就停', async () => {
+  const { app, calls } = await setup();
+  app.env.OPENAI_API_KEY = 'test';
+  allow(app, 0);
+  const real = globalThis.fetch;
+  globalThis.fetch = (() => { throw new Error('不可以呼叫要花錢的服務'); }) as any;
+  try {
+    assert.equal((await ask(app, 'newbie')).data.entry.status, 'done');
+    assert.deepEqual([calls.map(call => call.model), spent(app).micros], [[FREE_MODEL], 0]);
+    // 其他網站和錄音轉文字也用同一份額度：剩下的不夠最多會用到的，就不再回答
+    guard(app, FREE_LIMIT - 1);
+    const { status } = (await qa(app, 'newbie')).data;
+    assert.deepEqual([status.open, status.reason], [false, '今天的 AI 額度用完了，早上 8 點以後再來']);
+    assert.equal((await ask(app, 'newbie')).status, 409);
+    assert.equal((await ask(app, 'owner', { pay: true })).status, 409, '擁有者自己問也一樣，不會偷偷花錢');
+    assert.equal(calls.length, 1);
+  } finally { globalThis.fetch = real; }
+});
+
+test('查不到整個帳號的用量時，寧可先不回答，也不冒險花錢', async () => {
+  const { app } = await setup();
+  const reason = async () => (await qa(app, 'newbie')).data.status.reason;
+  assert.equal(await reason(), '');
+  guard(app, 0, Date.now() - 31 * 60_000);
+  assert.match(await reason(), /暫時查不到/);
+  guard(app, 0, Date.now(), { unknown: true });
+  assert.match(await reason(), /暫時查不到/);
+  app.central.sqlite.exec('DELETE FROM starryguard_state');
+  assert.match(await reason(), /暫時查不到/);
+  assert.equal(await book(app.env, { model: FREE_MODEL, dailyUsd: 0 }), null);
+});
+
+test('同時問很多題也不會超過免費額度；問完把沒用到的還回去', async () => {
+  const { app } = await setup();
+  await migrate(app.env);
+  const most = toPoints(mostUsd(FREE_MODEL));
+  guard(app, FREE_LIMIT - most * 2.5);
+  const config = { model: FREE_MODEL, dailyUsd: 0 };
+  const held = await Promise.all([1, 2, 3, 4].map(() => book(app.env, config)));
+  assert.equal(held.filter(Boolean).length, 2);
+  await settle(app.env, held.find(Boolean)!, { usd: .001, points: 100 });
+  assert.ok(Math.abs(spent(app).points - (most + 100)) < 1e-6);
+  assert.ok(await book(app.env, config), '還回去的可以給下一題用');
+  assert.equal(await book(app.env, config), null);
+  // 用量保全已經算進去的（十分鐘以前的）不重複算
+  app.db.sqlite.exec('UPDATE ai_spend SET slot=slot-1200000');
+  assert.ok(Math.abs((await spentToday(app.env)).points! - (FREE_LIMIT - most * 2.5)) < 1e-6);
+});
+
+test('打開花錢：照實際用量記帳，花到一天的上限就停，改用免費的', async () => {
+  const { app, calls } = await setup();
+  app.env.OPENAI_API_KEY = 'test';
+  allow(app, .03);
+  const real = globalThis.fetch;
+  let sent = 0;
+  globalThis.fetch = (async () => { sent += 1; return Response.json({ output: [{ type: 'message', content: [{ type: 'output_text', text: GOOD }] }], usage: { input_tokens: 20_000, output_tokens: 400 } }); }) as any;
+  try {
+    assert.equal((await qa(app, 'owner')).data.status.usd, .02);
+    assert.equal((await ask(app, 'owner')).status, 402);
+    assert.equal((await qa(app, 'newbie')).data.status.usd, 0, '會員不用管費用');
+    for (let i = 0; i < 4; i += 1) assert.equal((await ask(app, 'owner', { pay: i < 4 })).data.entry.status, 'done');
+    // 一題 0.0027，佔位要 0.02：第五題開始不夠佔位，改用免費的
+    assert.deepEqual([sent, calls.length, spent(app).micros], [4, 0, 4 * Math.round(callUsd('gpt-6-luna', 20_000, 400) * 1e6)]);
+    assert.equal((await qa(app, 'owner')).data.status.usd, 0);
+    assert.equal((await ask(app, 'owner')).data.entry.status, 'done');
+    assert.deepEqual([sent, calls.map(call => call.model)], [4, [FREE_MODEL]]);
+    assert.ok(spent(app).micros <= .03e6);
+    guard(app, FREE_POINTS);
+    assert.match((await qa(app, 'newbie')).data.status.reason, /額度用完/);
+  } finally { globalThis.fetch = real; }
+});
+
+test('呼叫逾時也可能要付錢，照最高的算；沒有回答就不佔次數', async () => {
+  const { app } = await setup({ replies: [new Error('timeout')] });
+  assert.equal((await ask(app, 'newbie')).data.entry.status, 'failed');
+  const { points, micros } = spent(app);
+  assert.ok(points > 0 && points <= toPoints(mostUsd(FREE_MODEL)) && micros === 0, `${points}`);
+  assert.equal(used(app, 'member:newbie'), 0);
+});
+
+test('先後順序：Cloudflare 的模型先用免費額度，ChatGPT 每一題都算錢', () => {
+  assert.deepEqual(routes({ model: 'gpt-6-luna', dailyUsd: 0 }), [{ model: FREE_MODEL, free: true }]);
+  assert.deepEqual(routes({ model: 'gpt-6-luna', dailyUsd: 1 }), [{ model: 'gpt-6-luna', free: false }, { model: FREE_MODEL, free: true }]);
+  assert.deepEqual(routes({ model: '@cf/qwen/qwen3.8-27b', dailyUsd: 1 }).map(route => route.free), [true, false]);
+  assert.deepEqual(routes({ model: '@cf/qwen/qwen3.8-27b', dailyUsd: NaN }).map(route => route.free), [true]);
+});
+
+test('轉錄和整理也記進同一份免費額度；記帳失敗不影響工作', async () => {
+  const { app } = await setup();
+  await migrate(app.env);
+  app.env.AI = { run: async () => ({ response: '好', usage: { prompt_tokens: 1000, completion_tokens: 100 } }) };
+  await runWorkersAi(app.env, '@cf/openai/gpt-oss-20b', {}, 9);
+  assert.ok(Math.abs(spent(app).points - toPoints(callUsd('@cf/openai/gpt-oss-20b', 1000, 100))) < 1e-6);
+  app.env.AI = { run: async () => { throw new Error('down'); } };
+  await assert.rejects(runWorkersAi(app.env, 'x', {}, .00011), /down/);
+  assert.ok(spent(app).points > 27);
+  assert.deepEqual(await runWorkersAi({ AI: { run: async () => ({ text: '好' }) } } as any, 'x', {}, 1), { text: '好' });
+});
+
+test('用量保全的紀錄還是這個格式：問答靠它知道整個帳號用了幾點', () => {
+  const read = (name: string) => readFileSync(new URL(`../projects/starry-guard/worker/${name}`, import.meta.url), 'utf8');
+  assert.match(read('usage.js'), /\{id: 'ai',[^}]*included: 10000/);
+  assert.match(read('guard.js'), /save\(env\.DB, 'status', \{checkedAt: now, okAt: now,[^\n]*items: usage\.items/);
+  assert.match(read('store.js'), /starryguard_state \(name TEXT PRIMARY KEY, value TEXT/);
 });
 
 test('回答中斷：十分鐘後收尾、還回次數、退電池，不會再呼叫 AI', async () => {
@@ -520,25 +640,37 @@ test('問答設定：驗證、歷史還原、讀得懂舊格式；一般會員�
   const saved = (await save(edited)).data;
   assert.deepEqual([saved.config, saved.history.length], [edited, 1]);
   assert.equal(JSON.parse(app.db.rows("SELECT value FROM qa_settings WHERE key='policies'")[0].value)[1].cost, 10);
-  // 重新開放、調高次數或換較貴的模型都會讓每天的最高費用變多，要先同意
-  assert.equal((await save({ ...edited, enabled: true })).status, 402);
+  // 打開花錢或調高上限要先同意；其他設定都不會多花錢
+  app.env.OPENAI_API_KEY = 'test';
+  const paying = { ...edited, model: 'gpt-6-luna', dailyUsd: .5 };
+  assert.equal((await save(paying)).status, 402);
+  assert.equal(app.db.rows("SELECT value FROM qa_settings WHERE key='dailyUsd'")[0].value, '0');
+  for (const dailyUsd of [-1, 10.01, .001, .01]) assert.equal((await save({ ...paying, dailyUsd, pay: true })).status, 400, `${dailyUsd}`);
+  assert.equal((await save({ ...paying, pay: true })).data.config.dailyUsd, .5);
+  assert.equal((await save({ ...paying, dailyUsd: .6 })).status, 402);
+  const { dailyUsd: _, ...old } = paying;
+  assert.equal((await save(old)).data.config.dailyUsd, 0, '還沒更新的舊網頁不會送這一項，就當作不花錢');
+  const paid = (await load()).history[0];
+  assert.equal(paid.dailyUsd, .5);
+  assert.equal((await app.call('POST', '/api/manage/qa/restore', { as: 'owner', body: { id: paid.id } })).status, 402);
   const restore = (body: any) => app.call('POST', '/api/manage/qa/restore', { as: 'owner', body: { id: saved.history[0].id, ...body } });
-  assert.equal((await restore({})).status, 402);
-  const restored = (await restore({ pay: true })).data;
-  assert.deepEqual([restored.config, restored.history.length], [config, 2]);
+  const restored = (await restore({})).data;
+  assert.deepEqual(restored.config, config);
 });
 
-test('預覽回答：要先同意費用、一天十次、不會公開留言', async () => {
+test('預覽回答：免費的直接試，要花錢的先同意；一天十次、不會公開留言', async () => {
   const { app, calls } = await setup();
   const config = (await app.call('GET', '/api/manage/qa', { as: 'owner' })).data.config;
   const preview = (body: any = {}) => app.call('POST', '/api/manage/qa/preview', { as: 'owner', body: { speaker: '許文雄', question: '怎麼列名單', model: config.model, rules: config.rules, ...body } });
-  assert.equal((await preview()).status, 402);
-  const { data } = await preview({ pay: true });
-  assert.deepEqual([data.answer, data.repaired, data.previewsLeft], [GOOD, false, 9]);
+  const { data } = await preview();
+  assert.deepEqual([data.answer, data.repaired, data.previewsLeft, data.model, data.today.usd], [GOOD, false, 9, FREE_MODEL, 0]);
+  assert.equal((await preview({ model: 'gpt-6-luna' })).data.model, FREE_MODEL, '沒有打開花錢，就算選了 ChatGPT 也是免費的模型回答');
+  allow(app, 1); app.env.OPENAI_API_KEY = 'test';
+  assert.equal((await preview({ model: 'gpt-6-luna' })).status, 402);
   assert.equal(app.db.rows('SELECT * FROM comments').length, 0);
   app.db.sqlite.exec('UPDATE qa_admin_preview_daily SET used=10');
   assert.equal((await preview({ pay: true })).status, 429);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('身分分級：還沒審核通過的獎銜算一般會員', () => {
