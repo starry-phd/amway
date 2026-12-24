@@ -1,12 +1,4 @@
-/* 外框的骨架：只管位置和大小，材質由各款決定。上方列的縮放規則在 styles.css 的 .top-bar，大小用 --unit，名稱的字級用 --name。 */
-.shell-top { position: sticky; top: 0; z-index: 20; padding: calc(env(safe-area-inset-top) + .4rem) .75rem .4rem; }
-.shell-bar { --name: min(var(--unit) * 1.5, 6.4vw); position: relative; z-index: 1; display: flex; align-items: center; gap: calc(var(--unit) * .3); height: calc(var(--unit) * 3.4); max-width: 80rem; margin-inline: auto; padding-inline: calc(var(--unit) * .35) calc(var(--unit) * .1); }
-.shell-home { display: flex; align-items: center; gap: calc(var(--unit) * .6); min-height: max(44px, var(--unit) * 2.75); padding-right: calc(var(--unit) * .5); }
-.shell-logo { display: grid; place-items: center; flex-shrink: 0; width: calc(var(--unit) * 2.6); height: calc(var(--unit) * 2.6); }
-.shell-logo > svg { width: 100%; height: 100%; }
-.shell-name { line-height: 1.2; }
-.shell-link { position: relative; display: flex; align-items: center; min-height: calc(var(--unit) * 2.75); padding-inline: var(--unit); font-size: 1.08em; white-space: nowrap; }
-.shell-battery { display: flex; align-items: center; min-height: max(44px, var(--unit) * 2.75); padding-inline: calc(var(--unit) * .5); font-size: min(var(--unit) * 1.05, 4.6vw); }
+/* 底部選單的骨架：只管位置和大小，材質由各款決定。沒有上方工具列。 */
 .shell-dock { position: fixed; inset: auto 0 0; z-index: 30; padding: 0 .35rem calc(env(safe-area-inset-bottom) + .2rem); }
 .shell-tabs { position: relative; display: flex; max-width: 36rem; margin-inline: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .shell-tab { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: .1rem; min-width: 0; min-height: 66px; white-space: nowrap; font-size: min(.82rem, 3.7vw); -webkit-touch-callout: none; transition: transform .26s cubic-bezier(.3, 1.6, .5, 1); }

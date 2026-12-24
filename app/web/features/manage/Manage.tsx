@@ -35,7 +35,7 @@ const href = (id: string) => id === 'overview' ? to.manage : to.manageAt(id);
 function Menu({ sections, current }: { sections: Section[]; current: string }) {
   const pending = useOverview().data?.pendingRanks || 0;
   return (
-    <nav aria-label="後台" className="card grid content-start self-start overflow-hidden max-lg:divide-y max-lg:divide-line lg:sticky lg:top-24 lg:p-2">
+    <nav aria-label="後台" className="card grid content-start self-start overflow-hidden max-lg:divide-y max-lg:divide-line lg:sticky lg:top-4 lg:p-2">
       {sections.map(({ id, label, icon: Icon }) => (
         <Link key={id} href={href(id)} aria-current={id === current ? 'page' : undefined} className={cx('flex min-h-14 items-center gap-3 px-4 font-semibold transition hover:bg-tint lg:min-h-11 lg:rounded-full', id === current && 'lg:bg-tint lg:text-brand-ink', id === 'overview' && 'max-lg:hidden')}>
           <Icon className="size-6 shrink-0 text-brand-ink lg:size-5" aria-hidden /><span className="flex-1">{label}</span>

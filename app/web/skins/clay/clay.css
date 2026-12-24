@@ -23,22 +23,6 @@ html[data-skin=clay] :is(h1, h2, h3, b, strong) { font-weight: 400; -webkit-text
 .cl-world { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(#8fdcff, #d9f3ff 62%); }
 .cl-night { background: linear-gradient(#1f1a4a, #4a3a80 62%); }
 
-/* ── 上方：四塊字 ── */
-html[data-skin=clay] .shell-top { background: linear-gradient(var(--sky) 62%, transparent); }
-html[data-skin=clay] .site-name { display: none; }
-html[data-skin=clay] .shell-home { padding-right: calc(var(--unit) * .2); }
-/* 四塊字的大小都跟著這個框走，空間不夠時一起縮 */
-html[data-skin=clay] .shell-logo { container-type: inline-size; flex-shrink: 1; min-width: 0; width: min(var(--unit) * 10.06, 41.3vw); height: auto; }
-.cl-tiles { display: flex; gap: 2.2cqi; }
-.cl-tiles > i { display: grid; place-items: center; width: 23.35cqi; height: 23.35cqi; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 9.94cqi; border-radius: 9.94cqi; font: 400 14.9cqi/1 "Echo Round", sans-serif; -webkit-text-stroke: .6px #fff; color: #fff; background: var(--c); box-shadow: 0 .3rem .4rem -.1rem var(--edge); rotate: calc((var(--i) * 97 - 145) * .035deg); translate: 0 calc((var(--i) * 5 - 6) * (var(--i) * 3 - 5) * .06px); animation: cl-hop 6s calc(var(--i) * .13s + 2s) infinite; }
-.cl-tiles > :nth-child(1) { --c: #ea4f5b; } .cl-tiles > :nth-child(2) { --c: #ef8323; } .cl-tiles > :nth-child(3) { --c: #3dab55; } .cl-tiles > :nth-child(4) { --c: #8d6be0; }
-@keyframes cl-hop { 0%, 8%, 100% { transform: none } 2% { transform: scale(1.12, .84) } 4.5% { transform: translateY(-.4rem) scale(.93, 1.08) } 6.5% { transform: scale(1.07, .92) } }
-html[data-skin=clay] .shell-battery { color: var(--ink); }
-html[data-skin=clay] .shell-top .ui-icon-btn { color: var(--ink); }
-html[data-skin=clay] .shell-link { padding-inline: calc(var(--unit) * .95); border-radius: 99px; border: 1px solid transparent; transition: background-color .2s; }
-html[data-skin=clay] .shell-link:hover { background-color: color-mix(in oklab, var(--surface) 60%, transparent); }
-html[data-skin=clay] .shell-link[aria-current] { background: var(--surface); border-image: var(--cl-pill) 80 fill / 3rem; box-shadow: var(--soft); }
-
 /* ── 底部：黏土板上的五顆球 ── */
 html[data-skin=clay] .shell-dock { padding: 0 .6rem calc(env(safe-area-inset-bottom) + .55rem); pointer-events: none; }
 html[data-skin=clay] .shell-tabs { pointer-events: auto; max-width: 30rem; border: 1px solid transparent; border-image: var(--cl-slab) 80 fill / 2.1rem; border-radius: 2.1rem; background: var(--cl-skin), var(--surface); box-shadow: 0 .8rem 1.4rem -.2rem var(--edge), 0 .15rem .3rem rgb(74 26 74 / .2); }
@@ -223,4 +207,4 @@ html[data-skin=clay].dark .cl-hall-hill { background: var(--cl-skin), #2b5a5d; b
 .cl-cake-low { bottom: calc(50cqh - min(36cqw, 39cqh, 13rem) - 5rem); width: min(68cqw, 23rem); height: 3.5rem; background: #ff9db4; }
 .cl-hall-front > :nth-child(1) { left: 4%; bottom: 6%; width: 4rem; } .cl-hall-front > :nth-child(2) { left: calc(4% + 4rem); bottom: 3%; width: 2.2rem; } .cl-hall-front > :nth-child(3) { right: 3%; bottom: 8%; width: 5rem; }
 
-html[data-skin=clay][data-lite] :is(.cl-buddy, .cl-eyes, .cl-mouth, .cl-tiles > i, .shell-tab-mid .shell-key, .cl-thump, .cl-top, .cl-crown, .cl-orbit, .cl-dance .cl-dent, .cl-art *) { animation: none !important; }
+html[data-skin=clay][data-lite] :is(.cl-buddy, .cl-eyes, .cl-mouth, .shell-tab-mid .shell-key, .cl-thump, .cl-top, .cl-crown, .cl-orbit, .cl-dance .cl-dent, .cl-art *) { animation: none !important; }

@@ -140,20 +140,23 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   }
 });
 
-test('頁首：每一款都用同一套縮放，窄手機把字級放大也不會換行、不會擠出畫面', () => {
-  const frames = ['shell/Shell.tsx', ...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name) && read(name).includes('<header'))];
-  assert.ok(frames.length >= 4, frames.join());
-  for (const file of frames) {
-    assert.match(read(file), /<header[\s\S]+?className="[^"]*\btop-bar\b/, `${file} 的頁首要加 top-bar`);
-    assert.match(read(file), /className="site-name"[^>]*><span[^>]*>繁星回聲<\/span>/, `${file} 的網站名稱要包在 site-name 裡`);
+test('永遠沒有上方工具列：每一款、手機和電腦都只有底部選單', () => {
+  const frames = ['shell/Shell.tsx', ...readdirSync(new URL('skins/', WEB), { recursive: true }).map(name => `skins/${name}`).filter(name => /\/(?:Frame|shell)\.tsx$/.test(name))];
+  assert.ok(frames.length >= 9, frames.join());
+  for (const file of [...frames, 'shell/Layout.tsx']) {
+    assert.doesNotMatch(read(file), /<header|top-bar|打開選單/, `${file} 不可以有上方工具列（擁有者 2026-12-24 指定永遠移除）`);
+    assert.doesNotMatch(read(file), /lg:hidden|max-lg:/, `${file} 的底部選單在電腦上也要看得到，那是唯一的選單`);
   }
-  const rule = (selector: string) => read('styles.css').split('\n').find(line => line.startsWith(`${selector} {`)) || '';
-  assert.match(rule('.top-bar'), /--unit: min\(1rem, 5vw\)/);
-  assert.match(rule('.top-bar .ui-btn'), /min-height: max\(44px,.+white-space: nowrap/);
-  assert.match(rule('.site-name > span'), /white-space: nowrap; font-size: calc\(100cqi \/ 4\.4\)/);
-  // 頁首裡的大小直接寫 rem，字級放大時就會擠出去
-  const bars = [['skins/kit/shell.css', '.shell-bar'], ['skins/cosmos/cosmos.css', '.cosmos-console'], ['skins/ink/ink.css', '.ink-bar']];
-  for (const [file, bar] of bars) assert.doesNotMatch(read(file).split('\n').find(line => line.startsWith(`${bar} {`))!, /(?:gap|height|padding-inline|--name):[^;]*rem/, file);
+  for (const file of ['shell/Shell.tsx', 'skins/kit/shell.tsx', 'skins/cosmos/Frame.tsx', 'skins/ink/Frame.tsx']) { assert.match(read(file), /<Layout dock=/, file); assert.match(read(file), /aria-label="底部選單"/, file); }
+  for (const file of readdirSync(WEB, { recursive: true }).map(String).filter(name => name.endsWith('.css'))) assert.doesNotMatch(read(file), /\.(?:shell-top|shell-bar|cosmos-top|ink-top|top-bar)\b/, file);
+});
+
+test('「我的」是主選單：底部選單上沒有的頁面都在這裡，訪客也打得開', () => {
+  const me = read('features/me/Me.tsx'), dock = read('skins/kit/dock.ts');
+  for (const page of ['settings', 'battery', 'history', 'favorites', 'card', 'team', 'speakers', 'crowns', 'studio', 'manage', 'guide', 'changelog']) assert.match(me, new RegExp(`<Row href=\\{to\\.${page}\\}`), `「我的」少了 ${page}`);
+  for (const need of ['<Appearance />', 'install()', 'askLogin()', 'logout()', 'formatBatteries(me.batteries)', 'author.open']) assert.ok(me.includes(need), `「我的」少了 ${need}`);
+  assert.match(dock, /id: 'me', label: '我的', icon: User, href: to\.me \}/, '訪客按「我的」也要進得去，不是跳出登入');
+  for (const page of ['home', 'rankings', 'notifications']) assert.match(dock, new RegExp(`href: (?:me \\? )?to\\.${page}\\b`), `底部選單少了 ${page}`);
 });
 
 test('字型：有授權檔，登記的檔案都在，不連到外面', () => {

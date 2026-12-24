@@ -49,7 +49,7 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 | --- | --- | --- |
 | `index.ts` | 把零件接起來，按讚、評分、領獎時噴什麼 | `mountSkin`、`createVeil`、`burst` |
 | `<代碼>.css` | 顏色、字型、按鈕、卡片、首頁主角、換頁 | 共用元件的類別 |
-| `Frame.tsx` | 上方與底部選單 | `createFrame` |
+| `Frame.tsx` | 底部選單 | `createFrame` |
 | `scene.ts` | 整頁的背景，會跟著手指、捲動、播放中變化 | `createStage` |
 | `parts.tsx` | 首頁主角、錄音卡、封面、頒獎台、皇冠、電池 | `useSwipe`、`useCard`、`createStand` |
 | `hall.tsx` | 獎章館的擺設 | `createHall` |
@@ -64,7 +64,7 @@ theatre/ neon/ vinyl/ clay/ paper/   金色劇院、霓虹夜市、黑膠時光�
 
 - **樣式一定要寫在 `[data-skin=<代碼>]` 底下，或只用自己的類別名稱**。換成別款後，載入過的樣式檔還留在頁面上。動畫名稱也不能和別人重複。
 - 顏色改 `--brand` 以外的色名就好（`--surface`、`--ink`、`--line`…），24 種主題色和深淺色會自動正確。
-- **上方列的大小用 `--unit`，不要直接寫 `rem`**（規則在 `styles.css` 的 `.top-bar`）。自己寫外框時，那一列加上 `top-bar`，網站名稱寫成 `<span className="site-name"><span>繁星回聲</span></span>`，字級用 `--name` 指定；空間不夠會自己縮小，不換行。改完要看寬 320、360、390、412 配字級 1 到 1.4，登入和沒登入都要看。
+- **沒有上方工具列，手機和電腦都一樣**（擁有者 2026-12-24 指定永遠移除，把空間讓給內容）。外框只給底部選單，包在 `shell/Layout.tsx` 裡，高度寫在 `--bar`。底部選單上沒有的頁面和功能全部放在「我的」（`features/me/Me.tsx`），新增頁面時要在那裡加一列。
 - 共用元件有固定的類別可以掛樣式：`ui-btn`、`ui-btn-primary`、`ui-icon-btn`、`ui-chip`、`ui-tabs`、`ui-input`、`ui-switch`、`ui-sheet`、`ui-toast`、`card`、`track-grid`、`track-hero`、`mini-player`、`play-orb`、`battery-hero`。平面版沒有用到它們，改了不會影響別款。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，原本的元件改成 `export const X = part('X', 原本的元件)`。

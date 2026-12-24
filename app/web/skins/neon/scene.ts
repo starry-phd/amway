@@ -27,7 +27,7 @@ export const { mount, paintFor, arrive } = createStage('ne-street', box => {
   const roll = dice(23), puffs = Array.from({ length: 7 }, () => ({ x: roll(), t: roll(), z: .5 + roll() * .5 }));
   const signs = Array.from({ length: 9 }, (_, i) => ({ x: i * STREET / 9 + 20 + roll() * 60, y: .2 + roll() * .4, color: COLORS[i % COLORS.length], glyph: i % GLYPHS.length, beat: 2 + roll() * 5, off: roll() * 9, on: null as HTMLCanvasElement | null }));
   const rings: { x: number; y: number; age: number; color: string }[] = [], drops: { x: number; y: number; age: number }[] = [];
-  let city: HTMLCanvasElement, lamp: HTMLCanvasElement, glow: HTMLCanvasElement, steam: HTMLCanvasElement, tall = 300, pan = -1, swing = 0, swingV = 0, lastScroll = 0, nextDrop = 0, beat = 0, head = 66, look = 0;
+  let city: HTMLCanvasElement, lamp: HTMLCanvasElement, glow: HTMLCanvasElement, steam: HTMLCanvasElement, tall = 300, pan = -1, swing = 0, swingV = 0, lastScroll = 0, nextDrop = 0, beat = 0;
   return {
     set({ w, h, dark, brand }) {
       size(w, h);
@@ -92,8 +92,7 @@ export const { mount, paintFor, arrive } = createStage('ne-street', box => {
       pen.globalAlpha = 1;
       // 一串燈籠：捲動、點擊、傾斜都會讓它們晃
       if (step) { swingV += (scroll - lastScroll) * 3.4 + (x * .16 - swing * 9 - swingV * 1.5) * step; swing = clamp(swing + swingV * step, -.5, .5); lastScroll = scroll; }
-      if (time > look || !step) { look = time + 2; head = document.querySelector<HTMLElement>('.shell-top')?.offsetHeight || 66; }
-      const count = Math.max(4, Math.round(w / 105)), top = head - scroll * h * .55, sag = 16 + Math.min(20, w / 60);
+      const count = Math.max(4, Math.round(w / 105)), top = -6 - scroll * h * .55, sag = 16 + Math.min(20, w / 60);
       if (top > -90) {
         const wire = (k: number) => top + Math.sin(((k * Math.max(1, Math.round(w / 520))) % 1) * Math.PI) * sag;
         pen.strokeStyle = dark ? '#5d3c94' : '#b79bc4'; pen.lineWidth = 1.6; pen.beginPath(); for (let i = 0; i <= 40; i += 1) pen.lineTo(i / 40 * w, wire(i / 40)); pen.stroke();

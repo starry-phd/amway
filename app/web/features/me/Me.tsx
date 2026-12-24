@@ -1,4 +1,4 @@
-import { BadgeCheck, BadgeInfo, BatteryCharging, Boxes, ChevronRight, Heart, History, Hourglass, IdCard, LogOut, MonitorSmartphone, Pencil, UsersRound, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BadgeInfo, BatteryCharging, BookOpen, Boxes, ChevronRight, Crown, Download, Heart, History, Hourglass, IdCard, LogIn, LogOut, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
@@ -6,45 +6,63 @@ import { ROLE_NAMES } from '../../../shared/options';
 import { formatBatteries } from '../../../shared/battery';
 import { api } from '../../core/api';
 import { to } from '../../core/links';
-import { logout } from '../../core/login';
-import { refreshAll, useMe } from '../../core/query';
+import { askLogin, logout } from '../../core/login';
+import { refreshAll, useSession } from '../../core/query';
+import { install } from '../../install/steps';
+import { Appearance } from '../../shell/Appearance';
 import { useSkinName } from '../../skins/runtime';
-import { Avatar, Button, ButtonLink, Card, Page } from '../../ui';
+import { Avatar, Button, ButtonLink, Card, Page, Spinner } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { useAuthor } from '../credit/open';
 import { LearningSummary } from '../history/LearningSummary';
-import { MembersOnly } from './MembersOnly';
 import { NumerologyGrid } from './NumerologyGrid';
 import { useProfile } from './profile';
 
+/**
+ * 「我的」就是主選單：底部選單上沒有的頁面和功能全部在這裡，訪客也打得開。
+ * 沒有上方工具列（擁有者 2026-12-24 指定永遠移除），所以新增頁面時，一定要在這裡放一列，不然找不到。
+ */
 export default function Me() {
-  const me = useMe();
+  const session = useSession(), me = session.data?.me;
   const profile = useProfile().data;
   const skinName = useSkinName(), author = useAuthor();
   return (
-    <Page title="我的" hideTitle={Boolean(me)}>
-      <MembersOnly reason="登入後，收聽進度、收藏和電池都在這裡">
-        {me && (
-          <div className="grid grid-cols-1 gap-4">
-            <nav aria-label="設定" className="card overflow-hidden"><Row href={to.settings} icon={Boxes} value={skinName}>介面設定</Row></nav>
-            <Identity me={me} motto={profile?.values.motto || ''} />
-            <nav aria-label="我的功能" className="card grid divide-y divide-line overflow-hidden">
-              <Row href={to.battery} icon={BatteryCharging} value={`${formatBatteries(me.batteries)} 顆`}>我的電池</Row>
-              <Row href={to.history} icon={History}>收聽紀錄</Row>
-              <Row href={to.favorites} icon={Heart}>我的收藏</Row>
-              <Row href={to.card} icon={IdCard}>學習卡</Row>
-              <Row href={to.team} icon={UsersRound}>我的組織</Row>
-            </nav>
-            <LearningSummary />
-            {profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" icon={LogOut} className="flex-1 whitespace-nowrap" onClick={() => void logout().catch(toast.error)}>登出</Button>
-              <Button variant="ghost" icon={MonitorSmartphone} className="flex-1 whitespace-nowrap" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>
-            </div>
-          </div>
+    <Page title="我的" hideTitle>
+      <div className="grid grid-cols-1 gap-4">
+        <nav aria-label="設定" className="card overflow-hidden"><Row href={to.settings} icon={Boxes} value={skinName}>介面設定</Row></nav>
+        {session.isPending ? <Spinner /> : me ? <Identity me={me} motto={profile?.values.motto || ''} /> : (
+          <section aria-label="登入" className="card grid gap-3 p-5 text-center">
+            <p className="font-semibold">登入後，收聽進度、收藏和電池都在這裡</p>
+            <Button block size="lg" icon={LogIn} onClick={() => askLogin()}>登入會員</Button>
+          </section>
         )}
-      </MembersOnly>
-      <nav aria-label="關於" className="card mt-4 overflow-hidden"><Row onClick={author.open} icon={BadgeInfo} value="杜杜龍">App 作者資訊</Row></nav>
+        <nav aria-label="主選單" className="card grid divide-y divide-line overflow-hidden">
+          {me && <>
+            <Row href={to.battery} icon={BatteryCharging} value={`${formatBatteries(me.batteries)} 顆`}>我的電池</Row>
+            <Row href={to.history} icon={History}>收聽紀錄</Row>
+            <Row href={to.favorites} icon={Heart}>我的收藏</Row>
+            <Row href={to.card} icon={IdCard}>學習卡</Row>
+            <Row href={to.team} icon={UsersRound}>我的組織</Row>
+          </>}
+          <Row href={to.speakers} icon={Mic}>講師</Row>
+          <Row href={to.crowns} icon={Crown}>臺灣皇冠大使</Row>
+          {me?.canUpload && <Row href={to.studio} icon={UploadCloud}>音檔管理</Row>}
+          {me && me.role !== 'member' && <Row href={to.manage} icon={Settings}>後台管理</Row>}
+        </nav>
+        <Card title="顏色與字級"><Appearance /></Card>
+        {me && <LearningSummary />}
+        {me && profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
+        {me && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" icon={LogOut} className="flex-1 whitespace-nowrap" onClick={() => void logout().catch(toast.error)}>登出</Button>
+          <Button variant="ghost" icon={MonitorSmartphone} className="flex-1 whitespace-nowrap" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>
+        </div>}
+        <nav aria-label="關於" className="card grid divide-y divide-line overflow-hidden">
+          <Row href={to.guide} icon={BookOpen}>使用教學</Row>
+          <Row href={to.changelog} icon={ScrollText}>更新紀錄</Row>
+          <Row onClick={() => void install()} icon={Download}>安裝到手機桌面</Row>
+          <Row onClick={author.open} icon={BadgeInfo} value="杜杜龍">App 作者資訊</Row>
+        </nav>
+      </div>
       {author.screen}
     </Page>
   );

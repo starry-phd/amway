@@ -49,7 +49,6 @@ export function cutPaper() {
     '--hill-3': svg('0 0 400 120', `<path d="${ridge(33, 400, 46, 34, 58, 124)}"/>`),
     '--hill-4': svg('0 0 400 120', `<path d="${ridge(41, 400, 26, 20, 74, 124)}"/>`),
     // 雲朵形的下緣，可以一直往旁邊接
-    '--scallop': svg('0 0 120 24', '<path d="M0 0H120V9Q113 18 104 14Q94 26 78 18Q66 27 50 17Q38 25 26 16Q12 21 0 9Z"/>'),
     // 撕開的直邊，換頁用
     '--tear': svg('0 0 60 800', `<path d="M60 0H22${Array.from({ length: 16 }, (_, i) => `Q${i % 2 ? 2 : 34} ${i * 50 + 25} ${i % 2 ? 24 : 16} ${i * 50 + 50}`).join('')}H60Z"/>`)
   };
@@ -64,7 +63,6 @@ export const Lantern = ({ id }: { id: string }) => <><path d={LAMP} fill={`url(#
 export const Lift = ({ id, dy = 3, blur = 2.5 }: { id: string; dy?: number; blur?: number }) => <filter id={id} x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy={dy} stdDeviation={blur} floodColor="#2a0c30" floodOpacity=".45" /></filter>;
 export { Fire };
 
-export const Logo = () => <svg viewBox="-60 -82 120 168" className="pa-logo"><defs><Fire id="pa-logo" /></defs><Lantern id="pa-logo" /><polygon points={starText(0, -6, 27)} fill="#fff8e6" /></svg>;
 
 /** 底部選單的圖：兩層剪紙，後面一層透出來。 */
 const SHAPES: Record<Exclude<DockItem['id'], 'lucky'>, React.ReactNode> = {

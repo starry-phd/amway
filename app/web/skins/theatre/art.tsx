@@ -16,7 +16,6 @@ export const GoldStar = ({ x, y, r, id }: { x: number; y: number; r: number; id:
   </g>
 );
 
-export const Logo = () => <svg viewBox="0 0 48 48"><defs><Gilt id="th-logo" /></defs><circle cx="24" cy="24" r="22.500" fill="#4a0b14" stroke="url(#th-logo-v)" strokeWidth="2.600" />{Array.from({ length: 16 }, (_, i) => <circle key={i} cx={24 + 18.600 * Math.cos(i * Math.PI / 8)} cy={24 + 18.600 * Math.sin(i * Math.PI / 8)} r="1.200" fill={i % 2 ? '#fff3bf' : '#e2b04a'} />)}<GoldStar x={24} y={24.500} r={14} id="th-logo" /></svg>;
 
 /** 底部選單的圖：金色的小道具。中間是要頒出去的那顆星。 */
 const SHAPES: Record<Exclude<DockItem['id'], 'lucky'>, React.ReactNode> = {

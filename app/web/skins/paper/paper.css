@@ -18,8 +18,7 @@ html[data-skin=paper].dark, html[data-skin=paper] .dark, html[data-skin=paper].d
 }
 html[data-skin=paper][data-palette=rose] { --brand: #c93f25 !important; } /* 預設色在這一款是天燈的橘紅 */
 html[data-skin=paper] body { background: none; }
-html[data-skin=paper] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--cactus); font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .024em currentColor; }
-html[data-skin=paper] #main { padding-top: 1.8rem; }
+html[data-skin=paper] :is(h1, h2) { font-family: var(--cactus); font-weight: 400; letter-spacing: .03em; -webkit-text-stroke: .024em currentColor; }
 html[data-skin=paper] #main :is(h1, h1 + p, .stand-name, .stand-value) { text-shadow: 0 0 3px var(--page), 0 0 9px var(--page), 0 0 14px var(--page); }
 
 /* ── 山谷背景 ── */
@@ -30,19 +29,8 @@ html[data-skin=paper] #main :is(h1, h1 + p, .stand-name, .stand-value) { text-sh
 html[data-skin=paper].dark .pa-sky { background: linear-gradient(#3a2470, #6f3a86 30%, #c9527f 56%, #ffb06f 78%); }
 html[data-skin=paper].dark .pa-deep { background: linear-gradient(#160d38, #1a1240 60%, #10243c); }
 
-/* ── 上方：兩層雲朵形的紙 ── */
-.pa-eaves > i { position: absolute; inset: 0 0 auto; height: calc(100% + 12px); filter: drop-shadow(0 4px 5px var(--lift)); pointer-events: none; }
-.pa-eaves > i:first-child { height: calc(100% + 24px); }
-.pa-eaves > i::before { content: ""; position: absolute; inset: 0; background: var(--grain), var(--eave); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 23px) no-repeat, var(--scallop) 0 100% / 132px 24px repeat-x; }
-.pa-eaves > i:first-child::before { background: var(--grain), var(--eave-back); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 23px) no-repeat, var(--scallop) 74px 100% / 156px 24px repeat-x; }
-.pa-logo { overflow: visible; filter: drop-shadow(0 0 7px rgb(255 178 84 / .75)); animation: pa-sway 5s ease-in-out infinite alternate; transform-origin: 50% 0; }
-@keyframes pa-sway { from { rotate: -4deg } to { rotate: 4deg } }
-html[data-skin=paper] .shell-bar { --name: min(var(--unit) * 1.6, 6.6vw); }
-html[data-skin=paper] .shell-name { letter-spacing: .06em; }
-html[data-skin=paper] .shell-link::after { content: ""; position: absolute; inset: auto var(--unit) .3rem; height: 5px; background: var(--brand); clip-path: polygon(0 40%, 25% 0, 50% 60%, 75% 10%, 100% 50%, 100% 100%, 0 100%); scale: 0 1; transform-origin: 0 50%; transition: scale .3s; }
-html[data-skin=paper] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
-
 /* ── 底部：兩層山坡和升起的太陽 ── */
+@keyframes pa-sway { from { rotate: -4deg } to { rotate: 4deg } }
 html[data-skin=paper] .shell-dock { padding-top: 4px; color: #d5ebe9; }
 .pa-slope > i { position: absolute; inset: -14px 0 0; filter: drop-shadow(0 -4px 5px var(--lift)); pointer-events: none; }
 .pa-slope > i:first-child { inset: -30px 0 0; }
@@ -274,6 +262,6 @@ html[data-skin=paper] .battery-hero > :not(.pa-glow) { position: relative; }
 .pa-hall-front > i + i { height: 14%; }
 .pa-hall-front > i + i::before { background: var(--grain), #2a1a4a; mask-image: var(--hill-3); }
 
-html[data-skin=paper][data-lite] :is(.pa-logo, .pa-sun-star, .pa-lamp-fire, .pa-bob, .pa-puff, .pa-far, .pa-train, .pa-sparks > i, .pa-crown-rays, .pa-crown-lamp, .pa-crown-cloud, .pa-glow-lamp, .pa-glow-fire, .pa-glow-flame), html[data-skin=paper][data-lite] .pa-puff::before { animation: none; }
+html[data-skin=paper][data-lite] :is(.pa-sun-star, .pa-lamp-fire, .pa-bob, .pa-puff, .pa-far, .pa-train, .pa-sparks > i, .pa-crown-rays, .pa-crown-lamp, .pa-crown-cloud, .pa-glow-lamp, .pa-glow-fire, .pa-glow-flame), html[data-skin=paper][data-lite] .pa-puff::before { animation: none; }
 html[data-skin=paper][data-lite] .pa-train { left: 22%; }
 html[data-skin=paper][data-lite] .pa-far-1 { top: 22%; } html[data-skin=paper][data-lite] .pa-far-2 { top: 9%; } html[data-skin=paper][data-lite] .pa-far-3 { top: 47%; } html[data-skin=paper][data-lite] .pa-far-4 { top: 41%; } html[data-skin=paper][data-lite] .pa-far-5 { top: 6%; }

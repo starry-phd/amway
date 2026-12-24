@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { LogIn, SearchX, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { LogIn, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { Category } from '../../../shared/catalog';
 import type { Track } from '../../../shared/types';
@@ -8,7 +8,6 @@ import { askLogin } from '../../core/login';
 import { useMe, useSession, useTracks } from '../../core/query';
 import { Button, Chip, Empty, ErrorNote, Page, ScrollRow, Select, Skeleton } from '../../ui';
 import { usePlaylist } from '../../player/engine';
-import { Lucky } from '../lucky/Lucky';
 import { isHiddenBy, useHiddenSpeakers } from '../shared/hidden';
 import { SearchBox } from '../shared/SearchBox';
 import { TrackCard, TrackGrid } from '../shared/TrackCard';
@@ -37,7 +36,6 @@ export default function Home() {
   const [params, setParams] = useQueryParams();
   const filters = useMemo(() => readFilters(params), [params]);
   const [filtering, setFiltering] = useState(false);
-  const [lucky, setLucky] = useState(false);
   const update = (change: Partial<Filters>) => setParams(writeFilters({ ...filters, ...change }));
 
   // 等隱藏名單和登入狀態都到了再畫，不然不想看的錄音會先閃一下
@@ -66,7 +64,6 @@ export default function Home() {
       <div className="mb-3 flex items-center gap-2">
         <SearchBox value={filters.q} onSearch={q => update({ q })} label="搜尋錄音或講師" />
         <Button variant={active.length ? 'primary' : 'outline'} icon={SlidersHorizontal} className="px-4!" disabled={!ready} onClick={() => setFiltering(true)}>篩選{active.length > 0 && <span className="tabular-nums">{active.length}</span>}</Button>
-        <Button variant="soft" icon={Sparkles} className="max-lg:hidden" onClick={() => setLucky(true)}>召喚繁星</Button>
       </div>
       <ScrollRow role="navigation" label="分類" className="-mx-4 mb-4 sm:-mx-6" row="min-h-11 gap-2 px-4 sm:px-6">
         {categories.isFetched && names.length > 0 && ['', ...names].map(name => <Chip key={name} active={filters.cat === name} className="min-h-11 px-4! text-base!" onClick={() => update({ cat: name })}>{name || '全部'}</Chip>)}
@@ -87,7 +84,6 @@ export default function Home() {
         </>
       )}
       {filtering && <FilterSheet tracks={visible} filters={filters} member={!guest} onClose={next => { setFiltering(false); afterSheet(() => update(next)); }} />}
-      <Lucky open={lucky} onClose={() => setLucky(false)} />
     </Page>
   );
 }

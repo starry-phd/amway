@@ -21,8 +21,6 @@ export function Pattern({ kind }: { kind: number }) {
   );
 }
 
-/** 左上角：一張小唱片，播放時會轉。 */
-export const Logo = () => <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#17110d" stroke="#e8cf9f" strokeWidth="1.6" /><g className="vi-logo-turn">{[19.5, 17, 14.5].map(r => <circle key={r} cx="24" cy="24" r={r} fill="none" stroke="#4a3f38" />)}<path d="M24 24 3.5 18A21 21 0 0 1 9 9.3ZM24 24 44.5 30A21 21 0 0 1 39 38.7Z" fill="#fff" opacity=".2" /><circle cx="24" cy="24" r="11.5" fill="#e0692a" /><polygon points={starText(24, 24.3, 7.6)} fill="#fff1cc" /><circle cx="24" cy="24" r="1.3" fill="#17110d" /></g></svg>;
 
 const SHAPES: Record<Exclude<DockItem['id'], 'lucky'>, React.ReactNode> = {
   home: <path d="M4 15 16 5l12 10M7 13v13h6v-7h6v7h6V13" />,

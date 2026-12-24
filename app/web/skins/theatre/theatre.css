@@ -16,8 +16,7 @@ html[data-skin=theatre].dark, html[data-skin=theatre] .dark {
 }
 html[data-skin=theatre][data-palette=rose] { --brand: #b3122a !important; } /* 預設色在這一款是劇院紅 */
 html[data-skin=theatre] body { background: none; }
-html[data-skin=theatre] :is(h1, h2, .shell-name, .shell-link) { font-family: var(--song); font-weight: 900; letter-spacing: .02em; }
-html[data-skin=theatre] #main { padding-top: 3.2rem; }
+html[data-skin=theatre] :is(h1, h2) { font-family: var(--song); font-weight: 900; letter-spacing: .02em; }
 
 /* ── 房子：牆、兩側布幕 ── */
 .th-house { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--page); }
@@ -25,18 +24,6 @@ html[data-skin=theatre] #main { padding-top: 3.2rem; }
 html[data-skin=theatre].dark .th-wall { opacity: .16; }
 .th-side { position: absolute; top: -20px; bottom: -20px; left: -14px; width: max(24px, calc((100vw - 82rem) / 2 + 30px)); transform-origin: 0 0; background: linear-gradient(90deg, transparent 70%, rgb(0 0 0 / .35)), linear-gradient(rgb(0 0 0 / .3), transparent 30% 75%, rgb(0 0 0 / .4)), repeating-linear-gradient(90deg, rgb(0 0 0 / .5) 0, rgb(255 255 255 / .05) 7px, rgb(255 255 255 / .24) 12px, rgb(0 0 0 / .1) 18px, rgb(0 0 0 / .5) 26px), var(--velvet); box-shadow: 4px 0 18px rgb(0 0 0 / .4); border-right: 2px solid var(--gold); }
 .th-side-right { left: auto; right: -14px; transform-origin: 50% 0; transform: scaleX(-1); }
-
-/* ── 上方：橫楣和一排半圓布幔 ── */
-html[data-skin=theatre] .shell-top { padding-bottom: .1rem; color: #fbeed0; background: linear-gradient(#2a070d, #17040a); border-bottom: 3px solid; border-image: linear-gradient(90deg, #8f6118, #fff0b5 30%, #e2b04a 50%, #fff0b5 70%, #8f6118) 1; }
-.th-pelmet { position: absolute; left: 0; right: 0; top: calc(100% + 1px); height: 48px; pointer-events: none; filter: drop-shadow(0 6px 7px rgb(0 0 0 / .4)); }
-.th-pelmet::before, .th-pelmet::after { content: ""; position: absolute; inset: 0; background: var(--velvet); mask: var(--swag) 50% 0 / 130px 48px repeat-x; }
-.th-pelmet::after { background: var(--swag-trim) 50% 0 / 130px 48px repeat-x; mask: none; }
-html[data-skin=theatre] .shell-name { background: var(--gilt); background-clip: text; color: transparent; letter-spacing: .08em; }
-html[data-skin=theatre] .shell-top :is(.ui-icon-btn, .shell-battery) { color: #f7dc8c; }
-html[data-skin=theatre] .shell-link { color: #e9cf9d; }
-html[data-skin=theatre] .shell-link::after { content: ""; position: absolute; inset: auto var(--unit) .35rem; height: 2px; background: #e2b04a; scale: 0 1; transition: scale .3s; }
-html[data-skin=theatre] .shell-link:is(:hover, [aria-current])::after { scale: 1; }
-html[data-skin=theatre] .shell-link[aria-current] { color: #fff3bf; }
 
 /* ── 底部：舞台口，一排腳燈 ── */
 html[data-skin=theatre] .shell-dock { padding-top: 6px; color: #d9b56a; background: radial-gradient(circle at 50% 4px, #ffe9a8 0 2px, rgb(255 190 80 / .5) 3px, transparent 7px) 50% 0 / 26px 12px repeat-x, linear-gradient(#e2b04a, #8f6118) 0 5px / 100% 3px no-repeat, linear-gradient(transparent 6px, #3a0c13 0, #170307); }

@@ -18,9 +18,6 @@ export function Clay({ shape, className, style }: { shape: string; className?: s
   return <canvas ref={box} aria-hidden className={cx('cl-piece', className)} style={style} />;
 }
 
-const NAME = [...'繁星回聲'];
-/** 四塊捏出來的字。 */
-export const Logo = () => <span className="cl-tiles">{NAME.map((letter, i) => <i key={letter} style={{ '--i': i } as React.CSSProperties}>{letter}</i>)}</span>;
 export const Icon = ({ item: { id } }: { item: DockItem }) => <Clay shape={id} />;
 
 /** 星星夥伴：會眨眼、眼睛看著手指。唱歌時嘴巴會動。 */

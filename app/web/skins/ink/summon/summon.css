@@ -8,10 +8,11 @@
 .ink-summon-close::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--pen) 16%, var(--paper)); mask: var(--blot) center / 100% 100% no-repeat; }
 
 /* 問要不要用電池：共用的那一段是給深色背景寫的，這裡換成墨色 */
-.ink-summon-ask { --ask-art: 100dvh; position: absolute; inset: 0; overflow: hidden; pointer-events: auto; animation: ink-surface .6s .5s both; }
+.ink-summon-ask { --ask-art: 100dvh; position: absolute; inset: 0; overflow: clip; pointer-events: auto; animation: ink-surface .6s .5s both; }
 /* 字的後面鋪一層淡淡的紙，龍和字才不會打架 */
+.ink-summon-ask .ask { overflow: visible; }
 .ink-summon-ask .ask-body { isolation: isolate; }
-.ink-summon-ask .ask-body::before { content: ""; position: absolute; inset: -5dvh -50vw -50dvh; z-index: -1; background: linear-gradient(transparent, color-mix(in oklab, var(--page) 92%, transparent) 14dvh); }
+.ink-summon-ask .ask-body::before { content: ""; position: absolute; inset: -5dvh -50vw -5dvh; z-index: -1; background: linear-gradient(transparent, color-mix(in oklab, var(--page) 92%, transparent) 14dvh); }
 .ink-summon-ask :is(p, h1, label) { color: var(--ink); }
 .ink-summon-ask h1 { font-size: 2.2em; }
 .ink-summon-ask .ask-cost { border-radius: 3px; border-color: color-mix(in oklab, var(--pen) 34%, transparent); background: color-mix(in oklab, var(--paper) 86%, transparent); }

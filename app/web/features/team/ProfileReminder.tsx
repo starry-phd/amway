@@ -26,10 +26,10 @@ export function ProfileReminder() {
   return (
     <div className={cx('grid transition-[grid-template-rows,opacity] duration-300', show ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0')} inert={!show}>
       <div className="min-h-0 overflow-hidden">
-        <aside aria-label="補基本資料" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-tint py-2 pl-4 pr-1 text-brand-ink">
-          <UserRoundPen className="size-6 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-[1_1_8.5rem] font-semibold leading-snug">基本資料還差 {missing.length} 項，填完有電池</p>
-          <ButtonLink href={to.editProfile} size="sm">去填寫</ButtonLink>
+        <aside aria-label="補基本資料" className="mb-4 flex items-center gap-x-3 rounded-2xl bg-tint py-2 pl-4 pr-1 max-sm:gap-x-2 max-sm:pl-3 text-brand-ink">
+          <UserRoundPen className="size-6 shrink-0 max-sm:hidden" aria-hidden />
+          <p className="min-w-0 flex-1 text-[min(1em,4.4vw)] font-semibold leading-snug">基本資料還差 {missing.length} 項，填完有電池</p>
+          <ButtonLink href={to.editProfile} size="sm" className="shrink-0 whitespace-nowrap px-3! text-[min(.875rem,4.2vw)]!">去填寫</ButtonLink>
           <IconButton label="今天不再提醒" icon={X} onClick={() => { saved.set(KEY, taiwanDay()); setOpen(false); }} />
         </aside>
       </div>
