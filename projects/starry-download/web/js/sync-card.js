@@ -517,7 +517,7 @@ export function sourceCard(source, reload, redraw) {
   const naming = {name: typed('name', '帳號名稱', rename), driveFolder: typed('driveFolder', '雲端硬碟資料夾')};
   const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
-  const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。'), h('div', {className: 'sync-settings'},
+  const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
     targets.node, pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node));

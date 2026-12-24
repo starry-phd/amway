@@ -94,11 +94,11 @@ export async function gjwAccess(env:Env) {
 export async function gjwUploadToken(env:Env){const access=await gjwAccess(env);const r=await fetch('https://api.ganjingworld.com/v1/media/token',{headers:{Authorization:access}});const d:any=await r.json();if(!r.ok)throw new Error(d.message||'無法取得 Gan Jing World upload token');return String(d?.data?.upload_token||d?.upload_token||d?.data?.token||d?.token||'');}
 
 type Failure={ok:false;status:number;error:string};
-/** 建立乾淨世界的影片資料。規格：https://www.ganjingworld.com/developers/docs/api 。影片不帶 mode 時，轉檔後依 visibility 發布；其餘一律存成私人草稿。 */
+/** 建立乾淨世界的影片資料，留言一律關閉（擁有者 2026-12-24 指定）。規格：https://www.ganjingworld.com/developers/docs/api 。影片不帶 mode 時，轉檔後依 visibility 發布；其餘一律存成私人草稿。 */
 export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:string;channelId:string;uploadId:string;record:Record<string,unknown>}|Failure>{
   const access=await gjwAccess(env),visibility=!b.publishAt&&['public','unlisted'].includes(b.privacy)?b.privacy:'private';
   const headers={Authorization:access,'content-type':'application/json'};
-  const body:any={type:'Video',title:b.title,description:b.description||'',category_id:b.gjwCategory,lang:b.language||'zh-TW',visibility,poster_url:b.posterUrl,poster_hd_url:b.posterHdUrl,made_for_kids:!!b.madeForKids,user_made_for_kids:!!b.madeForKids,auto_caption_flag:true};
+  const body:any={type:'Video',title:b.title,description:b.description||'',category_id:b.gjwCategory,lang:b.language||'zh-TW',visibility,poster_url:b.posterUrl,poster_hd_url:b.posterHdUrl,made_for_kids:!!b.madeForKids,user_made_for_kids:!!b.madeForKids,auto_caption_flag:true,comment_disabled:true};
   if(visibility==='private')body.mode='draft';
   const cr=await fetch('https://api.ganjingworld.com/v1/content/create',{method:'POST',headers,body:JSON.stringify(body)});
   const cd:any=await cr.json().catch(()=>({}));
@@ -115,7 +115,7 @@ export async function createGjwVideo(env:Env,b:any):Promise<{ok:true;contentId:s
 export async function updateGjwPrivacy(env:Env,id:string,record:Record<string,unknown>,privacy:string):Promise<{ok:true}|Failure>{
   const {mode,...rest}=record;
   // 建立時就是私人的影片存成草稿，要改成看得到就得發布。
-  const body={...rest,id,visibility:privacy,...(mode==='draft'&&{mode:privacy==='private'?'draft':'ready'})};
+  const body={...rest,id,visibility:privacy,comment_disabled:true,...(mode==='draft'&&{mode:privacy==='private'?'draft':'ready'})};
   const r=await fetch('https://api.ganjingworld.com/v1/content/update',{method:'POST',headers:{Authorization:await gjwAccess(env),'content-type':'application/json'},body:JSON.stringify(body)});
   const d:any=await r.json().catch(()=>({}));
   const code=Number(d?.result?.result_code??0);

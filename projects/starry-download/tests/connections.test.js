@@ -238,13 +238,17 @@ test('Gan Jing World: a video is created with its cover, and its privacy can be 
   assert.deepEqual([made.ok, made.contentId, made.channelId], [true, 'v1', 'p1']);
   assert.match(made.uploadId, /^[0-9a-f]{32}$/);
   assert.deepEqual(world.asked('/content/create')[0].body, {type: 'Video', title: '農場', description: '說明', category_id: 'cat13', lang: 'zh-TW', visibility: 'unlisted',
-    poster_url: 'https://i.test/672.webp', poster_hd_url: 'https://i.test/origin.jpg', made_for_kids: false, user_made_for_kids: false, auto_caption_flag: true});
+    poster_url: 'https://i.test/672.webp', poster_hd_url: 'https://i.test/origin.jpg', made_for_kids: false, user_made_for_kids: false, auto_caption_flag: true, comment_disabled: true});
   assert.deepEqual(world.asked('/media/upload/id')[0].body, {content_id: 'v1', upload_id: made.uploadId, type: 'TUS'});
   const draft = await platforms.createGjw({title: 'a', privacy: 'private', cover});
   assert.deepEqual([draft.record.visibility, draft.record.mode], ['private', 'draft']);
 
   assert.deepEqual(await platforms.setGjwPrivacy({id: 'v1', record: draft.record, privacy: 'unlisted'}), {ok: true});
   assert.deepEqual([world.calls.at(-1).body.mode, world.calls.at(-1).body.visibility, world.calls.at(-1).body.title], ['ready', 'unlisted', 'a']);
+  // 以前上傳的資料沒有關留言的欄位，改瀏覽權限時也一起關。
+  const {comment_disabled: closed, ...before} = made.record;
+  await platforms.setGjwPrivacy({id: 'v1', record: before, privacy: 'unlisted'});
+  assert.deepEqual([closed, world.calls.at(-1).body.comment_disabled], [true, true]);
   world.update = 205005; // 錯誤藏在 HTTP 200 裡
   assert.equal((await platforms.setGjwPrivacy({id: 'v1', record: made.record, privacy: 'private'})).ok, false);
   world.inactive = true;

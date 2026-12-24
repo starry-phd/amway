@@ -164,7 +164,7 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, publ
   const hidden = HIDDEN[metadata.privacy];
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
-      name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...(hidden ? [hidden] : [])],
+      name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...CLOSED, ...(hidden ? [hidden] : [])],
       languages: ['zh-Hant'], locations: [], bid: ODYSEE_BID, release_time: publishedAt || publishedIn(metadata.description) || Math.floor(Date.now() / 1000), channel_id: account.channelId,
       ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true, preview: false, file_path: uploaded.replace(/\/$/, ''),
     },
@@ -207,6 +207,8 @@ async function odyseeLink(account, claim, privacy) {
 }
 
 const HIDDEN = {unlisted: 'c:unlisted', private: 'c:private'};
+/** 一律關閉留言與按讚（擁有者 2026-12-24 指定）。Odysee 用標籤控制，見 odysee-frontend 的 ui/constants/tags.ts。 */
+const CLOSED = ['c:disable-comments', 'c:disable-reactions-video'];
 
 /** 改 Odysee 影片的瀏覽權限，回傳原本的狀態（old）或不能改的原因（refused）。它記在標籤裡，其他標籤要原樣留著。 */
 export async function odyseePrivacy(env, {claimId, privacy}) {
@@ -218,7 +220,7 @@ export async function odyseePrivacy(env, {claimId, privacy}) {
   const tags = claim.value?.tags || [], old = Object.keys(HIDDEN).find(name => tags.includes(HIDDEN[name])) || 'public';
   if (old !== privacy) {
     await odyseeCall(account.token, 'stream_update', {
-      claim_id: claimId, clear_tags: true, tags: [...tags.filter(tag => !Object.values(HIDDEN).includes(tag)), ...(HIDDEN[privacy] ? [HIDDEN[privacy]] : [])], blocking: true,
+      claim_id: claimId, clear_tags: true, tags: [...tags.filter(tag => ![...CLOSED, ...Object.values(HIDDEN)].includes(tag)), ...CLOSED, ...(HIDDEN[privacy] ? [HIDDEN[privacy]] : [])], blocking: true,
     });
   }
   return {old};
