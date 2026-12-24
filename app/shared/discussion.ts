@@ -34,6 +34,6 @@ export const VIP_DAYS = [3, 7, 14, 30, 0] as const;
 export type VipShare = { url: string; password: string; days: number; expiresAt: number | null };
 export type ShareLink = { url: string; text: string };
 /** 分享錄音時的那一句話，最前面的字是擁有者指定的（2026-12-24）。 */
-export const trackText = (speakers: string, title: string) => `Podcats演講：${speakers}《${title}》`;
+export const trackText = (speakers: string, title: string) => `Podcast演講：${speakers}《${title}》`;
 /** 傳出去的樣子：文字在前、網址在後，中間一個空格（擁有者 2026-12-24 指定）。所有分享和複製連結都用這個。 */
 export const shareText = ({ text, url }: ShareLink) => `${text.replace(/\s+/g, ' ').trim()} ${url}`;
