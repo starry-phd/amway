@@ -2,6 +2,13 @@ import { saved } from './store';
 
 /** 隨機輪流：每次換一個，全部輪過一遍才會重複，也不會連續兩次一樣。龍和「隨機」介面都用它。 */
 
+/** 洗牌：同樣的東西，順序隨機。不會動到原本的。 */
+export function shuffled<T>(all: readonly T[], random = Math.random): T[] {
+  const list = [...all];
+  for (let i = list.length - 1; i > 0; i--) { const k = Math.floor(random() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; }
+  return list;
+}
+
 /** 已經輪到過的，由舊到新。存的東西壞掉就當作沒有。 */
 export const turns = (key: string): string[] => { const list = saved.get<unknown>(key, []); return Array.isArray(list) ? list : []; };
 

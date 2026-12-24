@@ -19,7 +19,7 @@ kit/            每一款都能用的工具，新的一款先看這裡有什麼
   stage veil mount               背景的畫布與省電、換頁時蓋住畫面的那一層、接聲音震動
   swipe appear art               左右撥、第一次捲到才進場、畫圖用的小工具
   fonts/                         圓體、粗宋、仿宋。用 scripts/skin-fonts.py 產生
-FirstChoice、Chooser、SkinPreview、Dice   選擇介面的畫面（左右滑，整頁不上下捲；最後一張是 App 作者資訊）、「隨機」的骰子
+FirstChoice、Chooser、SkinPreview、Dice   選擇介面的畫面（左右滑，整頁不上下捲；每次順序隨機，最後一張固定是 App 作者資訊）、「隨機」的骰子
 flat/           平面經典。什麼都沒換，就是每個零件的底
 cosmos/         3D 星際（預設）
 ink/            水墨丹青
