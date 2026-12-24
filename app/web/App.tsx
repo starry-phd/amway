@@ -6,6 +6,7 @@ import { LoginSheet, completeRedirectLogin, silentLogin } from './core/login';
 import { to } from './core/links';
 import { queryClient, useSession } from './core/query';
 import { Shell } from './shell/Shell';
+import { InstallAsk } from './install/InstallAsk';
 import { FirstChoice } from './skins/FirstChoice';
 import { skin } from './skins/runtime';
 import { Button, ButtonLink, Empty, Page, Spinner } from './ui';
@@ -104,6 +105,7 @@ function Routes() {
       </Boundary>
       <Lucky open={lucky} onClose={() => setLucky(false)} />
       <FirstChoice />
+      <InstallAsk />
     </Shell>
   );
 }

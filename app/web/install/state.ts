@@ -48,8 +48,10 @@ export function watchInstall() {
   ask.call(navigator).then(apps => { if (apps.length) markInstalled(); done(); }, done);
 }
 
-/** 手機或平板的網頁、還沒安裝，才邀請安裝。 */
-export const canSuggestInstall = () => checked && isMobile() && !isStandalone() && !installed;
+/** 瀏覽器說可以一鍵安裝（Android、電腦的 Chrome 和 Edge）；iPhone 沒有，只能照圖解做。 */
+export const oneTap = () => Boolean(prompt);
+/** 還沒安裝就要問：手機、平板一定問；電腦只有瀏覽器支援安裝時才問，不然按了也裝不了。 */
+export const canSuggestInstall = () => checked && !isStandalone() && !installed && (isMobile() || oneTap());
 
 /** 跳出系統安裝視窗；回傳 null＝這台沒有一鍵安裝，要改顯示圖解步驟。 */
 export async function installNow(): Promise<boolean | null> {
