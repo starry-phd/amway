@@ -248,7 +248,8 @@ async function usable(env, {targets, youtubeChannel, odyseeChannel}) {
 }
 
 /** 已經傳過、但這個平台還沒有的影片，重新排隊。 */
-const requeue = (db, id, name) => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`).bind(id);
+const requeue = (db, id, name) => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0
+  WHERE sourceId = ? AND (status = 'done' OR status = 'waiting' AND nextAt > 0 AND tries = 0) AND (json_extract(done, '$.${name}') IS NULL OR json_extract(done, '$.${name}.bare'))`).bind(id);
 
 /**
  * 擁有者換了平台，或按了單次同步：馬上認得新的平台，已經傳過的影片才會補傳過去，數量也才正確。
@@ -948,11 +949,13 @@ class Run {
     // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單或換上封面。
     const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
       && (name === 'youtube' && (done[name].bare || this.strays(done[name], lists).length) || lists.some(({listId}) => !done[name].lists?.includes(listId))));
-    const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), done.youtube?.bare && this.state.coversAt > Date.now() ? this.state.coversAt : 0);
-    const again = left.length || unfiled.length;
+    // 每個平台各等各的：YouTube 要等到明天時，其他平台照樣先傳、先重試。
+    const waits = [...left, ...unfiled].map(name => Math.max(this.state.pauses[name]?.until || 0, name === 'youtube' && done.youtube?.bare && this.state.coversAt > Date.now() ? this.state.coversAt : 0)
+      || Date.now() + (name === 'youtube' && done.youtube?.sending ? 10 : 30) * MINUTE);
+    const again = waits.length > 0;
     await this.update(video, {
       status: again ? 'waiting' : problems.length ? 'failed' : 'done', error: problems.join('；'), done: JSON.stringify(done),
-      nextAt: again ? until || Date.now() + (done.youtube?.sending ? 10 : 30) * MINUTE : 0,
+      nextAt: again ? Math.min(...waits) : 0,
     });
     // 每個平台都失敗，而且不是額度或授權的問題（那些會另外暫停）。
     if (wanted.length && wanted.every(name => done[name]?.error || done[name]?.sending)) this.stumble(video.error || '上傳中斷');
