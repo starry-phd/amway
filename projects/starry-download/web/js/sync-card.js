@@ -240,7 +240,7 @@ function driveLane(source) {
   const {backup, now} = source, live = source.settings.backup && now?.kind === 'backup', {listing} = source;
   // 還沒讀到的也要算進去
   const left = listing ? Math.max(backup.left, listing.total - backup.done - backup.lost) : backup.left, hours = backup.hourly >= 20 && Math.ceil(left / backup.hourly);
-  const note = crowded(backup.bytes) || [listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()}${resting(source) ? `，存到 ${listing.until.toLocaleString()} 支再接著讀` : ''}`, hours > 0 && `約 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
+  const note = crowded(backup.bytes) || [!source.indexed && !listing && backup.total > 0 && '先讀合集，總數還會增加', listing && `清單讀到 ${listing.read.toLocaleString()}／${listing.total.toLocaleString()}${resting(source) ? `，存到 ${listing.until.toLocaleString()} 支再接著讀` : ''}`, hours > 0 && `約 ${hours} 小時存完`, backup.lost > 0 && `${backup.lost} 支存不了`].filter(Boolean).join('・');
   return lane('gdrive', backup, {live, note: [note].flat().filter(Boolean)});
 }
 
