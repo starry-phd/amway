@@ -10,7 +10,6 @@ import { cue } from '../cue';
 import { appear } from '../kit/appear';
 import { starText } from '../kit/art';
 import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
@@ -22,12 +21,8 @@ export function Lamp({ track, lit, full, eager }: { track: Track; lit?: boolean;
   return <span className={cx('pa-lamp', lit && 'pa-lamp-on')}><i className="pa-lamp-halo" aria-hidden /><i className="pa-lamp-paper" aria-hidden /><span className="pa-lamp-photo"><Cover track={track} full={full} eager={eager} /></span><i className="pa-lamp-ribs" aria-hidden /><i className="pa-lamp-fire" aria-hidden /></span>;
 }
 
-/** 首頁的紙雕山谷：每一場是一盞天燈，左右撥一下，這盞飛走、下一盞升起來。先放聽到一半的，再放最新的。 */
-export function Valley({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Lanterns key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Lanterns({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁的紙雕山谷：每一場是一盞天燈，左右撥一下，這盞飛走、下一盞升起來。 */
+export function Valley({ tracks: list }: SkinParts['HomeLead']) {
   const [{ at, way, gone }, setAt] = useState<{ at: number; way: 1 | -1; gone?: Track }>({ at: 0, way: 1 }), timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const go = (index: number, way: 1 | -1 = index >= at ? 1 : -1) => {
@@ -38,14 +33,14 @@ function Lanterns({ list, resume }: { list: Track[]; resume: Set<string> }) {
     clearTimeout(timer.current); timer.current = window.setTimeout(() => setAt(state => ({ ...state, gone: undefined })), 900);
   };
   const { swipe } = useSwipe({ onStep: step => go(at + step, step) });
-  const track = list[at], { on, loading, left, done, press } = usePlaying(track), beside = [list[(at - 1 + list.length) % list.length], list[(at + 1) % list.length]];
+  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track), beside = [list[(at - 1 + list.length) % list.length], list[(at + 1) % list.length]];
   return (
-    <section aria-label="繼續收聽與最新錄音" className="pa-lead" style={{ '--way': way } as React.CSSProperties}>
+    <section aria-label="推薦錄音" className="pa-lead" style={{ '--way': way } as React.CSSProperties}>
       <div className="pa-box" {...swipe}>
         <span className="pa-box-moon" aria-hidden /><span className="pa-puff pa-puff-1" aria-hidden /><span className="pa-puff pa-puff-2" aria-hidden />
         {[1, 2, 3, 4, 5].map(i => <i key={i} className={`pa-far pa-far-${i}`} aria-hidden />)}
         <span className="pa-hill pa-hill-1" aria-hidden><i /></span>
-        {beside.map((other, i) => <button key={`${i}${other.id}`} type="button" tabIndex={-1} aria-hidden onClick={() => go(at + (i ? 1 : -1), i ? 1 : -1)} className={cx('pa-beside', i > 0 && 'pa-beside-next')}><Lamp track={other} eager /></button>)}
+        {beside.map((other, i) => list.length > 2 - i && <button key={`${i}${other.id}`} type="button" tabIndex={-1} aria-hidden onClick={() => go(at + (i ? 1 : -1), i ? 1 : -1)} className={cx('pa-beside', i > 0 && 'pa-beside-next')}><Lamp track={other} eager /></button>)}
         <span className="pa-hill pa-hill-2" aria-hidden><i /></span>
         <span className="pa-rail" aria-hidden><Train /></span>
         <span className="pa-hill pa-hill-3" aria-hidden><Village /><i /></span>
@@ -59,7 +54,7 @@ function Lanterns({ list, resume }: { list: Track[]; resume: Set<string> }) {
         <div className="pa-dots">{list.map((item, i) => <button key={item.id} type="button" aria-label={`第 ${i + 1} 盞：${item.title}`} aria-pressed={i === at} onClick={() => go(i)}><i /></button>)}</div>
         <Link href={to.track(track.id)} key={track.id} className="pa-note-text">
           <b className="line-clamp-2">{track.title}</b>
-          <span><span className="pa-note-who">{track.speakers.join('、')}</span>　{resume.has(track.id) || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+          <span><span className="pa-note-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
           {done > 0 && <i className="pa-heard" aria-hidden><i style={{ width: `${done * 100}%` }} /></i>}
         </Link>
       </div>

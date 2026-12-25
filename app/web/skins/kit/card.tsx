@@ -1,6 +1,7 @@
 import { Bookmark, Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Share2, Star } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'wouter';
+import { isHalfway } from '../../../shared/listening';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
@@ -17,7 +18,7 @@ export function usePlaying(track: Track) {
   const playing = status === 'playing', on = playing || status === 'loading';
   return {
     playing, on, loading: status === 'loading', done: track.duration ? Math.min(1, position / track.duration) : 0,
-    /** 剩幾分鐘。 */ left: Math.max(1, Math.round((track.duration - position) / 60)),
+    /** 聽到一半，或正在聽。 */ begun: on || isHalfway(track), /** 剩幾分鐘。 */ left: Math.max(1, Math.round((track.duration - position) / 60)),
     press: () => { if (on) toggle(); else void play(track); }
   };
 }

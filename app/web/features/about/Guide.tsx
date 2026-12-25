@@ -82,7 +82,7 @@ type Topic = { id: string; title: string; picture: ReactNode; steps: ReactNode[]
 export default function Guide() {
   const rules = useRules().data;
   const topics: Topic[] = [
-    { id: 'find', title: '找錄音', picture: <FindPicture />, steps: ['在首頁上方打講師名字或標題裡的字。', '點分類，或按「篩選」挑獎銜、關鍵字和長度。', <>不知道聽什麼？按「召喚繁星」抽一場{rules ? `，一次用 ${formatBatteries(rules.luckyCost)} 顆電池` : ''}。</>], more: <ButtonLink href={to.home} variant="soft">去首頁找</ButtonLink> },
+    { id: 'find', title: '找錄音', picture: <FindPicture />, steps: ['在首頁上方打講師名字或標題裡的字。', '點分類，或按「篩選」挑獎銜、關鍵字和長度。', <>不知道聽什麼？首頁每次都會隨機推薦幾場你還沒聽過的；也可以按「召喚繁星」抽一場{rules ? `，一次用 ${formatBatteries(rules.luckyCost)} 顆電池` : ''}。</>], more: <ButtonLink href={to.home} variant="soft">去首頁找</ButtonLink> },
     { id: 'play', title: '播放', picture: <PlayPicture />, steps: ['點封面上的播放鍵就開始，鎖上螢幕也會繼續播。', '調速度、前後跳、睡眠計時都在錄音頁，點畫面下方的播放列就會回到那裡。', '往下滑時播放列會自動收起來，右下角的照片和暫停鍵還在；往回滑或點照片就回來。', '聽到一半離開沒關係，下次會從停下來的地方接著播。'], more: <ButtonLink href={to.history} variant="soft">看收聽紀錄</ButtonLink> },
     { id: 'unlock', title: '解鎖錄音', picture: <UnlockPicture />, steps: ['封面下方會寫還差什麼：登入、獎銜、電池或密碼。', '點進錄音，照畫面上的按鈕做就能聽。', '要更新獎銜，到「我的」按「編輯資料」。'], more: <ButtonLink href={to.editProfile} variant="soft">更新我的獎銜</ButtonLink> },
     { id: 'battery', title: '賺電池', picture: <BatteryPicture rules={rules} />, steps: ['聽完錄音，寫下心得就有電池。', '評分、按讚、加關鍵字、回覆別人，也都有。', '真的聽滿八成、播到結尾才算聽完，直接拖到最後不算。'], more: <ButtonLink href={to.battery} variant="soft">看完整的電池規則</ButtonLink> },

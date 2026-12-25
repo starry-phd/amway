@@ -9,19 +9,14 @@ import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
 import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
 import type { SkinParts } from '../types';
 import { NEON, Plush, starLine, Tube } from './art';
 
-/** 首頁：一台一台推過來的攤車。左右撥一下，這台推走，下一台進來。先放聽到一半的，再放最新的。 */
-export function Carts({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Lane key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Lane({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁：一台一台推過來的攤車。左右撥一下，這台推走，下一台進來。 */
+export function Carts({ tracks: list }: SkinParts['HomeLead']) {
   const [at, setAt] = useState(0), [away, setAway] = useState(0), [from, setFrom] = useState(1);
   const timer = useRef(0), goal = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -34,11 +29,11 @@ function Lane({ list, resume }: { list: Track[]; resume: Set<string> }) {
     timer.current = window.setTimeout(() => { setAt(goal.current); setAway(0); }, 260);
   };
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step, step) });
-  const track = list[at], { on, loading, left, done, press } = usePlaying(track), again = resume.has(track.id) || on;
+  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
   return (
-    <section aria-label="繼續收聽與最新錄音" className="ne-lane">
+    <section aria-label="推薦錄音" className="ne-lane">
       <div className={cx('ne-cart', on && 'ne-cart-on')} key={track.id} data-away={away || undefined} style={{ '--from': from } as React.CSSProperties} {...swipe}>
-        <span className="ne-sign"><i className="ne-frameline" aria-hidden />{again ? '繼續收聽' : '今晚必聽'}</span>
+        <span className="ne-sign"><i className="ne-frameline" aria-hidden />{begun ? '繼續收聽' : '今晚必聽'}</span>
         <span className="ne-awning" aria-hidden />
         <div className="ne-shop">
           <span className="ne-string" aria-hidden />
@@ -47,7 +42,7 @@ function Lane({ list, resume }: { list: Track[]; resume: Set<string> }) {
             <span className="ne-dish-play" aria-hidden><PlayIcon on={on} loading={loading} size={26} /></span>
           </button>
           <Link href={to.track(track.id)} className="ne-menu">
-            <small>{again ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</small>
+            <small>{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</small>
             <b className="line-clamp-3">{track.title}</b><span className="line-clamp-2">{track.speakers.join('、')}</span>
           </Link>
         </div>

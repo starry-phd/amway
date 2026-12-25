@@ -1,28 +1,22 @@
 import { ChevronLeft, ChevronRight, LoaderCircle, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'wouter';
+import { isHalfway } from '../../../shared/listening';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, IconButton, PlayingBars } from '../../ui';
 import { cue } from '../cue';
-import { useFeatured } from '../kit/featured';
 import { calm, lively } from '../kit/prefs';
 import type { SkinParts } from '../types';
 import { gemStyle } from '../kit/gems';
 
-const SIZE = 9;
 /** 太少張圍不成一圈，就當成有六格，左右到底會停。 */
 const LEAST = 6;
 
-/** 首頁最上面的星環：先放聽到一半的，再放最新的。手指一撥就轉，會慢慢停在一張上面。 */
-export function HomeRing({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks, SIZE);
-  return list.length > 2 ? <Ring key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-
-function Ring({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁最上面的星環：手指一撥就轉，會慢慢停在一張上面。 */
+export function HomeRing({ tracks: list }: SkinParts['HomeLead']) {
   const slots = Math.max(LEAST, list.length), gap = 360 / slots, endless = list.length >= LEAST;
   const stage = useRef<HTMLDivElement>(null), ring = useRef<HTMLDivElement>(null);
   const [front, setFront] = useState(0);
@@ -86,17 +80,17 @@ function Ring({ list, resume }: { list: Track[]; resume: Set<string> }) {
   const key = (event: KeyboardEvent) => { if (event.key === 'ArrowLeft') turn(-1); if (event.key === 'ArrowRight') turn(1); };
 
   return (
-    <section aria-label="繼續收聽與最新錄音" className="star-ring mb-5" onKeyDown={key}>
+    <section aria-label="推薦錄音" className="star-ring mb-5" onKeyDown={key}>
       <div ref={stage} className="ring-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDragStart={event => event.preventDefault()}
         onClickCapture={event => { if (motion.current.drag?.moved) { event.preventDefault(); event.stopPropagation(); } }}>
         <span className="ring-floor" aria-hidden />
         <div ref={ring} className="ring" style={{ '--slots': slots } as React.CSSProperties}>
-          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={resume.has(track.id) ? '繼續聽' : '新上架'} onTurn={() => go(i)} />)}
+          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={isHalfway(track) ? '繼續聽' : '推薦'} onTurn={() => go(i)} />)}
         </div>
         <IconButton label="上一張" icon={ChevronLeft} className="ring-arrow left-1" onClick={() => turn(-1)} />
         <IconButton label="下一張" icon={ChevronRight} className="ring-arrow right-1" onClick={() => turn(1)} />
       </div>
-      <Caption track={list[front]} resume={resume.has(list[front].id)} />
+      <Caption track={list[front]} />
     </section>
   );
 }
@@ -114,10 +108,10 @@ function RingCard({ track, index, gap, front, label, onTurn }: { track: Track; i
   );
 }
 
-function Caption({ track, resume }: { track: Track; resume: boolean }) {
+function Caption({ track }: { track: Track }) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const position = player.use(state => state.track?.id === track.id ? Math.floor(state.position) : track.listen?.position || 0);
-  const on = status === 'playing' || status === 'loading', left = Math.max(1, Math.round((track.duration - position) / 60));
+  const on = status === 'playing' || status === 'loading', resume = isHalfway(track), left = Math.max(1, Math.round((track.duration - position) / 60));
   return (
     <div className="ring-caption">
       <Link href={to.track(track.id)} key={track.id} className="min-w-0 flex-1 animate-rise">

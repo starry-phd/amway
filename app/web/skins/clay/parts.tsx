@@ -9,7 +9,6 @@ import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
 import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
@@ -20,25 +19,21 @@ import { piece, SIX } from './shapes';
 import { knock } from './sounds';
 import '../kit/card.css';
 
-/** 首頁的遊樂場：星星夥伴拿著相框，左右撥一下就捏出下一張。先放聽到一半的，再放最新的。 */
-export function Playground({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Yard key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Yard({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁的遊樂場：星星夥伴拿著相框，左右撥一下就捏出下一張。 */
+export function Playground({ tracks: list }: SkinParts['HomeLead']) {
   const [{ at, side }, setAt] = useState({ at: 0, side: 1 });
   const go = (index: number, way = index >= at ? 1 : -1) => { const next = (index + list.length) % list.length; if (next === at) return; cue('select'); setAt({ at: next, side: way }); };
   const { swipe } = useSwipe({ onStep: step => go(at + step, step) });
-  const track = list[at], { on, playing, loading, left, done, press } = usePlaying(track), color = SIX[at % 6];
+  const track = list[at], { on, playing, loading, begun, left, done, press } = usePlaying(track), color = SIX[at % 6];
   return (
-    <section aria-label="繼續收聽與最新錄音" className="cl-lead" style={{ '--side': side, '--c': color } as React.CSSProperties}>
+    <section aria-label="推薦錄音" className="cl-lead" style={{ '--side': side, '--c': color } as React.CSSProperties}>
       <div className="cl-yard" {...swipe}>
         <Clay shape="mound" className="cl-mound" />
         <div className="cl-photo" key={`p${track.id}`}><i className="cl-tape" /><span><Cover track={track} full eager /></span></div>
         <Buddy key={`b${at}`} className="cl-host" singing={playing} />
         <div className="cl-now" key={track.id}>
           <Link href={to.track(track.id)} className="cl-now-text">
-            <small>{resume.has(track.id) || on ? `繼續收聽・還剩 ${left} 分鐘` : `最新錄音・${minutesLabel(track.duration)}`}</small>
+            <small>{begun ? `繼續收聽・還剩 ${left} 分鐘` : `推薦・${minutesLabel(track.duration)}`}</small>
             <b className="line-clamp-2">{track.title}</b><span>{track.speakers.join('、')}</span>
             {done > 0 && <i className="cl-tube" aria-hidden><i style={{ width: `${Math.max(6, done * 100)}%` }} /></i>}
           </Link>

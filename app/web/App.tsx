@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Telescope } from 'lucide-react';
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Redirect, Route, Router, Switch, useLocation, type AroundNavHandler } from 'wouter';
+import { arrived, goingBack } from './core/back';
 import { LoginSheet, completeRedirectLogin, silentLogin } from './core/login';
 import { to } from './core/links';
 import { queryClient, useSession } from './core/query';
@@ -60,19 +61,13 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { failed
   }
 }
 
-// 一定要比 wouter 早登記：它一收到 popstate 就會立刻重畫，晚一步就不知道這次是「返回」。關掉視窗也會觸發 popstate，但沒有換頁，不算。
-let goingBack = false;
-let shownPath = location.pathname;
-addEventListener('popstate', () => { goingBack = location.pathname !== shownPath; });
-
 /** 換頁回到頂端；按返回則回到原本捲到的位置。 */
 function useScrollMemory(path: string) {
   const [memory] = useState(() => new Map<string, number>());
   useEffect(() => { history.scrollRestoration = 'manual'; }, []);
   useLayoutEffect(() => {
-    const target = goingBack ? memory.get(path) || 0 : 0;
-    goingBack = false;
-    shownPath = location.pathname;
+    const target = goingBack() ? memory.get(path) || 0 : 0;
+    arrived();
     scrollTo(0, target);
     // 內容可能晚一點才長高，等一下再補捲一次
     const timer = target ? setTimeout(() => scrollTo(0, target), 120) : 0;

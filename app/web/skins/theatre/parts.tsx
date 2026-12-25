@@ -9,19 +9,14 @@ import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
 import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
 import type { SkinParts } from '../types';
 import { Gilt, GoldStar } from './art';
 
-/** 首頁的舞台：左右撥一下，布幕拉上、換人、再拉開。先放聽到一半的，再放最新的。 */
-export function Stage({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Acts key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Acts({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁的舞台：左右撥一下，布幕拉上、換人、再拉開。 */
+export function Stage({ tracks: list }: SkinParts['HomeLead']) {
   const [at, setAt] = useState(0), [shut, setShut] = useState(lively);
   const timer = useRef(0), goal = useRef(0);
   useEffect(() => { timer.current = window.setTimeout(() => setShut(false), 260); return () => clearTimeout(timer.current); }, []);
@@ -35,9 +30,9 @@ function Acts({ list, resume }: { list: Track[]; resume: Set<string> }) {
     timer.current = window.setTimeout(() => { setAt(goal.current); timer.current = window.setTimeout(() => setShut(false), 90); }, 380);
   };
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step) });
-  const track = list[at], { on, loading, left, done, press } = usePlaying(track);
+  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
   return (
-    <section aria-label="繼續收聽與最新錄音" className="th-show" data-shut={shut || undefined}>
+    <section aria-label="推薦錄音" className="th-show" data-shut={shut || undefined}>
       <div className="th-set" {...swipe}>
         <span className="th-rays" aria-hidden /><span className="th-boards" aria-hidden />
         <span className="th-beam" aria-hidden /><span className="th-beam th-beam-right" aria-hidden />
@@ -50,7 +45,7 @@ function Acts({ list, resume }: { list: Track[]; resume: Set<string> }) {
       <div className="th-lamps">{list.map((item, i) => <button key={item.id} type="button" aria-label={`第 ${i + 1} 位：${item.title}`} aria-pressed={i === at} onClick={() => go(i)}><i /></button>)}</div>
       <Link href={to.track(track.id)} key={track.id} className="th-bill">
         <b className="line-clamp-2">{track.title}</b>
-        <span><span className="th-bill-who">{track.speakers.join('、')}</span>　{resume.has(track.id) || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+        <span><span className="th-bill-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
         {done > 0 && <i className="th-bill-done" aria-hidden style={{ width: `${done * 100}%` }} />}
       </Link>
     </section>

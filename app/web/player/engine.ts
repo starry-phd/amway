@@ -172,8 +172,8 @@ export function offer(track: Track) {
 
 // ── 播完接著播 ──────────────────────────────────────────────────────────────
 
-/** 這次打開以後播過的。 */
-const played = new Set<string>();
+/** 這次打開以後播過的；首頁推薦也用它，不推薦剛剛聽過的。 */
+export const played = new Set<string>();
 onMemberLeave(() => played.clear());
 /** 規則在 pickNext。沒有網路時只挑存在這台裝置的；自己說過不想看到的講師不挑。 */
 function playNext() {

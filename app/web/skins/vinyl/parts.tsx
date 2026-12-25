@@ -10,7 +10,6 @@ import { cue } from '../cue';
 import { starText } from '../kit/art';
 import { appear } from '../kit/appear';
 import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
@@ -18,12 +17,8 @@ import type { SkinParts } from '../types';
 import { Arm, Meter, Pattern, printOf, printStyle } from './art';
 import { useSpin } from './spin';
 
-/** 首頁的音響：唱盤、擴大機、一箱唱片。先放聽到一半的，再放最新的。 */
-export function HiFi({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Deck key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Deck({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁的音響：唱盤、擴大機、一箱唱片。 */
+export function HiFi({ tracks: list }: SkinParts['HomeLead']) {
   const [at, setAt] = useState(0), [swap, setSwap] = useState(false);
   const goal = useRef(0), timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -35,11 +30,11 @@ function Deck({ list, resume }: { list: Track[]; resume: Set<string> }) {
     setSwap(true); clearTimeout(timer.current); // 換片的時候唱臂先讓開
     timer.current = window.setTimeout(() => setSwap(false), 560);
   };
-  const track = list[at], { on, loading, left, done, press } = usePlaying(track);
+  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step) });
   const { plate, hold } = useSpin(on && !swap, { onStep: step => go(goal.current + step), onTap: press });
   return (
-    <section aria-label="繼續收聽與最新錄音" className="vi-lead" {...swipe}>
+    <section aria-label="推薦錄音" className="vi-lead" {...swipe}>
       <div className="vi-hifi">
         <div className="vi-deck">
           <span className="vi-platter" aria-hidden><i /></span>
@@ -55,7 +50,7 @@ function Deck({ list, resume }: { list: Track[]; resume: Set<string> }) {
         <div className="vi-row">{list.map((item, i) => { const kind = printOf(item.id), half = Math.floor(list.length / 2), d = (i - at + half + list.length) % list.length - half, far = Math.abs(d); return <button key={item.id} type="button" aria-label={`第 ${i + 1} 張：${item.title}`} aria-pressed={i === at} onClick={() => go(i)} className="vi-lp" style={{ '--d': d, '--far': far, zIndex: 20 - far, opacity: far > 3 ? 0 : 1, ...printStyle(kind) } as React.CSSProperties}><Pattern kind={kind} /><b className="line-clamp-2">{item.title}</b></button>; })}</div>
         <Link href={to.track(track.id)} className="vi-board"><span key={track.id} className="vi-tag">
           <b className="line-clamp-2">{track.title}</b>
-          <span><span className="vi-tag-who">{track.speakers.join('、')}</span>　{resume.has(track.id) || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+          <span><span className="vi-tag-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
           {done > 0 && <i aria-hidden style={{ width: `${done * 100}%` }} />}
         </span></Link>
       </div>
