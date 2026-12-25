@@ -12,6 +12,7 @@ import { isHiddenBy, useHiddenSpeakers } from '../shared/hidden';
 import { SearchBox } from '../shared/SearchBox';
 import { TrackCard, TrackGrid } from '../shared/TrackCard';
 import { afterSheet, useQueryParams } from '../shared/urlState';
+import { AskBar } from '../qa/AskBar';
 import { ProfileReminder } from '../team/ProfileReminder';
 import { Continue } from './Continue';
 import { FilterSheet } from './FilterSheet';
@@ -60,6 +61,7 @@ export default function Home() {
   return (
     <Page title="繁星回聲" hideTitle wide>
       <ProfileReminder />
+      {ready && !searching && <AskBar tracks={visible} />}
       {ready && guest && <GuestBanner tracks={data} />}
       <div className="mb-3 flex flex-wrap items-center gap-2 [&>form]:min-w-[min(9.5rem,100%)]">
         <SearchBox value={filters.q} onSearch={q => update({ q })} label="搜尋錄音或講師" />

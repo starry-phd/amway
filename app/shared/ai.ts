@@ -1,3 +1,4 @@
+import { RANKS } from './ranks';
 import type { Person } from './types';
 
 /** AI 問答、講師介紹、多人故事歸屬的資料型別。費用單位都是顆電池。 */
@@ -19,8 +20,8 @@ export type QaEntry = {
 export type QaStatus = {
   /** 現在能不能問；不能的話 reason 說明原因。 */
   open: boolean; reason: string; unlimited: boolean;
-  /** 今天還能免費問幾題、總共還能問幾題、下一題要幾顆電池。 */
-  freeLeft: number; left: number; cost: number;
+  /** 今天還能問幾題、每一題要幾顆電池。 */
+  left: number; cost: number;
   /** 超級管理員提問不計次、不扣電池；打開花錢時，這是這一題的最高金額（美元）。其他人和免費的時候是 0。 */
   usd: number;
 };
@@ -95,15 +96,22 @@ export const storyCostUsd = (segments: number, chars: number) => Math.ceil((Math
 // ── 後台 ────────────────────────────────────────────────────────────────────
 
 export type QaRules = { roleDirections: string; styleDirections: string; qualityDirections: string; qualityEnabled: boolean; emojiMin: number };
-export type QaPolicy = { daily: number; free: number; cost: number };
+export type QaPolicy = { /** 每天能問幾題；0 是不能問。 */ daily: number; /** 每一題要幾顆電池。 */ cost: number };
+/** 沒有登入的人在次數表裡的名稱。訪客沒有電池，只看次數。 */
+export const GUEST = '訪客';
+/** 次數表的每一列：訪客，再來是每一種獎銜，由低到高。 */
+export const LIMIT_ROWS: readonly string[] = [GUEST, ...RANKS];
+export type QaLimits = Record<string, QaPolicy>;
+/** 沒有另外設定的，每人每天 1 題、不用電池（擁有者 2026-12-25 指定）。 */
+export const DEFAULT_LIMIT: QaPolicy = { daily: 1, cost: 0 };
 /** dailyUsd：問答一天最多花多少錢（美元），花到就停。預設 0，只用免費額度。 */
-export type QaConfig = { enabled: boolean; model: string; dailyUsd: number; globalDaily: number; policies: QaPolicy[]; rules: QaRules };
+export type QaConfig = { enabled: boolean; model: string; dailyUsd: number; globalDaily: number; limits: QaLimits; rules: QaRules };
 export type QaModel = { id: string; label: string; strength: string };
 export type QaRecord = { id: string; at: number; asker: string; /** 問哪一位講師；舊的紀錄沒有。 */ speaker: string; title: string; status: 'pending' | 'done' | 'failed'; error: string };
 /** 每週檢查模型清單的結果。notes 是要注意的事，空的就是都正常；checkedAt 是最後一次查到的時間。 */
 export type ModelWatch = { checkedAt: number; notes: string[] };
 export type QaAdminData = {
-  config: QaConfig; models: QaModel[]; tiers: string[]; usedToday: number; today: Today; watch: ModelWatch; previewsLeft: number;
+  config: QaConfig; models: QaModel[]; usedToday: number; today: Today; watch: ModelWatch; previewsLeft: number;
   available: boolean; openAiReady: boolean; history: { id: string; at: number; dailyUsd: number }[]; records: QaRecord[];
 };
 export type QaPreview = { answer: string; citations: Citation[]; model: string; repaired: boolean; issues: string[]; previewsLeft: number; today: Today };

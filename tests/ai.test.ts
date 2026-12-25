@@ -4,13 +4,13 @@ import test from 'node:test';
 import { wholeSentences, writeNextBiography } from '../app/server/ai/biography';
 import { evidence, fit, guess, readMarks, relevance, type Passage, type Reading } from '../app/server/ai/library';
 import { finalText, QA_MODELS } from '../app/server/ai/models';
-import { closeStuckQuestions, compose, tierOf } from '../app/server/ai/qa';
+import { closeStuckQuestions, compose, limitRow } from '../app/server/ai/qa';
 import { checkAnswer, DEFAULT_RULES, tidyAnswer, withNote, withoutNote } from '../app/server/ai/rules';
 import { analyzeNextStory, nextBatch, parseClaims } from '../app/server/ai/stories';
 import { modelsInUse, review, watchModels } from '../app/server/ai/watch';
 import { migrate } from '../app/server/db/migrate';
 import { book, newTab, runWorkersAi, settle, spentToday } from '../app/server/ai/budget';
-import { answerCostUsd, backupOf, callUsd, FREE_LIMIT, FREE_MODEL, FREE_POINTS, mostUsd, OTHER_CHARS, readingChars, routes, toPoints } from '../app/shared/ai';
+import { answerCostUsd, backupOf, callUsd, FREE_LIMIT, FREE_MODEL, FREE_POINTS, LIMIT_ROWS, mostUsd, OTHER_CHARS, readingChars, routes, toPoints } from '../app/shared/ai';
 import { taiwanDay } from '../app/shared/time';
 import { conversations, starters } from '../app/web/features/qa/data';
 import { testApp, type TestApp } from './support/app';
@@ -32,7 +32,11 @@ const guard = (app: TestApp, used: number, okAt = Date.now(), extra = {}) =>
 const allow = (app: TestApp, dailyUsd: number, model = 'gpt-6-luna') => { for (const [key, value] of [['dailyUsd', dailyUsd], ['model', model]]) app.db.sqlite.exec(`INSERT OR REPLACE INTO qa_settings(key,value,updatedAt) VALUES('${key}','${value}',1)`); };
 const spent = (app: TestApp) => app.db.rows('SELECT COALESCE(SUM(points),0) AS points,COALESCE(SUM(micros),0) AS micros FROM ai_spend')[0];
 
-async function setup({ enabled = true, replies = [GOOD] as (string | Error)[] } = {}) {
+/** 每一種獎銜每天能問幾題、每題幾顆電池；資料庫存的是 0.1 顆。 */
+const limit = (app: TestApp, daily: number, cost = 0, rows: readonly string[] = LIMIT_ROWS) => app.db.sqlite.prepare("INSERT OR REPLACE INTO qa_settings(key,value,updatedAt) VALUES('limits',?,1)").run(JSON.stringify(Object.fromEntries(rows.map(name => [name, { daily, cost: cost * 10 }]))));
+
+/** daily 是 0 就不寫進資料庫，用預設的每人每天 1 題。 */
+async function setup({ enabled = true, replies = [GOOD] as (string | Error)[], daily = 10, cost = 0 } = {}) {
   const app = await testApp();
   await app.member({ id: 'owner', role: '超級管理員', rank: '鑽石級以上', batteries: 5 });
   await app.member({ id: 'auditor', role: '獎銜審核員', rank: '銀章' });
@@ -47,6 +51,7 @@ async function setup({ enabled = true, replies = [GOOD] as (string | Error)[] } 
   await addTranscript(app, 'talk');
   await addTranscript(app, 'gold', ['列名單的秘密只給金章以上聽。']);
   await addTranscript(app, 'second', ['跟進要在四十八小時內完成。', '跟進的時候先關心對方。']);
+  if (daily) limit(app, daily, cost);
   if (enabled) app.db.insert('qa_settings', { key: 'enabled', value: 'true', updatedAt: 1 });
   guard(app, 0);
   const calls: any[] = [];
@@ -117,15 +122,15 @@ test('出處：編號換成可以跳轉的片段，不存在的編號不算，�
 });
 
 test('提問：AI 讀完他所有聽得到的演講，用講師的名字回答，附出處，並通知發問的人', async () => {
-  const { app, calls } = await setup({ replies: ['我相信你做得到！😊🌟💪 先寫一百個名字[1]，四十八小時內跟進[2]。你想先從誰開始呢？'] });
+  const { app, calls } = await setup({ daily: 5, replies: ['我相信你做得到！😊🌟💪 先寫一百個名字[1]，四十八小時內跟進[2]。你想先從誰開始呢？'] });
   const before = (await qa(app, 'newbie')).data;
-  assert.deepEqual(before.status, { open: true, reason: '', unlimited: false, freeLeft: 2, left: 5, cost: 0, usd: 0 });
+  assert.deepEqual(before.status, { open: true, reason: '', unlimited: false, left: 5, cost: 0, usd: 0 });
   assert.deepEqual([before.speaker, before.talks.map((t: any) => t.id), before.more, before.entries], ['許文雄', ['talk', 'second'], 1, []], '目前這場在前面；金章那場還聽不到');
   const { status, data } = await ask(app, 'newbie');
   assert.equal(status, 200);
   assert.deepEqual([data.entry.status, data.entry.question, data.entry.mine, data.entry.answer.speaker, data.entry.answer.text], ['done', '列名單要怎麼開始？', true, '許文雄', '我相信你做得到！😊🌟💪 先寫一百個名字，四十八小時內跟進。你想先從誰開始呢？']);
   assert.deepEqual(data.entry.answer.citations.map((c: any) => [c.trackId, c.title]), [['talk', '列名單'], ['second', '跟進']]);
-  assert.deepEqual([data.status.freeLeft, data.status.left], [1, 4]);
+  assert.equal(data.status.left, 4);
   const [reply] = app.db.rows("SELECT * FROM comments WHERE id LIKE 'qa-%'");
   assert.deepEqual([reply.authorBadge, reply.authorName, reply.authorEmail, reply.replyToId, reply.content], ['AI_SPEAKER', '許文雄', '', data.entry.id, withNote(data.entry.answer.text)]);
   assert.equal(calls.length, 1);
@@ -167,7 +172,7 @@ test('從講師頁提問：記在最多人聽得到的那一場；要解鎖的�
   assert.match(given(calls[1]), /一百個名字/);
   assert.deepEqual(app.db.rows('SELECT DISTINCT trackId,speaker FROM qa_claims'), [{ trackId: 'second', speaker: '許文雄' }]);
   // 只問這一場
-  await ask(app, 'newbie', { scope: 'current', cost: 1 });
+  await ask(app, 'newbie', { scope: 'current' });
   assert.doesNotMatch(given(calls[2]), /四十八小時/);
 });
 
@@ -189,8 +194,8 @@ test('留言板：追問接成一串，最近聊過的排前面；原本那題�
   assert.deepEqual([starters(['夢想'], true).length, starters(['夢想'], true)[1], starters([], false).length], [6, '關於「夢想」，你最想提醒我們什麼？', 5]);
 });
 
-test('免費次數用完才收電池，金額要和確認的一樣；失敗不扣電池也不算次數，可以再問同一題', async () => {
-  const { app } = await setup({ replies: [GOOD, '', '', '', GOOD] });
+test('每題收電池：金額要和確認的一樣；失敗不扣電池也不算次數，可以再問同一題', async () => {
+  const { app } = await setup({ cost: 1, replies: [GOOD, '', '', '', GOOD] });
   setUsed(app, 'member:newbie', 2);
   setUsed(app, 'member:poor', 2);
   setUsed(app, '__global__', 4);
@@ -212,7 +217,7 @@ test('免費次數用完才收電池，金額要和確認的一樣；失敗不�
 });
 
 test('次數上限：個人、全站、同時送出都守得住；超級管理員不計次', async () => {
-  const { app } = await setup();
+  const { app } = await setup({ daily: 25, cost: .4 });
   setUsed(app, 'member:platinum', 24);
   setUsed(app, '__global__', 3);
   const results = await Promise.all([1, 2, 3].map(() => ask(app, 'platinum', { cost: .4 })));
@@ -225,8 +230,26 @@ test('次數上限：個人、全站、同時送出都守得住；超級管理�
   assert.equal(used(app, '__global__'), 12);
 });
 
+test('預設每人每天 1 題、不用電池；各獎銜可以分開設定，次數和電池都照自己的獎銜', async () => {
+  const { app } = await setup({ daily: 0, cost: 0 });
+  assert.deepEqual([(await qa(app, 'newbie')).data.status.left, (await qa(app, 'guest')).data.status.left], [1, 1]);
+  const { data } = await ask(app, 'newbie');
+  assert.deepEqual([data.entry.status, data.status.open, data.status.left, data.status.reason], ['done', false, 0, '你今天的 1 次提問用完了，明天再來']);
+  assert.equal((await ask(app, 'newbie')).status, 409);
+  assert.equal((await ask(app, 'platinum')).status, 200, '別人的次數不受影響');
+  app.db.sqlite.exec('DELETE FROM qa_daily');
+  limit(app, 3, 2, ['白金', '訪客']);
+  const status = async (as: string) => { const { left, cost, open } = (await qa(app, as)).data.status; return [left, cost, open]; };
+  assert.deepEqual([await status('newbie'), await status('platinum'), await status('guest')], [[1, 0, true], [3, 2, true], [3, 0, true]], '訪客沒有電池，不收');
+  limit(app, 0);
+  assert.deepEqual([(await qa(app, 'newbie')).data.status.reason, (await qa(app, 'guest')).data.status.reason, (await qa(app, 'owner')).data.status.open], ['你的獎銜目前不能提問', '登入會員後，就可以問他問題', true]);
+  assert.equal((await ask(app, 'newbie')).status, 409);
+  app.db.sqlite.exec("UPDATE qa_settings SET value='壞掉了' WHERE key='limits'");
+  assert.deepEqual(await status('newbie'), [1, 0, true], '存壞了就用預設值');
+});
+
 test('訪客換瀏覽器也不能重置次數', async () => {
-  const { app } = await setup();
+  const { app } = await setup({ daily: 3 });
   app.db.insert('qa_settings', { key: 'globalDaily', value: '100', updatedAt: 1 });
   let answered = 0;
   for (let i = 0; i < 9; i += 1) {
@@ -696,22 +719,20 @@ test('故事分析：AI 編造段落或人物就不採用；失敗會停下來',
 // ── 後台設定 ────────────────────────────────────────────────────────────────
 
 test('問答設定：驗證、歷史還原、讀得懂舊格式；一般會員和審核員不能看', async () => {
-  const { app } = await setup();
-  app.db.insert('qa_settings', { key: 'policies', value: '[{"daily":3,"free":3,"cost":0},{"daily":6,"free":2,"cost":10},{"daily":10,"free":4,"cost":8},{"daily":25,"free":10,"cost":4},{"daily":40,"free":20,"cost":2}]', updatedAt: 1 });
+  const { app } = await setup({ daily: 6, cost: 1 });
   app.db.insert('qa_settings', { key: 'replyDirections', value: '舊的語氣設定', updatedAt: 1 });
   for (const as of ['newbie', 'auditor']) assert.equal((await app.call('GET', '/api/manage/qa', { as })).status, 403);
   const load = async () => (await app.call('GET', '/api/manage/qa', { as: 'owner' })).data;
   const save = (config: any) => app.call('PUT', '/api/manage/qa', { as: 'owner', body: config });
   const { config } = await load();
-  assert.deepEqual([config.enabled, config.policies[1], config.rules.styleDirections, config.globalDaily], [true, { daily: 6, free: 2, cost: 1 }, '舊的語氣設定', 12]);
+  assert.deepEqual([config.enabled, config.limits['3%'], config.rules.styleDirections, config.globalDaily], [true, { daily: 6, cost: 1 }, '舊的語氣設定', 12]);
   const edited = { ...config, enabled: false, globalDaily: 20, rules: { ...config.rules, emojiMin: 1 } };
   assert.equal((await save({ ...config, globalDaily: 101 })).status, 400);
-  assert.equal((await save({ ...config, policies: config.policies.map((p: any) => ({ ...p, free: p.daily + 1 })) })).status, 400);
   assert.equal((await save({ ...config, model: 'gpt-6-luna' })).status, 503);
   assert.equal((await save({ ...config, model: 'other' })).status, 400);
   const saved = (await save(edited)).data;
   assert.deepEqual([saved.config, saved.history.length], [edited, 1]);
-  assert.equal(JSON.parse(app.db.rows("SELECT value FROM qa_settings WHERE key='policies'")[0].value)[1].cost, 10);
+  assert.equal(JSON.parse(app.db.rows("SELECT value FROM qa_settings WHERE key='limits'")[0].value)['3%'].cost, 10, '這一頁不改次數，原本的要留著');
   // 打開花錢或調高上限要先同意；其他設定都不會多花錢
   app.env.OPENAI_API_KEY = 'test';
   const paying = { ...edited, model: 'gpt-6-luna', dailyUsd: .5 };
@@ -728,6 +749,27 @@ test('問答設定：驗證、歷史還原、讀得懂舊格式；一般會員�
   const restore = (body: any) => app.call('POST', '/api/manage/qa/restore', { as: 'owner', body: { id: saved.history[0].id, ...body } });
   const restored = (await restore({})).data;
   assert.deepEqual(restored.config, config);
+});
+
+test('後台設定各獎銜的次數和電池：只有超級管理員能改，缺一種獎銜就不收，改了什麼都有紀錄，也能還原', async () => {
+  const { app } = await setup({ daily: 0 });
+  const path = '/api/manage/qa/limits', put = (limits: any, as = 'owner') => app.call('PUT', path, { as, body: { limits } });
+  for (const as of ['newbie', 'auditor']) assert.deepEqual([(await app.call('GET', path, { as })).status, (await put({}, as)).status], [403, 403]);
+  const { limits } = (await app.call('GET', path, { as: 'owner' })).data;
+  assert.deepEqual([Object.keys(limits), new Set(Object.values(limits).map((row: any) => `${row.daily}/${row.cost}`))], [[...LIMIT_ROWS], new Set(['1/0'])]);
+  const next = { ...limits, 白金: { daily: 5, cost: .5 } };
+  for (const wrong of [{ daily: -1, cost: 0 }, { daily: 1.5, cost: 0 }, { daily: 101, cost: 0 }, { daily: 1, cost: -1 }, { daily: 1, cost: 101 }, { daily: null, cost: 0 }, undefined]) assert.equal((await put({ ...limits, 白金: wrong })).status, 400);
+  assert.equal((await put(limits)).status, 200);
+  assert.equal(app.db.rows('SELECT COUNT(*) AS n FROM admin_logs')[0].n, 0, '沒有改就不留紀錄');
+  assert.deepEqual((await put(next)).data.limits, next);
+  assert.deepEqual([(await qa(app, 'platinum')).data.status.cost, (await qa(app, 'newbie')).data.status.cost], [.5, 0]);
+  assert.equal(app.db.rows('SELECT detail FROM admin_logs')[0].detail, '白金：1 次 0 顆 → 5 次 0.5 顆');
+  const { history } = (await app.call('GET', '/api/manage/qa', { as: 'owner' })).data;
+  assert.equal((await app.call('POST', '/api/manage/qa/restore', { as: 'owner', body: { id: history[0].id } })).data.config.limits['白金'].daily, 1);
+  // 以前的版本沒有這張表，還原時維持現在的
+  await put(next);
+  app.db.sqlite.exec("UPDATE qa_settings_history SET configJson=json_remove(configJson,'$.limits')");
+  assert.equal((await app.call('POST', '/api/manage/qa/restore', { as: 'owner', body: { id: history[0].id } })).data.config.limits['白金'].daily, 5);
 });
 
 test('預覽回答：免費的直接試，要花錢的先同意；一天十次、不會公開留言', async () => {
@@ -747,5 +789,5 @@ test('預覽回答：免費的直接試，要花錢的先同意；一天十次�
 
 test('身分分級：還沒審核通過的獎銜算一般會員', () => {
   const viewer = (rank: string) => ({ rank }) as any;
-  assert.deepEqual([null, viewer('無'), viewer('12%初階'), viewer('15%'), viewer('金章'), viewer('白金'), viewer('創辦人翡翠'), viewer('鑽石級以上')].map(tierOf), [0, 1, 1, 2, 2, 3, 3, 4]);
+  assert.deepEqual([null, viewer('無'), viewer('12%初階'), viewer('白金'), viewer('創辦人翡翠'), viewer('鑽石級以上'), viewer('皇冠大使'), viewer('看不懂')].map(limitRow), ['訪客', '無', '12%初階', '白金', '創辦人翡翠', '鑽石級以上', '鑽石級以上', '無']);
 });

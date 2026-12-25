@@ -273,3 +273,23 @@ test('召喚：還沒看到結果就沿用同一個代碼，不會重複扣電�
     assert.notEqual(sent.at(-1), refused, '伺服器拒絕就沒有扣，下次重新開始');
   } finally { globalThis.fetch = real; }
 });
+
+test('選介面的預覽圖不放文字說明，至尊簡約用版面畫出來', () => {
+  const preview = read('skins/simple/Preview.tsx').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(preview, /[\u4e00-\u9fff]|<text/, '擁有者 2026-12-25 指定：預覽圖不要有文字');
+});
+
+test('錄音只有一層：沒有放大的播放器，也沒有上一場、下一場和整個系列', () => {
+  for (const gone of ['player/PlayerSheet.tsx', 'features/track/series.ts']) assert.ok(!existsSync(new URL(gone, WEB)), gone);
+  const page = ['features/track/TrackPage.tsx', 'features/track/Hero.tsx', 'features/track/Listen.tsx', 'features/track/Side.tsx', 'player/Controls.tsx', 'player/MiniPlayer.tsx'].map(read).join('\n');
+  assert.doesNotMatch(page, /上一場|>下一場|整個系列/, '擁有者 2026-12-25 指定移除');
+  assert.doesNotMatch(read('player/lockScreen.ts'), /nexttrack|previoustrack/);
+  assert.match(read('features/transcript/TranscriptPanel.tsx'), /useTranscript\(track\.id, track\.access === 'play' && \(open \|\| !track\.hasTranscript\)\)/, '逐字稿收著的時候不讀內容');
+});
+
+test('問 AI 是主打：首頁、錄音頁、「我的」第一列都有，留言框預設問 AI', () => {
+  assert.match(read('features/home/Home.tsx'), /<AskBar /);
+  assert.match(read('features/track/Hero.tsx'), /<Listen track=\{track\}><AskButton /);
+  assert.match(read('features/me/Me.tsx'), /<nav aria-label="主選單"[^>]*>\s*<Row href=\{to\.ask\}/);
+  assert.match(read('features/track/TrackPage.tsx'), /linked === 'comments' \? 'note' : 'ask'/);
+});

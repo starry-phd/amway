@@ -9,7 +9,7 @@ export function useHash() {
 }
 
 /** AI 的回答在「問 AI」留言板，其他的留言在心得區。 */
-const boardOf = (id: string) => id === 'ask' || id.startsWith('c-qa-') ? 'ask' : id === 'comments' || id.startsWith('c-') ? 'comments' : '';
+export const boardOf = (id: string) => id === 'ask' || id.startsWith('c-qa-') ? 'ask' : id === 'comments' || id.startsWith('c-') ? 'comments' : '';
 
 /**
  * 網址指到留言板（#ask、#comments）或裡面的某一則（#c-代碼）時捲過去，並讓那一則亮一下。

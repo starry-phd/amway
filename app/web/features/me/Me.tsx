@@ -37,6 +37,7 @@ export default function Me() {
           </section>
         )}
         <nav aria-label="主選單" className="card grid divide-y divide-line overflow-hidden">
+          <Row href={to.ask} icon={MessageCircleQuestion}>問 AI 講師</Row>
           {me && <>
             <Row href={to.battery} icon={BatteryCharging} value={`${formatBatteries(me.batteries)} 顆`}>我的電池</Row>
             <Row href={to.history} icon={History}>收聽紀錄</Row>
@@ -44,7 +45,6 @@ export default function Me() {
             <Row href={to.card} icon={IdCard}>學習卡</Row>
             <Row href={to.team} icon={UsersRound}>我的組織</Row>
           </>}
-          <Row href={to.ask} icon={MessageCircleQuestion}>問 AI 講師</Row>
           <Row href={to.speakers} icon={Mic}>講師</Row>
           <Row href={to.crowns} icon={Crown}>臺灣皇冠大使</Row>
           {me?.canUpload && <Row href={to.studio} icon={UploadCloud}>音檔管理</Row>}

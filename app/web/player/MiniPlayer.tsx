@@ -1,11 +1,14 @@
 import { ChevronUp, LoaderCircle, Pause, Play, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { Link } from 'wouter';
 import { resumePoint } from '../../shared/listening';
 import { clock, DAY } from '../../shared/time';
+import { to } from '../core/links';
 import { useMe, useTracks } from '../core/query';
 import { skin } from '../skins/runtime';
 import { Cover, cx, IconButton } from '../ui';
-import { expand, offer, player, skip, stop, toggle } from './engine';
+import { controls } from './Controls';
+import { offer, player, skip, stop, toggle } from './engine';
 import { useTuck } from './tuck';
 import './mini.css';
 
@@ -41,6 +44,7 @@ function useDock(on: boolean) {
 /**
  * 畫面下方的播放列。往下看內容時自動躲到底部選單後面，只留進度線和右下角的小標籤
  * （講師照片、暫停）；往回捲、回到頂端或點照片就回來（擁有者 2026-12-24 指定）。
+ * 點播放列就到那一場的錄音頁。已經在那一頁時不放播放列，捲到看不見播放控制才出現小標籤。
  */
 export function MiniPlayer() {
   useContinue();
@@ -48,8 +52,11 @@ export function MiniPlayer() {
   const bar = useRef<HTMLDivElement>(null);
   const [away, open] = useTuck(track?.id, () => Boolean(bar.current?.querySelector(':focus-visible')));
   const dock = useDock(Boolean(track));
+  const stage = controls.use(value => value);
   if (!track) return null;
-  const busy = status === 'loading', tucked = away && status !== 'error'; // 出錯時要看得到原因
+  const busy = status === 'loading', here = stage.id === track.id;
+  const tucked = here || away && status !== 'error'; // 出錯時要看得到原因；錄音頁自己會寫
+  const small = here ? !stage.seen && status !== 'idle' : tucked; // 還沒開始播的，錄音頁上不必提醒
   const Icon = status === 'error' ? RotateCcw : status === 'playing' ? Pause : Play;
   const line = error || (status === 'idle' ? `上次聽到 ${clock(position)}，接著聽` : `${clock(position)}／${clock(duration)}　${track.speakers.join('、')}`);
   const done = { transform: `scaleX(${duration ? position / duration : 0})` };
@@ -63,19 +70,19 @@ export function MiniPlayer() {
       <div inert={tucked} className={cx('mini-full px-3', tucked && 'mini-away')}>
         <div ref={bar} className="mini-player pointer-events-auto relative mx-auto flex max-w-2xl animate-rise items-center gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-float">
           <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 origin-left bg-brand" style={done} />
-          <button type="button" onClick={() => expand(true)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`打開播放器：${track.title}`}>
+          <Link href={to.track(track.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`打開錄音：${track.title}`}>
             <Cover track={track} className="size-12! rounded-xl" />
             <span className="min-w-0"><b className="block truncate">{track.title}</b><span className="block truncate text-sm text-muted tabular-nums">{line}</span></span>
-          </button>
+          </Link>
           <span className="hidden sm:flex"><IconButton label="倒退 10 秒" icon={RotateCcw} onClick={() => skip(-10)} /><IconButton label="前進 10 秒" icon={RotateCw} onClick={() => skip(10)} /></span>
           {orb('size-12', 'size-6')}
           <IconButton label="關閉播放器" icon={X} onClick={stop} />
         </div>
       </div>
-      <div inert={!tucked} className={cx('mini-small', !tucked && 'mini-away')}>
+      <div inert={!small} className={cx('mini-small', !small && 'mini-away')}>
         <span aria-hidden className="mini-line"><i style={done} /></span>
         <div className="mini-tag pointer-events-auto">
-          <button type="button" onClick={() => { open(); bar.current?.querySelector('button')?.focus({ preventScroll: true }); }} aria-label={`放回播放列：${track.title}`} className="mini-face">
+          <button type="button" onClick={() => { if (here) { scrollTo({ top: 0, behavior: 'smooth' }); return; } open(); bar.current?.querySelector('a')?.focus({ preventScroll: true }); }} aria-label={`${here ? '回到播放控制' : '放回播放列'}：${track.title}`} className="mini-face">
             <Cover track={track} eager />
             <span className="mini-time" aria-hidden><span>{clock(position)}</span><ChevronUp /></span>
           </button>

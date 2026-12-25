@@ -8,7 +8,7 @@ import { stroke } from '../kit/brush';
 import { sealColor } from './stage';
 
 /** 圓相：禪畫裡一筆畫成的圓。聽了多少，這一筆就畫到哪裡；播放時墨會一圈一圈漾開。 */
-export function Enso({ track, place }: SkinParts['Artwork']) {
+export function Enso({ track }: SkinParts['Artwork']) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const dark = theme.use(state => state.dark), palette = theme.use(state => state.palette);
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
@@ -20,7 +20,7 @@ export function Enso({ track, place }: SkinParts['Artwork']) {
     if (heard > .004) stroke(pen, ensoPath(size, thick).map(([x, y, w]) => [x, y, w * 1.08] as const), { color: sealColor(), ink: .95, dry: .34, seed: 21, to: Math.min(1, heard) });
   }, [heard, dark, palette]);
   return (
-    <div className={cx('ink-circle', `ink-circle-${place}`, playing && 'ink-singing')}>
+    <div className={cx('ink-circle', playing && 'ink-singing')}>
       <span className="ink-ripples" aria-hidden><i /><i /><i /></span>
       <span className="ink-moon"><Cover track={track} full eager /></span>
       <canvas ref={canvas} width={680} height={680} className="ink-round" aria-hidden />

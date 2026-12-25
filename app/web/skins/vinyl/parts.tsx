@@ -87,16 +87,16 @@ export function Sleeve({ track, menu = <TrackMenu track={track} />, eager }: Ski
 }
 
 /** 錄音頁：一整張照片做成的唱片。外圈亮到哪裡，就是聽到哪裡；唱臂也會跟著往裡走。 */
-export function Picture({ track, place }: SkinParts['Artwork']) {
+export function Picture({ track }: SkinParts['Artwork']) {
   const on = player.use(state => state.track?.id === track.id && (state.status === 'playing' || state.status === 'loading'));
   const done = player.use(state => { const at = state.track?.id === track.id ? state.position : track.listen?.position || 0; return track.duration ? Math.round(at / track.duration * 200) / 200 : 0; });
   const { plate, hold } = useSpin(on);
   return (
-    <div className={cx('vi-pic', `vi-pic-${place}`)}>
+    <div className="vi-pic">
       <span className="vi-platter" aria-hidden><i /></span>
       <svg viewBox="0 0 100 100" className="vi-pic-ring" aria-hidden><circle cx="50" cy="50" r="48.2" pathLength="100" strokeDasharray={`${done * 100} 100`} /></svg>
       <div className="vi-record" {...hold}><span ref={plate} className="vi-spin"><span className="vi-disc"><span className="vi-grooves" /><span className="vi-label"><Cover track={track} full eager /></span></span></span><span className="vi-sheen" aria-hidden /></div>
-      <span className="vi-arm-box" aria-hidden style={{ '--arm': `${on ? (7 + 10 * done).toFixed(1) : -8}deg` } as React.CSSProperties} data-up={!on || undefined}><Arm id={`vi-pic-${place}`} /></span>
+      <span className="vi-arm-box" aria-hidden style={{ '--arm': `${on ? (7 + 10 * done).toFixed(1) : -8}deg` } as React.CSSProperties} data-up={!on || undefined}><Arm id="vi-pic-arm" /></span>
     </div>
   );
 }

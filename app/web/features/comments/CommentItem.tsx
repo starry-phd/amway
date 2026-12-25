@@ -9,7 +9,7 @@ import { confirm } from '../../ui/feedback';
 import { CardSheet } from '../share/card/CardSheet';
 import { afterSheet } from '../shared/urlState';
 import { RankBadge } from '../speakers/RankBadge';
-import { CommentBox, Composer } from './Composer';
+import { CommentBox, Reply as ReplyBox } from './Composer';
 import { edit, like, remove } from './data';
 
 const isLong = (text: string) => text.length > 240 || text.split('\n').length > 8;
@@ -56,7 +56,7 @@ export function CommentItem({ track, comment, names, replyingTo, lit }: { track:
         <IconButton label={`更多：${author.name}的心得`} icon={Ellipsis} aria-haspopup="dialog" className="-mr-1 -mt-1" onClick={() => setMode('menu')} />
       </div>
       {mode === 'edit'
-        ? <div className="mt-2"><CommentBox label="修改心得" value={draft} onChange={setDraft} names={names} submitLabel="儲存" autoFocus onCancel={read} submit={async () => { await edit(track.id, comment.id, draft.trim()); read(); }} /></div>
+        ? <div className="mt-2"><CommentBox label="修改心得" value={draft} onChange={setDraft} names={names} submitLabel="儲存" onCancel={read} submit={async () => { await edit(track.id, comment.id, draft.trim()); read(); }} /></div>
         : <>
           <p className={cx('mt-2 whitespace-pre-line break-words', collapsed && 'line-clamp-6')}><Rich text={content} /></p>
           {(collapsed || open) && <button type="button" aria-expanded={open} className="min-h-11 font-semibold text-brand-ink" onClick={() => setOpen(!open)}>{open ? '收起' : '看完整內容'}</button>}
@@ -66,7 +66,7 @@ export function CommentItem({ track, comment, names, replyingTo, lit }: { track:
             {track.access === 'play' && <button type="button" onClick={() => setMode(mode === 'reply' ? 'read' : 'reply')} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3"><Reply className="size-5" aria-hidden />回覆</button>}
           </div>
         </>}
-      {mode === 'reply' && <div className="mt-1"><Composer track={track} names={names} replyTo={{ id: comment.id, name: author.name }} onDone={read} /></div>}
+      {mode === 'reply' && <div className="mt-1"><ReplyBox track={track} names={names} to={{ id: comment.id, name: author.name }} onDone={read} /></div>}
       {mode === 'menu' && <Sheet open onClose={read} title={`${author.name}的心得`}>
         <ul className="-mx-2 -my-2 grid gap-1">
           {menu.map(([Icon, label, run]) => <li key={label}><button type="button" onClick={() => { read(); afterSheet(run); }} className={cx('flex min-h-14 w-full items-center gap-4 rounded-2xl px-3 text-left text-lg font-semibold hover:bg-tint', label === '刪除' && 'text-bad')}><Icon className="size-6 shrink-0" aria-hidden />{label}</button></li>)}

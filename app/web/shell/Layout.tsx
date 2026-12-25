@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { UploadElsewhere } from '../features/studio/UploadProgress';
 import { MiniPlayer } from '../player/MiniPlayer';
-import { PlayerSheet } from '../player/PlayerSheet';
 import { player } from '../player/engine';
 import { cx } from '../ui';
 
@@ -17,7 +16,6 @@ export function Layout({ children, dock }: { children: ReactNode; dock: ReactNod
       <UploadElsewhere />
       {children}
       <MiniPlayer />
-      <PlayerSheet />
       {dock}
     </div>
   );

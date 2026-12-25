@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { QUESTION_MAX, type QaAdminData, type QaRecord } from '../../shared/ai';
+import { LIMIT_ROWS, QUESTION_MAX, type QaAdminData, type QaLimits, type QaRecord } from '../../shared/ai';
 import { cleanName } from '../../shared/studio';
 import { taiwanDay } from '../../shared/time';
 import { route, type Module } from '../core/api';
@@ -11,7 +11,7 @@ import { spentToday } from '../ai/budget';
 import { rewriteBiography, saveSummarySettings, speakerAdmin, speakerBio, writeNextBiography } from '../ai/biography';
 import { consent, openAiReady, QA_MODELS, requireAi, requireConsent } from '../ai/models';
 import { ask, closeStuckQuestions, previewAnswer, previewsLeft, qaAvailable, qaBoard } from '../ai/qa';
-import { loadQaConfig, qaConfig, qaModel, qaRules, restoreQaConfig, saveQaConfig, TIERS } from '../ai/qaSettings';
+import { loadQaConfig, qaConfig, qaLimits, qaModel, qaRules, restoreQaConfig, saveQaConfig } from '../ai/qaSettings';
 import { logAdmin } from '../manage/log';
 import { loadWatch, watchModels } from '../ai/watch';
 import { analyzeNextStory, assignStory, controlStory, listStories, storyDetail } from '../ai/stories';
@@ -24,7 +24,7 @@ async function qaAdmin(env: Env, viewer: Viewer): Promise<QaAdminData> {
   ])]);
   const faces = await people(env, records.results.map((row: any) => row.authorId));
   return {
-    config, models: QA_MODELS, tiers: TIERS, usedToday: usage.results[0]?.used || 0, today, watch: { checkedAt, notes }, previewsLeft: left, available: qaAvailable(env, config), openAiReady: openAiReady(env), history: history.results.map(({ id, at, configJson }: any) => ({ id, at, dailyUsd: Number(parseJson(configJson, { dailyUsd: 0 }).dailyUsd) || 0 })),
+    config, models: QA_MODELS, usedToday: usage.results[0]?.used || 0, today, watch: { checkedAt, notes }, previewsLeft: left, available: qaAvailable(env, config), openAiReady: openAiReady(env), history: history.results.map(({ id, at, configJson }: any) => ({ id, at, dailyUsd: Number(parseJson(configJson, { dailyUsd: 0 }).dailyUsd) || 0 })),
     records: records.results.map((row: any): QaRecord => ({ id: row.commentId, at: row.createdAt, asker: faces.get(row.authorId)?.name || row.authorName || '已刪除的留言', speaker: row.speaker, title: row.title || '已刪除的錄音', status: row.status, error: row.error || '' }))
   };
 }
@@ -42,9 +42,19 @@ export const ai: Module = {
 
     route('GET', '/api/manage/qa', 'owner', {}, ({ env, viewer }) => qaAdmin(env, viewer)),
     route('PUT', '/api/manage/qa', 'owner', { body: qaConfig.extend(consent.shape) }, async ({ env, viewer, body: { pay, ...config } }) => {
-      await saveQaConfig(env, config, viewer.id, { pay });
+      await saveQaConfig(env, { ...config, limits: (await loadQaConfig(env)).limits }, viewer.id, { pay });
       await logAdmin(env, viewer, '修改問答設定', config.enabled ? `每天最多 ${config.globalDaily} 題` : '關閉問答', config.dailyUsd ? `一天最多花 US$${config.dailyUsd.toFixed(2)}` : '不花錢，只用免費額度');
       return qaAdmin(env, viewer);
+    }),
+    /** 各獎銜每天能問幾題、每題幾顆電池。 */
+    route('GET', '/api/manage/qa/limits', 'owner', {}, async ({ env }) => ({ limits: (await loadQaConfig(env)).limits })),
+    route('PUT', '/api/manage/qa/limits', 'owner', { body: z.object({ limits: qaLimits }) }, async ({ env, viewer, body: { limits } }) => {
+      const config = await loadQaConfig(env), words = ({ daily, cost }: QaLimits[string]) => `${daily} 次 ${cost} 顆`;
+      const changed = LIMIT_ROWS.filter(name => words(limits[name]) !== words(config.limits[name]));
+      if (!changed.length) return { limits };
+      await saveQaConfig(env, { ...config, limits }, viewer.id, {});
+      await logAdmin(env, viewer, '修改問 AI 的次數和電池', `${changed.length} 種獎銜`, changed.map(name => `${name}：${words(config.limits[name])} → ${words(limits[name])}`).join('、').slice(0, 1000));
+      return { limits };
     }),
     route('POST', '/api/manage/qa/restore', 'owner', { body: consent.extend({ id: z.string().max(100) }) }, async ({ env, viewer, body }) => {
       await restoreQaConfig(env, body.id, viewer.id, body);

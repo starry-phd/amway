@@ -1,12 +1,7 @@
 import { ArrowUpRight, AtSign, CirclePlay, Facebook, FileDown, Instagram, Link2, Music2, Presentation, Youtube, type LucideIcon } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
-import { Link } from 'wouter';
-import type { LinkItem, Track, TrackDetail } from '../../../shared/types';
-import { to } from '../../core/links';
-import { useTracks } from '../../core/query';
-import { Avatar, Card, Cover } from '../../ui';
-import { homeLink } from '../home/filters';
-import { seriesOf } from './series';
+import type { ReactNode } from 'react';
+import type { LinkItem, TrackDetail } from '../../../shared/types';
+import { Avatar, Card } from '../../ui';
 
 const SOCIALS: Record<string, LucideIcon> = { IG: Instagram, FB: Facebook, Youtube, 'Threads(脆)': AtSign, 抖音: Music2 };
 
@@ -33,35 +28,11 @@ export function Links({ track }: { track: TrackDetail }) {
   );
 }
 
-const Episode = ({ track, label }: { track: Track; label: string }) => (
-  <li><Link href={to.track(track.id)} className="flex items-center gap-3 rounded-2xl p-2 transition hover:bg-tint">
-    <Cover track={track} className="w-16! shrink-0 rounded-xl" />
-    <span className="min-w-0"><span className="block text-sm font-semibold text-brand-ink">{label}</span><b className="line-clamp-2 leading-snug">{track.title}</b><span className="block truncate text-sm text-muted">{track.speakers.join('、')}</span></span>
-  </Link></li>
-);
-
-/** 同系列的上一集與下一集。 */
-export function Series({ track }: { track: TrackDetail }) {
-  const { data } = useTracks();
-  const list = useMemo(() => seriesOf(data || [], track), [data, track]);
-  const at = list.findIndex(item => item.id === track.id);
-  if (at < 0 || list.length < 2) return null;
-  return (
-    <Card title={<>{track.series}<span className="ml-2 whitespace-nowrap text-base font-medium text-muted">第 {at + 1} 場，共 {list.length} 場</span></>}>
-      <ul className="-mx-2 grid grid-cols-1 gap-1">
-        {list[at - 1] && <Episode track={list[at - 1]} label="上一場" />}
-        {list[at + 1] && <Episode track={list[at + 1]} label="下一場" />}
-      </ul>
-      <Link href={homeLink({ series: track.series })} className="mt-1 inline-flex min-h-11 items-center font-semibold text-brand-ink">看整個系列</Link>
-    </Card>
-  );
-}
-
 /** 日期、開放對象、上傳者。 */
 export function About({ track }: { track: TrackDetail }) {
   const day = (date: string) => date.replaceAll('-', '/');
   const rows: [string, ReactNode][] = [
-    ['演講日期', day(track.speechDate)], ['上架日期', day(track.uploadDate)], ['系列', [track.series, track.seriesOrder].filter(Boolean).join('　')],
+    ['演講日期', day(track.speechDate)], ['上架日期', day(track.uploadDate)],
     ['開放對象', track.requiredRank === '無' ? '' : `${track.requiredRank}以上`],
     ['上傳者', track.uploader && <span className="inline-flex items-center gap-2"><Avatar person={track.uploader} size={32} />{track.uploader.name}</span>]
   ];

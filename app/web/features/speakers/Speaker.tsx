@@ -66,7 +66,7 @@ export default function Speaker({ params }: { params: { name: string } }) {
         : !speaker ? <Empty icon={Mic} title={`沒有${name}的錄音`} action={<ButtonLink href={to.speakers}>看全部講師</ButtonLink>}>可能已經改名，或你目前的獎銜還看不到。</Empty>
         : <>
           <Profile speaker={speaker} />
-          <AskBoard speakers={[name]} className="mb-6" />
+          <AskBoard speaker={name} className="mb-6" />
           <SpeakerBio name={name} />
           <Partners speakers={speakers.filter(item => speaker.partners.includes(item.name))} />
           <h2 className="mb-3 text-xl font-bold">{name}的錄音</h2>

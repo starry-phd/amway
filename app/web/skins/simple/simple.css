@@ -176,8 +176,6 @@ html[data-skin=simple] {
   & .track-names + span { margin: 0; }
   & .listen-keys { margin-top: calc(var(--spacing) * 2); gap: calc(var(--spacing) * 2); color: var(--ink); }
   & .listen-keys > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .3rem; width: auto; min-height: calc(var(--spacing) * 11.5); padding-inline: var(--spacing); border: 2px solid var(--line); border-radius: .85rem; font-weight: 700; white-space: nowrap; }
-  & .listen-keys > .ui-icon-btn::after { content: "10 秒"; }
-  & .listen-keys > .ui-icon-btn:last-child { flex-direction: row-reverse; }
 }
 /* 一排三個，六個剛好兩排，不會單獨掉一個下來；編輯的人有七個，就一排四個 */
 @media (max-width: 639.9px) {
@@ -237,6 +235,6 @@ html[data-skin=simple].dark .battery-hero { border: 2px solid var(--line); backg
   .si-row-foot { flex-wrap: wrap; }
   .si-row-foot > .kc-facts, .si-row .si-play, .si-row .kc-lock { flex: 1 0 100%; }
 }
-@container (max-width: 18rem) { html[data-skin=simple] .mini-player button > :first-child:not(span, svg) { display: none; } }
+@container (max-width: 18rem) { html[data-skin=simple] .mini-player a > :first-child { display: none; } }
 
 html[data-skin=simple][data-lite] :is(.si-lead-link, .si-crown path, .si-crown circle, .si-battery > i) { animation: none; }

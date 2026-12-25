@@ -227,7 +227,6 @@ html[data-skin=paper] .track-hero::before { content: ""; position: absolute; ins
 .pa-art .pa-lamp-halo { opacity: .5; }
 .pa-art-on .pa-lamp-halo { opacity: 1; }
 .pa-art:not(.pa-art-on) .pa-bob { animation-play-state: paused; }
-.pa-art-player { width: min(100%, 36dvh); margin-inline: auto; }
 .pa-sparks { position: absolute; left: 34%; right: 34%; bottom: 12%; height: 0; pointer-events: none; }
 .pa-sparks > i { position: absolute; left: calc(var(--i) * 15%); width: 5px; height: 5px; border-radius: 50%; background: #ffe08a; box-shadow: 0 0 6px 2px rgb(255 178 84 / .7); opacity: 0; }
 .pa-art-on .pa-sparks > i { animation: pa-spark 2.8s calc(var(--i) * -.43s) ease-out infinite; }
