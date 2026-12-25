@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
@@ -30,22 +29,22 @@ export function Stage({ tracks: list }: SkinParts['HomeLead']) {
     timer.current = window.setTimeout(() => { setAt(goal.current); timer.current = window.setTimeout(() => setShut(false), 90); }, 380);
   };
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step) });
-  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
+  const track = list[at], { on, loading, locked, note, name, done, press } = usePlaying(track);
   return (
     <section aria-label="推薦錄音" className="th-show" data-shut={shut || undefined}>
       <div className="th-set" {...swipe}>
         <span className="th-rays" aria-hidden /><span className="th-boards" aria-hidden />
         <span className="th-beam" aria-hidden /><span className="th-beam th-beam-right" aria-hidden />
-        <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className={cx('th-star', on && 'th-star-on')} key={track.id}>
+        <button type="button" onClick={press} aria-label={name} className={cx('th-star', on && 'th-star-on')} key={track.id}>
           <span className="th-star-burst" aria-hidden /><span className="th-star-face"><Cover track={track} full eager /></span>
-          <span className="th-star-play" aria-hidden><PlayIcon on={on} loading={loading} size={30} /></span>
+          <span className="th-star-play" aria-hidden><PlayIcon on={on} loading={loading} locked={locked} size={30} /></span>
         </button>
         <span className="th-half" aria-hidden /><span className="th-half th-half-right" aria-hidden /><span className="th-swags" aria-hidden />
       </div>
       <div className="th-lamps">{list.map((item, i) => <button key={item.id} type="button" aria-label={`第 ${i + 1} 位：${item.title}`} aria-pressed={i === at} onClick={() => go(i)}><i /></button>)}</div>
       <Link href={to.track(track.id)} key={track.id} className="th-bill">
         <b className="line-clamp-2">{track.title}</b>
-        <span><span className="th-bill-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+        <span><span className="th-bill-who">{track.speakers.join('、')}</span>　{note}</span>
         {done > 0 && <i className="th-bill-done" aria-hidden style={{ width: `${done * 100}%` }} />}
       </Link>
     </section>

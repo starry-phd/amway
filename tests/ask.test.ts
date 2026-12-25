@@ -23,6 +23,7 @@ test('召喚前的詢問：要用幾顆、剩幾顆、送幾顆都說清楚，�
   const page = ask();
   for (const text of ['這次會用 <b>0.2 顆</b>電池，', '你有 278.8 顆', '再送你 20 顆']) assert.match(page, new RegExp(`<span>${text}</span>`));
   assert.match(page, /開始召喚/); assert.match(page, /今天不用再問我/);
+  assert.doesNotMatch(page, /解鎖/); assert.match(ask({ locks: true }), /有些錄音要再用電池解鎖才能聽/, '可能抽到要解鎖的，花電池之前要先說');
   assert.match(ask({}, '線路忙碌'), /role="alert">線路忙碌[\s\S]+再試一次/);
   const poor = ask({ balance: 0 }); assert.match(poor, /電池不夠，看看怎麼拿電池/); assert.doesNotMatch(poor, /開始召喚/);
 });

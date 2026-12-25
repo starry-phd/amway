@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
@@ -24,7 +23,7 @@ export function Playground({ tracks: list }: SkinParts['HomeLead']) {
   const [{ at, side }, setAt] = useState({ at: 0, side: 1 });
   const go = (index: number, way = index >= at ? 1 : -1) => { const next = (index + list.length) % list.length; if (next === at) return; cue('select'); setAt({ at: next, side: way }); };
   const { swipe } = useSwipe({ onStep: step => go(at + step, step) });
-  const track = list[at], { on, playing, loading, begun, left, done, press } = usePlaying(track), color = SIX[at % 6];
+  const track = list[at], { on, playing, loading, begun, locked, note, name, done, press } = usePlaying(track), color = SIX[at % 6];
   return (
     <section aria-label="推薦錄音" className="cl-lead" style={{ '--side': side, '--c': color } as React.CSSProperties}>
       <div className="cl-yard" {...swipe}>
@@ -33,11 +32,11 @@ export function Playground({ tracks: list }: SkinParts['HomeLead']) {
         <Buddy key={`b${at}`} className="cl-host" singing={playing} />
         <div className="cl-now" key={track.id}>
           <Link href={to.track(track.id)} className="cl-now-text">
-            <small>{begun ? `繼續收聽・還剩 ${left} 分鐘` : `推薦・${minutesLabel(track.duration)}`}</small>
+            <small>{begun ? '繼續收聽' : '推薦'}・{note}</small>
             <b className="line-clamp-2">{track.title}</b><span>{track.speakers.join('、')}</span>
             {done > 0 && <i className="cl-tube" aria-hidden><i style={{ width: `${Math.max(6, done * 100)}%` }} /></i>}
           </Link>
-          <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className={cx('cl-ball cl-now-play', playing && 'cl-thump')}><PlayIcon on={on} loading={loading} size={34} /></button>
+          <button type="button" onClick={press} aria-label={name} className={cx('cl-ball cl-now-play', playing && 'cl-thump')}><PlayIcon on={on} loading={loading} locked={locked} size={34} /></button>
         </div>
       </div>
       <div className="cl-beads">{list.map((item, i) => <button key={item.id} type="button" aria-label={`第 ${i + 1} 張：${item.title}`} aria-pressed={i === at} onClick={() => go(i)} style={{ '--c': SIX[i % 6] } as React.CSSProperties}><i /></button>)}</div>

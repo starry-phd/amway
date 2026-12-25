@@ -10,7 +10,7 @@ export const Center = ({ children }: { children: ReactNode }) => <div className=
  * 召喚前先說清楚要用幾顆電池。一定在一頁內完整顯示，不用捲：字的大小同時看字級、寬度和高度，圖用剩下的地方（ask.css）。
  * art 是上面的圖，各款介面自己給，高度用 --ask-art 決定；地方不夠時圖會自己縮小，所以圖要跟著外框的高度變。
  */
-export function Ask({ summon: { cost, balance, reward, agreeToday }, problem, art, onSummon, onEarn }: { summon: Summon; problem: string; art: ReactNode; onSummon: () => void; onEarn: () => void }) {
+export function Ask({ summon: { cost, balance, reward, locks, agreeToday }, problem, art, onSummon, onEarn }: { summon: Summon; problem: string; art: ReactNode; onSummon: () => void; onEarn: () => void }) {
   const [remember, setRemember] = useState(false);
   const enough = balance >= cost;
   return (
@@ -22,6 +22,7 @@ export function Ask({ summon: { cost, balance, reward, agreeToday }, problem, ar
         {cost > 0 && <div className="ask-cost">
           <p><span>這次會用 <b>{formatBatteries(cost)} 顆</b>電池，</span><span>你有 {formatBatteries(balance)} 顆</span></p>
           {reward > 0 && <p className="opacity-85"><span>今天聽完那一場，</span><span>再送你 {formatBatteries(reward)} 顆</span></p>}
+          {locks && <p className="opacity-85"><span>有些錄音要再用電池解鎖才能聽</span></p>}
         </div>}
         {problem && <p role="alert">{problem}</p>}
         {enough

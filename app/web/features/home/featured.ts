@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { hasHeard, pickFeatured } from '../../../shared/listening';
+import { hasHeard, pickFeatured, withinReach } from '../../../shared/listening';
 import type { Track } from '../../../shared/types';
 import { goingBack } from '../../core/back';
 import { played } from '../../player/engine';
@@ -19,7 +19,7 @@ export function useFeatured(tracks: Track[]): Track[] {
   return useMemo(() => {
     if (!tracks.length) return [];
     const byId = new Map(tracks.map(track => [track.id, track]));
-    const stays = (id: string) => { const track = byId.get(id); return track?.access === 'play' && (!hasHeard(track) || played.has(id)); };
+    const stays = (id: string) => { const track = byId.get(id); return track && withinReach(track) && (!hasHeard(track) || played.has(id)); };
     if (!row.current.length || !row.current.every(stays)) row.current = last = pickFeatured(tracks, played, MOST).map(({ id }) => id);
     return row.current.map(id => byId.get(id)!);
   }, [tracks]);

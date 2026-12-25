@@ -1,4 +1,4 @@
-import { Play, Sparkles, X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type { LuckyDraw } from '../../../shared/catalog';
@@ -12,6 +12,7 @@ import { RankBadge } from '../speakers/RankBadge';
 import { Again } from './Again';
 import { Ask, Center } from './Ask';
 import { Bonus } from './Bonus';
+import { Listen } from './Listen';
 import { Title } from './Title';
 import { useFullscreen, useSummon } from './summon';
 import './lucky.css';
@@ -67,13 +68,13 @@ export const SimpleSummon = ({ onClose }: { onClose: () => void }) => {
       {phase === 'ask' && <Ask summon={summon} problem={problem} onSummon={() => void start()}
         art={<span className="relative grid aspect-square place-items-center"><span className="lucky-core left-0! top-0! m-0! size-full!" aria-hidden /><Sparkles className="relative size-2/5 text-[#3a1230]" aria-hidden /></span>} onEarn={() => leave(() => navigate(to.battery))} />}
       {phase === 'answer' && draw && <Answer draw={draw} again={<Again cost={cost} />} onAgain={again}
-        onPlay={() => { onClose(); void play(draw.track); }} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />}
+        onPlay={track => { onClose(); void play(track); }} onEarn={() => leave(() => navigate(to.battery))} onDetail={() => leave(() => navigate(to.track(draw.track.id)))} />}
       <button type="button" aria-label="關閉" onClick={onClose} className="fixed right-3 top-[calc(env(safe-area-inset-top)+.75rem)] grid size-12 place-items-center rounded-full bg-white/15 backdrop-blur transition active:scale-90"><X className="size-6" aria-hidden /></button>
     </dialog>
   );
 };
 
-function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: () => void; onDetail: () => void }) {
+function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onEarn, onDetail }: { draw: LuckyDraw; again: ReactNode; onAgain: () => void; onPlay: (track: Track) => void; onEarn: () => void; onDetail: () => void }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
   return (
@@ -90,11 +91,12 @@ function Answer({ draw: { track, bonus }, again, onAgain, onPlay, onDetail }: { 
         <p className="flex flex-wrap items-center justify-center gap-x-2 text-lg"><RankBadge rank={track.speakerRank} size={40} />{track.speakers.join('、')}{track.speakerRank && <span className="text-white/75">{track.speakerRank}</span>}</p>
         <p className="text-white/75">{minutesLabel(track.duration)}</p>
         <Bonus bonus={bonus} className="mt-1 rounded-full bg-white/15 px-3.5 py-2" icon="text-[#ffe08a]" />
-        <Button size="lg" block icon={Play} className="mt-3" onClick={onPlay}>現在就聽</Button>
-        <div className="grid w-full grid-cols-2 gap-3">
-          <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onDetail}>看詳細內容</Button>
-          <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onAgain}>{again}</Button>
-        </div>
+        <Listen track={track} className="mt-3" onPlay={onPlay} onEarn={onEarn}>
+          <div className="grid w-full grid-cols-2 gap-3">
+            <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onDetail}>看詳細內容</Button>
+            <Button variant="ghost" className="bg-white/15! px-2! text-[min(1em,4.9vw)] text-white!" onClick={onAgain}>{again}</Button>
+          </div>
+        </Listen>
       </div>
     </Center>
   );

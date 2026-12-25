@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
@@ -33,7 +32,7 @@ export function Valley({ tracks: list }: SkinParts['HomeLead']) {
     clearTimeout(timer.current); timer.current = window.setTimeout(() => setAt(state => ({ ...state, gone: undefined })), 900);
   };
   const { swipe } = useSwipe({ onStep: step => go(at + step, step) });
-  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track), beside = [list[(at - 1 + list.length) % list.length], list[(at + 1) % list.length]];
+  const track = list[at], { on, loading, locked, note, name, done, press } = usePlaying(track), beside = [list[(at - 1 + list.length) % list.length], list[(at + 1) % list.length]];
   return (
     <section aria-label="推薦錄音" className="pa-lead" style={{ '--way': way } as React.CSSProperties}>
       <div className="pa-box" {...swipe}>
@@ -45,8 +44,8 @@ export function Valley({ tracks: list }: SkinParts['HomeLead']) {
         <span className="pa-rail" aria-hidden><Train /></span>
         <span className="pa-hill pa-hill-3" aria-hidden><Village /><i /></span>
         {gone && <span key={`${gone.id}-gone`} className="pa-main pa-main-gone" aria-hidden><Lamp track={gone} lit full eager /></span>}
-        <button key={track.id} type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className={cx('pa-main', on && 'pa-main-on')}>
-          <span className="pa-bob"><Lamp track={track} lit full eager /><span className="pa-seal" aria-hidden><PlayIcon on={on} loading={loading} size={30} /></span></span>
+        <button key={track.id} type="button" onClick={press} aria-label={name} className={cx('pa-main', on && 'pa-main-on')}>
+          <span className="pa-bob"><Lamp track={track} lit full eager /><span className="pa-seal" aria-hidden><PlayIcon on={on} loading={loading} locked={locked} size={30} /></span></span>
         </button>
         <span className="pa-hill pa-hill-4" aria-hidden><i /></span>
       </div>
@@ -54,7 +53,7 @@ export function Valley({ tracks: list }: SkinParts['HomeLead']) {
         <div className="pa-dots">{list.map((item, i) => <button key={item.id} type="button" aria-label={`第 ${i + 1} 盞：${item.title}`} aria-pressed={i === at} onClick={() => go(i)}><i /></button>)}</div>
         <Link href={to.track(track.id)} key={track.id} className="pa-note-text">
           <b className="line-clamp-2">{track.title}</b>
-          <span><span className="pa-note-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+          <span><span className="pa-note-who">{track.speakers.join('、')}</span>　{note}</span>
           {done > 0 && <i className="pa-heard" aria-hidden><i style={{ width: `${done * 100}%` }} /></i>}
         </Link>
       </div>

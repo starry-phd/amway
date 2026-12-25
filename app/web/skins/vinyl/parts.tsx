@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
@@ -30,7 +29,7 @@ export function HiFi({ tracks: list }: SkinParts['HomeLead']) {
     setSwap(true); clearTimeout(timer.current); // 換片的時候唱臂先讓開
     timer.current = window.setTimeout(() => setSwap(false), 560);
   };
-  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
+  const track = list[at], { on, loading, locked, note, name, done, press } = usePlaying(track);
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step) });
   const { plate, hold } = useSpin(on && !swap, { onStep: step => go(goal.current + step), onTap: press });
   return (
@@ -44,13 +43,13 @@ export function HiFi({ tracks: list }: SkinParts['HomeLead']) {
           </div>
           <span className="vi-arm-box" style={{ '--arm': `${on && !swap ? (7 + 18 * done).toFixed(1) : -8}deg` } as React.CSSProperties} data-up={!on || swap || undefined}><Arm id="vi-deck-arm" /></span>
         </div>
-        <div className="vi-amp"><Meter side="L" /><button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="vi-power"><PlayIcon on={on} loading={loading} size={30} /></button><Meter side="R" /></div>
+        <div className="vi-amp"><Meter side="L" /><button type="button" onClick={press} aria-label={name} className="vi-power"><PlayIcon on={on} loading={loading} locked={locked} size={30} /></button><Meter side="R" /></div>
       </div>
       <div className="vi-crate">
         <div className="vi-row">{list.map((item, i) => { const kind = printOf(item.id), half = Math.floor(list.length / 2), d = (i - at + half + list.length) % list.length - half, far = Math.abs(d); return <button key={item.id} type="button" aria-label={`第 ${i + 1} 張：${item.title}`} aria-pressed={i === at} onClick={() => go(i)} className="vi-lp" style={{ '--d': d, '--far': far, zIndex: 20 - far, opacity: far > 3 ? 0 : 1, ...printStyle(kind) } as React.CSSProperties}><Pattern kind={kind} /><b className="line-clamp-2">{item.title}</b></button>; })}</div>
         <Link href={to.track(track.id)} className="vi-board"><span key={track.id} className="vi-tag">
           <b className="line-clamp-2">{track.title}</b>
-          <span><span className="vi-tag-who">{track.speakers.join('、')}</span>　{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+          <span><span className="vi-tag-who">{track.speakers.join('、')}</span>　{note}</span>
           {done > 0 && <i aria-hidden style={{ width: `${done * 100}%` }} />}
         </span></Link>
       </div>

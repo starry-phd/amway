@@ -146,8 +146,23 @@ const draw = (app: TestApp, as: string, operationId: string) => app.call('POST',
 const finish = (app: TestApp, listener: string, trackId: string) =>
   app.db.insert('listens', { trackId, listener, position: 100, duration: 100, heard: 100, progress: 100, opens: 1, firstAt: Date.now(), lastAt: Date.now(), completedAt: Date.now() });
 
-test('召喚繁星：伺服器只從聽得到的錄音裡抽，重送同一次不重複扣款', async () => {
+test('召喚繁星：要用電池解鎖的也抽得到，解鎖後就能聽；獎銜不夠、私密、隱藏的抽不到', async () => {
   const app = await setup();
+  const drawn: any[] = [];
+  for (let n = 0; n < 12; n += 1) drawn.push((await draw(app, 'silver', `operation-${n}`)).data.track);
+  assert.deepEqual([...new Set(drawn.map(track => track.id))].sort(), ['open', 'paid']);
+  assert.notEqual(drawn[0].id, drawn[1].id, '今天抽過的往後排');
+  const paid = drawn.find(track => track.id === 'paid');
+  assert.deepEqual([paid.access, paid.unlockCost], ['battery', 5]);
+  assert.deepEqual(ledger(app, 'track_unlock_cost'), [], '抽到不會自動扣解鎖的電池');
+  assert.equal((await app.call('POST', '/api/tracks/paid/play', { as: 'silver' })).status, 402);
+  assert.equal((await app.call('POST', '/api/tracks/paid/unlock', { as: 'silver', body: { cost: 5 } })).data.charged, 5);
+  assert.equal((await app.call('POST', '/api/tracks/paid/play', { as: 'silver' })).status, 200);
+});
+
+test('召喚繁星：抽到哪一場由伺服器決定，重送同一次不重複扣款', async () => {
+  const app = await setup();
+  app.db.sqlite.exec("DELETE FROM tracks WHERE id='paid'");
   const first = await draw(app, 'silver', 'operation-1');
   assert.deepEqual([first.data.track.id, first.data.bonus], ['open', 1]);
   assert.equal(await units(app, 'silver'), 99);
@@ -173,6 +188,7 @@ test('召喚繁星：同時重送不同結果時，兩邊拿到同一場而且�
 
 test('召喚繁星：沒聽過的優先，今天抽過的往後排', async () => {
   const app = await setup();
+  app.db.sqlite.exec("DELETE FROM tracks WHERE id='paid'");
   app.track({ id: 'new-1' });
   app.track({ id: 'new-2' });
   await app.call('GET', '/api/tracks');

@@ -1,6 +1,8 @@
-import { Bookmark, Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Share2, Star } from 'lucide-react';
+import { BatteryCharging, Bookmark, Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Share2, Star } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'wouter';
+import { navigate } from 'wouter/use-browser-location';
+import { formatBatteries } from '../../../shared/battery';
 import { isHalfway } from '../../../shared/listening';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
@@ -11,20 +13,28 @@ import { lockLabel } from '../../features/shared/TrackCard';
 import { play, player, toggle } from '../../player/engine';
 import { cx } from '../../ui';
 
-/** 一場錄音現在的狀態，和按下播放要做的事。卡片、首頁、唱片都用這一份。 */
+/** 首頁推薦的播放鍵：能聽就播放或暫停；要用電池解鎖的，先到錄音頁解鎖。 */
+export const pressTrack = (track: Track, on: boolean) => { if (on) toggle(); else if (track.access === 'battery') navigate(to.track(track.id)); else void play(track); };
+export const pressName = (track: Track, on: boolean) => `${on ? '暫停' : track.access === 'battery' ? `用 ${formatBatteries(track.unlockCost)} 顆電池解鎖` : '播放'}：${track.title}`;
+
+/** 首頁推薦的一場現在的狀態，和按下去要做的事。每一款的首頁都用這一份。 */
 export function usePlaying(track: Track) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const position = player.use(state => state.track?.id === track.id ? Math.floor(state.position) : track.listen?.position || 0);
-  const playing = status === 'playing', on = playing || status === 'loading';
+  const playing = status === 'playing', on = playing || status === 'loading', locked = !on && track.access === 'battery', begun = !locked && (on || isHalfway(track));
+  const lock = locked && lockLabel(track);
   return {
     playing, on, loading: status === 'loading', done: track.duration ? Math.min(1, position / track.duration) : 0,
-    /** 聽到一半，或正在聽。 */ begun: on || isHalfway(track), /** 剩幾分鐘。 */ left: Math.max(1, Math.round((track.duration - position) / 60)),
-    press: () => { if (on) toggle(); else void play(track); }
+    /** 要先用電池解鎖。 */ locked, /** 聽到一半，或正在聽。 */ begun,
+    /** 介紹長度的那一行：剩幾分鐘、總長；要解鎖的，前面和清單卡片一樣寫要幾顆電池。換行時不會拆開字。 */
+    note: <>{lock && <span className="mr-[.35em] inline-block"><lock.icon className="mr-0.5 inline size-[1.2em] align-[-.22em]" aria-hidden />{lock.text}</span>}{' '}<span className="inline-block">{begun ? `還剩 ${Math.max(1, Math.round((track.duration - position) / 60))} 分鐘` : minutesLabel(track.duration)}</span></>,
+    name: pressName(track, on), press: () => pressTrack(track, on)
   };
 }
 
-/** 播放、暫停、讀取中的圖。 */
-export const PlayIcon = ({ on, loading, size = 24 }: { on: boolean; loading?: boolean; size?: number }) => {
+/** 播放、暫停、讀取中、要用電池解鎖的圖。 */
+export const PlayIcon = ({ on, loading, locked, size = 24 }: { on: boolean; loading?: boolean; locked?: boolean; size?: number }) => {
+  if (locked) return <BatteryCharging width={size} height={size} aria-hidden />;
   const Icon = loading ? LoaderCircle : on ? Pause : Play;
   return <Icon width={size} height={size} className={cx(loading && 'animate-spin', !on && !loading && 'translate-x-[6%]')} fill={loading ? 'none' : 'currentColor'} aria-hidden />;
 };

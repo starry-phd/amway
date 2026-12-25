@@ -1,4 +1,4 @@
-import { Play, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { lazy, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { navigate } from 'wouter/use-browser-location';
 import type { LuckyDraw } from '../../../shared/catalog';
@@ -7,6 +7,7 @@ import { to } from '../../core/links';
 import { Again } from '../../features/lucky/Again';
 import { Ask } from '../../features/lucky/Ask';
 import { Bonus } from '../../features/lucky/Bonus';
+import { Listen } from '../../features/lucky/Listen';
 import { Title } from '../../features/lucky/Title';
 import { SimpleSummon } from '../../features/lucky/SimpleSummon';
 import { useFullscreen, useSummon } from '../../features/lucky/summon';
@@ -81,11 +82,12 @@ function Answer({ show, draw: { track, bonus } }: { show: Show; draw: LuckyDraw 
       <h1 ref={title} tabIndex={-1} className="line-clamp-2 outline-none"><Title>{track.title}</Title></h1>
       <p>{[track.speakers.join('、'), minutesLabel(track.duration)].join('・')}</p>
       <Bonus bonus={bonus} />
-      <Button size="lg" block icon={Play} className="mt-1" onClick={() => { show.onClose(); void play(track); }}>現在就聽</Button>
-      <div className="mt-1 grid w-full grid-cols-2 gap-3">
-        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={() => show.leave(() => navigate(to.track(track.id)))}>看詳細內容</Button>
-        <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={show.again}><Again cost={cost} /></Button>
-      </div>
+      <Listen track={track} className="mt-1" onPlay={opened => { show.onClose(); void play(opened); }} onEarn={() => show.leave(() => navigate(to.battery))}>
+        <div className="mt-1 grid w-full grid-cols-2 gap-3">
+          <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={() => show.leave(() => navigate(to.track(track.id)))}>看詳細內容</Button>
+          <Button variant="outline" className="px-2! text-[min(1em,4.9vw)]" onClick={show.again}><Again cost={cost} /></Button>
+        </div>
+      </Listen>
     </div>
   );
 }

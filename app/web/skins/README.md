@@ -85,6 +85,7 @@ simple/         至尊簡約（給喜歡單純畫面的人）
 - **錄音卡片上的按鈕一按就好**（擁有者 2026-12-25 指定）：收藏、分享、講師名字直接放在卡片上，用 `kit/card.tsx` 的 `CardSave`、`CardShare`（`CardActs` 裡已經有）、`CardNames`（`CardBy` 裡已經有），不要收進「⋮」選單。
 - 零件只管畫面。資料、權限、扣電池都在 `features/`，例如召喚繁星的規則在 `features/lucky/summon.ts`，每一款共用。
 - **首頁推薦哪幾場，不由介面決定**：`features/home/featured.ts` 挑好了才交給 `HomeLead`（隨機、沒聽過、人物不重複，擁有者 2026-12-25 指定），照順序放就好。最多九場，少的時候只有一場，都要能放。
+- **推薦和召喚裡會有要用電池解鎖的錄音**（擁有者 2026-12-25 指定）：首頁的播放鍵、介紹那一行、按下去做什麼，一律用 `kit/card.tsx` 的 `usePlaying()`（`press`、`name`、`note`、`locked`），才會寫出要幾顆電池、到錄音頁解鎖。召喚的結果用 `features/lucky/Listen.tsx`，不要自己放「現在就聽」。
 - 要讓新的地方也能換：在 `types.ts` 的 `SkinParts` 加一行，頁面用 `export const X = part('X')` 放位置，每一款都做一份。
 - 沒有「什麼都沒換」的底可以退回。某一款下載失敗會先用別款頂著；全部失敗會自動重試，最後請使用者重新整理（`runtime.tsx` 的 `startSkin`、`main.tsx`）。
 - **字型只收用得到的字**，而且要是可以自由散布的授權（授權檔放在一起）。

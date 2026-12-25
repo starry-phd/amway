@@ -107,6 +107,8 @@ html[data-skin=neon] {
 .ne-dish:active .ne-dish-play { scale: .86; }
 .ne-menu { display: grid; gap: .15rem; min-width: 0; padding: .7rem .8rem; border-radius: .7rem; background: rgb(18 6 44 / .78); box-shadow: inset 0 0 0 1.5px rgb(255 211 120 / .5); }
 .ne-menu > small { font-size: .98rem; font-weight: 600; color: #ffe08a; }
+/* 這塊招牌很窄，旁邊的按鈕已經有電池圖，這裡只寫字才放得下一行 */
+.ne-menu > small svg { display: none; }
 .ne-menu > b { font-size: 1.32rem; line-height: 1.32; text-wrap: balance; }
 .ne-menu > span { font-size: 1rem; color: #f6dcff; }
 .ne-counter { position: relative; z-index: 1; height: 1.6rem; margin-inline: -.55rem; border-radius: .4rem; background: linear-gradient(#d9b8ff 0 4px, #8a5cc4 5px 60%, #5d3a93); box-shadow: 0 8px 14px -4px rgb(0 0 0 / .6); }
