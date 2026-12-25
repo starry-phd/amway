@@ -10,7 +10,7 @@ import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -398,9 +398,14 @@ export async function changeSourcePrivacy(request, env, ctx, member, id) {
 /** 把已經上傳的影片換成最新的欄位對應，規則見 rewrite.js。 */
 export const readSourceRewrites = async (request, env, member, id) => readRewrites(env, await owned(env, member, id), new URL(request.url).searchParams.get('progress') === '1');
 export async function changeSourceRewrites(request, env, ctx, member, id) {
-  await changeRewrites(request, env, await owned(env, member, id));
-  kick(env, ctx, id);
-  return readSourceRewrites(request, env, member, id);
+  const action = await changeRewrites(request, env, await owned(env, member, id));
+  if (action === 'stop') return readSourceRewrites(request, env, member, id);
+  // 頁面關掉時請求會中斷，放進 waitUntil 才會把手上的那一支改完。
+  const work = hurry(env, ctx, id).catch(error => console.error('videos not rewritten', error));
+  ctx.waitUntil(work);
+  if (action !== 'go') return readSourceRewrites(request, env, member, id);
+  await work;
+  return readRewrites(env, await owned(env, member, id), true);
 }
 
 /** 勾選或取消一個合集。重新勾選時，已經上傳過的影片也要補進這份清單；已經在清單裡的不必再排一次。 */

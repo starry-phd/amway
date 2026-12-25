@@ -56,18 +56,22 @@ export async function readRewrites(env, row, brief = false) {
     videos: results.map(video => {
       const done = JSON.parse(video.done), work = JSON.parse(video.work), links = Object.fromEntries(linksOf(video.done).map(({platform, url}) => [platform, url]));
       return {id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, lists: JSON.parse(video.lists), platforms: Object.fromEntries(NAMES.filter(name => done[name]?.id).map(name => {
-        const [doneAt, error, note] = work[name] || [1, '', ''], unfixed = name === 'youtube' && Boolean(fixed) && done.youtube.fixed !== fixed; // 指定的固定欄位還沒填上
-        return [name, {url: links[name] || '', state: !doneAt ? 'waiting' : error ? 'failed' : done[name].form === forms[name] && !unfixed ? 'fresh' : 'old', ...(unfixed && {unfixed}), ...(done[name].renewed && {at: done[name].renewed}), ...(error && {error}), ...(note && {note}), ...(name === 'youtube' && (done.youtube.channel || '') !== settings.youtubeChannel && {elsewhere: true})}];
+        const [doneAt, error, note] = work[name] || [1, '', ''], dated = done[name].form !== forms[name], unfixed = name === 'youtube' && Boolean(fixed) && done.youtube.fixed !== fixed; // 指定的固定欄位還沒填上
+        return [name, {url: links[name] || '', state: !doneAt ? 'waiting' : error ? 'failed' : dated || unfixed ? 'old' : 'fresh', ...(dated && {dated}), ...(unfixed && {unfixed}), ...(done[name].renewed && {at: done[name].renewed}), ...(error && {error}), ...(note && {note}), ...(name === 'youtube' && (done.youtube.channel || '') !== settings.youtubeChannel && {elsewhere: true})}];
       }))};
     }),
   });
 }
 
-/** 排進去、停止，或重試失敗的。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是 YouTube 固定欄位（省略時和 info 相同）。 */
+/** 排進去（start）、停止，或重試失敗的；go 是不改排隊的內容，請伺服器馬上接著做。回傳做了哪一種。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是 YouTube 固定欄位（省略時和 info 相同）。 */
 export async function changeRewrites(request, env, {id, settings}) {
   const {action = 'start', videos, platforms = NAMES, info = true, cover = true, lists = false, fixed = info} = await readJson(request), db = env.STARRY_ID_DB, now = Date.now();
-  if (!['start', 'stop', 'retry'].includes(action)) throw new HttpError(400, '不支援的操作');
-  if (action === 'stop') return void await withDb(env, () => db.prepare(`DELETE FROM ${WORK} WHERE sourceId = ? AND doneAt = 0`).bind(id).run());
+  if (!['start', 'stop', 'retry', 'go'].includes(action)) throw new HttpError(400, '不支援的操作');
+  if (action === 'go') return action;
+  if (action === 'stop') {
+    await withDb(env, () => db.prepare(`DELETE FROM ${WORK} WHERE sourceId = ? AND doneAt = 0`).bind(id).run());
+    return action;
+  }
   if (action === 'retry') await withDb(env, () => db.prepare(`UPDATE ${WORK} SET doneAt = 0, tries = 0, error = '' WHERE sourceId = ? AND error != ''`).bind(id).run());
   else {
     const every = videos === 'all', ids = [...new Set(Array.isArray(videos) ? videos.map(String) : [])].filter(item => /^\d{1,32}$/.test(item));
@@ -90,6 +94,7 @@ export async function changeRewrites(request, env, {id, settings}) {
     if (!results.length) throw new HttpError(400, '選的影片還沒有上傳到這些平台');
   }
   await db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.stuck.rewrite') WHERE id = ?").bind(id).run();
+  return action;
 }
 
 // ---------- 由排程執行 ----------
@@ -116,11 +121,11 @@ const steps = {
 };
 
 /**
- * run 是 sync.js 正在處理這個帳號的那一輪。最多用掉一半的時間，其餘留給存影片和上傳；沒做完就把 run.unwritten 設成 true，同一輪會再回來。
+ * run 是 sync.js 正在處理這個帳號的那一輪。最多用掉一半的時間，其餘留給存影片和上傳（alone 是這一輪只做這件事，時間全部給它）；沒做完就把 run.unwritten 設成 true，同一輪會再回來。
  * 一個平台暫時不能改（額度、授權、連不上）時只停那個平台，其他平台照樣改。
  */
-export async function rewrite(run) {
-  const {env, id, state} = run, db = env.STARRY_ID_DB, until = Date.now() + (run.deadline - Date.now()) / 2;
+export async function rewrite(run, alone = false) {
+  const {env, id, state} = run, db = env.STARRY_ID_DB, until = alone ? run.deadline : Date.now() + (run.deadline - Date.now()) / 2;
   run.unwritten = false;
   state.rests = Object.fromEntries(Object.entries(state.rests || {}).filter(([, rest]) => rest.until > Date.now()));
   const held = name => Boolean(state.rests[name] || state.pauses[name]), free = NAMES.filter(name => !held(name));

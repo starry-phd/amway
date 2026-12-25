@@ -224,6 +224,15 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
   await Promise.all(describing);
 }
 
+/**
+ * 擁有者正在等的「更新影片資訊」：馬上做，做到完或 budget 用完，不等五分鐘一次的排程。只改資訊：不讀清單（不會付費）、不上傳。
+ * 別的執行正在處理這個帳號時，隔兩秒再看一次。
+ */
+export async function hurry(env, ctx, id, budget = 20000) {
+  const deadline = Date.now() + (env.HURRY_MS || budget), wait = env.POLL_MS || 2000;
+  while (!await hold(env, id, row => new Run(env, ctx, row, deadline).renew()) && deadline - Date.now() > wait) await pause(wait);
+}
+
 /** 名稱轉成繁體；影音服務暫時連不上時先用原名。一次最多 500 個。 */
 export async function toTraditional(env, texts) {
   if (texts.length > 500) return [...await toTraditional(env, texts.slice(0, 500)), ...await toTraditional(env, texts.slice(500))];
@@ -323,6 +332,13 @@ class Run {
     if (upload && backup && !this.late) await this.attempt('backup', () => this.backUp());
     await this.finish();
     if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
+  }
+
+  /** 只更新影片資訊，見 hurry。 */
+  async renew() {
+    this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
+    await this.attempt('rewrite', () => rewrite(this, true));
+    await this.finish();
   }
 
   finish() {

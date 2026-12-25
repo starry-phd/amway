@@ -9,7 +9,7 @@ import {$, busy, button, clock, day, dialog, h, icon, keepFresh, sign, term, tip
 import {outcome} from './fields-card.js';
 import {fill} from './fields.js';
 import {PLATFORMS} from './filters.js';
-import {fixedDialog, fixedLines, fixedRow, POINTS, POINTS_PER_DAY} from './fixed-card.js';
+import {fixedDialog, fixedLines, fixedRow, keepGoing, POINTS, POINTS_PER_DAY} from './fixed-card.js';
 import {lane, LOGOS} from './sync-card.js';
 
 const STATES = {old: '可更新', fresh: '已最新', waiting: '更新中', failed: '失敗'};
@@ -31,7 +31,9 @@ function confirmRewrite(source, chosenVideos, run) {
   const videos = [...chosenVideos].sort((one, two) => Object.keys(two.platforms).length - Object.keys(one.platforms).length); // 傳到最多平台的先當範例
   const {fields, extras, fixed} = source.settings, pins = fixedLines(fixed), names = Object.keys(PLATFORMS).filter(name => videos.some(({platforms}) => platforms[name]));
   const inputs = names.map(name => h('input', {type: 'checkbox', value: name, checked: true, onchange: () => draw()})), picked = () => inputs.filter(({checked}) => checked).map(({value}) => value);
-  const check = () => h('input', {type: 'checkbox', checked: true, onchange: () => draw()}), info = check(), cover = check(), lists = check(), pin = check();
+  // 只差固定欄位還沒填時，先只勾那一項：標題、封面、清單都已經是最新的，不必重寫一次。
+  const states = videos.flatMap(({platforms}) => Object.values(platforms)), onlyPins = states.some(({unfixed}) => unfixed) && !states.some(({dated, state}) => dated || state === 'failed');
+  const check = (checked = !onlyPins) => h('input', {type: 'checkbox', checked, onchange: () => draw()}), info = check(), cover = check(), lists = check(), pin = check(true);
   const covers = h('label', {className: 'check'}, cover, '封面', tip('封面', '換成雲端硬碟裡那支影片旁邊的 -cover 圖檔。', 'YouTube 換封面要多花一倍的額度。封面沒有要改時可以不勾，一天能更新的支數會多一倍。'));
   const parts = h('fieldset', {className: 'parts'}, h('legend', {}, '更新哪些內容'), h('label', {className: 'check'}, info, '標題、說明、標籤、日期'), covers,
     h('label', {className: 'check'}, lists, '播放清單', tip('播放清單', '把影片放進它的分類的播放清單，名稱是「帳號名稱-分類名稱」。',
@@ -109,22 +111,28 @@ function rewriter(sources, wanted) {
   let source = sources.find(({id}) => id === wanted.get('source')) || sources[0], data = null, view = '', asked = 0, shown = [], drawn = 0, readAt = 0, typing;
   const ticked = new Set(), path = () => `/api/sync/${source.id}/rewrite`;
 
-  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
+  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); void load().then(push); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source.id;
   const tabs = h('div', {className: 'states', role: 'group', 'aria-label': '依狀況篩選'});
   const words = h('input', {type: 'search', placeholder: '搜尋標題', 'aria-label': '搜尋影片', enterKeyHint: 'search', oninput: () => { clearTimeout(typing); typing = setTimeout(draw, 250); }});
   const group = h('select', {'aria-label': '分類', onchange: () => draw()});
   const all = h('input', {type: 'checkbox', onchange: () => { for (const {id} of shown) if (all.checked) ticked.add(id); else ticked.delete(id); draw(false); }});
   const allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
-  const pinned = fixedRow(() => fixedDialog(source, async next => { if (next) Object.assign(source, next); pinned.update(source.settings.fixed); await load(true); scrollTo({top: 0, behavior: 'smooth'}); }));
+  const pinned = fixedRow(() => fixedDialog(source, async next => { if (next) Object.assign(source, next); pinned.update(source.settings.fixed); await load(true); push(); scrollTo({top: 0, behavior: 'smooth'}); }));
   const list = h('ul', {className: 'sorting'}), empty = h('p', {hidden: true}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
 
   // ---------- 進度 ----------
   const headline = h('strong'), detail = h('p'), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
-  const act = (body, message) => async event => busy(event.currentTarget, async () => { data = await api(path(), body); toast(message); draw(false); });
-  const stop = button('停止', event => confirm('停止更新？已經改好的會保留，還沒改的不改了。') && act({action: 'stop'}, '已經停止')(event), 'btn small'), retry = button('', act({action: 'retry'}, '幾分鐘內就會開始'), 'btn small');
+  const act = (body, message) => async event => busy(event.currentTarget, async () => { data = await api(path(), body); toast(message); draw(false); push(); });
+  const stop = button('停止', event => confirm('停止更新？已經改好的會保留，還沒改的不改了。') && act({action: 'stop'}, '已經停止')(event), 'btn small'), retry = button('', act({action: 'retry'}, '開始重試'), 'btn small');
   const live = h('div', {className: 'live', role: 'status'}, h('i', {'aria-hidden': 'true'}), h('div', {}, headline, detail), h('div', {className: 'row'}, stop, retry));
   const status = h('section', {className: 'box', hidden: true}, live, lanes);
+  /** 還有沒改完的就請伺服器馬上接著改，畫面跟著動；都做完時再讀一次影片。平台在休息時不催。 */
+  function push() {
+    const now = data?.progress, {id} = source;
+    if (!now?.left || Object.entries(now.platforms).every(([name, one]) => one.total <= one.done + one.failed || now.pauses.some(({platform}) => !platform || platform === name))) return;
+    void keepGoing(id, progress => { if (source.id === id && data) { data.progress = progress; drawProgress(); } }).then(() => source.id === id && load(true));
+  }
   function drawProgress() {
     const now = data?.progress;
     status.hidden = !now;
@@ -152,7 +160,8 @@ function rewriter(sources, wanted) {
       data = await api(path(), {videos: videos.map(({id}) => id), ...body});
       ticked.clear();
       draw(false);
-      toast('排進去了，幾分鐘內就會開始');
+      toast('開始更新');
+      push();
       scrollTo({top: 0, behavior: 'smooth'});
     });
   }, 'btn sun');
@@ -233,7 +242,7 @@ function rewriter(sources, wanted) {
       if (sources.length > 1) history.replaceState(null, '', `${location.pathname}?source=${source.id}`);
     } catch (error) { if (turn === asked && !quiet) list.replaceChildren(h('li', {className: 'wait'}, `沒有讀到：${error.message}`, button('再試一次', () => load(), 'link'))); }
   }
-  void load();
+  void load().then(push);
   // 更新中只問進度（讀很少列），影片最多一分鐘重讀一次，全部做完時再讀一次；沒有在更新就不問。
   keepFresh(() => data?.progress?.left ? 15 : 300, async () => {
     if (!data?.progress?.left) return;

@@ -8,6 +8,24 @@ import {FIXED, fixedChanges, fixedText} from './fields.js';
 
 /** YouTube 一天 10,000 點額度，改一支約 50 點。上傳也用同一份額度，所以抓少一點。 */
 export const POINTS = 50, POINTS_PER_DAY = 9000;
+const running = new Map();
+/**
+ * 請伺服器馬上接著改，做完一段再請下一段，不必等五分鐘一次的排程。做完、平台要休息，或過了十分鐘就停，其餘由排程接手。
+ * 一個帳號同時只有一份在跑。onprogress 收到每一段做完後的進度。
+ */
+export function keepGoing(id, onprogress = () => {}) {
+  if (!running.has(id)) running.set(id, (async () => {
+    const until = Date.now() + 600000;
+    for (let before = -1; Date.now() < until;) {
+      const {progress} = await api(`/api/sync/${id}/rewrite`, {action: 'go'}), now = progress ? progress.done + progress.failed : 0;
+      onprogress(progress);
+      if (!progress?.left || now === before) return;
+      before = now;
+    }
+  })().catch(() => {}).finally(() => running.delete(id))); // 沒接上也沒關係，排程會做
+  return running.get(id);
+}
+
 /** 指定了哪些：[[欄位名稱, 內容], …]。 */
 export const fixedLines = fixed => FIXED.filter(({id}) => fixed[id]).map(field => [field.name, fixedText(field, fixed[field.id])]);
 const several = number => number.toLocaleString();
@@ -23,8 +41,8 @@ function confirmFixed(source, fixed, {back, saved}) {
     const next = changes.length ? await api(path, {settings: {fixed}}) : null, all = sent > 0 && apply.checked;
     if (all) await api(`${path}/rewrite`, {videos: 'all', platforms: ['youtube'], info: false, fixed: true});
     node.close();
-    toast(all ? `排進去了，幾分鐘內就會開始寫進 ${several(sent)} 支影片` : '修改已經生效，之後上傳的影片會自動填');
-    await saved(next);
+    toast(all ? `開始寫進 ${several(sent)} 支影片` : '修改已經生效，之後上傳的影片會自動填');
+    await saved(next, all);
   }), 'btn sun');
   function draw() {
     const all = sent > 0 && apply.checked, days = Math.ceil(sent * POINTS / POINTS_PER_DAY);
@@ -48,7 +66,7 @@ function confirmFixed(source, fixed, {back, saved}) {
   draw();
 }
 
-/** 第一步：每個欄位選一次。saved 在存好以後執行，收到更新過的帳號（沒有改設定時是 null）。 */
+/** 第一步：每個欄位選一次。saved 在存好以後執行，收到更新過的帳號（沒有改設定時是 null），以及是不是也要寫進已經上傳的影片。 */
 export function fixedDialog(source, saved, start = source.settings.fixed) {
   const fixed = {...start}, sent = source.privacy.uploaded.youtube || 0;
   const next = button('下一步', () => { node.close(); confirmFixed(source, fixed, {saved, back: chosen => fixedDialog(source, saved, chosen)}); }, 'btn sun');
