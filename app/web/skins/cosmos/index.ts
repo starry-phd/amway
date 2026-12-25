@@ -36,6 +36,7 @@ function mount() {
 let heading: (() => void) | undefined;
 export default {
   parts: { Frame, HomeLead: HomeRing, TrackCard: StarCard, Artwork: Orbit, Lucky: Summon, RankBadge: Medal, Podium, CrownArt, BatteryArt },
+  poster: () => import('./poster'),
   dark: true,
   paint: { dark: '#070a1c', light: '#eef0fb' },
   mount,

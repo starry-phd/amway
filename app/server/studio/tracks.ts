@@ -245,7 +245,8 @@ export async function updateTrack(env: Env, viewer: Viewer, id: string, input: T
     env.DB.prepare(`UPDATE tracks SET ${Object.keys(columns).map(name => `${name}=?`).join(',')} WHERE id=?`).bind(...Object.values(columns), id),
     ...(audio && oldKey && oldKey !== key ? [trashStatement(env, oldKey)] : []),
     ...(redo ? [env.DB.prepare('UPDATE transcript_index SET status=?,error=?,r2Key=NULL,durationSeconds=?,updatedAt=? WHERE trackId=?')
-      .bind(...(queue ? ['pending', null] : ['waiting', '換過錄音檔']), audio.duration, Date.now(), id)] : []),
+      .bind(...(queue ? ['pending', null] : ['waiting', '換過錄音檔']), audio.duration, Date.now(), id),
+      env.DB.prepare('DELETE FROM track_summaries WHERE trackId=?').bind(id)] : []),
     ...(input.isVip ? [] : [env.DB.prepare('DELETE FROM vip_share_access WHERE trackId=?').bind(id)]),
     ...relatedStatements(env, id, input, audio, key)
   ]);

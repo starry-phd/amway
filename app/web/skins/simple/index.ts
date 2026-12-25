@@ -24,6 +24,7 @@ function celebrate(name: string, level = 0) {
 
 export default {
   parts: { Frame, HomeLead: Lead, TrackCard: Plain, Artwork: Framed, Lucky: Summon, RankBadge: Badge, Podium: Awards, CrownArt, BatteryArt: Level },
+  poster: () => import('./poster'),
   dark: false,
   paint: { dark: '#101113', light: '#ffffff' },
   mount: mountSkin({ react(name, detail) { react(name, detail); celebrate(name, detail.level); }, touched(x, y) { if (lively()) dropMark('si-mark', x, y, 520); }, stage: () => () => {}, prepare: prepareSummon }),

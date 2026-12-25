@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { markSpeakersDirty } from '../ai/biography';
+import { markSummaryDirty } from '../ai/summary';
 import { runWorkersAi } from '../ai/budget';
 import type { Env } from '../core/env';
 import { fileKey } from '../core/tracks';
@@ -105,7 +106,8 @@ export async function transcribe(env: Env, payload: { trackId?: string } | strin
         .bind(`${folder}/transcript.json`, WHISPER_MODEL, chunks.length, segments.length, text.length, duration, Date.now(), trackId).run();
       return { ok: true };
     });
-    // 講師介紹會跟著新的逐字稿更新；更新不了不影響這份逐字稿
+    // 講師介紹和圖卡摘要會跟著新的逐字稿更新；更新不了不影響這份逐字稿
+    await markSummaryDirty(env, trackId).catch((error: unknown) => console.warn('summary not refreshed', error));
     await markSpeakersDirty(env, trackId).catch((error: unknown) => console.warn('speaker profile not refreshed', error));
   } catch (error) {
     await env.DB.prepare("UPDATE transcript_index SET status='failed',error=?,updatedAt=? WHERE trackId=? AND status<>'pending'").bind(String((error as Error)?.message || error).slice(0, 500), Date.now(), trackId).run();

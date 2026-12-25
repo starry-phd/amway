@@ -14,6 +14,7 @@ import { recentQuestions } from '../ai/questions';
 import { loadQaConfig, qaConfig, qaLimits, qaModel, qaRules, restoreQaConfig, saveQaConfig } from '../ai/qaSettings';
 import { logAdmin } from '../manage/log';
 import { loadWatch, watchModels } from '../ai/watch';
+import { trackSummary, writeNextSummary } from '../ai/summary';
 import { analyzeNextStory, assignStory, controlStory, listStories, storyDetail } from '../ai/stories';
 
 async function qaAdmin(env: Env, viewer: Viewer): Promise<QaAdminData> {
@@ -36,6 +37,8 @@ export const ai: Module = {
     /** 問 AI 留言板，一位講師一個。track 是目前所在的錄音頁。 */
     route('GET', '/api/speakers/:name/qa', 'public', { query: z.object({ track: id }) }, context => qaBoard(context, context.params.name, context.query.track || '')),
     route('POST', '/api/speakers/:name/qa', 'public', { body: consent.extend({ question, trackId: id, scope: z.enum(['current', 'all']), cost: z.number(), follow: id, again: id }) }, context => ask(context, context.params.name, context.body)),
+    /** 錄音圖卡上的摘要。 */
+    route('GET', '/api/tracks/:id/summary', 'public', {}, async context => ({ summary: await trackSummary(context, context.params.id) })),
     route('GET', '/api/speakers/:name/bio', 'public', {}, context => speakerBio(context.env, cleanName(context.params.name))),
 
     route('GET', '/api/manage/qa', 'owner', {}, ({ env, viewer }) => qaAdmin(env, viewer)),
@@ -86,6 +89,7 @@ export const ai: Module = {
   ],
   jobs: [
     { name: 'speaker-biography', everyMinutes: 15, run: writeNextBiography },
+    { name: 'track-summary', everyMinutes: 5, run: writeNextSummary },
     { name: 'story-attribution', everyMinutes: 5, run: analyzeNextStory },
     { name: 'qa-cleanup', everyMinutes: 15, run: closeStuckQuestions },
     { name: 'model-watch', everyMinutes: 60, run: env => watchModels(env) }
