@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { navigate } from 'wouter/use-browser-location';
 import { formatBatteries } from '../../../shared/battery';
-import { isHalfway } from '../../../shared/listening';
+import { isHalfway, needsBattery } from '../../../shared/listening';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
@@ -13,21 +13,22 @@ import { lockLabel } from '../../features/shared/TrackCard';
 import { play, player, toggle } from '../../player/engine';
 import { cx } from '../../ui';
 
-/** 首頁推薦的播放鍵：能聽就播放或暫停；要用電池解鎖的，先到錄音頁解鎖。 */
-export const pressTrack = (track: Track, on: boolean) => { if (on) toggle(); else if (track.access === 'battery') navigate(to.track(track.id)); else void play(track); };
-export const pressName = (track: Track, on: boolean) => `${on ? '暫停' : track.access === 'battery' ? `用 ${formatBatteries(track.unlockCost)} 顆電池解鎖` : '播放'}：${track.title}`;
+/** 首頁推薦要解鎖的寫幾顆，會員和訪客看到的一樣；不用解鎖是空的。 */
+export const priceTag = (track: Track) => needsBattery(track) ? `${formatBatteries(track.unlockCost)} 顆解鎖` : '';
+/** 首頁推薦的播放鍵：能聽就播放或暫停；要用電池解鎖的，先到錄音頁解鎖（訪客在那裡登入）。 */
+export const pressTrack = (track: Track, on: boolean) => { if (on) toggle(); else if (needsBattery(track)) navigate(to.track(track.id)); else void play(track); };
+export const pressName = (track: Track, on: boolean) => `${on ? '暫停' : needsBattery(track) ? `用 ${formatBatteries(track.unlockCost)} 顆電池解鎖` : '播放'}：${track.title}`;
 
 /** 首頁推薦的一場現在的狀態，和按下去要做的事。每一款的首頁都用這一份。 */
 export function usePlaying(track: Track) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const position = player.use(state => state.track?.id === track.id ? Math.floor(state.position) : track.listen?.position || 0);
-  const playing = status === 'playing', on = playing || status === 'loading', locked = !on && track.access === 'battery', begun = !locked && (on || isHalfway(track));
-  const lock = locked && lockLabel(track);
+  const playing = status === 'playing', on = playing || status === 'loading', locked = !on && needsBattery(track), begun = !locked && (on || isHalfway(track));
   return {
     playing, on, loading: status === 'loading', done: track.duration ? Math.min(1, position / track.duration) : 0,
     /** 要先用電池解鎖。 */ locked, /** 聽到一半，或正在聽。 */ begun,
     /** 介紹長度的那一行：剩幾分鐘、總長；要解鎖的，前面和清單卡片一樣寫要幾顆電池。換行時不會拆開字。 */
-    note: <>{lock && <span className="mr-[.35em] inline-block"><lock.icon className="mr-0.5 inline size-[1.2em] align-[-.22em]" aria-hidden />{lock.text}</span>}{' '}<span className="inline-block">{begun ? `還剩 ${Math.max(1, Math.round((track.duration - position) / 60))} 分鐘` : minutesLabel(track.duration)}</span></>,
+    note: <>{locked && <span className="mr-[.35em] inline-block"><BatteryCharging className="mr-0.5 inline size-[1.2em] align-[-.22em]" aria-hidden />{priceTag(track)}</span>}{' '}<span className="inline-block">{begun ? `還剩 ${Math.max(1, Math.round((track.duration - position) / 60))} 分鐘` : minutesLabel(track.duration)}</span></>,
     name: pressName(track, on), press: () => pressTrack(track, on)
   };
 }

@@ -43,13 +43,14 @@ export default function Home() {
   // 等隱藏名單和登入狀態都到了再畫，不然不想看的錄音會先閃一下
   const ready = data && !hidden.isPending && !session.isPending;
   const guest = !me;
-  const [visible, locked] = useMemo(() => {
+  const [visible, locked, listed] = useMemo(() => {
     const listed = (data || []).filter(track => !isHiddenBy(hidden.data || [])(track));
     const onHome = (track: Track) => !guest || track.access === 'play' || track.guestVisible;
-    return [listed.filter(onHome), listed.filter(track => !onHome(track))];
+    return [listed.filter(onHome), listed.filter(track => !onHome(track)), listed];
   }, [data, hidden.data, guest]);
   const found = useMemo(() => searchTracks(visible, filters), [visible, filters]);
-  const featured = useFeatured(ready ? visible : NONE);
+  // 推薦不看「顯示在訪客的首頁」：要用電池解鎖的，訪客也看得到（擁有者 2026-12-25 指定）
+  const featured = useFeatured(ready ? listed : NONE);
   const active = activeFilters(filters);
   const searching = Boolean(filters.q || filters.cat || active.length);
   // 照後台排的順序；還沒建檔的分類排在後面，沒有錄音的不列

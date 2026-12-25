@@ -200,7 +200,7 @@ function Form({ id, original, options }: { id: string; original: EditableTrack |
           {amount('寫心得送', input.commentReward, MAX_COMMENT_REWARD, commentReward => set({ commentReward }))}
         </div>
         <div className="grid divide-y divide-line *:py-2.5">
-          <Switch label="顯示在訪客的首頁" hint={publicRank ? undefined : '看得到標題，要登入而且獎銜足夠才能聽'} checked={input.guestVisible} disabled={input.isHidden} onChange={guestVisible => set({ guestVisible })} />
+          <Switch label="顯示在訪客的首頁" hint={publicRank ? '關掉的，訪客首頁的清單不會列出來；上方的推薦和召喚繁星還是可能出現' : '看得到標題，要登入而且獎銜足夠才能聽'} checked={input.guestVisible} disabled={input.isHidden} onChange={guestVisible => set({ guestVisible })} />
           <Switch label="隱藏" hint="只有聽得到的會員看得到這場錄音" checked={input.isHidden} onChange={isHidden => set({ isHidden, guestVisible: isHidden ? false : publicRank, hiddenShare: false })} />
           {input.isHidden && <Switch label="隱藏但可以分享" hint="拿到分享連結的人打得開" checked={input.hiddenShare} onChange={hiddenShare => set({ hiddenShare })} />}
           <Switch label="私密錄音" checked={input.isVip} disabled={!input.isVip && !original?.input.isVip && options.vipLeft === 0} onChange={isVip => set({ isVip })}
