@@ -498,9 +498,11 @@ export function sourceCard(source, reload, redraw) {
     if (Object.keys(draft).length || listDraft.size) throw new Error('還有修改沒確認，請先按下面的「確認修改」或「取消」');
     await filters.flush();
     const {settings, count, platforms} = source, names = Object.keys(platforms), ready = names.filter(name => !missing(name, settings)), called = list => list.map(name => PLATFORMS[name]);
-    if (!count.waiting) throw new Error(count.total ? '符合條件的都傳完了' : '沒有符合條件的影片，先到「要傳哪些影片」勾要傳的播放清單');
+    // 傳完以後才連接的平台，伺服器在按下去時才認得，所以這裡看各平台還差幾支。
+    const most = Math.max(count.waiting, ...ready.map(name => platforms[name].total - platforms[name].done - platforms[name].failed));
+    if (!most) throw new Error(count.total ? '符合條件的都傳完了' : '沒有符合條件的影片，先到「要傳哪些影片」勾要傳的播放清單');
     if (!ready.length) throw new Error('選的平台都還沒連接，請先到設定頁連接');
-    askOnce({most: count.waiting, to: called(ready), off: called(names.filter(name => !ready.includes(name))), privacy: PRIVACY[settings.privacy], perDay: settings.perDay, first: settings.batches.length ? '照你排的順序先傳' : `${ORDER[settings.order]}先傳`,
+    askOnce({most, to: called(ready), off: called(names.filter(name => !ready.includes(name))), privacy: PRIVACY[settings.privacy], perDay: settings.perDay, first: settings.batches.length ? '照你排的順序先傳' : `${ORDER[settings.order]}先傳`,
       run: async wanted => { await post({action: 'once', count: wanted}); toast('幾分鐘內就會開始'); }});
   }), 'btn small');
   const halt = button('停止', event => confirm('停止單次同步？已經傳好的都會保留。') && act(event, {action: 'pause'}, '已經停止'), 'btn small');

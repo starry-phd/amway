@@ -233,6 +233,31 @@ export async function hurry(env, ctx, id, budget = 20000) {
   while (!await hold(env, id, row => new Run(env, ctx, row, deadline).renew()) && deadline - Date.now() > wait) await pause(wait);
 }
 
+/** 選的平台裡，現在真的能上傳的（targets），以及各平台的連接狀況。 */
+async function usable(env, {targets, youtubeChannel, odyseeChannel}) {
+  const [youtube, others] = await Promise.all([env.YOUTUBE.status({channel: youtubeChannel}), env.PLATFORMS.status()]);
+  // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
+  // Odysee 一定要先指定頻道：發布會寫進區塊鏈，傳到別的頻道很難收拾。
+  return {youtube, others, targets: targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || odyseeChannel))};
+}
+
+/** 已經傳過、但這個平台還沒有的影片，重新排隊。 */
+const requeue = (db, id, name) => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`).bind(id);
+
+/**
+ * 擁有者換了平台，或按了單次同步：馬上認得新的平台，已經傳過的影片才會補傳過去，數量也才正確。
+ * 第二階段打開時，排程（connect）自己會做；關著的時候只有這裡會做。
+ */
+export async function relink(env, {id, settings, state}) {
+  const db = env.STARRY_ID_DB, {connected} = JSON.parse(state);
+  if (!connected) return; // 還沒有傳過任何影片
+  const {targets} = await usable(env, settingsOf(settings));
+  await db.batch([
+    ...targets.map(name => requeue(db, id, name)),
+    db.prepare("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.connected', json(?)) WHERE id = ?").bind(JSON.stringify([...new Set([...connected, ...targets])]), id),
+  ]);
+}
+
 /** 名稱轉成繁體；影音服務暫時連不上時先用原名。一次最多 500 個。 */
 export async function toTraditional(env, texts) {
   if (texts.length > 500) return [...await toTraditional(env, texts.slice(0, 500)), ...await toTraditional(env, texts.slice(500))];
@@ -577,20 +602,15 @@ class Run {
   }
 
   async connect() {
-    const [youtube, others] = await Promise.all([this.env.YOUTUBE.status(this.channel), this.env.PLATFORMS.status()]);
+    const {youtube, others, targets} = await usable(this.env, this.settings);
     if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
     this.playlists = this.withNew(youtube.playlists);
     this.channelName = youtube.channelName;
     this.mainChannel = others.odysee?.channel;
-    // 乾淨世界沒有播放清單權限時先不傳：傳上去卻進不了清單，之後還得一支一支手動加。
-    // Odysee 一定要先指定頻道：發布會寫進區塊鏈，傳到別的頻道很難收拾。
-    this.targets = this.settings.targets.filter(name => name === 'youtube' ? youtube.connected
-      : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || this.settings.odyseeChannel));
+    this.targets = targets;
     // 之後才連接的平台，補傳已經處理過的影片。
     const added = this.targets.filter(name => this.state.connected && !this.state.connected.includes(name));
-    for (const name of added) {
-      await this.sql(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ? AND status = 'done' AND json_extract(done, '$.${name}') IS NULL`, this.id).run();
-    }
+    for (const name of added) await requeue(this.env.STARRY_ID_DB, this.id, name).run();
     Object.assign(this.state, {connected: this.targets, connectedAt: Date.now()});
     if (!this.targets.length) throw failure('選擇的平台都還不能上傳，請先連接平台、選好 Odysee 頻道');
   }

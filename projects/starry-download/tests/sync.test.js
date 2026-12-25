@@ -1960,6 +1960,38 @@ test('one press sends what was picked and then stops, with the switch still off'
   assert.equal(titles().length, 6);
 });
 
+test('after sending one range, widening it sends only the rest, and a platform added later gets what the others already have', async () => {
+  for (const [number, seconds] of [[1, 60], [2, 65], [3, 200], [4, 20], [5, 300]]) w.add(number, [], {seconds});
+  w.connected = ['youtube', 'gdrive'];
+  const id = await add({targets: ['youtube'], perDay: 0, skipSeconds: 54, maxSeconds: 70, odyseeChannel: 'wechat'}), change = settings => w.api('POST', `/api/sync/${id}`, {settings}), press = () => w.api('POST', `/api/sync/${id}`, {action: 'once'});
+  await w.tick(); await w.tick();
+  const sent = name => w.uploads[name].map(({title}) => title.match(/\d/)[0]).sort().join('');
+  await press(); await w.tick();
+  assert.deepEqual([sent('youtube'), (await read()).count.waiting], ['12', 0]);
+  // 改成全部：沒有再按就不會傳；按了只傳剩下的，傳過的不重複。
+  assert.equal((await change({skipSeconds: 0, maxSeconds: 0})).count.waiting, 3);
+  await w.tick();
+  assert.equal(sent('youtube'), '12');
+  assert.equal((await press()).once.total, 3);
+  await w.tick();
+  assert.deepEqual([sent('youtube'), (await read()).count.waiting], ['12345', 0]);
+  assert.equal((await press()).code, 400);
+  // 之後才選 Odysee：數量馬上正確，再按一次只補傳 Odysee。
+  w.connected = ['youtube', 'odysee', 'gdrive'];
+  assert.equal((await change({targets: ['youtube', 'odysee']})).count.waiting, 5);
+  await press(); await w.tick();
+  assert.deepEqual([sent('youtube'), sent('odysee'), (await read()).count.waiting], ['12345', '12345', 0]);
+  // 早就選了、後來才連接的平台（乾淨世界通過審核）：按的時候才認得，也只補那一個。
+  await change({targets: ['youtube', 'odysee', 'gjw']});
+  assert.equal((await press()).code, 400);
+  w.connected = ['youtube', 'odysee', 'gjw', 'gdrive'];
+  const {platforms} = await read();
+  assert.deepEqual([platforms.gjw.total, platforms.gjw.done], [5, 0]);
+  assert.equal((await press()).once.total, 5);
+  await w.tick();
+  assert.deepEqual([sent('youtube'), sent('odysee'), sent('gjw'), (await read()).platforms.gjw.done], ['12345', '12345', '12345', 5]);
+});
+
 test('a single sync whose video failed can be retried, and it does not wait for ever', async () => {
   w.collection('甲');
   w.add(1, ['甲']); w.add(2, ['甲']);
