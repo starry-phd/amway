@@ -74,6 +74,19 @@ export async function insertPlaylist(access, title, privacy) {
   return {ok: true, playlist: {id: String(id), title: String(snippet?.title || title), privacy}};
 }
 
+/** 改播放清單的名稱，說明不變。已經在 YouTube 刪掉的不用改。 */
+export async function renamePlaylist(access, id, title) {
+  const response = await get(access, 'playlists', {part: 'snippet', id});
+  if (!response.ok) return refusal(response);
+  const [found] = (await response.json()).items || [];
+  if (!found) return {ok: true};
+  const {description = '', defaultLanguage} = found.snippet || {};
+  const update = await paid(fetch(`${API}/playlists?part=snippet`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify({id, snippet: {title, description, ...(defaultLanguage && {defaultLanguage})}})}));
+  if (!update.ok) return refusal(update);
+  await update.body?.cancel();
+  return {ok: true};
+}
+
 export async function setThumbnail(access, videoId, image, mimeType) {
   const response = await paid(fetch(`${UPLOAD}/thumbnails/set?${new URLSearchParams({videoId, uploadType: 'media'})}`, {method: 'POST', headers: {...bearer(access), 'Content-Type': mimeType}, body: image}));
   return response.ok ? {ok: true} : refusal(response);

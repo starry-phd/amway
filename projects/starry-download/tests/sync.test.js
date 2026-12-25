@@ -112,6 +112,7 @@ function world() {
         w.uploads.youtube.push(video);
         return {ok: true, uploadUrl: `https://upload.test/${w.uploads.youtube.length}`, accessToken: 'tok'};
       },
+      renamePlaylist: async ({id, title}) => { if (w.refuse.rename) return {ok: false, ...w.refuse.rename}; const found = w.playlists.find(item => item.id === id); if (found) found.title = title; return {ok: true}; },
       createPlaylist: async ({title, privacy, channel}) => { const playlist = {id: `PL${++made}`, title, privacy, ...(channel && {channel})}; w.playlists.push(playlist); return {ok: true, playlist}; },
       addToPlaylist: async item => {
         if (w.refuse.items) return {ok: false, ...w.refuse.items};
@@ -1299,6 +1300,58 @@ test('the owner moves videos that WeChat had filed, and Google Drive, YouTube an
   await settle();
   assert.deepEqual([(await read()).lists.map(({name}) => name), folder(3), (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_sorted WHERE filed = 0 OR gone = 1'))[0].n], [['看世界', '健康說'], '看世界', 0]);
   assert.ok((await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_members GROUP BY sourceId, videoId')).every(({n}) => n === 1));
+});
+
+test('the owner renames and deletes their own categories, and Google Drive, YouTube and Odysee follow', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  w.collection('看世界');
+  for (let number = 1; number <= 3; number++) w.add(number, number === 1 ? ['看世界'] : []);
+  const id = await add({name: '微信安利', sorted: false, targets: ['youtube', 'odysee'], odyseeChannel: 'main', publish: true}), sort = body => w.api('POST', `/api/sync/${id}/sort`, body), settle = async () => { await new Promise(resolve => setTimeout(resolve, 5)); await w.tick(); await w.tick(); };
+  await w.tick();
+  const [mine] = (await sort({add: [{name: '海外研討會', videos: [idOf(2), idOf(3)], send: true}]})).to, [world] = (await read()).lists.map(list => list.id);
+  await settle();
+  const folder = number => w.drive.files.filter(({appProperties, trashed}) => appProperties?.video === idOf(number) && !trashed).map(file => w.drive.path(file).split('/')[1]).join(), names = () => w.playlists.map(({title}) => title), titles = () => w.renewed.filter(([platform]) => platform === 'odysee').map(([, {title}]) => title).sort();
+  assert.deepEqual([folder(2), names().at(-1)], ['海外研討會', '微信安利-海外研討會']);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/sort?list=${mine}`)).list, {id: mine, name: '海外研討會', total: 2, youtube: 2, odysee: 2, made: true});
+
+  // 微信的不能改；沒有名稱、籠統的、重複的、沒有變的都不接受。
+  for (const [body, code] of [[{rename: {list: world, name: '新'}}, 409], [{delete: world}, 409], [{delete: 'own-x'}, 404], [{rename: {list: mine, name: ' '}}, 400], [{rename: {list: mine, name: '其他'}}, 400], [{rename: {list: mine, name: '看世界'}}, 409], [{rename: {list: mine, name: '海外研討會'}}, 400]]) assert.equal((await sort(body)).code, code, JSON.stringify(body));
+  const renamed = await sort({rename: {list: mine, name: '海外故说'}});
+  assert.deepEqual([renamed.code, renamed.note, renamed.lists.map(({name, total}) => [name, total])], [200, '', [['看世界', 1], ['海外故說', 2]]]);
+  await settle();
+  assert.deepEqual([folder(2), folder(1), names().at(-1), w.playlists.length, titles()], ['海外故說', '看世界', '微信安利-海外故說', 3, ['微信安利-海外故說 | 《影片2》', '微信安利-海外故說 | 《影片3》']]);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [3, 3], '沒有重傳');
+
+  // 改掉的舊名稱可以再用，是另一個分類；YouTube 改不成會說。
+  const [again] = (await sort({add: [{name: '海外研討會', videos: [idOf(3)], move: true}]})).to;
+  assert.notEqual(again, mine);
+  assert.deepEqual((await read()).lists.map(({name, all}) => [name, all]), [['看世界', 1], ['海外故說', 1], ['海外研討會', 1]]);
+  w.refuse.rename = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  assert.match((await sort({rename: {list: mine, name: '出國'}})).note, /請到 YouTube 改成「微信安利-出國」/);
+  w.refuse = {};
+
+  // 刪除：影片變成沒有分類，檔案搬回「未分類」，平台上的不動。
+  const before = [w.playlists.length, w.items.length], gone = await sort({delete: mine});
+  assert.deepEqual([gone.code, gone.lists.map(({name}) => name)], [200, ['看世界', '海外研討會']]);
+  await settle();
+  assert.deepEqual([folder(2).slice(0, 3), (await read()).excluded.unsorted, [w.playlists.length, w.items.length].join()], ['未分類', 1, before.join()]);
+});
+
+test('files move to their new folders even while uploads take all the time', async () => {
+  Object.assign(w, {connected: ['odysee', 'gdrive']});
+  w.collection('看世界'); w.collection('健康說');
+  for (let number = 1; number <= 3; number++) w.add(number, ['看世界']);
+  const id = await add({targets: ['odysee'], odyseeChannel: 'main'});
+  await w.tick();
+  const [, health] = (await read()).lists.map(list => list.id), {odyseeTarget} = w.env.PLATFORMS;
+  await w.api('POST', `/api/sync/${id}/sort`, {add: [{list: health, videos: [idOf(1)], move: true}]});
+  await start(id);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  w.env.PLATFORMS.odyseeTarget = async () => { await new Promise(resolve => setTimeout(resolve, 700)); return odyseeTarget(); };
+  await tick(w.env, w.ctx, {budget: 600});
+  w.env.PLATFORMS.odyseeTarget = odyseeTarget;
+  assert.ok(w.uploads.odysee.length < 3, '這一輪沒有傳完');
+  assert.deepEqual(w.drive.files.filter(({appProperties, trashed}) => appProperties?.video === idOf(1) && !trashed).map(file => w.drive.path(file).split('/')[1]), ['健康說']);
 });
 
 test('a video that WeChat puts into a second collection stays in its first category', async () => {

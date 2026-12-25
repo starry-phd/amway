@@ -63,6 +63,7 @@ export class YouTube {
   removeChannel({id}) { return forget(this.env, providerOf(id)).then(removed => removed || id); }
 
   async createPlaylist({title, privacy, channel}) { return api.insertPlaylist((await this.#open(channel)).access, title, privacy); }
+  async renamePlaylist({id, title, channel}) { return api.renamePlaylist((await this.#open(channel)).access, id, title); }
   async setThumbnail({videoId, image, mimeType, channel}) { return api.setThumbnail((await this.#open(channel)).access, videoId, image, mimeType); }
 
   /** once 為 true 時先查影片是不是已經在清單裡，避免重複加入。 */

@@ -512,6 +512,12 @@ test('a video already in the playlist is recognised', async t => {
   assert.deepEqual([calls[0].query.get('playlistId'), calls[0].query.get('videoId')], ['PL1', 'v1']);
 });
 
+test('renaming a playlist keeps its description, and a deleted one is left alone', async t => {
+  const calls = answers(t, Response.json({items: [{id: 'PL1', snippet: {title: '舊', description: '說明', defaultLanguage: 'zh-TW'}}]}), Response.json({}), Response.json({items: []}), new Response('quotaExceeded', {status: 403}));
+  assert.deepEqual([await api.renamePlaylist('tok', 'PL1', '新'), await api.renamePlaylist('tok', 'PL2', '新'), (await api.renamePlaylist('tok', 'PL1', '新')).status], [{ok: true}, {ok: true}, 403]);
+  assert.deepEqual(calls[1].body, {id: 'PL1', snippet: {title: '新', description: '說明', defaultLanguage: 'zh-TW'}});
+});
+
 test('taking a video out of a playlist removes only its entries there', async t => {
   const calls = answers(t, Response.json({items: [{id: 'i1'}, {id: 'i2'}]}), new Response(null, {status: 204}), new Response('gone', {status: 404}), Response.json({items: []}), new Response('playlistNotFound', {status: 404}), Response.json({items: [{id: 'i3'}]}), new Response('quotaExceeded', {status: 403}));
   const leave = () => api.removePlaylistItem('tok', 'PL1', 'v1');

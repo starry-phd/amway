@@ -88,6 +88,8 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 【要改程式】會用到 YouTube 額度或 Odysee LBC 的動作（上傳、打開平台、放寬條件、改分類、改名、更新影片資訊、改瀏覽權限、重試），請先顯示會用掉多少，擁有者確認了才送出。每支大約：YouTube 上傳 101 點、換播放清單 102 點、改資訊 51 點（換封面再加 50 點），Odysee 上傳 0.0018 LBC、修改 0.0007 LBC；還剩多少用 GET /api/quota
+- 自己建立的分類可以改名和刪除：POST /api/sync/{id}/sort 的 rename 與 delete，GET /api/sync/{id}/sort?list= 先看會影響幾支
 - 新增 GET /api/quota：每個平台今天還能傳幾支
 - 已經有分類的影片可以改分類，包含微信分好的：POST /api/sync/{id}/sort 的 add 加上 move: true。雲端硬碟的檔案、YouTube 的播放清單、Odysee 標題最前面的名稱會自動跟著換
 - 【要改程式】每支影片只能屬於一個播放清單，沒有例外。POST /api/sync/{id}/sort 的 add 如果會讓影片同時在兩個分類，會回 409（同一次放進兩個分類是 400），而且完全不改；要換分類就加上 move: true。POST /api/publish/{平台} 的 playlists 超過一個會回 400
@@ -273,7 +275,9 @@ POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]
 POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], keys: [影片編號，和 videos 同樣順序], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
 GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
-POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類。每支影片只能屬於一個分類：已經有分類的要改放，add 加上 "move": true（微信分好的也可以），回傳多了 moved，已經上傳的平台會跟著換，Odysee 每支約扣 0.0007 LBC 手續費，請先讓擁有者確認。remove 只能移出自己分的。送出前請先讓擁有者確認
+POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類。每支影片只能屬於一個分類：已經有分類的要改放，add 加上 "move": true（微信分好的也可以），回傳多了 moved，已經上傳的平台會跟著換，Odysee 每支約扣 0.0007 LBC 手續費，請先讓擁有者確認。remove 只能移出自己分的。
+       {"rename": {"list", "name"}} 改自己建立的分類的名稱，雲端硬碟的資料夾、YouTube 播放清單、Odysee 標題會跟著改；{"delete": "分類 id"} 刪除，裡面的影片變成沒有分類，平台上的不動。一次一個，回傳 {lists, note: 沒有改成功的事}。微信的分類不能改也不能刪（409）
+GET    /api/sync/{id}/sort?list=分類 id → {list: {id, name, total, youtube, odysee: 已經在那個平台的有幾支, made: YouTube 上有沒有播放清單}}，只能看自己建立的分類送出前請先讓擁有者確認
 GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note, dated: true 是欄位對應改過了, elsewhere: true 是傳在別的 YouTube 頻道，不是現在設定的那個, unfixed: true 是指定的固定欄位還沒填上}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
 POST   /api/sync/{id}/rewrite {"videos": ["影片 id"], "platforms": ["youtube", "gjw", "odysee"], "cover": true} 把已經上傳的影片換成最新的欄位對應：標題、說明、標籤、封面、日期。platforms 省略是傳過的都換，cover: false 是不換封面。
     "lists": true 是一起放進現在分類的播放清單：平台上沒有就建立（例如在 YouTube 刪掉了），已經在裡面的不重複放，不會移出別的清單。再加上 "info": false 就只放播放清單，標題等內容與封面都不動

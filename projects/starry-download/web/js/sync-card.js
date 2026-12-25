@@ -5,7 +5,9 @@ import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
 import {fixedDialog, fixedRows, keepGoing} from './fixed-card.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
+import {confirmCost, costBox, EACH, uploadCost} from './cost.js';
 import {askOnce} from './once.js';
+import {dropShelf, isOwn, renameShelf} from './placing.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
 import {buyShares} from './shares.js';
 import {autoTitle} from './tally.js';
@@ -324,7 +326,7 @@ function confirmPlatform(name, on, source, left, run) {
       left ? `會補傳 ${left.toLocaleString()} 支。已經傳過的不會重傳。` : '符合條件的都傳過了，之後的新影片會傳。',
       gap ? [`${PLATFORMS[name]} `, ...gap, '，處理好才會開始傳。'] : pause ? `${pause.reason}（${when(pause.until)} 繼續）` : publish && left > 0 && '確認後幾分鐘內開始。',
       !publish && '第 2 階段的開關打開以後才會開始傳。',
-    ] : [rest > 0 ? `還有 ${rest.toLocaleString()} 支沒傳，先不傳。` : '之後的新影片不會傳到這裡。', '已經傳好的都會留著，再打開就接著傳。', '其他平台照樣傳。']).filter(Boolean).map(line => h('li', {}, line))),
+    ] : [rest > 0 ? `還有 ${rest.toLocaleString()} 支沒傳，先不傳。` : '之後的新影片不會傳到這裡。', '已經傳好的都會留著，再打開就接著傳。', '其他平台照樣傳。']).filter(Boolean).map(line => h('li', {}, line))), on && costBox(uploadCost({[name]: left})),
     h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
 }
 
@@ -352,7 +354,7 @@ function confirmPublish(source, run) {
     h('li', {}, `還沒傳的：${perPlatform(left) || '沒有'}。`),
     h('li', {}, `影片會是「${PRIVACY[settings.privacy]}」。`),
     h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, 0, settings.targets)} 天傳完。`),
-    h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')),
+    h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')), costBox(uploadCost(left)),
   h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
 
@@ -361,9 +363,9 @@ const HIDE = '全部改成私人';
 const HIDES_PER_DAY = 200;
 
 /** 危險的功能：先說明會發生什麼事，再用第二個視窗確認一次。第二個視窗的「取消」放在第一個視窗的「繼續」的位置，連點兩下不會誤按。 */
-function confirmTwice(title, effects, question, yes, run) {
+function confirmTwice(title, effects, question, yes, run, cost) {
   const cancel = () => h('button', {className: 'btn', type: 'button', onclick: event => event.target.closest('dialog').close()}, '取消');
-  const first = dialog(title, h('ul', {className: 'effects'}, effects.filter(Boolean).map(effect => h('li', {}, effect))),
+  const first = dialog(title, h('ul', {className: 'effects'}, effects.filter(Boolean).map(effect => h('li', {}, effect))), costBox(cost),
     h('div', {className: 'row ends'}, cancel(), h('button', {className: 'btn coral', type: 'button', onclick: () => {
       first.close();
       const sure = h('button', {className: 'btn coral', type: 'button', onclick: () => busy(sure, async () => { await run(); second.close(); })}, yes);
@@ -383,6 +385,9 @@ function confirmPutAway({name, backup}, run) {
   h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
 
+/** 改瀏覽權限會用掉多少，counts 是各平台幾支。 */
+const privacyCost = ({youtube = 0, odysee = 0}) => ({youtube: youtube * EACH.youtube.privacy, odysee: odysee * EACH.odysee.update});
+
 function confirmHide(source, run) {
   const {uploaded, videos} = source.privacy, days = Math.ceil(uploaded.youtube / HIDES_PER_DAY);
   confirmTwice(HIDE, [
@@ -390,8 +395,7 @@ function confirmHide(source, run) {
     '已經分享出去的連結，別人都會打不開。',
     '第二階段會關掉，之後上傳的影片也會是私人。',
     days > 1 && [`YouTube 每天大約只能改 ${HIDES_PER_DAY} 支，要 ${days} 天才會全部改完。很急的話，請到 `, h('a', {href: 'https://studio.youtube.com/', target: '_blank', rel: 'noopener'}, 'YouTube 工作室'), ' 全選影片，一次改完。'],
-    uploaded.odysee > 0 && 'Odysee 每支會用掉一點點 LBC。',
-    '改完以後可以恢復成原本的狀態。'], ['真的要把 ', h('strong', {}, `${videos} 支影片`), ' 全部改成私人嗎？'], `確定，${HIDE}`, run);
+    '改完以後可以恢復成原本的狀態。'], ['真的要把 ', h('strong', {}, `${videos} 支影片`), ' 全部改成私人嗎？'], `確定，${HIDE}`, run, privacyCost(uploaded));
 }
 
 /** 自動檢查要付費，所以每次開啟或檢查得更頻繁都先問。 */
@@ -484,7 +488,8 @@ export function sourceCard(source, reload, redraw) {
     return flip({settings: {backup: on}, ...(on && checkHours && {pay: true})});
   });
   const driveAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始'));
-  const retryAct = event => act(event, {action: 'retry'}, '幾分鐘內就會開始'), driveRetry = button('', retryAct);
+  // 重試會連同上傳失敗的一起重試，那些要先寫出會用掉多少。
+  const driveRetry = button('', event => Object.values(source.platforms).some(({failed}) => failed) ? retry.click() : act(event, {action: 'retry'}, '幾分鐘內就會開始'));
   const drawLanes = () => {
     driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [qualityLane(source), coverLane(source), recordLane(source)] : []);
     tools.replaceChildren(...driveTools(source, () => (reviews.get(source.id)?.busy ? drawLanes() : reload().catch(drawLanes))));
@@ -517,7 +522,16 @@ export function sourceCard(source, reload, redraw) {
     await filters.flush();
     return confirmPublish(source, () => post({settings: {publish: true}}));
   });
-  const publishAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始')), retry = button('', retryAct);
+  const send = async (body, message) => { await post(body); toast(message); };
+  /** 每個平台還有幾支要傳（left）或失敗了幾支（failed）。 */
+  const publishAgain = button('馬上再試', () => {
+    const {platforms, pauses, problems} = source, names = Object.keys(platforms).filter(name => problems.upload || pauses.some(({platform}) => platform === name)), left = Object.fromEntries(names.map(name => [name, platforms[name].total - platforms[name].done - platforms[name].failed]));
+    confirmCost({title: `${names.map(name => PLATFORMS[name]).join('、')} 馬上再試`, notes: [`還沒傳的：${perPlatform(left) || '沒有'}。`, '幾分鐘內就會接著傳。平台真的還不能傳時，會再自動休息。'], cost: uploadCost(left), yes: '馬上再試', run: () => send({action: 'resume'}, '幾分鐘內就會開始')});
+  });
+  const retry = button('', () => {
+    const failed = Object.fromEntries(Object.entries(source.platforms).map(([name, one]) => [name, one.failed]));
+    confirmCost({title: '重試失敗的影片', notes: [`重新傳：${perPlatform(failed) || '沒有'}。已經傳好的平台不會重傳。`], cost: uploadCost(failed), yes: '確認重試', run: () => send({action: 'retry'}, '幾分鐘內就會開始')});
+  });
   const single = button('單次同步', () => busy(single, async () => {
     if (Object.keys(draft).length || listDraft.size) throw new Error('還有修改沒確認，請先按下面的「確認修改」或「取消」');
     await filters.flush();
@@ -526,7 +540,7 @@ export function sourceCard(source, reload, redraw) {
     const most = Math.max(count.waiting, ...ready.map(name => platforms[name].total - platforms[name].done - platforms[name].failed));
     if (!most) throw new Error(count.total ? '符合條件的都傳完了' : '沒有符合條件的影片，先到「要傳哪些影片」勾要傳的播放清單');
     if (!ready.length) throw new Error('選的平台都還沒連接，請先到設定頁連接');
-    askOnce({most, to: called(ready), off: called(names.filter(name => !ready.includes(name))), privacy: PRIVACY[settings.privacy], perDay: settings.perDay, first: settings.batches.length ? '照你排的順序先傳' : `${ORDER[settings.order]}先傳`,
+    askOnce({most, names: ready, to: called(ready), off: called(names.filter(name => !ready.includes(name))), privacy: PRIVACY[settings.privacy], perDay: settings.perDay, first: settings.batches.length ? '照你排的順序先傳' : `${ORDER[settings.order]}先傳`,
       run: async wanted => { await post({action: 'once', count: wanted}); toast('幾分鐘內就會開始'); }});
   }), 'btn small');
   const halt = button('停止', event => confirm('停止單次同步？已經傳好的都會保留。') && act(event, {action: 'pause'}, '已經停止'), 'btn small');
@@ -578,7 +592,7 @@ export function sourceCard(source, reload, redraw) {
     pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node));
-  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '在 YouTube 刪掉的清單，新影片上傳時會重新建立；以前傳的影片，到「更新已上傳的影片」勾「播放清單」就會放回去。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
+  const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。自己建立的分類可以改名和刪除。', '已經在平台上建立的清單，要到平台上改名。', '在 YouTube 刪掉的清單，新影片上傳時會重新建立；以前傳的影片，到「更新已上傳的影片」勾「播放清單」就會放回去。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
@@ -598,14 +612,15 @@ export function sourceCard(source, reload, redraw) {
       const input = !list.made && h('textarea', {rows: 1, value: list.title, maxLength: 150, // 名稱長的自動換行，才看得到全部
         'aria-label': `「${list.name}」的播放清單名稱`,
         onkeydown: key => { if (key.key === 'Enter') { key.preventDefault(); input.blur(); } }, onchange: () => { input.value = input.value.replace(/\s+/g, ' ').trim() || list.title; stageLists([{id: list.id, title: input.value}]); }});
-      return h('li', {}, input || h('strong', {}, list.title), h('span', {}, `已傳 ${list.done}／${list.total}`));
+      const tools = isOwn(list) && h('div', {className: 'acts'}, button('改名', event => busy(event.currentTarget, () => renameShelf(source.id, list, reload)), 'btn small'), button('刪除', event => busy(event.currentTarget, () => dropShelf(source.id, list, reload)), 'btn small'));
+      return h('li', {}, tools ? h('strong', {}, list.title) : input || h('strong', {}, list.title), h('span', {}, `已傳 ${list.done}／${list.total}`), tools);
     }));
   };
 
   // 危險功能
   const changeAll = async body => { await api(`${path}/privacy`, body); await redraw(); };
   const hiding = h('div', {className: 'problems'});
-  const restore = button('恢復原本的瀏覽權限', event => busy(event.currentTarget, async () => { if (confirm('把之前改成私人的影片，恢復成原本的狀態？')) await changeAll({action: 'restore'}); }));
+  const restore = button('恢復原本的瀏覽權限', () => confirmCost({title: '恢復原本的瀏覽權限', notes: [`把之前改成私人的 ${source.privacy.restorable.toLocaleString()} 支，恢復成原本的狀態。`], cost: privacyCost(source.privacy.was), yes: '確認恢復', run: () => changeAll({action: 'restore'})}));
   const hide = button(HIDE, () => confirmHide(source, () => changeAll({action: 'hide', confirm: HIDE})), 'btn danger');
   const {node: danger} = item('危險功能', null, h('div', {className: 'acts'}, hide, restore));
   const showPrivacy = ({kind, active, left, refused, restorable, uploaded, pauses}) => {

@@ -1,5 +1,6 @@
 /** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Google 雲端硬碟。 */
 import {api, apiStream} from './api.js';
+import {confirmCost, EACH, uploadCost} from './cost.js';
 import {channelText, h, icon, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
 
@@ -153,8 +154,8 @@ function playlistPicker(channel, initial) {
     add.setAttribute('aria-expanded', String(!creator.hidden));
     if (!creator.hidden) name.focus();
   };
-  create.onclick = async () => {
-    if (!name.value.trim()) return name.focus();
+  create.onclick = () => name.value.trim() ? confirmCost({title: `建立「${name.value.trim()}」`, notes: ['在 YouTube 上新增一個播放清單。'], cost: {youtube: EACH.youtube.list}, yes: '確認建立', run: make}) : name.focus();
+  const make = async () => {
     create.disabled = true;
     try {
       const made = await api('/api/youtube/playlists', {title: name.value, privacy: privacy.value, channelId: channel.id});
@@ -271,10 +272,15 @@ function form(url, info, channel, list, platforms, onUploaded) {
   node.onchange = refresh;
   refresh();
 
-  node.onsubmit = async event => {
+  node.onsubmit = event => {
     event.preventDefault();
     const names = targets.chosen();
     if (!names.length || !playlist.check()) return;
+    // 會用到 YouTube 額度或 LBC 的，先列出要用多少，確認了才傳（擁有者 2026-12-25 指定）。
+    if (names.some(name => ['youtube', 'odysee'].includes(name))) confirmCost({title: '確認上傳', notes: [`傳到 ${names.map(name => PLATFORMS[name]).join('、')}，影片是「${PRIVACY[new FormData(node).get('privacy')]}」。`], cost: uploadCost(Object.fromEntries(names.map(name => [name, 1]))), yes: '確認上傳', run: () => { void send(names); }});
+    else void send(names);
+  };
+  const send = async names => {
     localStorage.setItem(SAVED, JSON.stringify({playlistId: playlist.select.value, cover: useCover.checked, withTechnical: useTechnical.checked, off: targets.unchosen()}));
     submit.disabled = true;
     say('上傳中，請不要關閉這個頁面');

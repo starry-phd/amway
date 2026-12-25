@@ -134,6 +134,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `worker/backup.js` | 雲端硬碟裡的備份：影片、封面，以及上傳要用的標題與說明（`downloadstarry_sync_files`）。 |
 | `worker/copies.js` | 貼連結時使用雲端硬碟裡的檔案，並把付費抓過的影片排進去存。 |
 | `worker/sources.js` | 設定頁用的 `/api/sync`。 |
+| `web/js/cost.js` | 「會用掉多少」：會用到 YouTube 額度或 LBC 的按鈕，確認視窗一律放 `costBox()`。 |
 | `worker/videos.js` | 影片庫（`/videos`）與其他 App 用的影片清單：狀況、搜尋、篩選。 |
 | `worker/quality.js` | 「檢查畫質」：逐支向 Google 核對實際檔案是不是微信列出的最高版本，一次 100 支，不付費。不是的馬上重抓。 |
 | `worker/record.js` | 影片旁邊的資料檔（同名的 .json）與說明的內容。同步到平台時以資料檔的「中文欄位」為準，雲端硬碟的「說明」只給人看。 |
@@ -155,7 +156,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 - 標題：優先用創作者在微信填的標題（原始資料的 `objectDesc.shortTitle`，只有 TikHub 的 raw 回應有），沒有填才從說明判斷（《…》或第一行）。
 - **改設定要先確認**（擁有者的規定）：頁面上的修改先記在草稿（`sync-card.js` 的 `draft`、`listDraft`），畫面下方列出「原本 → 改成」，按「確認修改」才送出；開關與預設頻道用確認視窗。新增設定時要在 `SETTINGS` 補上名稱。例外是「要傳哪些影片」的篩選條件（`filters.js`）：擁有者要求直接儲存，不必確認，畫面上有「復原」可以退回；存不到時改回原本的條件並說明。
 - 多個帳號（`/accounts`）：每一輪平分時間，提早做完的把時間讓給還沒做完的，後加入的帳號才不會等到下載網址過期。加入時沒有取名就叫「微信＋視頻號的名稱」，帳號名稱不能重複，資料夾與播放清單才不會混在一起。
-- **每支影片只能屬於一個播放清單**（擁有者 2026-12-25 指定）：寫進 `downloadstarry_sync_members` 一律要加 `unfiled` 這個條件（`worker/sync.js`），先放進去的留著，所以微信把同一支放進第二個合集、或擁有者放好以後微信才分類，都不變。擁有者可以在影片庫勾選影片改分類，微信分好的也能改（`/sort` 的 `move`，`worker/sort.js`）；重讀微信清單不會改回去。沒有寫 `move` 就放進第二個分類會被擋（`onlyOne`）。已經上傳的換到新的播放清單以後，YouTube 會從原本的拿掉（`leaveYouTube`，只動程式自己放的，每支約 100 點額度）；乾淨世界要自己移除。Odysee 標題上的名稱記在 `done.odysee.shelf`；改分類時由 `followMoves`（`worker/rewrite.js`）排進「更新影片資訊」換掉，每支約 0.0007 LBC。
+- **每支影片只能屬於一個播放清單**（擁有者 2026-12-25 指定）：寫進 `downloadstarry_sync_members` 一律要加 `unfiled` 這個條件（`worker/sync.js`），先放進去的留著，所以微信把同一支放進第二個合集、或擁有者放好以後微信才分類，都不變。擁有者可以在影片庫勾選影片改分類，微信分好的也能改（`/sort` 的 `move`，`worker/sort.js`）；重讀微信清單不會改回去。沒有寫 `move` 就放進第二個分類會被擋（`onlyOne`）。自己建立的分類（編號是 `own-` 開頭）可以改名和刪除。選分類的視窗（`web/js/placing.js` 的 `pick`）會列出所有視頻號的分類並寫出來源與支數，選了別的視頻號的，就在這個帳號建立同名的一個：每個帳號的分類、播放清單、資料夾各自分開，不共用。已經上傳的換到新的播放清單以後，YouTube 會從原本的拿掉（`leaveYouTube`，只動程式自己放的，每支約 100 點額度）；乾淨世界要自己移除。Odysee 標題上的名稱記在 `done.odysee.shelf`；改分類時由 `followMoves`（`worker/rewrite.js`）排進「更新影片資訊」換掉，每支約 0.0007 LBC。
 - **沒有明確分類的影片不會傳到影音平台，也沒有開關可以略過**（擁有者 2026-12-24 指定）。分類是微信的合集，或擁有者在「整理分類」放好的；至少要有一個分類是勾選的才傳（`included`，`worker/sync.js`）。沒有分類的在網頁上是「待分類」（`excluded.unsorted`、影片庫的 `state=unsorted`），放進有勾選的分類以後，下一輪就自動接著傳。「其他」「未分類」這類名稱不能當分類（`web/js/category.js`）。存到雲端硬碟不受影響。
 - 單次同步（`worker/once.js`、`web/js/once.js`）：第二階段關著時，擁有者按一下，選好這次傳幾支，傳完自動停，開關不會打開（擁有者 2026-12-24 指定）。要傳哪些在按下去時就選好（`downloadstarry_sync_turns`），之後多出來的影片不會跟著傳；每天的上限照樣算。進度記在 `settings.once`，按停止或打開第二階段就清掉；有失敗的按重試，會接著同一次傳。
 - 已傳、還沒傳：連接中的平台都有了就算已傳（`sent`，`worker/sync.js`），只差放進播放清單的也算。網頁上的「會傳 N 支」只算還沒傳的，播放清單後面的數字是「已傳/符合條件的」；符合條件的是 0 支時不顯示紫色勾選（`web/js/filters.js`），設定留著，條件放寬就回來。之後才連接的平台要補傳時，才會再算進還沒傳的。

@@ -76,6 +76,12 @@ async function lookUp(env, title) {
 
 export const renameFolder = (env, id, name) => call(env, `/${id}`, {method: 'PATCH', fields: 'id', body: {name}});
 
+/** 分類改名：同步帳號的資料夾（top 是編號）裡，那個分類的資料夾跟著改。還沒有建立就不用做。 */
+export async function renameShelfFolder(env, top, listId, name) {
+  const {id} = await lookUp(env, `${top}/${listId}`);
+  if (id) await renameFolder(env, id, name);
+}
+
 /** 準備好同步帳號的資料夾，回傳 {home: 目前的名稱, id, key}。saved 是上次的結果：沒有換名稱就不動，使用者可能自己在硬碟裡改過。 */
 export async function openHome(env, home, saved) {
   const {id} = await lookUp(env, home.key);

@@ -1,5 +1,6 @@
 /** 「總覽與重複影片」：放在所有視頻號上面的一列，點開才讀。所有帳號並排比較；重複的影片自動只傳檔案較大的那支，擁有者可以改。 */
 import {api} from './api.js';
+import {costBox, sumCosts, uploadCost} from './cost.js';
 import {busy, button, clock, day, dialog, h, icon, sign, size, term, tip, toast} from './dom.js';
 import {PLATFORMS} from './filters.js';
 import {paid} from './pay.js';
@@ -36,6 +37,7 @@ function table(accounts) {
 export function overviewRow() {
   const state = h('span', {}, ''), body = h('div', {className: 'overview'}), node = h('details', {className: 'member overview-row', hidden: true}, h('summary', {}, h('strong', {}, '總覽與重複影片'), state), body);
   let data = null, reading = null, kind = '', drawn = 0, shown = [], basis = '';
+  const settings = new Map(); // 每個帳號的同步設定
 
   const pressed = h('div', {className: 'states', role: 'group', 'aria-label': '哪一種重複'}), list = h('ul', {className: 'twins'}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
   const watcher = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting) next(); }, {rootMargin: '700px'});
@@ -48,9 +50,12 @@ export function overviewRow() {
     const say = send => send ? '會傳' : '不傳', next = one => keep === 'all' || one === video;
     const gone = keep === 'only' ? group.videos.filter(one => one !== video && uploaded(one).length) : [];
     const yes = button('確認修改', () => busy(yes, async () => { take(await api('/api/sync/overview', {source: video.source, id: video.id, keep})); node.close(); toast('改好了'); }), 'btn sun');
+    // 同步開著的帳號，改成會傳的那幾支馬上就會開始傳。
+    const more = keep === 'auto' ? [] : group.videos.filter(one => !one.send && next(one) && one.lists.length && !uploaded(one).length).map(one => settings.get(one.source)).filter(one => one?.publish);
+    const cost = sumCosts(...more.map(({targets}) => uploadCost(Object.fromEntries(targets.map(name => [name, 1])))));
     const node = dialog({only: '改傳這一支', all: '每一支都傳', auto: '恢復自動'}[keep],
       keep === 'auto' ? h('p', {}, '改回自動判斷：已經傳過的優先，再來是檔案較大的。') : h('ul', {className: 'changes'}, group.videos.map(one => h('li', {}, h('b', {}, `${one.account}・${one.title || '未命名影片'}${one.size ? `（${size(one.size)}）` : ''}`), h('span', {}, h('s', {}, say(one.send)), ' → ', h('em', {}, say(next(one))))))),
-      gone.length > 0 && h('p', {}, `已經傳到 ${[...new Set(gone.flatMap(uploaded))].join('、')} 的那支不會自動刪除，要的話請自己到平台上刪。`),
+      gone.length > 0 && h('p', {}, `已經傳到 ${[...new Set(gone.flatMap(uploaded))].join('、')} 的那支不會自動刪除，要的話請自己到平台上刪。`), costBox(cost),
       h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   };
 
@@ -114,6 +119,7 @@ export function overviewRow() {
   node.addEventListener('toggle', begin);
 
   return {node, update(sources) {
+    for (const source of sources) settings.set(source.id, source.settings);
     node.hidden = !sources.length;
     basis = `${count(sources.length)} 個帳號・${count(sources.reduce((sum, {backup}) => sum + backup.total, 0))} 支影片`;
     if (!data) label();

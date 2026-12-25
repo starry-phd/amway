@@ -1,12 +1,13 @@
 /** 「單次同步」的確認視窗：第 2 階段關著時，選這次要傳幾支，傳完自動停（擁有者 2026-12-24 指定）。 */
+import {costBox, uploadCost} from './cost.js';
 import {busy, button, dialog, h} from './dom.js';
 import {daysFor} from './filters.js';
 
-/** most 是還沒傳的支數；to 是會傳到哪些平台，off 是還不能傳的；run(count) 開始傳。 */
-export function askOnce({most, to, off, privacy, perDay, first, run}) {
+/** most 是還沒傳的支數；names 是會傳到哪些平台，to 是它們的名稱，off 是還不能傳的；run(count) 開始傳。 */
+export function askOnce({most, names, to, off, privacy, perDay, first, run}) {
   const number = h('input', {type: 'number', min: 1, max: most, step: 1, value: most, inputMode: 'numeric', 'aria-label': '這次傳幾支', oninput: () => draw()});
   const picks = [...new Set([1, 5, 10].filter(count => count < most)), most].map(count => h('button', {type: 'button', className: 'choice', onclick: () => { number.value = count; draw(); }}, count === most ? `全部 ${most.toLocaleString()} 支` : `${count} 支`));
-  const effects = h('ul', {className: 'effects'}), yes = button('', () => busy(yes, async () => { await run(Number(number.value)); node.close(); }), 'btn sun');
+  const effects = h('ul', {className: 'effects'}), spent = h('div', {}), yes = button('', () => busy(yes, async () => { await run(Number(number.value)); node.close(); }), 'btn sun');
   const draw = () => {
     const count = Number(number.value), good = Number.isInteger(count) && count >= 1 && count <= most, days = good && perDay && count > perDay ? daysFor(count, perDay) : 0;
     yes.disabled = !good;
@@ -18,8 +19,9 @@ export function askOnce({most, to, off, privacy, perDay, first, run}) {
       days && `每天最多 ${perDay} 支，大約 ${days} 天傳完。`,
       '傳完自動停，不花錢。',
     ].filter(Boolean).map(line => h('li', {}, line)));
+    spent.replaceChildren(good && costBox(uploadCost(Object.fromEntries(names.map(name => [name, count])))) || '');
   };
-  const node = dialog('單次同步', h('div', {className: 'asking once'}, h('label', {className: 'side'}, h('span', {}, '這次傳幾支'), number), h('div', {className: 'picks'}, picks)), effects,
+  const node = dialog('單次同步', h('div', {className: 'asking once'}, h('label', {className: 'side'}, h('span', {}, '這次傳幾支'), number), h('div', {className: 'picks'}, picks)), effects, spent,
     h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   draw();
 }

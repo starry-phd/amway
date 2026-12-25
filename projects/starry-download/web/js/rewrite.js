@@ -9,7 +9,8 @@ import {$, busy, button, clock, day, dialog, h, icon, keepFresh, sign, term, tip
 import {outcome} from './fields-card.js';
 import {fill, needsShelf, shelved} from './fields.js';
 import {PLATFORMS} from './filters.js';
-import {feeText, fixedDialog, fixedLines, fixedRows, keepGoing, POINTS, POINTS_PER_DAY} from './fixed-card.js';
+import {confirmCost, costBox, EACH} from './cost.js';
+import {fixedDialog, fixedLines, fixedRows, keepGoing} from './fixed-card.js';
 import {lane, LOGOS} from './sync-card.js';
 
 const STATES = {old: '可更新', fresh: '已最新', waiting: '更新中', failed: '失敗'};
@@ -41,7 +42,7 @@ function confirmRewrite(source, chosenVideos, run) {
   const pinning = h('label', {className: 'check'}, pin, '固定欄位', tip('固定欄位', '你指定的這幾項，每支影片都填一樣。改這幾項和改標題算同一次，不會多花額度。', ...names.flatMap(name => pins[name].map(([field, text]) => term(`${PLATFORMS[name]} ${field}`, text))))); // 改一次 50 點，不管改幾項
   parts.append(pinning);
   const pinned = () => pin.checked ? picked().filter(name => pins[name].length) : [], aims = () => info.checked || lists.checked ? picked() : pinned(); // 有指定固定欄位的平台才改
-  const effects = h('ul', {className: 'effects'}), tabs = h('div', {className: 'tabs', role: 'tablist'}), title = h('strong'), result = h('dl', {className: 'outcome'});
+  const effects = h('ul', {className: 'effects'}), spent = h('div', {}), tabs = h('div', {className: 'tabs', role: 'tablist'}), title = h('strong'), result = h('dl', {className: 'outcome'});
   let shown = names[0], index = 0, sample = null, playlists = null; // YouTube 頻道上現在有的播放清單，null 是還沒讀到
   const other = button('看下一支', () => busy(other, () => load(index + 1)), 'btn small');
   const yes = button('', () => busy(yes, async () => { await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned().length > 0}); node.close(); }), 'btn sun');
@@ -64,7 +65,7 @@ function confirmRewrite(source, chosenVideos, run) {
   function draw() {
     const chosen = aims(), filled = pinned(), odysee = chosen.includes('odysee') && (info.checked || filled.includes('odysee')) ? videos.filter(({platforms}) => platforms.odysee).length : 0, youtube = chosen.includes('youtube') ? videos.filter(({platforms}) => platforms.youtube) : [], covered = info.checked && cover.checked;
     const makes = video => lists.checked ? listsFor(source, video).map(list => onYouTube(list, video)).filter(({missing}) => missing).map(({title}) => title) : [], made = [...new Set(youtube.flatMap(makes))];
-    const points = youtube.reduce((sum, video) => sum + POINTS * (Number(info.checked || filled.includes('youtube')) + Number(covered && fields.youtube.includes('cover')) + makes(video).length), 0), days = Math.ceil(points / POINTS_PER_DAY);
+    const points = youtube.reduce((sum, video) => sum + (info.checked || filled.includes('youtube') ? EACH.youtube.info : 0) + (covered && fields.youtube.includes('cover') ? EACH.youtube.cover : 0) + (lists.checked ? listsFor(source, video).length : 0) * EACH.youtube.list, 0) + made.length * EACH.youtube.list;
     const loose = videos.filter(video => !listsFor(source, video).length).length;
     const here = videos[index], open = chosen.filter(name => here.platforms[name]);
     yes.disabled = !chosen.length;
@@ -77,10 +78,9 @@ function confirmRewrite(source, chosenVideos, run) {
       made.length > 0 && `YouTube 上沒有這${made.length > 1 ? ` ${count(made.length)} 個` : '個'}播放清單，會新建：${quoted(made.slice(0, 5))}${made.length > 5 ? '等' : ''}。`,
       lists.checked && loose > 0 && `${count(loose)} 支還沒有分類，不會放進播放清單。`,
       `影片不重新上傳。網址、觀看次數、誰看得到${info.checked ? '' : '、標題、說明、封面'}${lists.checked ? '' : '、播放清單'}都不變。`,
-      days > 1 && `YouTube 每天有額度，和上傳共用，大約要 ${days} 天，會自動接著改。`,
-      odysee > 0 && feeText(odysee),
       `${odysee ? '不會另外收錢' : '不花錢'}，關掉網頁也會繼續。`,
     ].filter(Boolean).map(line => h('li', {}, line)));
+    spent.replaceChildren(costBox({youtube: points, odysee: odysee * EACH.odysee.update}) || '');
     if (!open.includes(shown)) shown = open[0] || shown;
     tabs.replaceChildren(...open.map(name => h('button', {type: 'button', role: 'tab', 'aria-selected': String(name === shown), onclick: () => { shown = name; draw(); }}, logo(name), PLATFORMS[name])));
     title.textContent = here.title;
@@ -96,7 +96,7 @@ function confirmRewrite(source, chosenVideos, run) {
     draw();
   };
   const node = dialog(`更新 ${count(videos.length)} 支影片的資訊`,
-    h('fieldset', {className: 'chips even'}, h('legend', {}, '更新哪些平台'), inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), `${PLATFORMS[input.value]} ${count(videos.filter(({platforms}) => platforms[input.value]).length)} 支`)))), parts, effects,
+    h('fieldset', {className: 'chips even'}, h('legend', {}, '更新哪些平台'), inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), `${PLATFORMS[input.value]} ${count(videos.filter(({platforms}) => platforms[input.value]).length)} 支`)))), parts, effects, spent,
     h('section', {className: 'preview'}, h('h3', {}, '更新後的樣子'), h('div', {className: 'sum-line'}, title, videos.length > 1 && other), tabs, result),
     h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   node.classList.add('renewing');
@@ -125,7 +125,11 @@ function rewriter(sources, wanted) {
   // ---------- 進度 ----------
   const headline = h('strong'), detail = h('p'), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
   const act = (body, message) => async event => busy(event.currentTarget, async () => { data = await api(path(), body); toast(message); draw(false); push(); });
-  const stop = button('停止', event => confirm('停止更新？已經改好的會保留，還沒改的不改了。') && act({action: 'stop'}, '已經停止')(event), 'btn small'), retry = button('', act({action: 'retry'}, '開始重試'), 'btn small');
+  const stop = button('停止', event => confirm('停止更新？已經改好的會保留，還沒改的不改了。') && act({action: 'stop'}, '已經停止')(event), 'btn small'), retry = button('', () => {
+    const failed = Object.fromEntries(Object.entries(data.progress.platforms).map(([name, one]) => [name, one.failed]));
+    confirmCost({title: '重試沒有成功的', notes: [`重新更新：${Object.entries(failed).filter(([, total]) => total).map(([name, total]) => `${PLATFORMS[name]} ${count(total)} 支`).join('、')}。`], yes: '確認重試',
+      cost: {youtube: (failed.youtube || 0) * (EACH.youtube.info + EACH.youtube.cover), odysee: (failed.odysee || 0) * EACH.odysee.update}, run: async () => { data = await api(path(), {action: 'retry'}); toast('開始重試'); draw(false); push(); }});
+  }, 'btn small');
   const live = h('div', {className: 'live', role: 'status'}, h('i', {'aria-hidden': 'true'}), h('div', {}, headline, detail), h('div', {className: 'row'}, stop, retry));
   const status = h('section', {className: 'box', hidden: true}, live, lanes);
   /** 還有沒改完的就請伺服器馬上接著改，畫面跟著動；都做完時再讀一次影片。平台在休息時不催。 */
