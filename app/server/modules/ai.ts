@@ -1,31 +1,29 @@
 import { z } from 'zod';
-import { LIMIT_ROWS, QUESTION_MAX, type QaAdminData, type QaLimits, type QaRecord } from '../../shared/ai';
+import { LIMIT_ROWS, QUESTION_MAX, type QaAdminData, type QaLimits } from '../../shared/ai';
 import { cleanName } from '../../shared/studio';
 import { taiwanDay } from '../../shared/time';
 import { route, type Module } from '../core/api';
 import type { Env } from '../core/env';
-import { people } from '../core/members';
 import { parseJson } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 import { spentToday } from '../ai/budget';
 import { rewriteBiography, saveSummarySettings, speakerAdmin, speakerBio, writeNextBiography } from '../ai/biography';
 import { consent, openAiReady, QA_MODELS, requireAi, requireConsent } from '../ai/models';
 import { ask, closeStuckQuestions, previewAnswer, previewsLeft, qaAvailable, qaBoard } from '../ai/qa';
+import { recentQuestions } from '../ai/questions';
 import { loadQaConfig, qaConfig, qaLimits, qaModel, qaRules, restoreQaConfig, saveQaConfig } from '../ai/qaSettings';
 import { logAdmin } from '../manage/log';
 import { loadWatch, watchModels } from '../ai/watch';
 import { analyzeNextStory, assignStory, controlStory, listStories, storyDetail } from '../ai/stories';
 
 async function qaAdmin(env: Env, viewer: Viewer): Promise<QaAdminData> {
-  const [config, today, { checkedAt, notes }, left, [usage, history, records]] = await Promise.all([loadQaConfig(env), spentToday(env), loadWatch(env), previewsLeft(env, viewer.id), env.DB.batch([
+  const [config, today, { checkedAt, notes }, left, records, [usage, history]] = await Promise.all([loadQaConfig(env), spentToday(env), loadWatch(env), previewsLeft(env, viewer.id), recentQuestions(env), env.DB.batch([
     env.DB.prepare("SELECT used FROM qa_daily WHERE identity='__global__' AND day=?").bind(taiwanDay()),
-    env.DB.prepare('SELECT id,createdAt AS at,configJson FROM qa_settings_history ORDER BY createdAt DESC LIMIT 20'),
-    env.DB.prepare(`SELECT k.commentId,k.createdAt,k.status,k.error,k.speaker,t.title,c.authorId,c.authorName FROM qa_claims k LEFT JOIN tracks t ON t.id=k.trackId LEFT JOIN comments c ON c.id=k.commentId ORDER BY k.createdAt DESC LIMIT 50`)
+    env.DB.prepare('SELECT id,createdAt AS at,configJson FROM qa_settings_history ORDER BY createdAt DESC LIMIT 20')
   ])]);
-  const faces = await people(env, records.results.map((row: any) => row.authorId));
   return {
     config, models: QA_MODELS, usedToday: usage.results[0]?.used || 0, today, watch: { checkedAt, notes }, previewsLeft: left, available: qaAvailable(env, config), openAiReady: openAiReady(env), history: history.results.map(({ id, at, configJson }: any) => ({ id, at, dailyUsd: Number(parseJson(configJson, { dailyUsd: 0 }).dailyUsd) || 0 })),
-    records: records.results.map((row: any): QaRecord => ({ id: row.commentId, at: row.createdAt, asker: faces.get(row.authorId)?.name || row.authorName || '已刪除的留言', speaker: row.speaker, title: row.title || '已刪除的錄音', status: row.status, error: row.error || '' }))
+    records
   };
 }
 
