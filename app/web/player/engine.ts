@@ -1,9 +1,9 @@
-import { useEffect } from 'react';
-import { RATES, resumePoint } from '../../shared/listening';
+import { pickNext, RATES, resumePoint } from '../../shared/listening';
 import type { PlayTicket, Track } from '../../shared/types';
 import { api, RequestError, url } from '../core/api';
 import { keys, queryClient } from '../core/query';
 import { createStore, saved } from '../core/store';
+import { isHiddenBy } from '../features/shared/hidden';
 import { toast } from '../ui/feedback';
 import { connectLockScreen, showOnLockScreen, syncLockScreen } from './lockScreen';
 import { flushOnLeave, onMemberLeave, report } from './reports';
@@ -20,7 +20,7 @@ export type PlayerState = {
   error: string;
   /** 睡眠計時：幾點停（毫秒），或播完這場就停。 */
   sleep: number | 'end' | null;
-  /** 播完自動接著播下一場。 */
+  /** 播完隨機播下一場。 */
   autoNext: boolean;
 };
 export { RATES };
@@ -54,18 +54,18 @@ let reported = { playing: false, position: -1, at: 0 };
 /** 上次回報以來用過的最快速度；中途換速度不必多送一次。 */
 let fastest = 0;
 
-/** 手機裡有存就直接播，由離線功能提供。 */
+/** 手機裡有存就直接播，由離線功能提供；offlineTracks 是存了哪幾場。 */
 let localSource: (track: Track) => Promise<string | null> = async () => null;
-export const useLocalSource = (find: typeof localSource) => { localSource = find; };
+let offlineTracks: (all: Track[]) => Track[] = () => [];
+export const useLocalSource = (find: typeof localSource, list: typeof offlineTracks) => { localSource = find; offlineTracks = list; };
 
 // ── 播放、暫停、換場 ────────────────────────────────────────────────────────
 
-/** 播放一場。at 指定從第幾秒開始；list 是播完自動接著播的順序，不給就用目前畫面上的清單。 */
-export async function play(track: Track, at?: number, list?: Track[]) {
+/** 播放一場。at 指定從第幾秒開始。 */
+export async function play(track: Track, at?: number) {
   const { track: current, status, position } = player.get();
   const same = current?.id === track.id;
   const started = same && status !== 'idle' && status !== 'error';
-  if (list || !same || status === 'idle') playlist = list || listFor(track);
   if (started) { if (at !== undefined) seek(at); return resume(); }
   if (!same) tell(false);
   retries = 0;
@@ -74,6 +74,7 @@ export async function play(track: Track, at?: number, list?: Track[]) {
 
 async function open(track: Track, at: number) {
   const mine = ++request;
+  played.add(track.id);
   live = false;
   wanted = true;
   openedAt = Date.now();
@@ -166,30 +167,20 @@ onMemberLeave(close);
 /** 打開網站時，上次聽到一半的先放在播放器裡，等使用者按播放。 */
 export function offer(track: Track) {
   if (player.get().track || saved.get('echo_offer_closed', '') === `${track.id}:${track.listen?.lastAt}`) return;
-  playlist = listFor(track);
   player.set({ track, status: 'idle', position: resumePoint(track), duration: track.duration, error: '' });
 }
 
 // ── 播完接著播 ──────────────────────────────────────────────────────────────
 
-let pageList: Track[] = [];
-let playlist: Track[] = [];
-/** 頁面把自己畫面上的順序交給播放器，播完就照這個順序接著播。 */
-export function usePlaylist(tracks: Track[]) {
-  useEffect(() => { pageList = tracks; }, [tracks]);
-}
-function listFor(track: Track): Track[] {
-  const has = (list: Track[]) => list.length > 1 && list.some(item => item.id === track.id);
-  if (has(pageList)) return pageList;
-  const all = queryClient.getQueryData<Track[]>(keys.tracks) || [];
-  const series = track.series ? all.filter(item => item.series === track.series).sort((a, b) => a.seriesOrder.localeCompare(b.seriesOrder, 'zh-TW', { numeric: true })) : [];
-  return has(series) ? series : all;
-}
-/** 接著播清單裡後面第一場能聽的。 */
+/** 這次打開以後播過的。 */
+const played = new Set<string>();
+onMemberLeave(() => played.clear());
+/** 規則在 pickNext。沒有網路時只挑存在這台裝置的；自己說過不想看到的講師不挑。 */
 function playNext() {
-  const at = playlist.findIndex(item => item.id === player.get().track?.id);
-  const next = at < 0 ? undefined : playlist.slice(at + 1).find(item => item.access === 'play');
-  if (next) void play(next, undefined, playlist);
+  const all = queryClient.getQueryData<Track[]>(keys.tracks) || [];
+  const skipped = isHiddenBy(queryClient.getQueryData<string[]>(keys.hiddenSpeakers) || []);
+  const next = pickNext((navigator.onLine ? all : offlineTracks(all)).filter(track => !skipped(track)), played);
+  if (next) void play(next); else if (all.length && navigator.onLine) toast.ok('能聽的錄音都聽過了');
 }
 export function setAutoNext(autoNext: boolean) { saved.set('echo_auto_next', autoNext); player.set({ autoNext }); }
 
@@ -257,7 +248,11 @@ function tell(playing: boolean) {
 // ── 瀏覽器事件 ──────────────────────────────────────────────────────────────
 
 const on = (name: keyof HTMLMediaElementEventMap, run: () => void) => audio.addEventListener(name, () => { if (live) run(); });
-const jumpToResume = () => { if (resumeAt) audio.currentTime = resumeAt; };
+const jumpToResume = () => {
+  // 實際的檔案比標示的長度短，上次的位置已經是結尾：從頭播，不然會馬上跳到下一場
+  if (resumeAt >= audio.duration - 1) resumeAt = 0;
+  if (resumeAt) audio.currentTime = resumeAt;
+};
 
 on('loadedmetadata', jumpToResume);
 on('durationchange', () => { if (Number.isFinite(audio.duration) && audio.duration > 0) player.set({ duration: audio.duration }); });

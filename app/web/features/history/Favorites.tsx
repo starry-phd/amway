@@ -2,7 +2,6 @@ import { Bookmark } from 'lucide-react';
 import { useMemo } from 'react';
 import { to } from '../../core/links';
 import { useMe, useTracks } from '../../core/query';
-import { usePlaylist } from '../../player/engine';
 import { ButtonLink, Empty, ErrorNote, Page, Skeleton } from '../../ui';
 import { MembersOnly } from '../me/MembersOnly';
 import { TrackCard, TrackGrid } from '../shared/TrackCard';
@@ -10,7 +9,6 @@ import { TrackCard, TrackGrid } from '../shared/TrackCard';
 function Saved() {
   const { data, error, refetch } = useTracks();
   const tracks = useMemo(() => (data || []).filter(track => track.favorited), [data]);
-  usePlaylist(tracks);
   return (
     <Page wide title="我的收藏" subtitle={tracks.length ? `${tracks.length} 場` : undefined}>
       {!data ? error ? <ErrorNote error={error} onRetry={() => void refetch()} /> : <TrackGrid>{[1, 2, 3].map(i => <Skeleton key={i} className="h-40" />)}</TrackGrid>

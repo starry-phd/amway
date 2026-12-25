@@ -7,6 +7,7 @@ import { to } from '../core/links';
 import { useMe, useTracks } from '../core/query';
 import { skin } from '../skins/runtime';
 import { Cover, cx, IconButton } from '../ui';
+import { useHiddenSpeakers } from '../features/shared/hidden';
 import { controls } from './Controls';
 import { offer, player, skip, stop, toggle } from './engine';
 import { useTuck } from './tuck';
@@ -53,6 +54,7 @@ export function MiniPlayer() {
   const [away, open] = useTuck(track?.id, () => Boolean(bar.current?.querySelector(':focus-visible')));
   const dock = useDock(Boolean(track));
   const stage = controls.use(value => value);
+  useHiddenSpeakers(); // 播完隨機挑下一場時要避開，沒有經過首頁也要先讀好
   if (!track) return null;
   const busy = status === 'loading', here = stage.id === track.id;
   const tucked = here || away && status !== 'error'; // 出錯時要看得到原因；錄音頁自己會寫

@@ -77,6 +77,9 @@ if (canSaveOffline) {
   useLocalSource(async track => {
     const { items, owner } = offline.get();
     return items[track.id] && owner === memberId() ? source(track.id) : null;
+  }, all => {
+    const { items, owner } = offline.get(), now = new Map(all.map(track => [track.id, track]));
+    return owner === memberId() ? Object.values(items).map(({ track }) => now.get(track.id) || track) : [];
   });
   onMemberLeave(() => void clearOffline().catch(() => undefined));
   queryClient.getQueryCache().subscribe(({ type, query }) => {

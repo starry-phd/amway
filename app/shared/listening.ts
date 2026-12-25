@@ -1,4 +1,4 @@
-import type { Person } from './types';
+import type { Person, Track } from './types';
 
 export const RATES = [0.7, 1, 1.25, 1.5, 2, 2.3];
 /** 真的聽滿八成，而且播到過結尾附近，才算聽完。 */
@@ -15,6 +15,17 @@ export const resumePoint = (track: { duration: number; listen: { position: numbe
   const position = track.listen?.position || 0;
   return position > 10 && !(track.duration > 0 && position >= track.duration * COMPLETE_POSITION) ? position : 0;
 };
+
+/** 聽過了沒：聽了十秒以上才算，點錯馬上關掉的不算（和收聽紀錄一樣）。 */
+const hasHeard = ({ listen }: { listen: Track['listen'] }) => Boolean(listen && (listen.completed || listen.progress > 0 || listen.position >= 10));
+/**
+ * 播完接著播哪一場：聽得到、還沒聽過的，隨機挑一場；都聽過了就沒有下一場（擁有者 2026-12-25 指定，不照清單或系列的順序）。
+ * played 是這次打開以後播過的，收聽紀錄還沒送出去時也不會重複。
+ */
+export function pickNext<T extends Pick<Track, 'id' | 'access' | 'listen'>>(tracks: T[], played: ReadonlySet<string>, random = Math.random): T | undefined {
+  const fresh = tracks.filter(track => track.access === 'play' && !hasHeard(track) && !played.has(track.id));
+  return fresh[Math.floor(random() * fresh.length)];
+}
 
 export type HistoryEntry = {
   id: string;

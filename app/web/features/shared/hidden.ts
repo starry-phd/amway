@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { plain } from '../../../shared/catalog';
 import { api } from '../../core/api';
 import { askLogin } from '../../core/login';
-import { queryClient } from '../../core/query';
+import { keys, queryClient } from '../../core/query';
 import { toast } from '../../ui/feedback';
 import { signedIn } from './actions';
 
-const KEY = ['hidden-speakers'];
+const KEY = keys.hiddenSpeakers;
 
 /** 我隱藏的講師；訪客是空的。 */
 export const useHiddenSpeakers = () => useQuery({ queryKey: KEY, queryFn: () => api.get<{ speakers: string[] }>('/api/hidden-speakers').then(data => data.speakers) });
