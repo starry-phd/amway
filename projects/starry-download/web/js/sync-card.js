@@ -1,6 +1,6 @@
 /** 一個同步帳號的卡片，分兩個階段：先全部存到雲端硬碟，再由擁有者決定要把哪些傳到影音平台。 */
 import {api} from './api.js';
-import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
+import {busy, button, channelText, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
 import {fixedDialog, fixedRows, keepGoing} from './fixed-card.js';
@@ -55,7 +55,7 @@ function targetPicker(picked, onpick) {
 
 /** 同步要傳到哪個頻道，可以和一鍵上傳用的不同。空的選項：YouTube 是主要頻道，Odysee 是還沒選。 */
 const CHANNELS = {
-  youtube: {label: 'YouTube 頻道', setting: 'youtubeChannel', list: () => known.linked?.channels, more: () => h('button', {className: 'btn small', type: 'button', value: '/api/youtube/channels', onclick: event => googleLogin(event.currentTarget)}, '加入另一個頻道')},
+  youtube: {label: 'YouTube 帳號・頻道', setting: 'youtubeChannel', list: () => known.linked?.channels, more: () => h('button', {className: 'btn small', type: 'button', value: '/api/youtube/channels', onclick: event => googleLogin(event.currentTarget)}, '加入另一個頻道')},
   odysee: {label: 'Odysee 頻道', setting: 'odyseeChannel', list: () => known.channels && [{id: '', name: '請選擇頻道'}, ...known.channels], more: () => h('a', {className: 'btn small', href: 'https://odysee.com/$/channel/new', target: '_blank', rel: 'noopener'}, '開新頻道')},
 };
 function channelPicker(platform, onpick) {
@@ -66,7 +66,7 @@ function channelPicker(platform, onpick) {
   return {node, update({targets, [setting]: picked}) {
     node.hidden = !targets.includes(platform) || !known.linked?.[platform]?.connected;
     const found = list();
-    const options = [...(found || [{id: '', name: '讀取中…'}]), ...(picked && !found?.some(({id}) => id === picked) ? [{id: picked, name: found ? '原本的頻道已經不在了' : '已選好的頻道'}] : [])].map(({id, name}) => [id, name]);
+    const options = [...(found || [{id: '', name: '讀取中…'}]), ...(picked && !found?.some(({id}) => id === picked) ? [{id: picked, name: found ? '原本的頻道已經不在了' : '已選好的頻道'}] : [])].map(channel => [channel.id, channelText(channel)]);
     // 內容沒變就不重畫，才不會把正在打開的選單關掉。
     if (shown !== JSON.stringify(options)) {
       shown = JSON.stringify(options);
@@ -379,13 +379,13 @@ const agreeToChecks = hours => agree({
 
 const SETTINGS = {
   name: '帳號名稱', driveFolder: '雲端硬碟資料夾',
-  targets: '同步到哪些平台', youtubeChannel: 'YouTube 頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些',
+  targets: '同步到哪些平台', youtubeChannel: 'YouTube 帳號・頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些',
 };
 /** 一項設定的內容寫成看得懂的字。 */
 function tell(name, value) {
   if (typeof value === 'boolean') return value ? '是' : '否';
   const channels = {youtubeChannel: known.linked?.channels, odyseeChannel: known.channels}[name];
-  if (channels) return channels.find(({id}) => id === value)?.name || '沒有選';
+  if (channels) { const found = channels.find(({id}) => id === value); return found ? channelText(found) : '沒有選'; }
   if (name === 'perDay') return value ? `${value} 支` : '不限';
   if (name === 'targets') return value.map(target => PLATFORMS[target]).join('、');
   return {privacy: PRIVACY, order: ORDER}[name]?.[value] || value || '沒有';

@@ -2,7 +2,7 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
-import {$, h, icon, say, section, size, term, toast} from './dom.js';
+import {$, channelText, h, icon, say, section, size, term, toast} from './dom.js';
 import {guardSection} from './guard.js';
 import {adoptChannel, TIKHUB} from './sync.js';
 import {googleLogin} from './sync-card.js';
@@ -121,9 +121,9 @@ function platformSection(returned) {
       if (!confirm(warning)) return;
       try { await api(path, body, 'DELETE'); toast('已中斷'); await load(); } catch (error) { toast(error.message, 'bad'); }
     }}, '中斷');
-    const leaving = ({id, name}) => {
-      const next = channels.find(channel => channel.id !== id);
-      return `中斷 YouTube 頻道「${name}」？影片都會保留，之後不會再傳過去。${id ? '' : `原本傳到這裡的，都會改傳到「${next.name}」。`}`;
+    const leaving = leave => {
+      const next = channels.find(channel => channel.id !== leave.id);
+      return `中斷 YouTube 頻道「${channelText(leave)}」？影片都會保留，之後不會再傳過去。${leave.id ? '' : `原本傳到這裡的，都會改傳到「${channelText(next)}」。`}`;
     };
     another.hidden = !channels.length;
     const google = (label, path) => h('button', {className: 'btn small', type: 'button', value: path, onclick: event => googleLogin(event.currentTarget)}, label);
@@ -131,9 +131,9 @@ function platformSection(returned) {
       h('span', {}, state.note || (state.connected ? `已連接${state.name ? `・${state.name}` : ''}${state.playlists === false ? '，但沒有播放清單權限' : ''}` : state.name ? '授權已失效，需要重新連接' : '還沒連接'))), action);
     say(node, `${[youtube, others.gjw, others.odysee, gdrive].filter(({connected}) => connected).length}／4 已連接`);
     list.replaceChildren(
-      ...channels.length ? channels.map(channel => row('YouTube', channel, h('div', {className: 'row'},
+      ...channels.length ? channels.map(channel => row('YouTube', {...channel, name: channelText(channel)}, h('div', {className: 'row'},
         !channel.connected && google('重新連接', '/api/youtube/channels'),
-        channels.length > 1 && remove(channel.name, leaving(channel), '/api/youtube/channels', {id: channel.id})))) : [row('YouTube', {}, google('連接', '/api/youtube/channels'))],
+        channels.length > 1 && remove(channelText(channel), leaving(channel), '/api/youtube/channels', {id: channel.id})))) : [row('YouTube', {}, google('連接', '/api/youtube/channels'))],
       row('乾淨世界', {...others.gjw, note: app?.approved === false && '應用程式還沒通過審核，通過後才能連接'}, app?.approved === false
         ? h('button', {className: 'btn small', type: 'button', onclick: () => { gjwSetup.open = true; gjwSetup.scrollIntoView({behavior: 'smooth'}); }}, '怎麼做？')
         : google(others.gjw.connected && others.gjw.playlists !== false ? '更換帳號' : others.gjw.name ? '重新連接' : '連接', '/api/platforms/gjw/login')),
@@ -146,7 +146,7 @@ function platformSection(returned) {
           : google('連接', '/api/platforms/gdrive')));
     if (gdrive.enable) enable.href = gdrive.enable;
     preferredField.hidden = channels.length < 2;
-    preferred.replaceChildren(...channels.map(({id, name}) => h('option', {value: id}, name)));
+    preferred.replaceChildren(...channels.map(channel => h('option', {value: channel.id}, channelText(channel))));
     preferred.value = chosen;
     if (others.odysee.connected) login.hidden = true;
   };

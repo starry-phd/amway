@@ -1,6 +1,6 @@
 /** 頻道擁有者專用：把目前的影片一次上傳到自己的 YouTube、乾淨世界、Odysee 與 Google 雲端硬碟。 */
 import {api, apiStream} from './api.js';
-import {h, icon, size, toast} from './dom.js';
+import {channelText, h, icon, size, toast} from './dom.js';
 import {run, track} from './jobs.js';
 
 const PRIVACY = {private: '私人', unlisted: '不公開', public: '公開'};
@@ -214,9 +214,9 @@ function channelPicker(channel, list, onpick) {
       toast(error.message, 'bad');
     }
     select.disabled = false;
-  }}, list.map(({id, name}) => h('option', {value: id}, name)));
+  }}, list.map(item => h('option', {value: item.id}, channelText(item))));
   select.value = channel.id;
-  return field('YouTube 頻道', select);
+  return field('YouTube 帳號・頻道', select);
 }
 
 function form(url, info, channel, list, platforms, onUploaded) {

@@ -43,7 +43,11 @@ const open = async (env, row) => row && {
 export const read = async (env, provider) => open(env, await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_connections WHERE provider = ?').bind(provider).first()));
 
 /** 所有 YouTube 頻道，主要頻道（youtube）排第一，另外加入的是 youtube:頻道編號。 */
-export const youtubeRows = env => withDb(env, async db => (await db.prepare("SELECT provider, accountId, accountName FROM downloadstarry_connections WHERE provider >= 'youtube' AND provider < 'youtube;' ORDER BY provider").all()).results);
+export const youtubeRows = env => withDb(env, async db => (await db.prepare(`SELECT provider, accountId, accountName, IFNULL((SELECT h.accountName FROM downloadstarry_connections h WHERE h.provider = 'handle:' || c.accountId), '') AS handle
+  FROM downloadstarry_connections c WHERE provider >= 'youtube' AND provider < 'youtube;' ORDER BY provider`).all()).results);
+/** YouTube 頻道的帳號代碼（例如 @amwaywechat）另外記一筆，YouTube 額度用完、問不到的時候才看得到。 */
+export const keepHandle = (env, channel, handle) => withDb(env, db => db.prepare(`INSERT INTO downloadstarry_connections (provider, accountName, updatedAt) VALUES (?, ?, ?)
+  ON CONFLICT(provider) DO UPDATE SET accountName = excluded.accountName, updatedAt = excluded.updatedAt`).bind(`handle:${channel}`, handle, Date.now()).run());
 
 /** 沒有給 refresh 就保留原本的：Google 換發短期權杖時不會再給一次。expiresIn 是秒數。 */
 export async function save(env, provider, {access, refresh = '', expiresIn = 0, id = '', name = ''}) {
@@ -62,8 +66,9 @@ export const rename = (env, provider, name, before, after) => withDb(env, db => 
 
 /** 只忘記這份授權，回傳那個帳號的編號。不向平台撤銷：同一個 Google 帳號的其他授權會一起失效。 */
 export async function forget(env, provider) {
-  const row = await withDb(env, db => db.prepare('DELETE FROM downloadstarry_connections WHERE provider = ? RETURNING accountId').bind(provider).first());
-  return row?.accountId || '';
+  const row = await withDb(env, db => db.prepare('DELETE FROM downloadstarry_connections WHERE provider = ? RETURNING accountId').bind(provider).first()), id = row?.accountId || '';
+  if (id) await withDb(env, db => db.prepare('DELETE FROM downloadstarry_connections WHERE provider = ?').bind(`handle:${id}`).run());
+  return id;
 }
 
 /** 還沒過期就直接用，快過期才用 renew(refresh) 換新的，回傳 {access, refresh, expiresIn}。 */
