@@ -221,13 +221,13 @@ test('播完隨機播下一場：只挑聽得到、還沒聽過的，都聽過�
   assert.deepEqual(picks(['new-1', 'touched', 'new-2']), [undefined]);
 });
 
-test('首頁推薦：隨機挑聽得到、還沒聽過的，同一排裡每個人只出現一次', () => {
+test('首頁推薦：隨機挑能聽或用電池解鎖就能聽、還沒聽過的，同一排裡每個人只出現一次', () => {
   const track = (id: string, speakers: string[], more: object = {}) => ({ id, speakers, access: 'play', listen: null, thumb: '/t.webp', isHidden: false, ...more }) as Parameters<typeof pickFeatured>[0][number];
   const heard = (more: object) => ({ listen: { position: 0, progress: 0, completed: false, lastAt: 1, ...more } });
-  const never = [track('locked', ['鎖著的'], { access: 'rank' }), track('private', ['私密的'], { isHidden: true }), track('faceless', ['沒照片的'], { thumb: '' }),
+  const never = [track('locked', ['鎖著的'], { access: 'rank' }), track('guest', ['要登入的'], { access: 'login' }), track('vip', ['要密碼的'], { access: 'vip' }), track('private', ['私密的'], { isHidden: true }), track('faceless', ['沒照片的'], { thumb: '' }),
     track('done', ['聽完的'], heard({ completed: true })), track('half', ['聽一半的'], heard({ position: 900, progress: 40 })), track('just-now', ['剛剛播過的'])];
   const good = [track('lin-1', ['林沐德']), track('lin-2', ['林沐德']), track('lin-3', ['林沐德', '王小明']), track('wang', ['王小明']), track('wu-1', ['吳彩雲']), track('wu-2', ['吳彩雲Anita']),
-    track('touched', ['點錯的'], heard({ position: 4 })), track('a', ['陳一']), track('b', ['陳二']), track('c', ['陳三']), track('nameless', [])];
+    track('touched', ['點錯的'], heard({ position: 4 })), track('a', ['陳一']), track('b', ['陳二']), track('c', ['陳三'], { access: 'battery' }), track('nameless', [])];
   let seed = 7;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const draw = (most = 9) => pickFeatured([...never, ...good], new Set(['just-now']), most, random);

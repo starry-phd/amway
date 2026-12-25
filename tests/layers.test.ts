@@ -21,6 +21,9 @@ test('前台操作最多一層：視窗裡面不再跳另一個視窗，刪除�
     assert.doesNotMatch(read(file), /<Sheet\b/, `${file}：直接在頁面上做，不開視窗`);
   }
   assert.match(read('features/battery/GiftSheet.tsx'), /<ConfirmHere yes=\{`確定送 /);
+  // 抽卡是全螢幕視窗：抽到要解鎖的，在原地問、原地解鎖。每一款都用同一個按鈕
+  assert.match(read('features/lucky/Listen.tsx'), /<ConfirmHere yes="確定解鎖"/);
+  for (const file of code.filter(file => /<Bonus bonus=/.test(read(file)))) { assert.match(read(file), /<Listen track=/, file); assert.doesNotMatch(read(file), />現在就聽</, file); }
 });
 
 test('錄音卡片：收藏、分享、講師都直接按，沒有「更多」選單', () => {

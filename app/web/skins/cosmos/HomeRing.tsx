@@ -1,13 +1,14 @@
-import { ChevronLeft, ChevronRight, LoaderCircle, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Link } from 'wouter';
 import { isHalfway } from '../../../shared/listening';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
-import { play, player, toggle } from '../../player/engine';
+import { lockLabel } from '../../features/shared/TrackCard';
+import { player } from '../../player/engine';
 import { Cover, IconButton, PlayingBars } from '../../ui';
 import { cue } from '../cue';
+import { PlayIcon, pressName, pressTrack, usePlaying } from '../kit/card';
 import { calm, lively } from '../kit/prefs';
 import type { SkinParts } from '../types';
 import { gemStyle } from '../kit/gems';
@@ -85,7 +86,7 @@ export function HomeRing({ tracks: list }: SkinParts['HomeLead']) {
         onClickCapture={event => { if (motion.current.drag?.moved) { event.preventDefault(); event.stopPropagation(); } }}>
         <span className="ring-floor" aria-hidden />
         <div ref={ring} className="ring" style={{ '--slots': slots } as React.CSSProperties}>
-          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={isHalfway(track) ? '繼續聽' : '推薦'} onTurn={() => go(i)} />)}
+          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={lockLabel(track)?.text || (isHalfway(track) ? '繼續聽' : '推薦')} onTurn={() => go(i)} />)}
         </div>
         <IconButton label="上一張" icon={ChevronLeft} className="ring-arrow left-1" onClick={() => turn(-1)} />
         <IconButton label="下一張" icon={ChevronRight} className="ring-arrow right-1" onClick={() => turn(1)} />
@@ -99,7 +100,7 @@ function RingCard({ track, index, gap, front, label, onTurn }: { track: Track; i
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const on = player.use(state => state.track?.id === track.id && ['playing', 'loading'].includes(state.status));
   return (
-    <button type="button" tabIndex={front ? 0 : -1} aria-label={front ? `${on ? '暫停' : '播放'}：${track.title}` : `轉到：${track.title}`} onClick={() => !front ? onTurn() : on ? toggle() : void play(track)}
+    <button type="button" tabIndex={front ? 0 : -1} aria-label={front ? pressName(track, on) : `轉到：${track.title}`} onClick={() => front ? pressTrack(track, on) : onTurn()}
       className="ring-card" style={{ '--at': `${index * gap}deg`, ...gemStyle(track.speakerRank) } as React.CSSProperties}>
       <Cover track={track} full={front} eager />
       <span className="ring-label">{label}</span>
@@ -109,17 +110,15 @@ function RingCard({ track, index, gap, front, label, onTurn }: { track: Track; i
 }
 
 function Caption({ track }: { track: Track }) {
-  const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
-  const position = player.use(state => state.track?.id === track.id ? Math.floor(state.position) : track.listen?.position || 0);
-  const on = status === 'playing' || status === 'loading', resume = isHalfway(track), left = Math.max(1, Math.round((track.duration - position) / 60));
+  const { on, loading, locked, note, name, done, press } = usePlaying(track);
   return (
     <div className="ring-caption">
       <Link href={to.track(track.id)} key={track.id} className="min-w-0 flex-1 animate-rise">
         <b className="line-clamp-2 text-lg leading-snug">{track.title}</b>
-        <span className="block truncate text-[.95rem] text-muted"><span className="font-semibold text-brand-ink">{track.speakers.join('、')}</span>　{resume || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+        <span className="line-clamp-2 text-[.95rem] text-muted"><span className="font-semibold text-brand-ink">{track.speakers.join('、')}</span>　{note}</span>
       </Link>
-      <button type="button" aria-label={on ? '暫停' : resume ? '從上次的地方繼續聽' : '播放'} onClick={() => on ? toggle() : void play(track)} className="orb-play" style={{ '--done': `${track.duration ? position / track.duration * 100 : 0}%` } as React.CSSProperties}>
-        {status === 'loading' ? <LoaderCircle className="size-7 animate-spin" aria-hidden /> : on ? <Pause className="size-7" fill="currentColor" aria-hidden /> : <Play className="size-7 translate-x-0.5" fill="currentColor" aria-hidden />}
+      <button type="button" aria-label={name} onClick={press} className="orb-play" style={{ '--done': `${done * 100}%` } as React.CSSProperties}>
+        <PlayIcon on={on} loading={loading} locked={locked} size={28} />
       </button>
     </div>
   );

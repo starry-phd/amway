@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { LuckyDraw } from '../../../shared/catalog';
+import { withinReach } from '../../../shared/listening';
 import { taiwanDay } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { api, RequestError } from '../../core/api';
@@ -36,12 +37,13 @@ export function useSummon() {
   if (pending.who !== who) Object.assign(pending, { id: '', who });
   return {
     cost, balance: session?.me?.batteries ?? 0, reward: session?.settings.luckyReward ?? 0, call, seen,
+    /** 可能抽到要另外用電池解鎖的，召喚前要先說。 */ locks: tracks.some(track => track.access === 'battery'),
     /** 要花電池，而且今天還沒說過「不用再問」。 */
     mustAsk: () => cost > 0 && !pending.id && saved.get(SKIP_KEY, '') !== taiwanDay(),
     agreeToday: () => saved.set(SKIP_KEY, taiwanDay()),
     /** 等待時閃過的講師，隨機幾位。 */
     faces(count: number): Track[] {
-      const pool = tracks.filter(track => track.thumb && track.access === 'play');
+      const pool = tracks.filter(track => track.thumb && withinReach(track));
       return shuffle(pool.length > 5 ? pool : tracks.filter(track => track.thumb)).slice(0, count);
     }
   };

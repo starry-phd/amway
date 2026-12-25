@@ -1,6 +1,7 @@
 import type { LuckyDraw } from '../../shared/catalog';
 import { plain } from '../../shared/catalog';
 import { toBatteries } from '../../shared/battery';
+import { withinReach } from '../../shared/listening';
 import { taiwanDay, taiwanDayStart } from '../../shared/time';
 import type { Track } from '../../shared/types';
 import { APP_ID, type Env } from '../core/env';
@@ -21,13 +22,13 @@ export async function hiddenSpeakers(env: Env, viewer: Viewer | null): Promise<s
   return results.map((row: any) => row.speakerName);
 }
 
-/** 只抽自己聽得到的公開錄音，順序是：沒聽過 → 沒聽完 → 今天還沒抽過 → 全部。 */
+/** 只抽公開錄音裡自己能聽的，或用電池解鎖就能聽的（擁有者 2026-12-25 指定）。順序是：沒聽過 → 沒聽完 → 今天還沒抽過 → 全部。 */
 function pick(tracks: Track[], hidden: string[], drawnToday: Set<string>): Track {
   const skip = new Set(hidden.map(plain));
-  const all = tracks.filter(track => track.access === 'play' && !track.isVip && !track.speakers.some(name => skip.has(plain(name))));
+  const all = tracks.filter(track => withinReach(track) && !track.isVip && !track.speakers.some(name => skip.has(plain(name))));
   const fresh = all.filter(track => !drawnToday.has(track.id));
   const pool = [fresh.filter(track => !track.listen), fresh.filter(track => !track.listen?.completed), fresh, all].find(list => list.length);
-  if (!pool) throw new HttpError(404, '目前沒有你能聽的錄音可以召喚', 'NOTHING_TO_DRAW');
+  if (!pool) throw new HttpError(404, '目前沒有可以召喚的錄音', 'NOTHING_TO_DRAW');
   return pool[Math.floor(Math.random() * pool.length)];
 }
 

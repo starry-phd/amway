@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
-import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
@@ -29,7 +28,7 @@ export function Carts({ tracks: list }: SkinParts['HomeLead']) {
     timer.current = window.setTimeout(() => { setAt(goal.current); setAway(0); }, 260);
   };
   const { swipe } = useSwipe({ onStep: step => go(goal.current + step, step) });
-  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
+  const track = list[at], { on, loading, begun, locked, note, name, done, press } = usePlaying(track);
   return (
     <section aria-label="推薦錄音" className="ne-lane">
       <div className={cx('ne-cart', on && 'ne-cart-on')} key={track.id} data-away={away || undefined} style={{ '--from': from } as React.CSSProperties} {...swipe}>
@@ -37,12 +36,12 @@ export function Carts({ tracks: list }: SkinParts['HomeLead']) {
         <span className="ne-awning" aria-hidden />
         <div className="ne-shop">
           <span className="ne-string" aria-hidden />
-          <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="ne-dish">
+          <button type="button" onClick={press} aria-label={name} className="ne-dish">
             <Dial done={done} on={on} /><span className="ne-dish-face"><Cover track={track} full eager /></span>
-            <span className="ne-dish-play" aria-hidden><PlayIcon on={on} loading={loading} size={26} /></span>
+            <span className="ne-dish-play" aria-hidden><PlayIcon on={on} loading={loading} locked={locked} size={26} /></span>
           </button>
           <Link href={to.track(track.id)} className="ne-menu">
-            <small>{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</small>
+            <small>{note}</small>
             <b className="line-clamp-3">{track.title}</b><span className="line-clamp-2">{track.speakers.join('、')}</span>
           </Link>
         </div>
