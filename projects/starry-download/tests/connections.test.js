@@ -511,6 +511,14 @@ test('a video already in the playlist is recognised', async t => {
   assert.deepEqual([calls[0].query.get('playlistId'), calls[0].query.get('videoId')], ['PL1', 'v1']);
 });
 
+test('taking a video out of a playlist removes only its entries there', async t => {
+  const calls = answers(t, Response.json({items: [{id: 'i1'}, {id: 'i2'}]}), new Response(null, {status: 204}), new Response('gone', {status: 404}), Response.json({items: []}), new Response('playlistNotFound', {status: 404}), Response.json({items: [{id: 'i3'}]}), new Response('quotaExceeded', {status: 403}));
+  const leave = () => api.removePlaylistItem('tok', 'PL1', 'v1');
+  assert.deepEqual([await leave(), await leave(), await leave()], [{ok: true}, {ok: true}, {ok: true}]);
+  assert.deepEqual(await leave(), {ok: false, status: 403, error: 'quotaExceeded'});
+  assert.deepEqual(calls.slice(0, 3).map(({query}) => [query.get('playlistId'), query.get('videoId'), query.get('id')]), [['PL1', 'v1', null], [null, null, 'i1'], [null, null, 'i2']]);
+});
+
 test('earlier uploads are listed page by page', async t => {
   const calls = answers(t, Response.json({items: [{snippet: {title: '農場', description: '原發布時間', resourceId: {videoId: 'v1'}}}], nextPageToken: 'n2'}), new Response('playlistNotFound', {status: 404}));
   assert.deepEqual(await api.listUploads('tok', 'UCabc', 'n1'), {items: [{id: 'v1', title: '農場', description: '原發布時間'}], next: 'n2'});

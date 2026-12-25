@@ -83,6 +83,18 @@ export async function inPlaylist(access, playlistId, videoId) {
   return ((await response.json()).items || []).length > 0;
 }
 
+/** 從播放清單拿掉，影片本身不會動。本來就不在裡面，或清單已經刪掉，都算完成。 */
+export async function removePlaylistItem(access, playlistId, videoId) {
+  const response = await get(access, 'playlistItems', {part: 'id', playlistId, videoId, maxResults: '50'});
+  if (!response.ok) return response.status === 404 ? {ok: true} : refusal(response);
+  for (const {id} of (await response.json()).items || []) {
+    const removed = await fetch(`${API}/playlistItems?${new URLSearchParams({id})}`, {method: 'DELETE', headers: bearer(access)});
+    if (!removed.ok && removed.status !== 404) return refusal(removed);
+    await removed.body?.cancel();
+  }
+  return {ok: true};
+}
+
 /** 頻道自己上傳過的影片（包含不公開與私人），新的在前，一次 50 支。 */
 export async function listUploads(access, channelId, pageToken = '') {
   const response = await get(access, 'playlistItems', {part: 'snippet', playlistId: channelId.replace(/^UC/, 'UU'), maxResults: '50', ...(pageToken && {pageToken})});

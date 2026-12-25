@@ -1,5 +1,6 @@
 /**
- * 擁有者自己替影片分類：對沒有分類的影片提出三個建議，由擁有者決定放進哪些分類，也可以新增分類或再移出來。
+ * 擁有者自己替影片分類：對沒有分類的影片提出三個建議，由擁有者決定放進哪個分類，也可以新增分類或再移出來。
+ * 每支影片只能屬於一個分類，也就是一個播放清單（擁有者 2026-12-25 指定）。
  * 只用資料庫裡已經有的資料，不查微信也不付費。重新讀微信的清單時只增不減，自己分的不會被蓋掉。
  */
 import {isVague, NOT_VAGUE} from '../web/js/category.js';
@@ -8,7 +9,7 @@ import {HttpError, json, readJson, sha256} from './http.js';
 import {simplify} from './simplified.js';
 import {cleanName, owned, tickList} from './sources.js';
 import {suggest} from './suggest.js';
-import {eligible, plain, settingsOf, spare, toTraditional} from './sync.js';
+import {eligible, MEMBERS, plain, settingsOf, spare, toTraditional, unfiled} from './sync.js';
 
 const CAPTION = 200; // 說明文字看前面幾個字
 const TAGS = 6; // 每支影片最多回傳幾個標籤
@@ -90,6 +91,21 @@ async function findOrMake(env, id, changes, lists) {
   return made;
 }
 
+/** 每支影片只能屬於一個分類：要換的，原本的要在同一次移出來；微信分好的不能換。 */
+async function onlyOne(env, id, add, remove) {
+  const to = new Map();
+  for (const {list, videos} of add) for (const video of JSON.parse(videos)) {
+    if ((to.get(video) ?? list) !== list) throw new HttpError(400, '每支影片只能屬於一個播放清單，同一支不能放進兩個分類');
+    to.set(video, list);
+  }
+  const {results} = await withDb(env, db => db.prepare(`
+    SELECT m.videoId, m.listId, EXISTS (SELECT 1 FROM downloadstarry_sync_sorted s WHERE s.sourceId = m.sourceId AND s.videoId = m.videoId AND s.listId = m.listId AND s.gone = 0) AS mine
+    FROM json_each(?2) j CROSS JOIN ${MEMBERS} ON m.sourceId = ?1 AND m.videoId = j.value`).bind(id, JSON.stringify([...to.keys()])).all());
+  const out = new Set(remove.flatMap(({list, videos}) => JSON.parse(videos).map(video => `${list} ${video}`)));
+  const stuck = results.filter(({videoId, listId, mine}) => listId !== to.get(videoId) && !(mine && out.has(`${listId} ${videoId}`))).length;
+  if (stuck) throw new HttpError(409, `每支影片只能屬於一個播放清單，有 ${stuck} 支已經在別的分類裡。自己放的要同時從原本的移出來，微信分好的不能改`);
+}
+
 /** add：放進分類（list 是現有的編號，或用 name 新增；send 是這個分類也要同步到影音平台），回傳的 to 依序是放到哪個分類；remove：把自己分的移出來。微信本來就分好的不能動。 */
 export async function changeSort(request, env, member, id) {
   await owned(env, member, id);
@@ -97,6 +113,7 @@ export async function changeSort(request, env, member, id) {
   if (!add.length && !remove.length) throw new HttpError(400, '沒有要改的影片');
   const {results: lists} = await withDb(env, db => db.prepare('SELECT listId, name, enabled FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id).all());
   const made = await findOrMake(env, id, add, lists), now = Date.now();
+  if (add.length) await onlyOne(env, id, add, remove);
   const taken = "(SELECT s.videoId FROM json_each(?3) j CROSS JOIN downloadstarry_sync_sorted s ON s.sourceId = ?1 AND s.videoId = j.value AND s.listId = ?2 AND s.gone = 0)";
   const results = await withDb(env, db => db.batch([
     ...made,
@@ -108,13 +125,13 @@ export async function changeSort(request, env, member, id) {
     ]),
     ...add.filter(({send}) => send).flatMap(({list}) => tickList(env.STARRY_ID_DB, id, lists.find(({listId}) => listId === list) || {listId: list}, true)),
     ...add.flatMap(({list, videos}) => [
-      // 已經在這個分類裡的（微信分的，或之前自己分的）不重複記。
+      // 已經有分類的（微信分的，或之前自己分的）不再放。
       db.prepare(`
         INSERT INTO downloadstarry_sync_sorted (sourceId, videoId, listId, at) SELECT ?1, v.videoId, ?2, ?4 FROM json_each(?3) j CROSS JOIN downloadstarry_sync_videos v ON v.sourceId = ?1 AND v.videoId = j.value
-        WHERE v.status != 'skipped' AND NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = ?1 AND m.listId = ?2 AND m.videoId = v.videoId)
+        WHERE v.status != 'skipped' AND ${unfiled('?1', 'v.videoId')}
         ON CONFLICT (sourceId, videoId, listId) DO UPDATE SET at = excluded.at, gone = 0, filed = 0 RETURNING videoId
       `).bind(id, list, videos, now),
-      db.prepare(`INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) SELECT ?1, ?2, videoId FROM ${taken} WHERE 1 ON CONFLICT DO NOTHING`).bind(id, list, videos),
+      db.prepare(`INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) SELECT ?1, ?2, t.videoId FROM ${taken} t WHERE ${unfiled('?1', 't.videoId')} ON CONFLICT DO NOTHING`).bind(id, list, videos),
       // 還沒傳的本來就在等，符合條件就會自動輪到；已經上傳的重新排入，只補播放清單。沒有勾選要傳的分類不會有播放清單。
       db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0 WHERE sourceId = ?1 AND videoId IN ${taken} AND +status = 'done'
         AND EXISTS (SELECT 1 FROM downloadstarry_sync_lists l WHERE l.sourceId = ?1 AND l.listId = ?2 AND l.enabled = 1)`).bind(id, list, videos),

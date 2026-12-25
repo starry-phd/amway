@@ -22,9 +22,9 @@ export class Refused extends Error {
 
 const cleanTitle = value => Array.from(String(value ?? '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()).slice(0, 150).join('');
 
-/** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。自動同步的影片可能屬於好幾份。 */
+/** 使用者選的 YouTube 播放清單；其他平台用同樣的名稱對應，沒有就建立一份。每支影片只能放進一個（擁有者 2026-12-25 指定）。 */
 function cleanPlaylists({playlist, playlists}) {
-  return (Array.isArray(playlists) ? playlists.slice(0, 20) : [playlist]).map(item => ({
+  return (Array.isArray(playlists) ? playlists.slice(0, 1) : [playlist]).map(item => ({
     title: cleanTitle(item?.title),
     privacy: ['public', 'unlisted'].includes(item?.privacy) ? item.privacy : 'private',
   })).filter(item => item.title);
@@ -390,6 +390,7 @@ export async function publish(request, env, ctx, platform) {
   const key = String(input.key || '');
   if (!/^[\w-]{0,64}$/.test(key)) throw new HttpError(400, 'key 只能是英文、數字、底線與減號，最多 64 字');
   // 擁有者 2026-12-24 指定：自己上傳也一律要有播放清單，只有 Odysee 例外（它的清單只收公開影片）。
+  if (input.playlists?.length > 1) throw new HttpError(400, '每支影片只能屬於一個播放清單');
   if (platform !== 'odysee' && !cleanPlaylists(input).length) throw new HttpError(400, `請選播放清單，上傳到「${NAMES[platform]}」一定要有`);
   delete input.home; // 只有自動同步能指定
   cleanMetadata(input); // 內容有問題就不必去讀影片

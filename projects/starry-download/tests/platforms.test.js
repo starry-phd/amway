@@ -231,12 +231,13 @@ test('Google Drive gets every byte once, dated like the original and never share
   assert.deepEqual(drive.tree().slice(-2), ['繁星捕手', '繁星捕手/2026-08-13 07.00 《安利》 農場.mp4']);
 });
 
-test('a video in several collections is stored once, with shortcuts in the others', async t => {
-  const drive = fakeDrive();
-  const input = {key: '14690000', folder: '微信安利君', playlists: [{title: '微信安利君 紐崔萊'}, {title: '微信安利君 健康'}]};
+test('a video belongs to one playlist only, and is stored once', async t => {
+  const drive = fakeDrive(), input = {key: '14690000', folder: '微信安利君', playlists: [{title: '微信安利君 紐崔萊'}]};
+  await assert.rejects(toDrive(t, drive, {...input, playlists: [...input.playlists, {title: '微信安利君 健康'}]}), /只能屬於一個播放清單/);
+  assert.equal(drive.puts, 0);
   const first = (await toDrive(t, drive, input)).at(-1);
   const tree = drive.tree();
-  assert.deepEqual(tree.slice(2), ['微信安利君/微信安利君 紐崔萊/2026-08-13 07.00 《安利》 農場.mp4', '微信安利君/微信安利君 健康', '微信安利君/微信安利君 健康/2026-08-13 07.00 《安利》 農場.mp4 →']);
+  assert.deepEqual(tree.slice(2), ['微信安利君/微信安利君 紐崔萊/2026-08-13 07.00 《安利》 農場.mp4']);
   // 同一支影片再來一次：找到原本的檔案，什麼都不增加。
   const again = (await toDrive(t, drive, input)).at(-1);
   assert.deepEqual([again.type, again.id, drive.tree(), drive.puts], ['done', first.id, tree, 1]);

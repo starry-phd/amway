@@ -72,6 +72,8 @@ export class YouTube {
     return found === true ? {ok: true} : found || api.insertPlaylistItem(access, playlistId, videoId, first);
   }
 
+  async removeFromPlaylist({playlistId, videoId, channel}) { return api.removePlaylistItem((await this.#open(channel)).access, playlistId, videoId); }
+
   async setPrivacy({videos, channel}) {
     const account = await this.#tryOpen(channel);
     return account ? api.changePrivacy(account.access, videos) : {changed: {}, refused: {}, stopped: EXPIRED};
