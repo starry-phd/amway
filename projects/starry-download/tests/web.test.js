@@ -49,7 +49,7 @@ test('browser and server support the same hosts', () => {
 });
 
 test('every file and icon the page refers to exists', () => {
-  const html = read('web/index.html') + read('web/settings.html') + read('web/accounts.html') + read('web/videos.html') + read('web/sort.html') + read('web/rewrite.html');
+  const html = read('web/index.html') + read('web/settings.html') + read('web/accounts.html') + read('web/videos.html') + read('web/playlists.html') + read('web/sort.html') + read('web/rewrite.html');
   const scripts = readdirSync(new URL('../web/js/', import.meta.url)).map(name => read(`web/js/${name}`)).join('\n');
   for (const [, path] of html.matchAll(/(?:href|src)="(\/[^"#]+)"/g)) assert.ok(['', '.html'].some(end => existsSync(new URL(`../web${path}${end}`, import.meta.url))), path);
   for (const {icon} of PLATFORMS) assert.ok(existsSync(new URL(`../web/platforms/${icon}.svg`, import.meta.url)), icon);

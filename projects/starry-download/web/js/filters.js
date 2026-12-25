@@ -1,6 +1,6 @@
 /** 「要傳哪些影片」：長度、播放清單、標題、標籤與條件。改了就自動儲存，數量馬上跟著變，可以復原（擁有者 2026-12-24 指定，不必再按確認）。 */
 import {api} from './api.js';
-import {confirmCost, uploadCost} from './cost.js';
+import {confirmCost, moreToSend, uploadCost} from './cost.js';
 import {busy, button, dialog, h, icon, item, lasting, sign, term, tip, toast} from './dom.js';
 import {lengthPicker, tellSpan} from './length.js';
 import {tally} from './tally.js';
@@ -125,10 +125,7 @@ export function filterBox(id, apply) {
    * 沒有多傳、或還沒打開同步的，照舊直接存，不必確認。
    */
   const agreed = async () => {
-    const {publish, targets} = source.settings;
-    if (!publish) return true;
-    const next = await api(`${path}/preview`, {settings: {...source.settings, ...mine}, changes: [...ticks].map(([list, enabled]) => ({id: list, enabled}))}), left = ({platforms}, name) => platforms[name].total - platforms[name].done;
-    const more = Object.fromEntries(targets.map(name => [name, Math.max(0, left(next, name) - left(source, name))])), most = Math.max(0, ...Object.values(more));
+    const more = await moreToSend(source, [...ticks].map(([list, enabled]) => ({id: list, enabled})), mine), most = Math.max(0, ...Object.values(more));
     if (!most) return true;
     return new Promise(resolve => {
       let yes = false;
