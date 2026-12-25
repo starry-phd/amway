@@ -6,7 +6,7 @@ import {withDb} from './db.js';
 import {describeFile} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
 import {owned} from './sources.js';
-import {lower} from './sync.js';
+import {lower, unsure} from './sync.js';
 
 const BATCH = 100, LANES = 10;
 
@@ -37,7 +37,7 @@ export async function checkQuality(request, env, member, id) {
     // 檢查的時候剛好換成更高畫質的，fileId 一樣，下一次存檔會再記；重新存過的不蓋掉。Google 還沒算出長寬時保留原本的。
     db.prepare(`UPDATE downloadstarry_sync_files SET size = json_extract(j.value, '$[2]'), width = COALESCE(NULLIF(json_extract(j.value, '$[3]'), 0), width), height = COALESCE(NULLIF(json_extract(j.value, '$[4]'), 0), height)
       FROM json_each(?2) j WHERE sourceId = ?1 AND videoId = json_extract(j.value, '$[0]') AND fileId = json_extract(j.value, '$[1]') AND json_extract(j.value, '$[2]') > 0`).bind(id, list),
-    db.prepare(`SELECT COUNT(*) AS checked, SUM(${lower}) AS lower, SUM(v.best = 0) AS unsure ${found}`).bind(id, list),
+    db.prepare(`SELECT COUNT(*) AS checked, SUM(${lower}) AS lower, SUM(${unsure}) AS unsure ${found}`).bind(id, list),
     // 不是最高的，下一輪馬上重抓，次數重新算起。
     db.prepare(`UPDATE downloadstarry_sync_files SET tries = 0, savedAt = 0 WHERE sourceId = ?1 AND videoId IN (SELECT f.videoId ${found} WHERE ${lower})`).bind(id, list),
   ]));

@@ -164,6 +164,13 @@ export const sent = connected => `(v.status = 'done'${connected.length ? ` OR v.
 /** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
 export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
 
+/**
+ * 無法核對是不是最高畫質：微信沒有列出各種畫質（多半是 2021 年以前的影片），存到的也不是作者上傳的原檔。
+ * 大小和原檔幾乎相同（差不到 0.1%）就是原檔，不可能有更高的（2026-12-25 核對的 42 支都是）。只對沒有列出的查原始資料，用影片編號的索引。
+ */
+export const unsure = `(f.fileId != '' AND v.best = 0 AND NOT EXISTS (SELECT 1 FROM downloadstarry_sync_raw r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId
+  AND json_extract(r.data, '$.objectDesc.media[0].fileSize') > 0 AND f.size >= json_extract(r.data, '$.objectDesc.media[0].fileSize') * 0.999))`;
+
 /** 第一階段還沒存、或存到的不是最高畫質，而且下載網址還在的影片，不篩選；試太多次的不算。 */
 export const unsaved = `FROM downloadstarry_sync_videos v
     JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId AND l.link != ''
