@@ -608,7 +608,8 @@ class Run {
 
   async connect() {
     const {youtube, others, targets} = await usable(this.env, this.settings);
-    if (youtube.connected && !youtube.complete) throw new Error('playlists unavailable'); // 不能當成沒有清單，否則會重複建立
+    // 讀不到清單時不能當成沒有清單，否則會重複建立。額度用完時本來就讀不到，但那段時間不會動 YouTube（見 file），其他平台照樣傳。
+    if (youtube.connected && !youtube.complete && !this.state.pauses.youtube) throw new Error('playlists unavailable');
     this.playlists = this.withNew(youtube.playlists);
     this.channelName = youtube.channelName;
     this.mainChannel = others.odysee?.channel;
