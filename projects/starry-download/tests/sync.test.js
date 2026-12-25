@@ -2240,6 +2240,43 @@ test('a cover that YouTube refused when the quota ran out is put on later, witho
   assert.deepEqual([w.uploads.youtube.length, status, youtube.bare, w.dressed.map(({videoId, image}) => [videoId, image.byteLength > 0])], [1, 'done', undefined, [[youtube.id, true]]]);
 });
 
+test('a video waiting for YouTube until tomorrow still goes to the other platforms now, and gets its cover later', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  w.add(1);
+  const id = await add({targets: ['youtube'], odyseeChannel: 'wechat'}), video = async () => { const [{status, nextAt, done}] = await w.rows('SELECT status, nextAt, done FROM downloadstarry_sync_videos'); return {status, late: nextAt > Date.now() + 20 * 60000, ...JSON.parse(done)}; };
+  await w.tick();
+  w.refuse.covers = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  await start(id); await w.tick();
+  let now = await video();
+  assert.deepEqual([now.status, now.late, now.youtube.bare], ['waiting', true, true]);
+
+  // 擁有者改傳 Odysee：不必等 YouTube 的額度恢復。
+  await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['odysee']}});
+  await w.tick();
+  now = await video();
+  assert.deepEqual([w.uploads.odysee.length, now.status, now.youtube.bare, (await read()).platforms.odysee.done], [1, 'done', true, 1]);
+
+  // 之後再勾回 YouTube：不重傳，只補封面。
+  w.refuse = {};
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.api('POST', `/api/sync/${id}`, {settings: {targets: ['youtube', 'odysee']}});
+  await w.tick();
+  now = await video();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length, now.status, now.youtube.bare, w.dressed.length], [1, 1, 'done', undefined, 1]);
+});
+
+test('a platform that failed is tried again soon even while YouTube rests until tomorrow', async () => {
+  Object.assign(w, {connected: ['youtube', 'gjw', 'gdrive']});
+  w.add(1);
+  const id = await add({targets: ['youtube', 'gjw']});
+  await w.tick();
+  w.refuse = {youtube: {status: 403, error: '{"reason":"quotaExceeded"}'}, gjw: {error: '不接受這支影片'}};
+  await start(id); await w.tick();
+  const [{status, nextAt, done}] = await w.rows('SELECT status, nextAt, done FROM downloadstarry_sync_videos');
+  assert.deepEqual([status, JSON.parse(done).gjw.error, Boolean(JSON.parse(done).gjw.final), JSON.parse(done).youtube], ['waiting', '不接受這支影片', false, undefined]);
+  assert.ok(nextAt < Date.now() + 40 * 60000, '不必等到明天');
+});
+
 test('after sending one range, widening it sends only the rest, and a platform added later gets what the others already have', async () => {
   for (const [number, seconds] of [[1, 60], [2, 65], [3, 200], [4, 20], [5, 300]]) w.add(number, [], {seconds});
   w.connected = ['youtube', 'gdrive'];
