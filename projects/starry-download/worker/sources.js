@@ -10,7 +10,7 @@ import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -327,6 +327,9 @@ async function requireOwnNames(env, member, id, before, next) {
   }
 }
 
+/** 暫時問不到平台也沒關係，排程和下一次單次同步會再確認。 */
+const noticePlatforms = async (env, member, id) => relink(env, await owned(env, member, id)).catch(error => console.error('platforms not checked', error));
+
 export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
   const input = await readJson(request), {action} = input;
@@ -359,11 +362,12 @@ export async function changeSource(request, env, ctx, member, id) {
     ].filter(Boolean);
     await db.prepare(`UPDATE downloadstarry_sync_sources SET settings = ?, name = ?, nextAt = CASE WHEN nextAt AND ? THEN ? ELSE nextAt END, state = json_remove(state, ${forget.map(path => `'${path}'`).join()}) WHERE id = ?`)
       .bind(JSON.stringify(settings), name, Number(settings.checkHours !== before.checkHours), nextCheck(settings, row.checkedAt), id).run();
+    if (['targets', 'odyseeChannel'].some(field => String(settings[field]) !== String(before[field]))) await noticePlatforms(env, member, id);
   }
   if (action === 'once') {
-    const settings = settingsOf(row.settings);
     await requireSettled(env, id);
-    const once = await pickOnce(env, id, settings, connectedOf(settings, JSON.parse(row.state)), input.count);
+    await noticePlatforms(env, member, id);
+    const now = await owned(env, member, id), settings = settingsOf(now.settings), once = await pickOnce(env, id, settings, connectedOf(settings, JSON.parse(now.state)), input.count);
     await db.prepare("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.once', json(?)), state = json_remove(state, '$.connectedAt', '$.stuck.upload') WHERE id = ?").bind(JSON.stringify(once), id).run();
   }
   if (action === 'retry') {

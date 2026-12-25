@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 單次同步（{"action": "once"}）會補傳後來才選、才連接的平台：影片已經在其他平台的不重複傳，只傳還沒有的那個平台
 - 新增 Odysee 固定欄位：settings.fixed 多了 odyseeLanguage 語言、odyseeLicense 授權、odyseeDownload 下載按鈕、odyseeTips 小費和助推，GET /api/sync/fields 的 fixed 多了 platform。寫進已經上傳的影片：POST /api/sync/{id}/rewrite {"videos": "all", "platforms": ["odysee"], "info": false, "fixed": true}
 - 更新影片資訊改成馬上做，不等排程：POST /api/sync/{id}/rewrite 送出後就開始，再送 {"action": "go"} 會接著做，做完或約 20 秒後回傳 {progress}，left 是 0 就是都做完了
 - 新增 YouTube 固定欄位：settings.fixed，微信沒有的資料（影片語言、類別、付費宣傳…）指定一次，每支影片都填一樣。寫進已經上傳的影片：POST /api/sync/{id}/rewrite {"videos": "all", "platforms": ["youtube"], "info": false, "fixed": true}
