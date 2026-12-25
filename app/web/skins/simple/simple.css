@@ -1,7 +1,7 @@
 /*
  * 至尊簡約。只有選了這一款才會下載，全部寫在 [data-skin=simple] 底下或用 si- 開頭的名稱。
- * 給喜歡清楚、單純的人用，長輩也看得清楚：
- *   字大（比其他款大兩成）、白底黑字、只有一個重點色；沒有背景圖、陰影、漸層。
+ * 給喜歡清楚、單純的人用：
+ *   白底黑字、只有一個重點色；沒有背景圖、陰影、漸層。字的大小和其他款一樣，跟著使用者選的字級。
  *   會動的都是同一個東西：一條線。它畫出進度、滑到現在這一頁、打開下一頁、繞成召喚的圓。
  */
 html[data-skin=simple], html[data-skin=simple]:not(.dark) .track-hero {
@@ -10,10 +10,8 @@ html[data-skin=simple], html[data-skin=simple]:not(.dark) .track-hero {
 }
 html[data-skin=simple] {
   /* 使用者把字放大時，只有字變大；間距、按鈕的框、圖示維持原來的大小，畫面才不會被撐滿 */
-  --spacing: min(.25rem, 4.75px); --pill: .85rem;
+  --spacing: min(.25rem, 4px); --pill: .85rem;
   --bar: calc(env(safe-area-inset-bottom) + var(--spacing) * 17.5); --radius-card: 1rem; --radius-xl: .7rem; --radius-2xl: .85rem; --radius-3xl: 1rem; --shadow-card: none; --shadow-float: none;
-  /* 字級放到最大時，小手機最多到畫面寬度的 7%，和其他款一樣排得下 */
-  font-size: min(calc(19px * var(--font-zoom, 1)), max(7vw, 19px));
 }
 html[data-skin=simple].dark, html[data-skin=simple] .dark {
   --page: #101113; --surface: #1a1c1f; --sunken: #26282c; --tint: #26282c; --line: #4b4f57; --ink: #ffffff; --muted: #cbced4;
@@ -26,10 +24,8 @@ html[data-skin=simple] {
   & body { font-weight: 500; text-wrap-style: pretty; }
   & :is(h1, h2, h3) { font-weight: 800; }
   & :is(a, button, label, li, h1, h2, h3, .grid > *) { text-wrap-style: balance; } /* 兩行的短句平均分，不會只剩一個字掉到下一行。要用 -style：text-wrap 會把「不換行」蓋掉 */
-  & .text-sm { font-size: .94rem; }
-  & .text-xs { font-size: .88rem; }
-  & #main > :first-child:not(.sr-only) h1 { font-size: 1.8rem; line-height: 1.25; }
-  & #main > :first-child:not(.sr-only) h1::after { content: ""; display: block; width: calc(var(--spacing) * 12); height: 6px; margin-top: calc(var(--spacing) * 1.2); border-radius: 9px; background: var(--brand-strong); transform-origin: 0 50%; animation: si-draw .5s .12s cubic-bezier(.3, 0, .2, 1) both; }
+  & #main > :first-child:not(.sr-only) h1 { line-height: 1.25; }
+  & #main > :first-child:not(.sr-only) h1::after { content: ""; display: block; width: calc(var(--spacing) * 12); height: 5px; margin-top: calc(var(--spacing) * 1.2); border-radius: 9px; background: var(--brand-strong); transform-origin: 0 50%; animation: si-draw .5s .12s cubic-bezier(.3, 0, .2, 1) both; }
 }
 @keyframes si-draw { from { transform: scaleX(0) } }
 
@@ -45,7 +41,7 @@ html[data-skin=simple] {
   & .ui-chip { border-radius: .7rem; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; }
   & .ui-chip[aria-pressed=true] { border-color: var(--brand); background: var(--brand); color: #fff; }
   & .ui-tabs { border-radius: .85rem; border: 2px solid var(--line); background: var(--surface); }
-  & .ui-tabs [role=tab] { padding-inline: calc(var(--spacing) * 2); font-size: min(1rem, 5.1vw); border-radius: .55rem; color: var(--ink); }
+  & .ui-tabs [role=tab] { padding-inline: calc(var(--spacing) * 2); border-radius: .55rem; color: var(--ink); }
   & .ui-tabs [role=tab][aria-selected=true] { color: #fff; background: var(--brand); box-shadow: none; }
   & .ui-input { border: 2px solid var(--muted); border-radius: .85rem; }
   /* 搜尋和篩選永遠在同一行 */
@@ -64,16 +60,15 @@ html[data-skin=simple] {
   & [role=slider] > span:first-child { height: .7rem; }
   & [role=slider] > span:nth-child(2) { width: 2rem; height: 2rem; box-shadow: 0 0 0 2px var(--brand); }
   & .ui-sheet { border-top: 6px solid var(--brand-strong); border-radius: 1.2rem 1.2rem 0 0; box-shadow: none; }
-  & .ui-sheet > header h2 { font-size: 1.3rem; font-weight: 800; }
+  & .ui-sheet > header h2 { font-weight: 800; }
   & dialog::backdrop { background: rgb(0 0 0 / .6); }
   & .ui-toast { border: 2px solid var(--ink); border-radius: .85rem; }
   & .mini-player, & .mini-tag { border: 2px solid var(--ink); box-shadow: none; }
   & .mini-player { border-radius: 1rem; }
   & .play-orb { box-shadow: none; }
   & .track-grid { grid-template-columns: minmax(0, 1fr); gap: calc(var(--spacing) * 3); }
-  & .track-grid > .animate-pulse { height: 9.5rem; }
+  & .track-grid > .animate-pulse { height: 11rem; }
   & .skin-option { border-radius: 1rem; }
-  & .skin-option b { font-size: 1.02rem; }
   /* 別的地方零星的漸層和光環：換成素色 */
   & [class*=conic-gradient] { background: var(--line); box-shadow: none; animation: none; }
   & .card > span[class*=bg-gradient-to-br].absolute { background: var(--tint); }
@@ -110,7 +105,7 @@ html[data-skin=simple] {
   & .shell-tabs:has(> :nth-child(2)[aria-current]) { --now: 1; }
   & .shell-tabs:has(> :nth-child(4)[aria-current]) { --now: 3; }
   & .shell-tabs:has(> :nth-child(5)[aria-current]) { --now: 4; }
-  & .shell-tab { min-height: calc(var(--spacing) * 16.5); padding-top: var(--spacing); align-content: center; font-size: min(.94rem, 4.3vw); font-weight: 700; color: var(--ink); }
+  & .shell-tab { min-height: calc(var(--spacing) * 16.5); padding-top: var(--spacing); align-content: center; font-weight: 700; color: var(--ink); }
   & .shell-tab[aria-current] { color: var(--brand-ink); }
   & .shell-tab-mid { padding-bottom: 0; }
   & .shell-tab .shell-key { width: calc(var(--spacing) * 10); height: calc(var(--spacing) * 9); margin-top: 0; }
@@ -130,19 +125,19 @@ html[data-skin=simple] {
 @keyframes si-slide { from { opacity: 0; transform: translateX(calc(var(--way) * 3.5rem)) } }
 .si-lead-photo { grid-area: photo; position: relative; align-self: start; overflow: hidden; border-radius: .7rem; aspect-ratio: 1; }
 .si-lead-photo > :first-child { width: 100%; height: 100%; }
-.si-lead-count { position: absolute; right: 0; bottom: 0; padding: .1rem .5rem; border-radius: .6rem 0 0; color: #fff; background: rgb(0 0 0 / .72); font-size: .92rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.si-lead-side { grid-area: side; display: grid; align-content: center; gap: calc(var(--spacing) * 1.5); min-width: 0; font-size: 1.1rem; line-height: 1.4; }
+.si-lead-count { position: absolute; right: 0; bottom: 0; padding: .1rem .5rem; border-radius: .6rem 0 0; color: #fff; background: rgb(0 0 0 / .72); font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.si-lead-side { grid-area: side; display: grid; align-content: center; gap: calc(var(--spacing) * 1.5); min-width: 0; line-height: 1.4; }
 .si-lead-top { font-weight: 800; color: var(--brand-ink); }
 .si-lead-by { font-weight: 700; }
 .si-lead-by, .si-row .kc-by { word-break: keep-all; overflow-wrap: anywhere; } /* 名字不拆成兩半 */
-.si-lead-time { color: var(--muted); font-size: 1rem; }
-.si-lead-title { grid-area: title; font-size: 1.5rem; font-weight: 800; line-height: 1.32; overflow-wrap: anywhere; text-wrap-style: balance; }
+.si-lead-time { color: var(--muted); font-size: .9rem; }
+.si-lead-title { grid-area: title; font-size: 1.25rem; font-weight: 800; line-height: 1.32; overflow-wrap: anywhere; text-wrap-style: balance; }
 .si-lead > .si-line { margin-block: calc(var(--spacing) * 3); }
 .si-lead-keys { display: flex; gap: calc(var(--spacing) * 2); }
 .si-key { flex: none; display: grid; place-items: center; width: calc(var(--spacing) * 12); min-height: calc(var(--spacing) * 13); border: 2px solid var(--ink); border-radius: .85rem; color: var(--ink); transition: scale .16s; }
 .si-key:active { scale: .94; }
-.si-key-play { flex: 1; display: flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 2); width: auto; min-width: 0; border-color: var(--brand); color: #fff; background: var(--brand); font-size: 1.35rem; font-weight: 800; white-space: nowrap; }
-@media (min-width: 640px) { .si-lead-link { grid-template: "photo side" auto "photo title" 1fr / 15rem minmax(0, 1fr); gap: calc(var(--spacing) * 3) calc(var(--spacing) * 6); } .si-lead-side { align-content: end; padding-top: calc(var(--spacing) * 6); } .si-lead-title { font-size: 1.9rem; } }
+.si-key-play { flex: 1; display: flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 2); width: auto; min-width: 0; border-color: var(--brand); color: #fff; background: var(--brand); font-size: 1.1rem; font-weight: 800; white-space: nowrap; }
+@media (min-width: 640px) { .si-lead-link { grid-template: "photo side" auto "photo title" 1fr / 15rem minmax(0, 1fr); gap: calc(var(--spacing) * 3) calc(var(--spacing) * 6); } .si-lead-side { align-content: end; padding-top: calc(var(--spacing) * 6); } .si-lead-title { font-size: 1.6rem; } }
 
 /* ── 清單上的一場 ── */
 .si-slot { display: grid; }
@@ -151,18 +146,16 @@ html[data-skin=simple] {
 .si-row-photo { position: relative; align-self: start; overflow: hidden; border-radius: .7rem; }
 .si-row-bars { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / .5); }
 .si-row-text { min-width: 0; }
-.si-row:has(> .kc-menu) .si-row-text::before { content: ""; float: right; width: calc(var(--spacing) * 8); height: 1.6rem; } /* 只有第一行讓位給「⋮」 */
-.si-row .kc-title { font-size: 1.22rem; font-weight: 800; line-height: 1.36; overflow-wrap: anywhere; }
+.si-row:has(> .kc-menu) .si-row-text::before { content: ""; float: right; width: calc(var(--spacing) * 8); height: 1.5rem; } /* 只有第一行讓位給「⋮」 */
+.si-row .kc-title { overflow-wrap: anywhere; }
 .si-row .kc-title > a { display: block; overflow: visible; -webkit-line-clamp: none; text-wrap-style: auto; } /* 標題完整寫出來，不用「…」 */
-.si-row .kc-by { margin-top: .15rem; font-size: 1.05rem; color: var(--ink); }
-.si-row .kc-by > small { font-size: .95rem; }
-.si-row .kc-facts { font-size: 1rem; }
+.si-row .kc-by { margin-top: .15rem; color: var(--ink); }
 .si-row-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
 .si-row-foot > .kc-facts { flex: 1; min-width: 0; } /* 放不下就自己分兩行，「播放」一直在同一列 */
 .si-row-foot > .kc-facts > * { white-space: nowrap; }
 .si-row .kc-menu { top: var(--spacing); right: 0; }
-.si-row .kc-lock { min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border: 2px solid var(--line); border-radius: .85rem; font-size: 1.05rem; font-weight: 700; }
-.si-play { position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 1.5); flex: none; min-width: calc(var(--spacing) * 26); min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border-radius: .85rem; color: #fff; background: var(--brand); font-size: 1.15rem; font-weight: 800; transition: scale .16s; }
+.si-row .kc-lock { min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border: 2px solid var(--line); border-radius: .85rem; font-size: .95rem; font-weight: 700; }
+.si-play { position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 1.5); flex: none; min-width: calc(var(--spacing) * 26); min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border-radius: .85rem; color: #fff; background: var(--brand); font-weight: 700; transition: scale .16s; }
 .si-play:active { scale: .94; }
 .si-row-line { grid-column: 1 / -1; }
 .si-in { animation: si-in .4s var(--wait, 0s) cubic-bezier(.2, .8, .2, 1) both; }
@@ -181,16 +174,15 @@ html[data-skin=simple] {
   & .track-by > p { display: contents; }
   & .track-names { flex: 1 0 100%; }
   & .track-names + span { margin: 0; }
-  & .listen-keys { margin-top: calc(var(--spacing) * 2); gap: calc(var(--spacing) * 2); font-size: 1rem; color: var(--ink); }
+  & .listen-keys { margin-top: calc(var(--spacing) * 2); gap: calc(var(--spacing) * 2); color: var(--ink); }
   & .listen-keys > button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .3rem; width: auto; min-height: calc(var(--spacing) * 11.5); padding-inline: var(--spacing); border: 2px solid var(--line); border-radius: .85rem; font-weight: 700; white-space: nowrap; }
   & .listen-keys > .ui-icon-btn::after { content: "10 秒"; }
   & .listen-keys > .ui-icon-btn:last-child { flex-direction: row-reverse; }
 }
-/* 一排三個，字和圖示都看得清楚；編輯的人有七個，就一排四個 */
+/* 一排三個，六個剛好兩排，不會單獨掉一個下來；編輯的人有七個，就一排四個 */
 @media (max-width: 639.9px) {
   html[data-skin=simple] .track-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  html[data-skin=simple] .track-actions :is(button, a):not([aria-expanded]) { font-size: min(1rem, 5.2vw); }
-  html[data-skin=simple] .track-actions:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); & :is(button, a):not([aria-expanded]) { font-size: min(1rem, 4.2vw); } }
+  html[data-skin=simple] .track-actions:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* 照片最多佔畫面高度的三成多一點，「播放」才會在第一眼的範圍裡 */
 .si-art { position: relative; display: block; width: 100%; margin-inline: auto; aspect-ratio: 1; transition: transform .5s cubic-bezier(.2, 1.2, .4, 1); }
@@ -207,8 +199,7 @@ html[data-skin=simple] {
 .si-awards .stand-1 .stand-face { width: min(6.6rem, 29vw); height: min(6.6rem, 29vw); }
 .si-awards .stand-photo { border: 3px solid var(--line); }
 .si-awards .stand-1 .stand-photo { border-color: var(--brand-strong); }
-.si-awards .stand-name { font-size: 1.15rem; font-weight: 800; }
-.si-awards .stand-value { font-size: 1rem; }
+.si-awards .stand-name { font-weight: 800; }
 .si-awards .stand-block { border-radius: .7rem .7rem 0 0; background: var(--tint); }
 .si-awards .stand-1 .stand-block { color: #fff; background: var(--brand); }
 .si-awards .stand-block > b { font-size: 2.4rem; font-weight: 800; line-height: 1; }
