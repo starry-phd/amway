@@ -13,17 +13,18 @@ import { consent, openAiReady, QA_MODELS, requireAi, requireConsent } from '../a
 import { ask, closeStuckQuestions, previewAnswer, previewsLeft, qaAvailable, qaBoard } from '../ai/qa';
 import { loadQaConfig, qaConfig, qaModel, qaRules, restoreQaConfig, saveQaConfig, TIERS } from '../ai/qaSettings';
 import { logAdmin } from '../manage/log';
+import { loadWatch, watchModels } from '../ai/watch';
 import { analyzeNextStory, assignStory, controlStory, listStories, storyDetail } from '../ai/stories';
 
 async function qaAdmin(env: Env, viewer: Viewer): Promise<QaAdminData> {
-  const [config, today, left, [usage, history, records]] = await Promise.all([loadQaConfig(env), spentToday(env), previewsLeft(env, viewer.id), env.DB.batch([
+  const [config, today, { checkedAt, notes }, left, [usage, history, records]] = await Promise.all([loadQaConfig(env), spentToday(env), loadWatch(env), previewsLeft(env, viewer.id), env.DB.batch([
     env.DB.prepare("SELECT used FROM qa_daily WHERE identity='__global__' AND day=?").bind(taiwanDay()),
     env.DB.prepare('SELECT id,createdAt AS at,configJson FROM qa_settings_history ORDER BY createdAt DESC LIMIT 20'),
     env.DB.prepare(`SELECT k.commentId,k.createdAt,k.status,k.error,k.speaker,t.title,c.authorId,c.authorName FROM qa_claims k LEFT JOIN tracks t ON t.id=k.trackId LEFT JOIN comments c ON c.id=k.commentId ORDER BY k.createdAt DESC LIMIT 50`)
   ])]);
   const faces = await people(env, records.results.map((row: any) => row.authorId));
   return {
-    config, models: QA_MODELS, tiers: TIERS, usedToday: usage.results[0]?.used || 0, today, previewsLeft: left, available: qaAvailable(env, config), openAiReady: openAiReady(env), history: history.results.map(({ id, at, configJson }: any) => ({ id, at, dailyUsd: Number(parseJson(configJson, { dailyUsd: 0 }).dailyUsd) || 0 })),
+    config, models: QA_MODELS, tiers: TIERS, usedToday: usage.results[0]?.used || 0, today, watch: { checkedAt, notes }, previewsLeft: left, available: qaAvailable(env, config), openAiReady: openAiReady(env), history: history.results.map(({ id, at, configJson }: any) => ({ id, at, dailyUsd: Number(parseJson(configJson, { dailyUsd: 0 }).dailyUsd) || 0 })),
     records: records.results.map((row: any): QaRecord => ({ id: row.commentId, at: row.createdAt, asker: faces.get(row.authorId)?.name || row.authorName || '已刪除的留言', speaker: row.speaker, title: row.title || '已刪除的錄音', status: row.status, error: row.error || '' }))
   };
 }
@@ -78,6 +79,7 @@ export const ai: Module = {
   jobs: [
     { name: 'speaker-biography', everyMinutes: 15, run: writeNextBiography },
     { name: 'story-attribution', everyMinutes: 5, run: analyzeNextStory },
-    { name: 'qa-cleanup', everyMinutes: 15, run: closeStuckQuestions }
+    { name: 'qa-cleanup', everyMinutes: 15, run: closeStuckQuestions },
+    { name: 'model-watch', everyMinutes: 60, run: env => watchModels(env) }
   ]
 };

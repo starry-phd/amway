@@ -14,7 +14,7 @@ import type { Env } from '../core/env';
 import { HttpError, isUniqueError, notFound } from '../core/http';
 import { record } from '../core/ledger';
 import { people } from '../core/members';
-import { notify } from '../core/notify';
+import { notifyOwners } from '../core/notify';
 import { getSettings } from '../core/settings';
 import { accessOf, coverUrls, fileKey, listTracks, parseJson, trackDetail, trackLabel } from '../core/tracks';
 import { roleOf, type Viewer } from '../core/viewer';
@@ -192,12 +192,9 @@ function paysTranscript(viewer: Viewer, { duration }: NewAudio, { pay, usd }: Pa
 }
 
 /** 別人上傳的錄音，請超級管理員決定要不要付費轉錄。 */
-async function askOwners(env: Env, viewer: Viewer, id: string, title: string) {
-  const { results } = await env.DB.prepare("SELECT id FROM users WHERE role='超級管理員' AND COALESCE(isBlocked,0)=0").all();
-  await notify(env, ...results.map((owner: any) => ({
-    userId: owner.id, type: 'transcript_waiting', title: '有新錄音等你決定要不要轉錄逐字稿', message: `${viewer.name}上傳了「${title}」`, link: '/manage/transcripts', sourceId: `transcript-waiting:${id}:${owner.id}`
-  })));
-}
+const askOwners = (env: Env, viewer: Viewer, id: string, title: string) => notifyOwners(env, {
+  type: 'transcript_waiting', title: '有新錄音等你決定要不要轉錄逐字稿', message: `${viewer.name}上傳了「${title}」`, link: '/manage/transcripts', sourceId: `transcript-waiting:${id}`
+});
 
 /**
  * 編號由瀏覽器這次填表的代碼決定：連按兩次、斷線重送都是同一筆。
