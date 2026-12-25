@@ -1,4 +1,4 @@
-/** 欄位對應的視窗：每個欄位在三個平台放到哪裡、要不要放，各平台固定加上什麼，下面直接看得到上傳後的樣子。 */
+/** 欄位對應的視窗：每個欄位在各平台放到哪裡、要不要放，所有平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
 import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
 import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS, UNFIXED} from './fields.js';
@@ -57,7 +57,7 @@ export function fieldDialog(source, settings, onsave) {
     values.push([text, often, field]);
     const label = h('strong', {}, field.name, often);
     return h('li', {}, h('div', {className: 'what'},
-      free.length ? h('button', {type: 'button', title: `「${field.name}」三個平台一起勾選或拿掉`, onclick: () => {
+      free.length ? h('button', {type: 'button', title: `「${field.name}」所有平台一起勾選或拿掉`, onclick: () => {
         const on = !free.every(target => chosen.fields[target].includes(field.id));
         for (const target of free) set(target, field, on);
         draw();
@@ -78,16 +78,10 @@ export function fieldDialog(source, settings, onsave) {
   const table = h('div', {className: 'mapping'}, heads, Object.entries(GROUPS).map(([group, name]) => h('section', {'aria-label': name}, h('h3', {}, name),
     h('ul', {}, FIELDS.filter(field => field.group === group).map(row), group === 'main' && lists))));
 
-  // 固定加上的內容：打字時預覽跟著變，離開欄位才整理格式。
-  const type = extra => { chosen = {...chosen, extras: cleanExtras({[shown]: extra}, chosen.extras)}; draw(); };
+  // 固定加上的內容，所有平台共用：打字時預覽跟著變，離開欄位才整理格式。
+  const type = extras => { chosen = {...chosen, extras: cleanExtras(extras, chosen.extras)}; draw(); };
   const ending = h('textarea', {rows: 3, maxLength: 500, placeholder: '例如：喜歡這支影片，歡迎訂閱頻道', oninput: () => type({ending: ending.value}), onblur: () => draw()});
   const tags = h('input', {type: 'text', maxLength: 300, placeholder: '例如：安利 健康生活', oninput: () => type({tags: tags.value}), onblur: () => draw()});
-  const spread = button('另外兩個平台也照這樣', () => {
-    const all = part => Object.fromEntries(NAMES.map(target => [target, part[shown]]));
-    chosen = {...chosen, fields: cleanFields(all(chosen.fields), chosen.fields), extras: cleanExtras(all(chosen.extras), chosen.extras)};
-    draw();
-    toast(`三個平台都照 ${TARGETS[shown]} 的設定`);
-  }, 'btn small');
 
   const about = h('div', {className: 'sample'}), result = h('dl', {className: 'outcome'});
   const tabs = NAMES.map(target => h('button', {type: 'button', role: 'tab', value: target, onclick: () => { shown = target; draw(); }}, logo(target), TARGETS[target]));
@@ -102,13 +96,12 @@ export function fieldDialog(source, settings, onsave) {
     measure();
     mineButton.hidden = !mine;
     for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.value === shown));
-    const extra = chosen.extras[shown];
-    if (document.activeElement !== ending) ending.value = extra.ending;
-    if (document.activeElement !== tags) tags.value = extra.tags.join(' ');
+    if (document.activeElement !== ending) ending.value = chosen.extras.ending;
+    if (document.activeElement !== tags) tags.value = chosen.extras.tags.join(' ');
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
-    result.replaceChildren(...outcome(shown, {...fill(shown, chosen.fields[shown], sample, extra), fixed: chosen.fixed}));
+    result.replaceChildren(...outcome(shown, {...fill(shown, chosen.fields[shown], sample, chosen.extras), fixed: chosen.fixed}));
   }
 
   const load = async skip => {
@@ -119,15 +112,15 @@ export function fieldDialog(source, settings, onsave) {
     draw();
   };
   const node = dialog('欄位對應', about, presets, table,
-    h('section', {className: 'preview', 'aria-label': '各平台固定加上的內容'}, h('h3', {}, '每支影片固定加上'), h('div', {className: 'tabs', role: 'tablist'}, tabs),
-      h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags), spread,
-      h('h3', {}, '上傳後的樣子'), result),
+    h('section', {className: 'preview', 'aria-label': '所有平台固定加上的內容'}, h('h3', {}, '每支影片固定加上', tip('每支影片固定加上', '這裡填的內容，每一支影片傳到每一個平台都會加上，以後新增的平台也一樣。')),
+      h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags),
+      h('h3', {}, '上傳後的樣子'), h('div', {className: 'tabs', role: 'tablist', 'aria-label': '看哪個平台'}, tabs), result),
     h('footer', {className: 'row ends'}, keep, button('取消', () => node.close()), button('確定', () => { onsave(chosen); node.close(); }, 'btn sun')));
   node.classList.add('wide');
   node.querySelector('h2').append(tip('欄位對應',
     sign(NAMES, '有顏色', '放進平台自己的欄位。三種顏色只是分辨平台：紅色 YouTube、藍色 乾淨世界、橘色 Odysee，沒有好壞之分。'),
     sign('note', '灰色', '平台沒有這個欄位，寫在影片的說明裡。'), sign('off', '空心', '不放。'), sign(icon('lock'), '鎖頭', '平台規定一定要放，拿不掉。'),
-    '點格子就能勾選或拿掉；點欄位名稱，三個平台一起改；點後面的內容，看完整的文字。'));
+    '點格子就能勾選或拿掉；點欄位名稱，所有平台一起改；點後面的內容，看完整的文字。'));
   new ResizeObserver(measure).observe(table);
   node.addEventListener('click', event => { if (event.target === node) event.stopImmediatePropagation(); }, true); // 點到旁邊不關閉，免得選到一半的不見
   draw();

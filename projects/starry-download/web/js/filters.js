@@ -1,6 +1,6 @@
 /** 「要傳哪些影片」：長度、播放清單、標題、標籤與條件。改了就自動儲存，數量馬上跟著變，可以復原（擁有者 2026-12-24 指定，不必再按確認）。 */
 import {api} from './api.js';
-import {busy, button, dialog, h, icon, item, lasting, term, tip, toast} from './dom.js';
+import {busy, button, dialog, h, icon, item, lasting, sign, term, tip, toast} from './dom.js';
 import {lengthPicker, tellSpan} from './length.js';
 import {tally} from './tally.js';
 import {titleList} from './titles.js';
@@ -186,11 +186,13 @@ export function filterBox(id, apply) {
 
   const chips = h('div', {className: 'list-chips', role: 'group', 'aria-label': '播放清單'}), listCount = h('small');
   const setAll = enabled => change({}, source.lists.map(({id: list}) => [list, enabled]));
-  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單', tip('播放清單', '後面的數字是「已傳/全部」。例如 0/26，是 26 支都還沒傳；26/26 是都傳完了。', '全部，是指符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', '勾起來的才會傳。', term('怎樣算已傳', '連接中的平台都有了才算。之後才連接的平台，會自動補傳。'))), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
+  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單', tip('播放清單', '後面的數字是「已傳/全部」。例如 0/26，是 26 支都還沒傳；26/26 是都傳完了。', '全部，是指符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', sign('list-on', '紫色', '有勾，會傳。'), sign('list-off', '沒有顏色', '沒勾，不會傳。'), sign('list-empty', '淡色 0/0', '沒有符合條件的影片，不必勾。放寬長度或其他條件後，原本有勾的會自動變回紫色。'), term('怎樣算已傳', '連接中的平台都有了才算。之後才連接的平台，會自動補傳。'))), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
   const chip = (label, onpick) => {
     const input = h('input', {type: 'checkbox', onchange: () => onpick(input.checked)}), number = h('b');
-    return {node: h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, sent, found, all) {
-      input.checked = checked;
+    return {node: h('label', {className: 'list-chip', onclick: () => input.disabled && toast(`「${label}」沒有符合條件的影片，放寬長度或其他條件就能勾`)}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, sent, found, all) {
+      // 沒有符合條件的影片時不顯示勾選，一眼看得出哪些清單真的會傳。勾選的設定留著，條件放寬就回來。
+      input.checked = checked && found > 0;
+      input.disabled = !found;
       number.replaceChildren(sent.toLocaleString(), h('small', {}, `/${found.toLocaleString()}`));
       input.setAttribute('aria-label', `${label}，已傳 ${sent} 支，符合條件的有 ${found} 支，全部 ${all} 支`);
       input.parentNode.toggleAttribute('data-none', !found);
@@ -249,11 +251,13 @@ export function filterBox(id, apply) {
       listChips = source.lists.map(list => chip(shortTitle(list, source.settings.prefix), enabled => change({}, [[list.id, enabled]], 500)));
       chips.replaceChildren(...listChips.map(({node: one}) => one));
     }
+    let shown = 0;
     source.lists.forEach((list, index) => {
-      const place = sum ? figures.lists.indexOf(list.id) : -1;
-      listChips[index].show(on.has(list.id), ...sum ? [sum.sent[place] ?? 0, sum.lists[place] ?? 0] : [list.done, list.total], list.all);
+      const place = sum ? figures.lists.indexOf(list.id) : -1, [sent, found] = sum ? [sum.sent[place] ?? 0, sum.lists[place] ?? 0] : [list.done, list.total];
+      listChips[index].show(on.has(list.id), sent, found, list.all);
+      if (on.has(list.id) && found) shown += 1;
     });
-    listCount.textContent = `勾了 ${on.size} 個`;
+    listCount.textContent = `勾了 ${shown} 個`;
 
     // 標題、標籤與條件
     const {batches} = now, drawn = JSON.stringify([batches, named().map(({id: list, name}) => [list, name])]);
