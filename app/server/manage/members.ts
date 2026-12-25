@@ -5,6 +5,7 @@ import { normalizeDate } from '../../shared/time';
 import { APP_ID, type Env } from '../core/env';
 import { HttpError, notFound } from '../core/http';
 import { avatarColumn, avatarUrl, centralIdOf } from '../core/members';
+import { notify } from '../core/notify';
 import { missingFields, RELATIONS } from '../core/profile';
 import { roleOf, type Viewer } from '../core/viewer';
 import { audit } from '../members/audit';
@@ -14,7 +15,7 @@ import { tablesWith } from './tables';
 
 // ── 名單 ────────────────────────────────────────────────────────────────────
 
-const USERS = `SELECT u.id,u.name,u.email,u.role,u.isAdminUser,u.canUpload,u.isContributor,u.isBlocked,u.registerDate,u.lastActive,
+const USERS = `SELECT u.id,u.name,u.email,u.role,u.isAdminUser,u.canUpload,u.isContributor,u.canEditTranscripts,u.isBlocked,u.registerDate,u.lastActive,
   (SELECT MAX(lastAt) FROM listens WHERE listener=u.id) AS lastSeen,(SELECT COUNT(*) FROM listens WHERE listener=u.id AND completedAt IS NOT NULL) AS finished FROM users u`;
 // 舊頭像是整張圖存在欄位裡，只取標記，名單才不會有好幾 MB
 const PROFILES = `SELECT l.sourceUserId AS id,p.name,p.rank,p.approvedRank,p.rankApproved,p.amwayId,p.phone,p.residence,p.center,p.joinReason,p.stayReason,p.birthday,p.motto,p.updatedAt,
@@ -31,7 +32,7 @@ function toRow(user: any, profile: any, full: boolean): MemberRow {
       id: user.id, name: profile.name || user.name || '會員', avatar: avatarUrl(user.id, profile.avatar, profile.updatedAt),
       rank: profile.rankApproved ? profile.approvedRank || profile.rank || '無' : '無'
     },
-    claimedRank: profile.rank || '無', rankApproved: Boolean(profile.rankApproved), role: roleOf(user), canUpload: Boolean(user.canUpload || user.isContributor), blocked: Boolean(user.isBlocked),
+    claimedRank: profile.rank || '無', rankApproved: Boolean(profile.rankApproved), role: roleOf(user), canUpload: Boolean(user.canUpload || user.isContributor), canEditTranscripts: Boolean(user.canEditTranscripts), blocked: Boolean(user.isBlocked),
     center: profile.center || '', joined: normalizeDate(user.registerDate), lastActive: normalizeDate(user.lastSeen || user.lastActive), finished: user.finished,
     email: mine(user.email), phone: mine(profile.phone), amwayId: mine(profile.amwayId), residence: mine(profile.residence),
     sponsor: mine(relations[RELATIONS.sponsor]), platinumUpline: mine(relations[RELATIONS.platinumUpline]), diamondUpline: mine(relations[RELATIONS.diamondUpline]),
@@ -78,6 +79,7 @@ export async function changeMember(env: Env, viewer: Viewer, id: string, change:
   if (!user) throw notFound('這位會員');
   const centralId = await centralIdOf(env, id);
   if (change.role || change.blocked !== undefined || change.canUpload !== undefined) await changeAccount(env, viewer, user, centralId, change);
+  if (change.canEditTranscripts !== undefined && change.canEditTranscripts !== Boolean(user.canEditTranscripts)) await changeTranscriber(env, viewer, user, centralId, change.canEditTranscripts);
   if (change.profile) await changeProfile(env, viewer, centralId, change.profile);
   if (change.rank) await setRank(env, viewer, id, change.rank);
 }
@@ -96,10 +98,19 @@ async function changeAccount(env: Env, viewer: Viewer, user: any, centralId: str
   if (blocked) await env.DB.prepare('DELETE FROM auth_sessions WHERE userId=?').bind(user.id).run();
   const central = { ...shared, ...(blocked !== undefined && { status: blocked ? 'blocked' : 'active' }), updatedAt: Date.now() };
   await env.STARRY_ID_DB.prepare(`UPDATE app_memberships SET ${set(central)} WHERE userId=? AND appId='${APP_ID}'`).bind(...Object.values(central), centralId).run();
-  const name = await env.STARRY_ID_DB.prepare('SELECT name FROM profiles WHERE userId=?').bind(centralId).first('name') || user.name;
+  const name = await nameOf(env, user, centralId);
   await logAdmin(env, viewer, [
     role && (role === 'auditor' ? '設為獎銜審核員' : '改為一般會員'), canUpload !== undefined && (canUpload ? '開放上傳錄音' : '關閉上傳錄音'), blocked !== undefined && (blocked ? '停用會員' : '恢復會員')
   ].filter(Boolean).join('、'), name);
+}
+
+const nameOf = async (env: Env, user: any, centralId: string) => await env.STARRY_ID_DB.prepare('SELECT name FROM profiles WHERE userId=?').bind(centralId).first('name') || user.name;
+
+/** 指定誰可以一起看和修改逐字稿。開放時通知本人，不然他不會知道錄音頁多了一塊。 */
+async function changeTranscriber(env: Env, viewer: Viewer, user: any, centralId: string, on: boolean) {
+  await env.DB.prepare('UPDATE users SET canEditTranscripts=? WHERE id=?').bind(on ? 1 : 0, user.id).run();
+  await logAdmin(env, viewer, on ? '開放一起修改逐字稿' : '關閉一起修改逐字稿', await nameOf(env, user, centralId));
+  if (on) await notify(env, { userId: user.id, type: 'transcriber', title: '邀請你一起修改逐字稿', message: '打開任何一場你聽得到的錄音，下面會多一塊「逐字稿」。點「修正錯字」，再點寫錯的那一句就能改。', link: '/' });
 }
 
 async function changeProfile(env: Env, viewer: Viewer, centralId: string, input: Partial<Record<EditableField, string>>) {

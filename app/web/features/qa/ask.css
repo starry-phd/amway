@@ -21,7 +21,7 @@
 /* 首頁最上面的「問 AI 講師」 */
 .ask-bar { display: flex; align-items: center; gap: .85rem; min-height: 4.5rem; padding: .7rem 1rem; font-weight: 700; }
 .ask-bar .ask-faces { display: flex; flex: none; }
-.ask-bar .ask-faces > * { margin-left: -.9rem; border: 2px solid var(--surface); }
+.ask-bar .ask-faces > * { width: 2.75rem; height: 2.75rem; margin-left: -.9rem; border: 2px solid var(--surface); }
 .ask-bar .ask-faces > :first-child { margin-left: 0; }
 
 /* 框裡最上面的兩個大按鈕：問 AI 講師、寫心得 */
@@ -48,6 +48,15 @@ button.ask-said:hover { background: var(--tint); }
   .talk-modes svg { display: none; }
   .ask-head .ask-face > :first-child { width: 2.75rem !important; height: 2.75rem; }
 }
+
+/* 手機窄或字放大：頭像疊緊一點，「問 AI 講師」才不會折成兩行 */
+@container (max-width: 19rem) {
+  .ask-bar { gap: .55rem; padding-inline: .8rem; }
+  .ask-bar .ask-faces > * { width: 2.25rem; height: 2.25rem; margin-left: -1.15rem; }
+  .ask-bar b + span { font-size: .8125rem; letter-spacing: 0; }
+  .ask-bar > svg { width: 1.15rem; }
+}
+@container (max-width: 15rem) { .ask-bar > svg { display: none; } }
 
 .ask-dots { display: inline-flex; gap: .3rem; margin-right: .6rem; vertical-align: middle; }
 .ask-dots i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--brand); animation: ask-dot 1.1s ease-in-out infinite; }

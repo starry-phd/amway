@@ -284,7 +284,7 @@ test('錄音只有一層：沒有放大的播放器，也沒有上一場、下�
   const page = ['features/track/TrackPage.tsx', 'features/track/Hero.tsx', 'features/track/Listen.tsx', 'features/track/Side.tsx', 'player/Controls.tsx', 'player/MiniPlayer.tsx'].map(read).join('\n');
   assert.doesNotMatch(page, /上一場|>下一場|整個系列/, '擁有者 2026-12-25 指定移除');
   assert.doesNotMatch(read('player/lockScreen.ts'), /nexttrack|previoustrack/);
-  assert.match(read('features/transcript/TranscriptPanel.tsx'), /useTranscript\(track\.id, track\.access === 'play' && \(open \|\| !track\.hasTranscript\)\)/, '逐字稿收著的時候不讀內容');
+  assert.match(read('features/transcript/TranscriptPanel.tsx'), /allowed = Boolean\(useMe\(\)\?\.canEditTranscripts\) && track\.access === 'play';[\s\S]*useTranscript\(track\.id, allowed && \(open \|\| !track\.hasTranscript\)\)/, '逐字稿只給指定的人，收著的時候不讀內容');
 });
 
 test('問 AI 是主打：首頁、錄音頁、「我的」第一列都有，留言框預設問 AI', () => {
@@ -292,4 +292,11 @@ test('問 AI 是主打：首頁、錄音頁、「我的」第一列都有，留�
   assert.match(read('features/track/Hero.tsx'), /<Listen track=\{track\}><AskButton /);
   assert.match(read('features/me/Me.tsx'), /<nav aria-label="主選單"[^>]*>\s*<Row href=\{to\.ask\}/);
   assert.match(read('features/track/TrackPage.tsx'), /linked === 'comments' \? 'note' : 'ask'/);
+});
+
+test('小手機：按鈕的字不從中間折斷，播放列放不下的標題會自己移動，搜尋框的提示不被切掉', () => {
+  assert.match(read('ui/index.tsx'), /ui-btn ui-btn-\$\{variant\}[^`]*break-keep/);
+  assert.match(read('ui/index.tsx'), /<footer className="flex flex-wrap [^"]*\[&>\.ui-btn\.w-full\]:flex-1/, '視窗底部兩個按鈕平分，放不下就換行');
+  assert.match(read('player/MiniPlayer.tsx'), /<Sliding>\{track\.title\}<\/Sliding>/);
+  assert.match(read('features/shared/SearchBox.tsx'), /text \? 'pr-12' : 'pr-4'/, '沒有打字時不必留清除按鈕的位置');
 });
