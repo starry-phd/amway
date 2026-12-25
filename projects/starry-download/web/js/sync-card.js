@@ -202,9 +202,10 @@ async function showRepeats(source) {
   const {repeats} = await api(`/api/sync/${source.id}/repeats`), body = h('div', {});
   const side = (label, video, kept) => h('div', {}, h('b', {}, label), !video ? h('p', {}, '原本的帳號已經移除，檔案還在你的雲端硬碟。') : [
     h('strong', {}, video.title), h('span', {}, `${at(video.publishedAt)} 發布・長 ${clock(video.duration)}${video.source === source.id ? '' : `・${video.account}`}`),
+    (video.size > 0 || video.width > 0) && h('span', {}, [video.size > 0 && size(video.size), video.width > 0 && `${video.width}×${video.height}`].filter(Boolean).join('・')),
     kept && h('span', {}, video.folder ? `位置：${video.folder}` : '還沒存好，存好後這裡會有雲端硬碟連結。'),
     h('p', {}, open('雲端硬碟', video.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && one(video))]);
-  const part = (title, note, labels, found, kept = true) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 組）`, tip(title, note)), h('ul', {className: 'repeats'}, found.map(item =>
+  const part = (title, note, labels, found, kept = true) => found.length > 0 && [h('h3', {}, `${title}（${found.length} 組）`, tip(title, ...[note].flat())), h('ul', {className: 'repeats'}, found.map(item =>
     h('li', {}, side(labels[0], item.first, true), side(labels[1], item, kept))))];
   const missing = found => [...new Map(found.filter(video => video?.share === null).map(video => [`${video.source}/${video.id}`, video])).values()].slice(0, MOST_SHARES);
   /** 沒有存的看不到檔案，只能靠連結，所以先問這些；都有了再問其餘的。 */
@@ -223,7 +224,7 @@ async function showRepeats(source) {
     const [left, label] = next();
     if (left.length) buy.replaceChildren(...paid(label));
     body.replaceChildren(...[left.length > 0 && buy,
-      part('檔案完全相同', '同一個檔案重新發布，只存先找到的那一支。', ['存這一支', '重複，沒有存'], repeats.filter(({same, url}) => same && !url), false),
+      part('檔案完全相同', ['同一個檔案重新發布，只存先找到的那一支。', '存好的，大小和解析度是雲端硬碟裡的實際檔案；沒有存的，是微信列出、可以下載的最高畫質。微信每次轉檔的大小會差一點。'], ['存這一支', '重複，沒有存'], repeats.filter(({same, url}) => same && !url), false),
       part('檔案完全相同，之前已經存了兩份', '兩份都留著，不需要的可以自己刪。', ['第一份', '第二份'], repeats.filter(({same, url}) => same && url)),
       part('疑似重複', '說明和長度一樣，但檔案不同，兩支都會存。', ['第一支', '第二支'], repeats.filter(({same}) => !same))].flat(9).filter(Boolean));
   };
@@ -272,7 +273,7 @@ async function review(source, redraw) {
 function qualityLane(source) {
   const {done, lower, unsure} = source.backup, seen = reviews.get(source.id);
   if (seen?.busy) return lane('quality', {done: Math.min(seen.checked, done), total: done}, {live: true, note: `正在逐支核對，請先不要關掉這一頁${seen.lower ? `。目前 ${seen.lower} 支不是最高` : ''}`});
-  const note = [seen && `剛才檢查了 ${seen.checked.toLocaleString()} 支`, unsure > 0 && `${unsure} 支微信沒有寫大小，無法核對`, seen?.missing > 0 && `${seen.missing} 支在雲端硬碟找不到`];
+  const note = [seen && `剛才檢查了 ${seen.checked.toLocaleString()} 支`, unsure > 0 && `${unsure} 支沒有資料可以核對`, seen?.missing > 0 && `${seen.missing} 支在雲端硬碟找不到`];
   return lane('quality', {done: done - lower - unsure, total: done}, {note: note.filter(Boolean).join('・')});
 }
 

@@ -264,7 +264,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
         fixed：YouTube 和 Odysee 的固定欄位 {欄位 id: 值}，空字串是不指定，可以填的用 GET /api/sync/fields 查。改了只影響之後上傳的，已經上傳的用 /rewrite 寫進去
         extras：每支影片固定加上的 {ending: 說明最後的一段文字, tags: [標籤]}，所有平台都一樣，只送要改的就好
         每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有寫大小而無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
@@ -302,7 +302,7 @@ GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, pl
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {ending, tags}, "fixed": {欄位 id: 值}} → {mine}，沒有送的照舊。存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
 GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
-GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, folder, url, share, first: {…}}]}，最多 500 組，讀取不收費
+GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, size, width, height, folder, url, share, first: {…}}]}（size、width、height：存好的是雲端硬碟裡的實際檔案，沒有存的是微信列出、可以下載的最高畫質，不知道是 0），最多 500 組，讀取不收費
     same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
     first：和它重複的那一支，欄位相同；那個帳號已經移除時是 null。folder 是在雲端硬碟的位置，url 是檔案網址，還沒存好時都是空字串
     share：視頻號連結（https://weixin.qq.com/sph/…），null 是還沒取得，空字串是微信不給

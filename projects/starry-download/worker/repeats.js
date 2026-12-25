@@ -8,6 +8,7 @@ import {withDb} from './db.js';
 import {json} from './http.js';
 import {simplify} from './simplified.js';
 import {homeOf, LOOSE, MEMBERS, monthOf, plain, settingsOf, unfiled, UNSORTED} from './sync.js';
+import {bestSpec} from './tikhub.js';
 
 const SHORTEST = 12; // 說明太短的（例如「新年快樂」）不拿來比對
 
@@ -63,16 +64,28 @@ export async function compareAll(env, userId, sourceId) {
 }
 
 /** 重複的影片，以及它和哪一支重複。兩邊都附上在雲端硬碟的位置與視頻號連結，讓擁有者自己打開比對。 */
+/** 檔案大小與解析度：存好的是雲端硬碟裡的實際檔案，還沒存的是微信列出、可以下載的最高畫質。不知道的是 0。 */
+function pictureOf({size, width, height, quality, spec}) {
+  if (!(size > 0)) return bestSpec(JSON.parse(spec || '[]'));
+  const [, wide = 0, high = 0] = /^(\d+)×(\d+)/.exec(quality || '') || []; // Google 還沒量好的，用下載時量到的
+  return {size, width: width || Number(wide), height: height || Number(high)};
+}
+
 export async function readRepeats(env, sourceId) {
   const columns = (table, name) => ['sourceId', 'videoId', 'title', 'publishedAt', 'duration', 'done'].map(column => `${table}.${column} AS ${name}_${column}`).join(', ');
+  const fileOf = (table, name) => `${table}.size AS ${name}_size, ${table}.width AS ${name}_width, ${table}.height AS ${name}_height, json_extract(${table}.draft, '$.fields.畫質') AS ${name}_quality`;
   const [{results}, {results: lists}] = await withDb(env, db => db.batch([
     // 疑似重複的對象自己也可能是沒有存的那一支，要再往前找一層。
-    db.prepare(`SELECT r.exact, ${columns('v', 'it')}, me.name AS it_name, me.settings AS it_settings, a.url AS it_share, ${columns('o', 'of')}, s.name AS of_name, s.settings AS of_settings, b.url AS of_share
+    db.prepare(`SELECT r.exact, ${columns('v', 'it')}, me.name AS it_name, me.settings AS it_settings, a.url AS it_share, ${fileOf('x', 'it')}, json_extract(p.data, '$.objectDesc.media[0].spec') AS it_spec, ${columns('o', 'of')}, s.name AS of_name, s.settings AS of_settings, b.url AS of_share, ${fileOf('y', 'of')}, json_extract(q.data, '$.objectDesc.media[0].spec') AS of_spec
       FROM downloadstarry_sync_repeats r JOIN downloadstarry_sync_videos v ON v.sourceId = r.sourceId AND v.videoId = r.videoId
         JOIN downloadstarry_sync_sources me ON me.id = r.sourceId
         LEFT JOIN downloadstarry_sync_repeats c ON c.sourceId = r.ofSource AND c.videoId = r.ofVideo AND c.exact = 1
         LEFT JOIN downloadstarry_sync_videos o ON o.sourceId = COALESCE(c.ofSource, r.ofSource) AND o.videoId = COALESCE(c.ofVideo, r.ofVideo)
         LEFT JOIN downloadstarry_sync_sources s ON s.id = o.sourceId
+        LEFT JOIN downloadstarry_sync_files x ON x.sourceId = r.sourceId AND x.videoId = r.videoId AND x.fileId != ''
+        LEFT JOIN downloadstarry_sync_files y ON y.sourceId = o.sourceId AND y.videoId = o.videoId AND y.fileId != ''
+        LEFT JOIN downloadstarry_sync_raw p ON p.sourceId = r.sourceId AND p.videoId = r.videoId
+        LEFT JOIN downloadstarry_sync_raw q ON q.sourceId = o.sourceId AND q.videoId = o.videoId
         LEFT JOIN downloadstarry_sync_shares a ON a.sourceId = r.sourceId AND a.videoId = r.videoId
         LEFT JOIN downloadstarry_sync_shares b ON b.sourceId = o.sourceId AND b.videoId = o.videoId
       WHERE r.sourceId = ? ORDER BY r.exact DESC, v.publishedAt DESC LIMIT 500`).bind(sourceId),
@@ -86,7 +99,7 @@ export async function readRepeats(env, sourceId) {
     const inside = list === LOOSE ? `${UNSORTED}／${monthOf(video.publishedAt)}` : names.get(`${video.sourceId}/${list}`);
     return {
       source: video.sourceId, account: video.name, id: video.videoId, title: video.title, publishedAt: video.publishedAt, duration: video.duration,
-      folder: gdrive?.id ? [homeOf(settingsOf(video.settings)), inside].filter(Boolean).join('／') : '', url: gdrive?.url || '', share: video.share ?? null,
+      folder: gdrive?.id ? [homeOf(settingsOf(video.settings)), inside].filter(Boolean).join('／') : '', url: gdrive?.url || '', share: video.share ?? null, ...pictureOf(video),
     };
   };
   return json({repeats: results.map(row => ({same: Boolean(row.exact), ...side(row, 'it'), first: side(row, 'of')}))});

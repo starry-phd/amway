@@ -92,12 +92,14 @@ export function archive(value, name = '') {
 export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
 
 /** 微信列出的最高畫質檔案有多大（bytes），下載後用來核對；0 是沒有寫。先比解析度（差不到 3% 算一樣大，和 server/wechat_quality.py 相同），再比大小，HEVC 同樣畫質的檔案比較小。 */
-export function bestSize(specs) {
+export const bestSize = specs => bestSpec(specs).size;
+/** 可以下載的最高畫質：{size, width, height}，不知道的是 0。 */
+export function bestSpec(specs) {
   const sizes = (Array.isArray(specs) ? specs : []).map(spec => ({
-    area: (spec?.width || 0) * (spec?.height || 0), hevc: /265|hevc/i.test(spec?.codingFormat), size: Number(JSON.stringify(spec?.bypass ?? '').match(/size_ps\D+(\d+)/)?.[1]) || 0,
+    width: spec?.width || 0, height: spec?.height || 0, area: (spec?.width || 0) * (spec?.height || 0), hevc: /265|hevc/i.test(spec?.codingFormat), size: Number(JSON.stringify(spec?.bypass ?? '').match(/size_ps\D+(\d+)/)?.[1]) || 0,
   })).filter(({size}) => size);
   const most = Math.max(...sizes.map(({area}) => area)), area = item => item.area >= most * 0.97 ? most : item.area;
-  return sizes.sort((a, b) => area(b) - area(a) || b.size * (b.hevc ? 1.5 : 1) - a.size * (a.hevc ? 1.5 : 1))[0]?.size || 0;
+  return sizes.sort((a, b) => area(b) - area(a) || b.size * (b.hevc ? 1.5 : 1) - a.size * (a.hevc ? 1.5 : 1)).map(({size, width, height}) => ({size, width, height}))[0] || {size: 0, width: 0, height: 0};
 }
 
 /** 影片的共同格式。link 是繁星捕手解析用的網址，有時效、帶授權：只可保存在 downloadstarry_sync_links 與 downloadstarry_original_links，不可寫進紀錄或回傳給網頁。 */

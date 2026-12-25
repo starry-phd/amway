@@ -1424,6 +1424,9 @@ test('the same file is saved and uploaded once, and the first copy is shown', as
   assert.deepEqual(found.map(({id: video, same, url}) => [video, same, Boolean(url)]), [[skipped, true, false], [found[1].id, false, true]]);
   const file = w.drive.videos().find(({appProperties}) => appProperties.video === first);
   assert.deepEqual([found[0].first.account, found[0].first.folder, found[0].first.url.includes(file.id)], ['微信安利君', `微信安利君／${w.drive.path(file).split('/')[1]}`, true]);
+  // 存好的是實際檔案，沒有存的是微信列出的最高畫質
+  await w.rows(`UPDATE downloadstarry_sync_files SET width = 1080, height = 1920 WHERE videoId = '${first}' RETURNING 1`);
+  assert.deepEqual((([{size, width, height, first: kept}]) => [size, width, height, kept.size, kept.width, kept.height])(await repeats(id)), [40, 1280, 720, 40, 1080, 1920]);
   // 兩份在不同的合集：每支影片只能屬於一個播放清單，留在第一份原本的分類。
   assert.equal(w.drive.files.filter(({shortcutDetails}) => shortcutDetails).length, 0);
   const both = w.items.filter(({playlistId}) => !w.playlists.some(({id: list, title}) => list === playlistId && title.endsWith('日常')));
@@ -2015,6 +2018,14 @@ test('the owner can check every saved file against the best version, for free an
   const calls = w.calls.length, size = (await w.rows('SELECT size FROM downloadstarry_sync_files'))[0].size;
   await w.rows(`UPDATE downloadstarry_sync_videos SET best = ${size}`);
   assert.deepEqual({...await check(), code: 0}, {checked: 3, lower: 0, unsure: 0, missing: 0, next: '', code: 0});
+  // 微信沒有列出各種畫質：和作者的原檔一樣大就是最高畫質，不一樣或不知道的才算無法核對
+  await w.rows('UPDATE downloadstarry_sync_videos SET best = 0');
+  const original = bytes => w.rows(`UPDATE downloadstarry_sync_raw SET data = json_set(data, '$.objectDesc.media[0].fileSize', ${bytes}) RETURNING 1`);
+  for (const [bytes, unsure] of [[size, 0], [size * 2, 3], [0, 3]]) {
+    await original(bytes);
+    assert.deepEqual([(await read()).backup.unsure, (await check()).unsure], [unsure, unsure]);
+  }
+  await w.rows(`UPDATE downloadstarry_sync_videos SET best = ${size}`);
   // 紀錄寫錯了也查得出來：看的是 Google 回報的實際檔案
   const file = number => w.drive.files.find(({appProperties}) => appProperties?.video === idOf(number));
   file(2).bytes = file(2).bytes.subarray(0, Math.floor(size / 2));
