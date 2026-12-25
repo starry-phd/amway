@@ -6,6 +6,7 @@ import {sha256} from '../worker/http.js';
 import {moveIn, withConnections} from '../worker/move.js';
 import {handle} from '../worker/router.js';
 import {accessToken, NotConnected, read, save} from '../worker/vault.js';
+import {keepSpent, quotaDay} from '../worker/quota.js';
 import * as api from '../worker/youtube-api.js';
 import {createD1} from './d1.js';
 
@@ -517,6 +518,37 @@ test('taking a video out of a playlist removes only its entries there', async t 
   assert.deepEqual([await leave(), await leave(), await leave()], [{ok: true}, {ok: true}, {ok: true}]);
   assert.deepEqual(await leave(), {ok: false, status: 403, error: 'quotaExceeded'});
   assert.deepEqual(calls.slice(0, 3).map(({query}) => [query.get('playlistId'), query.get('videoId'), query.get('id')]), [['PL1', 'v1', null], [null, null, 'i1'], [null, null, 'i2']]);
+});
+
+test('every YouTube call is counted, and what is left today can be read', async t => {
+  api.takeSpent();
+  const world = outside(t), {raw, env, db, call} = await setup(t);
+  void world; void call;
+  await save(raw, 'youtube', {access: 'a', refresh: 'r', id: 'UCaaaaaaaaaa', name: '杜杜龍', expiresIn: 3600});
+  await db.prepare("INSERT INTO downloadstarry_connections (provider, accountId, accountName, updatedAt) VALUES ('moved', 'yes', '', 1)").run();
+  const used = async () => Object.fromEntries((await db.prepare('SELECT name, used FROM downloadstarry_quota WHERE day = ?').bind(quotaDay()).all()).results.map(row => [row.name, row.used]));
+  await env.YOUTUBE.createSession({fileSize: 1, title: 'a', description: ''});
+  await env.YOUTUBE.status();
+  await env.YOUTUBE.setThumbnail({videoId: 'v', image: new Uint8Array(1), mimeType: 'image/jpeg'});
+  assert.deepEqual(await used(), {uploads: 1, units: 51});
+  assert.deepEqual([quotaDay(Date.parse('2026-12-25T07:59:00Z')), quotaDay(Date.parse('2026-12-25T08:01:00Z'))], ['2026-12-24', '2026-12-25'], '台灣時間下午 4 點換日');
+  await db.prepare("UPDATE downloadstarry_quota SET used = used + 40 WHERE name = 'uploads'").run();
+  const read = async () => (await (await import('../worker/quota.js')).readQuota(env)).json();
+  let quota = await read();
+  assert.deepEqual([quota.youtube.left, quota.youtube.uploads, quota.youtube.units, quota.gjw.limit, quota.odysee.balance], [59, {used: 41, limit: 100}, {used: 51, limit: 10000}, null, null]);
+  await db.prepare("UPDATE downloadstarry_quota SET used = 9000 WHERE name = 'units'").run();
+  assert.equal((await read()).youtube.left, 9, '點數先用完');
+
+  // YouTube 說用完了，就是 0；拒絕的只算 1 點；沒有花費的不寫資料庫。
+  answers(t, new Response('{"reason":"uploadRateLimitExceeded"}', {status: 429}));
+  await api.setThumbnail('tok', 'v', new Uint8Array(1), 'image/jpeg');
+  await keepSpent(env);
+  assert.equal((await used()).units, 9001);
+  answers(t, new Response('{"reason":"quotaExceeded"}', {status: 403}));
+  await api.insertPlaylist('tok', '健康', 'unlisted');
+  await keepSpent(env); await keepSpent(env);
+  quota = await read();
+  assert.deepEqual([quota.youtube.left, quota.youtube.units.used, quota.youtube.resetAt > Date.now()], [0, 10000, true]);
 });
 
 test('earlier uploads are listed page by page', async t => {

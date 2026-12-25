@@ -2235,7 +2235,7 @@ test('YouTube saying that covers change too often only delays the covers, never 
   assert.deepEqual([w.uploads.youtube.length, w.dressed.length, (await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_videos WHERE status = 'done'"))[0].n], [2, 2, 2]);
 });
 
-test('while the YouTube quota is used up its playlists cannot be read either, and videos already there still go to the other platforms', async () => {
+test('while the YouTube quota is used up its playlists cannot be read either, and videos still go to the other platforms', async () => {
   Object.assign(w, {connected: ['youtube', 'gdrive']});
   w.add(1); w.add(2);
   const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'main'}), later = async () => { // 一小時後重新確認平台
@@ -2249,10 +2249,10 @@ test('while the YouTube quota is used up its playlists cannot be read either, an
   w.add(3); w.refuse.youtube = {status: 403, error: '{"reason":"quotaExceeded"}'};
   await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
   assert.equal((await later()).pauses[0].platform, 'youtube');
-  // YouTube 連清單都讀不到：不說成發生問題，已經在 YouTube 上的兩支照樣補傳到剛連接的 Odysee。
+  // YouTube 連清單都讀不到：不說成發生問題，三支都照樣傳到剛連接的 Odysee，不管 YouTube 上有沒有。
   Object.assign(w, {playlistsDown: true, connected: ['youtube', 'odysee', 'gdrive']});
   assert.equal((await later()).problems.upload, null);
-  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [2, 2]);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [2, 3]);
   // 額度恢復但清單還讀不到：先不傳，不可以重複建立清單。
   const made = w.playlists.length;
   w.refuse = {};
@@ -2307,6 +2307,28 @@ test('a video waiting for YouTube until tomorrow still goes to the other platfor
   await w.tick();
   now = await video();
   assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length, now.status, now.youtube.bare, w.dressed.length], [1, 1, 'done', undefined, 1]);
+});
+
+test('trying YouTube again works while another platform is still being sent to', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat'});
+  await w.tick();
+  w.refuse.youtube = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  await start(id);
+  // 第二支傳到一半時，擁有者按了「馬上再試」。
+  const {odyseeTarget} = w.env.PLATFORMS;
+  let pressed = false;
+  w.env.PLATFORMS.odyseeTarget = async () => {
+    if (!pressed && w.uploads.odysee.length === 1) { pressed = true; w.refuse = {}; await w.api('POST', `/api/sync/${id}`, {action: 'resume'}); }
+    return odyseeTarget();
+  };
+  await w.tick();
+  w.env.PLATFORMS.odyseeTarget = odyseeTarget;
+  assert.ok(pressed);
+  assert.deepEqual((await read()).pauses, [], '沒有被正在跑的那一輪蓋回去');
+  await w.tick(); await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [3, 3]);
 });
 
 test('a platform that failed is tried again soon even while YouTube rests until tomorrow', async () => {

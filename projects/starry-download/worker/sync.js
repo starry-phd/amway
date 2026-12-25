@@ -247,6 +247,9 @@ async function usable(env, {targets, youtubeChannel, odyseeChannel}) {
   return {youtube, others, targets: targets.filter(name => name === 'youtube' ? youtube.connected : others[name]?.connected && others[name].playlists !== false && (name !== 'odysee' || odyseeChannel))};
 }
 
+/** 按了「馬上再試」：原本排到之後（例如 YouTube 額度恢復）才處理的影片，現在就輪。失敗過的照原本的間隔重試。 */
+export const wakeVideos = (db, id) => db.prepare("UPDATE downloadstarry_sync_videos SET nextAt = 0 WHERE sourceId = ? AND status = 'waiting' AND nextAt > 0 AND tries = 0").bind(id);
+
 /** 已經傳過、但這個平台還沒有的影片，重新排隊。 */
 const requeue = (db, id, name) => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 0
   WHERE sourceId = ? AND (status = 'done' OR status = 'waiting' AND nextAt > 0 AND tries = 0) AND (json_extract(done, '$.${name}') IS NULL OR json_extract(done, '$.${name}.bare'))`).bind(id);
@@ -296,6 +299,7 @@ class Run {
   constructor(env, ctx, row, deadline) {
     // room：讀清單時還可以再讀幾支，見 AHEAD
     Object.assign(this, {env, ctx, row, deadline, room: Infinity, id: row.id, settings: settingsOf(row.settings), state: JSON.parse(row.state)});
+    this.savedPauses = Object.keys(this.state.pauses || {}); // 資料庫裡記著的暫停，見 heedResume
   }
 
   sql(text, ...values) { return this.env.STARRY_ID_DB.prepare(text).bind(...values); }
@@ -333,7 +337,7 @@ class Run {
   async refresh(stage) {
     const row = await this.sql('SELECT settings FROM downloadstarry_sync_sources WHERE id = ?', this.id).first();
     if (row) this.settings = settingsOf(row.settings);
-    return Boolean(row && (stage === 'publish' ? this.publishing : this.settings[stage]) && !this.settings.hidden);
+    return Boolean(row && !(this.resumed && stage === 'publish') && (stage === 'publish' ? this.publishing : this.settings[stage]) && !this.settings.hidden);
   }
 
   async start(upload) {
@@ -373,7 +377,8 @@ class Run {
     await this.finish();
   }
 
-  finish() {
+  async finish() {
+    await this.heedResume();
     delete this.state.now;
     return this.sql('UPDATE downloadstarry_sync_sources SET state = ?, leaseUntil = 0 WHERE id = ?', JSON.stringify(this.state), this.id).run();
   }
@@ -385,7 +390,19 @@ class Run {
     await this.finish();
   }
 
-  saveState() { return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
+  /** 擁有者在途中按了「馬上再試」：存狀態時不能把暫停蓋回去。上傳到這裡先停，下一輪重新連線（例如重讀播放清單）再傳。 */
+  async heedResume() {
+    const row = await this.sql("SELECT json_extract(state, '$.pauses') AS pauses FROM downloadstarry_sync_sources WHERE id = ?", this.id).first(), now = JSON.parse(row?.pauses || '{}');
+    const lifted = this.savedPauses.filter(name => !now[name]);
+    for (const name of lifted) delete this.state.pauses[name];
+    if (lifted.length) {
+      this.resumed = true;
+      await wakeVideos(this.env.STARRY_ID_DB, this.id).run(); // 這一輪剛處理的也要
+    }
+    this.savedPauses = Object.keys(this.state.pauses || {});
+  }
+
+  async saveState() { await this.heedResume(); return this.sql('UPDATE downloadstarry_sync_sources SET state = ? WHERE id = ?', JSON.stringify(this.state), this.id).run(); }
 
   /** 設定頁顯示的「現在在做什麼」。 */
   show(now) {
@@ -624,11 +641,13 @@ class Run {
     if (!this.targets.length) throw failure('選擇的平台都還不能上傳，請先連接平台、選好 Odysee 頻道');
   }
 
-  /** 新發布的影片優先，而且不受每天上限限制。已經傳過的影片只是補傳到其他平台，也不受限制，YouTube 停下來時照樣補。 */
+  /** 新發布的影片優先，而且不受每天上限限制。已經傳過的影片只是補傳到其他平台，也不受限制。YouTube 休息時，其他平台還沒有的照樣先傳，YouTube 之後再補。 */
   async next(now = Date.now()) {
     const {perDay, targets} = this.settings, youtube = targets.includes('youtube');
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     const again = `(v.uploadedAt > 0${youtube ? " AND json_extract(v.done, '$.youtube.id') IS NOT NULL" : ''})`;
+    // YouTube 在休息：只挑別的平台還能傳的，不然整支都要等到明天。
+    const others = (this.targets || targets).filter(name => name !== 'youtube' && !this.state.pauses[name]).map(name => `json_extract(v.done, '$.${name}.id') IS NULL AND json_extract(v.done, '$.${name}.final') IS NOT 1`);
     // 硬碟裡的還不是最高畫質時，等第一階段重抓完再傳。
     // 沒有備份、網址也可能過期的排最後，才不會一直擋住其他影片。
     return withDb(this.env, db => db.prepare(`
@@ -637,7 +656,7 @@ class Run {
         LEFT JOIN downloadstarry_sync_links l ON l.sourceId = v.sourceId AND l.videoId = v.videoId
       WHERE v.sourceId = ? AND v.status = 'waiting' AND v.nextAt <= ? AND ${chosen(this.settings)} ${this.settings.publish ? '' : `AND ${picked}`}
         ${this.settings.backup ? `AND NOT (COALESCE(${lower}, 0) AND f.tries < ${TRIES} AND COALESCE(l.link, '') != '')` : ''}
-        ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND ${again}` : ''}
+        ${perDay && used >= perDay ? `AND (v.fresh = 1 OR ${again})` : ''} ${youtube && this.state.pauses.youtube ? `AND (${again}${others.map(open => ` OR ${open}`).join('')})` : ''}
       ORDER BY v.fresh DESC, COALESCE(f.fileId, '') = '' AND COALESCE(l.linkAt, 0) < ?, ${queue(this.settings)} LIMIT 1
     `).bind(this.id, now, now - DAY).first());
   }

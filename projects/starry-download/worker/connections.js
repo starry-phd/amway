@@ -185,6 +185,12 @@ export class Platforms {
 
   // ---------- Odysee ----------
 
+  /** 還能用的 LBC，不含押在影片上的；沒有連接是 null。 */
+  async odyseeFunds() {
+    const account = await read(this.env, 'odysee');
+    return account ? Number((await odyseeCall(account.access, 'wallet_balance', {})).available) : null;
+  }
+
   /** token 是使用者在 Odysee 登入後的 auth_token；能讀到頻道才儲存。 */
   async connectOdysee({token}) {
     try {

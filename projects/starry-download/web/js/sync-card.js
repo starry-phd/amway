@@ -21,7 +21,17 @@ const when = value => new Date(value).toLocaleString('zh-TW', {month: 'numeric',
 export const googleLogin = target => busy(target, async () => location.assign((await api(target.value, {})).url));
 
 /** 各平台的連接狀況與 Odysee 的頻道，由 sync.js 讀到後放進來；還不知道時是 null。 */
-export const known = {linked: null, channels: null};
+export const known = {linked: null, channels: null, quota: null};
+
+/** 今天還能傳幾支。數字由 sync.js 讀進來（/api/quota），還不知道時是 null。 */
+function quotaOf(name) {
+  const quota = known.quota?.[name];
+  if (!quota) return null;
+  if (name === 'gjw') return '沒有公布每日上限';
+  if (name === 'youtube') return quota.left ? `今天還能傳約 ${quota.left} 支` : `今天的額度用完了，${when(quota.resetAt)} 重新計算`;
+  return quota.balance === null ? '每天不限支數' : `每天不限，LBC 還夠傳約 ${quota.left.toLocaleString()} 支`;
+}
+const quotaLine = name => { const text = quotaOf(name); return text && h('p', {className: 'quota'}, text); };
 
 /** 這個平台還缺什麼才能上傳，都辦好了就是 null。 */
 function missing(name, {youtubeChannel, odyseeChannel}) {
@@ -295,12 +305,13 @@ const ABOUT_PUBLISH = [
   '標題、說明、標籤這些欄位，用的是每支影片自己的 .json。還沒有的，輪到它上傳時會先做好那一支再傳，所以不必等全部的 .json 都做完。',
   '傳過的都記得，關掉再打開會從那裡接著傳。之後的新影片，符合條件也會自動傳。關掉網頁也會繼續。',
   term('各平台的開關', '每個平台右邊都有開關，決定要不要傳到那裡，改之前會再確認一次。關掉只是先不傳，傳好的都會留著，再打開就接著傳。'),
+  term('每天還能傳幾支', 'YouTube 每天大約能傳 99 支，台灣時間下午 4 點重新計算，所有帳號共用。YouTube 不提供查詢，這是自己記的。Odysee 沒有每日上限，傳一支大約 0.0018 LBC，其中 0.001 是押金，刪掉影片會退回。'),
   term('單次同步', '開關關著也能按。選這次傳幾支，傳完自動停。'),
 ];
 
 /** 沒有打開的平台：只寫以前傳過幾支。 */
 const closedLane = (name, uploaded) => h('li', {dataset: {platform: name, off: ''}}, h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 20, height: 20}), h('strong', {}, PLATFORMS[name]),
-  h('span', {className: 'closed'}, uploaded ? `沒有打開・傳過 ${uploaded.toLocaleString()} 支` : '沒有打開'));
+  h('span', {className: 'closed'}, uploaded ? `沒有打開・傳過 ${uploaded.toLocaleString()} 支` : '沒有打開'), quotaLine(name));
 
 /** 打開或關閉一個平台之前，列出「原本 → 改成」和會發生的事。left 是打開以後會補傳幾支。 */
 function confirmPlatform(name, on, source, left, run) {
@@ -321,7 +332,9 @@ function platformLane(name, source) {
   const counts = source.platforms[name], {failed} = counts, on = publishing(source);
   const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && moving(name, source) && publishState(source)[2] === 'work';
   const note = blocked || [pause ? again(pause) : failed > 0 && `${failed} 支失敗`];
-  return lane(name, counts, {live, held: blocked || pause, note: note.filter(Boolean)});
+  const node = lane(name, counts, {live, held: blocked || pause, note: note.filter(Boolean)});
+  if (!pause) node.append(quotaLine(name) || ''); // 休息的原因已經寫了，不必再說一次
+  return node;
 }
 
 // ---------- 確認視窗 ----------

@@ -11,7 +11,7 @@ import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, spare, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, spare, tick, toTraditional, unsaved, unsorted, unwanted, wakeVideos} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -398,6 +398,7 @@ export async function changeSource(request, env, ctx, member, id) {
       requireConsent(input, `檢查新影片要 US$${PRICE}～${PRICE * CHECK_LIMIT}。`);
     }
     await db.prepare(`UPDATE downloadstarry_sync_sources SET ${ACTIONS[action]} WHERE id = ?`).bind(id).run();
+    if (action === 'resume') await wakeVideos(db, id).run();
     if (action === 'check') kick(env, ctx, id);
   }
   return answer(env, member, id);

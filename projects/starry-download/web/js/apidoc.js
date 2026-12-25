@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 新增 GET /api/quota：每個平台今天還能傳幾支
 - 已經有分類的影片可以改分類，包含微信分好的：POST /api/sync/{id}/sort 的 add 加上 move: true。雲端硬碟的檔案、YouTube 的播放清單、Odysee 標題最前面的名稱會自動跟著換
 - 【要改程式】每支影片只能屬於一個播放清單，沒有例外。POST /api/sync/{id}/sort 的 add 如果會讓影片同時在兩個分類，會回 409（同一次放進兩個分類是 400），而且完全不改；要換分類就加上 move: true。POST /api/publish/{平台} 的 playlists 超過一個會回 400
 - Odysee 的播放清單只收公開的影片，所以不公開、私人的影片改把播放清單名稱寫在標題最前面，例如「微信安利-企業實力 | 極地科考」。自動同步、更新影片資訊和 POST /api/publish/odysee（有帶 playlist 時）都一樣
@@ -233,6 +234,7 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 每 5 分鐘在背景處理一批。讀取影片清單需要 TikHub 金鑰（付費，在設定頁貼上）。分成兩個獨立的階段：
     第一階段 settings.backup：把帳號的全部影片存到 Google 雲端硬碟，不篩選，預設打開
     第二階段 settings.publish：把符合條件的影片從雲端硬碟傳到 YouTube、乾淨世界、Odysee，預設關閉。關掉再打開會從上次的進度接著傳，不會重複
+GET    /api/quota            → {youtube: {left: 今天還能傳約幾支, uploads: {used, limit}, units: {used, limit}, resetAt: 什麼時候重新計算（毫秒）}, odysee: {limit: null 沒有每日上限, balance: 還能用的 LBC, each: 傳一支大約多少 LBC, left: 還夠傳約幾支}, gjw: {limit: null 沒有公布}}。YouTube 是自己記的估計值，實際以 YouTube 的回應為準
 GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, repeats, resumeAt, lists, recent, news, checkedAt, nextAt, privacy, rewrite}]}
 POST   /api/sync             {"channelId", "pay": true, "name": 帳號名稱, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
