@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sign } from '../app/server/core/config';
 import { heardBetween } from '../app/server/modules/listening';
-import { pickNext, resumePoint } from '../app/shared/listening';
+import { pickFeatured, pickNext, resumePoint } from '../app/shared/listening';
 import { taiwanDay } from '../app/shared/time';
 import { testApp, token, type TestApp } from './support/app';
 
@@ -219,4 +219,27 @@ test('播完隨機播下一場：只挑聽得到、還沒聽過的，都聽過�
   assert.deepEqual(picks([]), ['new-1', 'touched', 'new-2'], '每一場都有機會；點錯幾秒不算聽過');
   assert.deepEqual(picks(['new-1']), ['touched', 'new-2'], '這次播過的，紀錄還沒送出去也不重複');
   assert.deepEqual(picks(['new-1', 'touched', 'new-2']), [undefined]);
+});
+
+test('首頁推薦：隨機挑聽得到、還沒聽過的，同一排裡每個人只出現一次', () => {
+  const track = (id: string, speakers: string[], more: object = {}) => ({ id, speakers, access: 'play', listen: null, thumb: '/t.webp', isHidden: false, ...more }) as Parameters<typeof pickFeatured>[0][number];
+  const heard = (more: object) => ({ listen: { position: 0, progress: 0, completed: false, lastAt: 1, ...more } });
+  const never = [track('locked', ['鎖著的'], { access: 'rank' }), track('private', ['私密的'], { isHidden: true }), track('faceless', ['沒照片的'], { thumb: '' }),
+    track('done', ['聽完的'], heard({ completed: true })), track('half', ['聽一半的'], heard({ position: 900, progress: 40 })), track('just-now', ['剛剛播過的'])];
+  const good = [track('lin-1', ['林沐德']), track('lin-2', ['林沐德']), track('lin-3', ['林沐德', '王小明']), track('wang', ['王小明']), track('wu-1', ['吳彩雲']), track('wu-2', ['吳彩雲Anita']),
+    track('touched', ['點錯的'], heard({ position: 4 })), track('a', ['陳一']), track('b', ['陳二']), track('c', ['陳三']), track('nameless', [])];
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const draw = (most = 9) => pickFeatured([...never, ...good], new Set(['just-now']), most, random);
+  const rows = Array.from({ length: 300 }, () => draw());
+
+  assert.deepEqual([...new Set(rows.flat().map(({ id }) => id))].sort(), good.map(({ id }) => id).sort(), '每一場都有機會，不能推薦的一次都不會出現');
+  for (const row of rows) {
+    const people = row.flatMap(({ speakers }) => speakers.map(name => name.replace(/[A-Za-z]+$/, '')));
+    assert.equal(new Set(people).size, people.length, `人物重複：${people.join('、')}`);
+  }
+  assert.ok(new Set(rows.map(([first]) => first.id)).size === good.length, '第一張也是隨機的，不是固定放最新的');
+  assert.ok(rows.every(({ length }) => length === 7 || length === 8), '不夠九場就少放幾場，不拿聽過的來補');
+  assert.equal(draw(3).length, 3);
+  assert.deepEqual(pickFeatured(never, new Set(['just-now']), 9), []);
 });

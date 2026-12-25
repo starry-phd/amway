@@ -13,7 +13,7 @@ import { TrackCard, TrackGrid } from '../shared/TrackCard';
 import { afterSheet, useQueryParams } from '../shared/urlState';
 import { AskBar } from '../qa/AskBar';
 import { ProfileReminder } from '../team/ProfileReminder';
-import { Continue } from './Continue';
+import { Featured, useFeatured } from './featured';
 import { FilterSheet } from './FilterSheet';
 import { activeFilters, matches, readFilters, searchTracks, SORTS, writeFilters, type Filters } from './filters';
 import { HiddenSpeakers } from './HiddenSpeakers';
@@ -26,6 +26,8 @@ function GuestBanner({ tracks }: { tracks: Track[] }) {
     </section>
   );
 }
+
+const NONE: Track[] = [];
 
 export default function Home() {
   const { data, error, refetch } = useTracks();
@@ -47,6 +49,7 @@ export default function Home() {
     return [listed.filter(onHome), listed.filter(track => !onHome(track))];
   }, [data, hidden.data, guest]);
   const found = useMemo(() => searchTracks(visible, filters), [visible, filters]);
+  const featured = useFeatured(ready ? visible : NONE);
   const active = activeFilters(filters);
   const searching = Boolean(filters.q || filters.cat || active.length);
   // 照後台排的順序；還沒建檔的分類排在後面，沒有錄音的不列
@@ -68,7 +71,7 @@ export default function Home() {
       <ScrollRow role="navigation" label="分類" className="-mx-4 mb-4 sm:-mx-6" row="min-h-11 gap-2 px-4 sm:px-6">
         {categories.isFetched && names.length > 0 && ['', ...names].map(name => <Chip key={name} active={filters.cat === name} className="min-h-11 px-4! text-base!" onClick={() => update({ cat: name })}>{name || '全部'}</Chip>)}
       </ScrollRow>
-      {ready && !searching && <Continue tracks={visible} />}
+      {!searching && featured.length > 0 && <Featured key={featured.map(({ id }) => id).join()} tracks={featured} />}
 
       {error && !data ? <ErrorNote error={error} onRetry={refetch} /> : (
         <>

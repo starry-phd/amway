@@ -10,30 +10,25 @@ import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
 import { CardBy, CardFacts, CardLock, CardSave, CardShare, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
-import { useFeatured } from '../kit/featured';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
 import type { SkinParts } from '../types';
 
 /** 首頁最上面：一次只看一場。照片完整不裁切，標題自己一整行，「播放」一定在第一眼的範圍裡；左右換下一場。 */
-export function Lead({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length ? <Now key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
+export function Lead({ tracks: list }: SkinParts['HomeLead']) {
   const [{ at, way }, setAt] = useState({ at: 0, way: 1 });
   const go = (step: 1 | -1) => { cue('select'); setAt({ at: (at + step + list.length) % list.length, way: step }); };
   const { swipe } = useSwipe({ onStep: go });
-  const track = list[at], { on, loading, left, done, press } = usePlaying(track), resumed = resume.has(track.id);
+  const track = list[at], { on, loading, begun, left, done, press } = usePlaying(track);
   return (
-    <section aria-label="繼續收聽與最新錄音" className={cx('si-lead', on && 'si-lead-on')} style={{ '--way': way } as React.CSSProperties}>
+    <section aria-label="推薦錄音" className={cx('si-lead', on && 'si-lead-on')} style={{ '--way': way } as React.CSSProperties}>
       <div className="si-lead-body" {...swipe}>
         <Link href={to.track(track.id)} key={track.id} className="si-lead-link">
           <span className="si-lead-photo"><Cover track={track} full eager />{list.length > 1 && <span className="si-lead-count" aria-label={`第 ${at + 1} 場，共 ${list.length} 場`}>{at + 1}／{list.length}</span>}</span>
           <span className="si-lead-side">
-            <b className="si-lead-top">{on ? '正在播放' : resumed ? '接著聽' : '最新錄音'}</b>
+            <b className="si-lead-top">{on ? '正在播放' : begun ? '接著聽' : '推薦收聽'}</b>
             <span className="si-lead-by">{track.speakers.join('、')}</span>
-            <span className="si-lead-time">{resumed || on ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
+            <span className="si-lead-time">{begun ? `還剩 ${left} 分鐘` : minutesLabel(track.duration)}</span>
           </span>
           <b className="si-lead-title">{track.title}</b>
         </Link>
@@ -41,7 +36,7 @@ function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
       <span className="si-line" aria-hidden><i style={{ width: `${done * 100}%` }} /></span>
       <div className="si-lead-keys">
         {list.length > 1 && <button type="button" aria-label="上一場" onClick={() => go(-1)} className="si-key"><ChevronLeft className="size-7" strokeWidth={2.5} aria-hidden /></button>}
-        <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="si-key si-key-play"><PlayIcon on={on} loading={loading} size={24} />{on ? '暫停' : resumed ? '接著聽' : '播放'}</button>
+        <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="si-key si-key-play"><PlayIcon on={on} loading={loading} size={24} />{on ? '暫停' : begun ? '接著聽' : '播放'}</button>
         {list.length > 1 && <button type="button" aria-label="下一場" onClick={() => go(1)} className="si-key"><ChevronRight className="size-7" strokeWidth={2.5} aria-hidden /></button>}
       </div>
     </section>

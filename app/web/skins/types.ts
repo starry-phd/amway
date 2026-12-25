@@ -8,7 +8,7 @@ import type { CardLook } from '../features/share/card/poster';
 export type SkinParts = {
   /** 整個外框：底部選單、迷你播放器、背景。 */
   Frame: { children: ReactNode; onLucky: () => void };
-  /** 首頁清單上方：繼續收聽、精選。 */
+  /** 首頁清單上方的推薦。要放哪幾場已經挑好了（features/home/featured.ts），少的時候只有一場，也要能放。 */
   HomeLead: { tracks: Track[] };
   /** 清單上的一張錄音卡。 */
   TrackCard: { track: Track; eager?: boolean };

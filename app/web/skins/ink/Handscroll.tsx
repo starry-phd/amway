@@ -1,22 +1,17 @@
 import { ChevronLeft, ChevronRight, LoaderCircle, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'wouter';
+import { isHalfway } from '../../../shared/listening';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx, IconButton, PlayingBars } from '../../ui';
 import { cue } from '../cue';
-import { useFeatured } from '../kit/featured';
 import type { SkinParts } from '../types';
 
-/** 首頁最上面的手卷：左右拉開，兩邊的木軸會跟著轉。先放聽到一半的，再放最新的。 */
-export function Handscroll({ tracks }: SkinParts['HomeLead']) {
-  const { list, resume } = useFeatured(tracks);
-  return list.length > 2 ? <Scroll key={list.map(({ id }) => id).join()} list={list} resume={resume} /> : null;
-}
-
-function Scroll({ list, resume }: { list: Track[]; resume: Set<string> }) {
+/** 首頁最上面的手卷：左右拉開，兩邊的木軸會跟著轉。 */
+export function Handscroll({ tracks: list }: SkinParts['HomeLead']) {
   const strip = useRef<HTMLDivElement>(null), box = useRef<HTMLDivElement>(null);
   const [front, setFront] = useState(0);
   const now = useRef(0), chosen = useRef(0), drag = useRef<{ x: number; from: number; moved: boolean; speed: number; at: number } | null>(null), glide = useRef(0);
@@ -53,17 +48,17 @@ function Scroll({ list, resume }: { list: Track[]; resume: Set<string> }) {
   };
 
   return (
-    <section aria-label="繼續收聽與最新錄音" className="mb-6">
+    <section aria-label="推薦錄音" className="mb-6">
       <div ref={box} className="ink-scroll">
         <div ref={strip} className="ink-strip" onScroll={rolled} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDragStart={event => event.preventDefault()}
           onClickCapture={event => { if (drag.current?.moved) { event.preventDefault(); event.stopPropagation(); } drag.current = null; }}>
-          {list.map((track, i) => <Portrait key={track.id} track={track} label={resume.has(track.id) ? '繼續聽' : '新上架'} front={i === front} order={i} onPick={() => pick(i)} />)}
+          {list.map((track, i) => <Portrait key={track.id} track={track} label={isHalfway(track) ? '繼續聽' : '推薦'} front={i === front} order={i} onPick={() => pick(i)} />)}
         </div>
         <span className="ink-rod" aria-hidden /><span className="ink-rod ink-rod-end" aria-hidden />
         <IconButton label="往左看" icon={ChevronLeft} className="ink-arrow left-7" onClick={() => turn(-1)} />
         <IconButton label="往右看" icon={ChevronRight} className="ink-arrow right-7" onClick={() => turn(1)} />
       </div>
-      <Colophon track={list[front] || list[0]} resume={resume.has((list[front] || list[0]).id)} />
+      <Colophon track={list[front] || list[0]} />
     </section>
   );
 }
@@ -81,10 +76,10 @@ function Portrait({ track, label, front, order, onPick }: { track: Track; label:
 }
 
 /** 卷下的題跋：這一場的標題、講師，和一個用圓相畫成的播放鍵，畫滿一圈就是聽完。 */
-function Colophon({ track, resume }: { track: Track; resume: boolean }) {
+function Colophon({ track }: { track: Track }) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const position = player.use(state => state.track?.id === track.id ? Math.floor(state.position) : track.listen?.position || 0);
-  const on = status === 'playing' || status === 'loading', left = Math.max(1, Math.round((track.duration - position) / 60));
+  const on = status === 'playing' || status === 'loading', resume = isHalfway(track), left = Math.max(1, Math.round((track.duration - position) / 60));
   return (
     <div className="ink-colophon">
       <Link href={to.track(track.id)} key={track.id} className="ink-written min-w-0 flex-1">

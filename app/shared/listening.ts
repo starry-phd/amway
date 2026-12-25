@@ -1,3 +1,4 @@
+import { plain } from './catalog';
 import type { Person, Track } from './types';
 
 export const RATES = [0.7, 1, 1.25, 1.5, 2, 2.3];
@@ -17,7 +18,10 @@ export const resumePoint = (track: { duration: number; listen: { position: numbe
 };
 
 /** 聽過了沒：聽了十秒以上才算，點錯馬上關掉的不算（和收聽紀錄一樣）。 */
-const hasHeard = ({ listen }: { listen: Track['listen'] }) => Boolean(listen && (listen.completed || listen.progress > 0 || listen.position >= 10));
+export const hasHeard = ({ listen }: { listen: Track['listen'] }) => Boolean(listen && (listen.completed || listen.progress > 0 || listen.position >= 10));
+/** 聽到一半，可以接著聽。 */
+export const isHalfway = ({ listen }: { listen: Track['listen'] }) => Boolean(listen && !listen.completed && listen.position > 10);
+
 /**
  * 播完接著播哪一場：聽得到、還沒聽過的，隨機挑一場；都聽過了就沒有下一場（擁有者 2026-12-25 指定，不照清單或系列的順序）。
  * played 是這次打開以後播過的，收聽紀錄還沒送出去時也不會重複。
@@ -25,6 +29,24 @@ const hasHeard = ({ listen }: { listen: Track['listen'] }) => Boolean(listen && 
 export function pickNext<T extends Pick<Track, 'id' | 'access' | 'listen'>>(tracks: T[], played: ReadonlySet<string>, random = Math.random): T | undefined {
   const fresh = tracks.filter(track => track.access === 'play' && !hasHeard(track) && !played.has(track.id));
   return fresh[Math.floor(random() * fresh.length)];
+}
+
+/** 名字多寫了英文名或地區（吳彩雲、吳彩雲Anita），也當作同一個人。 */
+const samePerson = (a: string[], b: string[]) => a.some(one => b.some(other => one.includes(other) || other.includes(one)));
+/**
+ * 首頁推薦哪幾場：聽得到、還沒聽過的，隨機挑；同一排裡，每個人只出現一次（擁有者 2026-12-25 指定，不照上架的先後）。
+ * played 和 pickNext 的一樣。沒有照片的、私密的不推薦；不夠就少放幾場，不拿聽過的來補。
+ */
+export function pickFeatured<T extends Pick<Track, 'id' | 'access' | 'listen' | 'speakers' | 'thumb' | 'isHidden'>>(tracks: T[], played: ReadonlySet<string>, most: number, random = Math.random): T[] {
+  let left = tracks.filter(track => track.access === 'play' && track.thumb && !track.isHidden && !hasHeard(track) && !played.has(track.id))
+    .map(track => ({ track, names: track.speakers.map(plain).filter(Boolean) }));
+  const list: T[] = [];
+  while (left.length && list.length < most) {
+    const next = left[Math.floor(random() * left.length)];
+    list.push(next.track);
+    left = left.filter(other => other !== next && !samePerson(other.names, next.names));
+  }
+  return list;
 }
 
 export type HistoryEntry = {
