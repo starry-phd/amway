@@ -1,7 +1,9 @@
 /** 影片庫：同步帳號的每一支影片有沒有傳好，一眼就看得到；可以搜尋，也能分享到 LINE。 */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {$, busy, clock, day, h, keepFresh, lasting, sign, size, tip, toast} from './dom.js';
+import {$, busy, button, clock, day, h, keepFresh, lasting, sign, size, term, tip, toast} from './dom.js';
+import {feeText} from './fixed-card.js';
+import {confirmChanges, count, pick} from './placing.js';
 import {buyShares} from './shares.js';
 import {LOGOS, NAMES, unsortedNote} from './sync-card.js';
 
@@ -31,17 +33,19 @@ function wechat(video, source) {
   return item;
 }
 
-function row(video, source) {
+/** choice 是 {on: 有沒有勾, tick, change, named: 分類的名稱}；圖文和沒有存的重複影片不能放進分類，沒有 choice。 */
+function row(video, source, choice) {
   const url = shareable(video);
   const results = Object.entries(video.platforms);
   const reasons = results.filter(([, item]) => item.error || item.note).map(([name, item]) => `${NAMES[name]}：${item.error || item.note}`);
   if (!reasons.length && video.error) reasons.push(video.error);
   return h('li', {dataset: {state: video.state}},
-    h('strong', {title: video.title}, video.title || '未命名影片'),
+    h('label', {className: 'name'}, h('input', {type: 'checkbox', disabled: !choice, checked: Boolean(choice?.on), 'aria-label': `勾選「${video.title}」`, onchange: event => choice.tick(event.target.checked)}), h('strong', {title: video.title}, video.title || '未命名影片')),
     url && h('a', {className: 'line', href: `https://line.me/R/share?text=${encodeURIComponent(`${video.title}\n${url}`)}`, target: '_blank', rel: 'noopener', 'aria-label': `把「${video.title}」分享到 LINE`}, 'LINE'),
     h('div', {className: 'about'},
       h('span', {className: 'state'}, STATES[video.state]),
       h('span', {className: 'when'}, [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, ''), video.size && size(video.size).replace(/(\d\d)\.\d/, '$1').replace(' ', '')].filter(Boolean).join(' ')),
+      choice && h('button', {className: 'shelf', type: 'button', 'aria-label': `改「${video.title}」的分類，現在是${choice.named || '還沒有分類'}`, onclick: choice.change}, choice.named || '選分類'),
       h('ul', {className: 'results'}, wechat(video, source), results.map(([name, item]) => {
         const label = `${NAMES[name]}：${name === 'gdrive' && item.state === 'done' ? '已存好' : RESULTS[item.state]}`, logo = h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: label, title: label, width: 20, height: 20});
         return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, logo) : logo);
@@ -52,7 +56,8 @@ function row(video, source) {
 
 function library(sources, wanted) {
   let source = sources.find(({id}) => id === wanted.get('source')) || sources[0];
-  let state = Object.hasOwn(STATES, wanted.get('state') || '') ? wanted.get('state') : '', page = 1, asked = 0;
+  let state = Object.hasOwn(STATES, wanted.get('state') || '') ? wanted.get('state') : '', page = 1, asked = 0, shown = [];
+  const ticked = new Map(); // 勾選的影片，換條件或自動更新時都留著
 
   const words = h('input', {type: 'search', value: wanted.get('q') || '', placeholder: '搜尋標題，繁體簡體都可以', 'aria-label': '搜尋影片', enterKeyHint: 'search', oninput: () => { clearTimeout(typing); typing = setTimeout(load, 300); }});
   let typing;
@@ -77,9 +82,9 @@ function library(sources, wanted) {
   const sort = h('select', {'aria-label': '排序', onchange: () => load()}, options(SORTS));
   if (Object.hasOwn(SORTS, wanted.get('sort') || '')) sort.value = wanted.get('sort');
   const list = h('select', {'aria-label': '播放清單', onchange: () => load()});
-  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); renew.href = `/rewrite?source=${source.id}`; fillLists(); remind(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
+  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value); renew.href = `/rewrite?source=${source.id}`; ticked.clear(); fillLists(); remind(); void load(); }}, sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source.id;
-  const fillLists = () => list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source.lists.map(({id, title}) => h('option', {value: id}, title)));
+  const fillLists = () => { const before = list.value; list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source.lists.map(({id, title}) => h('option', {value: id}, title))); list.value = before; if (list.selectedIndex < 0) list.value = ''; };
   fillLists();
   if (wanted.get('list')) list.value = wanted.get('list');
   if (!list.value) list.value = '';
@@ -98,6 +103,58 @@ function library(sources, wanted) {
 
   const renew = h('a', {className: 'btn small', href: `/rewrite?source=${source.id}`}, '更新影片資訊');
 
+  // ---------- 改分類 ----------
+  /** 圖文和沒有存的重複影片不能放進分類：它們是「不同步」，雲端硬碟也沒有檔案。 */
+  const movable = video => video.state !== 'excluded' || Boolean(video.platforms.gdrive?.url);
+  const nameOf = id => source.lists.find(one => one.id === id)?.name || '';
+  const all = h('input', {type: 'checkbox', onchange: () => { for (const video of shown.filter(movable)) if (all.checked) ticked.set(video.id, video); else ticked.delete(video.id); drawRows(); }});
+  const allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
+  const chosen = h('strong', {role: 'status'}), bar = h('div', {className: 'pick-bar', hidden: true}, h('div', {}, chosen, button('取消勾選', () => { ticked.clear(); drawRows(); }, 'link')),
+    h('div', {}, button('改分類', () => change([...ticked.values()]), 'btn sun')));
+  const choiceOf = video => movable(video) ? {on: ticked.has(video.id), named: nameOf(video.lists[0]), change: () => change([video]), tick: on => { if (on) ticked.set(video.id, video); else ticked.delete(video.id); drawBar(); }} : null;
+  const drawRows = () => { videos.replaceChildren(...shown.map(video => row(video, source.id, choiceOf(video)))); drawBar(); };
+  function drawBar() {
+    const able = shown.filter(movable), here = able.filter(({id}) => ticked.has(id)).length;
+    allRow.hidden = !able.length;
+    allText.textContent = `全選列出的 ${count(able.length)} 支`;
+    all.checked = here > 0 && here === able.length;
+    all.indeterminate = here > 0 && here < able.length;
+    bar.hidden = !ticked.size;
+    document.body.toggleAttribute('data-picking', ticked.size > 0);
+    chosen.textContent = `已勾 ${count(ticked.size)} 支`;
+  }
+  /** 改放到別的分類：選一個，列出「原本 → 改成」，確認後才送出。微信分好的也能改。 */
+  async function change(picked) {
+    const drafts = [], lists = () => [...source.lists.map(({id, name, all: total, enabled}) => ({id, name, total, enabled})), ...drafts], same = new Set(picked.map(({lists: [now = '']}) => now));
+    const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: false, draft: true}); return id; };
+    const answer = await pick(picked.length === 1 ? '改放到哪個分類？' : `這 ${count(picked.length)} 支改放到哪個分類？`, lists, same.size === 1 ? [...same] : [], make);
+    if (!answer) return;
+    const to = lists().find(({id}) => id === answer[0]), moved = picked.filter(({lists: [now]}) => now !== to.id);
+    if (!moved.length) { toast(`本來就在「${to.name}」`); return; }
+    const from = new Map();
+    for (const video of moved) from.set(video.lists[0] || '', [...from.get(video.lists[0] || '') || [], video]);
+    const on = name => moved.filter(({platforms}) => platforms[name]?.state === 'done').length, unsent = moved.filter(({state: now}) => !['synced', 'partial'].includes(now)).length;
+    confirmChanges(`改 ${count(moved.length)} 支影片的分類`, [
+      ...[...from].map(([id, mine]) => { const total = id ? source.lists.find(one => one.id === id).all : source.excluded.unsorted; return [id ? nameOf(id) : '還沒有分類的', total, Math.max(0, total - mine.length), mine.map(({title}) => title)]; }),
+      [to.draft ? `${to.name}（新分類）` : to.name, to.total, to.total + moved.length, moved.map(({title}) => title)],
+    ], [
+      '雲端硬碟裡的影片、封面、.json 會自動搬到新分類的資料夾，不花錢。',
+      on('youtube') > 0 && `已經在 YouTube 的 ${count(on('youtube'))} 支，會換到新的播放清單，原本的會拿掉。`,
+      on('odysee') > 0 && source.settings.privacy !== 'public' && `已經在 Odysee 的 ${count(on('odysee'))} 支，標題最前面會換成「${source.settings.prefix}${to.name}」。${feeText(on('odysee'))}`,
+      on('gjw') > 0 && '已經在乾淨世界的，原本的播放清單要自己移除。',
+      unsent > 0 && !to.enabled && `還沒傳的 ${count(unsent)} 支，要勾下面的分類才會傳。`,
+    ].filter(Boolean), '確認修改', async send => {
+      await api(`/api/sync/${source.id}/sort`, {add: [{...to.draft ? {name: to.name} : {list: to.id}, videos: moved.map(({id}) => id), move: true, ...(send.has(to.id) && {send: true})}]});
+      toast(`${count(moved.length)} 支改好了，雲端硬碟和平台幾分鐘內會跟著換`);
+      for (const {id} of moved) ticked.delete(id);
+      source = (await api('/api/sync')).sources.find(({id}) => id === source.id) || source;
+      sources = sources.map(one => one.id === source.id ? source : one);
+      fillLists();
+      remind();
+      await load();
+    }, to.enabled ? [] : [[to.id, to.name, null]]);
+  }
+
   const showTabs = counts => tabs.replaceChildren(...[['', '全部', counts.all], ...Object.entries(STATES).map(([name, label]) => [name, label, counts[name]])]
     .filter(([name, , total]) => total || !name || name === state || ['synced', 'waiting', 'failed'].includes(name)) // 最重要的三種一定看得到，沒有也顯示 0
     .map(([name, label, total]) => h('button', {type: 'button', dataset: {state: name}, 'aria-pressed': String(state === name), onclick: () => { state = name; void load(); }}, h('strong', {}, total.toLocaleString()), label)));
@@ -110,8 +167,9 @@ function library(sources, wanted) {
       page = next;
       showTabs(data.counts);
       renew.hidden = !(data.counts.synced || data.counts.partial);
-      const rows = data.videos.map(video => row(video, source.id));
-      if (next === 1) videos.replaceChildren(...rows); else videos.append(...rows);
+      shown = next === 1 ? data.videos : [...shown, ...data.videos];
+      for (const video of data.videos) if (ticked.has(video.id)) ticked.set(video.id, video);
+      if (next === 1) drawRows(); else { videos.append(...data.videos.map(video => row(video, source.id, choiceOf(video)))); drawBar(); }
       more.hidden = !data.more;
       empty.hidden = videos.children.length > 0;
       sum.textContent = `${data.counts[state || 'all'].toLocaleString()} 支・${lasting(data.seconds)}${data.bytes ? `・${size(data.bytes)}` : ''}`;
@@ -126,14 +184,14 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry, renew), videos, empty, more);
+  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry, renew), allRow, videos, empty, more, bar);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
 
 setupTheme();
 $('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('unsorted', '待分類', '還沒有分類，放進分類後才會傳。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
-  '每支影片下面依序是狀況、發布日期、長度和檔案大小。', '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
+  '每支影片下面依序是狀況、發布日期、長度、檔案大小和分類。', term('改分類', '點影片下面的分類名稱就能改；要一次改很多支，先勾起來再按「改分類」。微信分好的也能改，每支影片只能有一個分類。已經上傳的會跟著換。'), '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能看到同步的影片。', '登入', '/auth/login'));

@@ -66,6 +66,20 @@ export async function readRewrites(env, row, brief = false) {
   });
 }
 
+/** 上一次的都做完了，進度就重新算；還沒做完的，新選的接在後面。 */
+const restart = (db, id) => db.prepare(`DELETE FROM ${WORK} WHERE sourceId = ?1 AND NOT EXISTS (SELECT 1 FROM ${WORK} WHERE sourceId = ?1 AND doneAt = 0)`).bind(id);
+/** 排進去，只排已經傳到那個平台的。ids 是 null 時是全部。還在排隊的，兩次選的都要做。 */
+const enlist = (db, id, ids, platforms, parts, now) => db.prepare(`INSERT INTO ${WORK} (sourceId, videoId, platform, cover, at)
+  SELECT v.sourceId, v.videoId, p.value, ?4, ?5 FROM ${ids ? 'json_each(?2) j CROSS JOIN downloadstarry_sync_videos v ON v.videoId = j.value' : 'downloadstarry_sync_videos v'} CROSS JOIN json_each(?3) p
+  WHERE v.sourceId = ?1 AND ?2 > '' AND json_extract(v.done, '$.' || p.value || '.id') > ''
+  ON CONFLICT DO UPDATE SET at = excluded.at, tries = 0, doneAt = 0, error = '', note = '', cover = CASE
+    WHEN doneAt > 0 THEN excluded.cover ELSE (cover | excluded.cover) & (~${BARE} | (cover & excluded.cover)) END
+  RETURNING videoId`).bind(id, JSON.stringify(ids || []), JSON.stringify(platforms), parts, now);
+const wake = (db, id) => db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.stuck.rewrite') WHERE id = ?").bind(id);
+
+/** 改了分類以後，已經上傳的跟著換：YouTube 與乾淨世界只換播放清單；Odysee 的清單名稱寫在標題上，所以換標題。標題以外的內容照現在的設定。 */
+export const followMoves = (db, id, videos, now) => [restart(db, id), enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now), enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
+
 /** 排進去（start）、停止，或重試失敗的；go 是不改排隊的內容，請伺服器馬上接著做。回傳做了哪一種。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是固定欄位（省略時和 info 相同）。 */
 export async function changeRewrites(request, env, {id, settings}) {
   const {action = 'start', videos, platforms = NAMES, info = true, cover = true, lists = false, fixed = info} = await readJson(request), db = env.STARRY_ID_DB, now = Date.now();
@@ -84,19 +98,10 @@ export async function changeRewrites(request, env, {id, settings}) {
     if (info === false && !lists && !filling.length) throw new HttpError(400, fixed ? '這些平台還沒有指定固定欄位' : '至少選一項要更新的內容');
     const parts = (info === false ? BARE : cover === false ? 0 : COVER) | (lists ? LISTS : 0) | (filling.length ? FIXED : 0);
     const where = info === false && !lists ? filling : platforms;
-    // 上一次的都做完了，進度就重新算；還沒做完的，新選的接在後面。
-    const [, {results}] = await withDb(env, () => db.batch([
-      db.prepare(`DELETE FROM ${WORK} WHERE sourceId = ?1 AND NOT EXISTS (SELECT 1 FROM ${WORK} WHERE sourceId = ?1 AND doneAt = 0)`).bind(id),
-      db.prepare(`INSERT INTO ${WORK} (sourceId, videoId, platform, cover, at)
-        SELECT v.sourceId, v.videoId, p.value, ?4, ?5 FROM ${every ? 'downloadstarry_sync_videos v' : 'json_each(?2) j CROSS JOIN downloadstarry_sync_videos v ON v.videoId = j.value'} CROSS JOIN json_each(?3) p
-        WHERE v.sourceId = ?1 AND ?2 > '' AND json_extract(v.done, '$.' || p.value || '.id') > ''
-        ON CONFLICT DO UPDATE SET at = excluded.at, tries = 0, doneAt = 0, error = '', note = '', cover = CASE
-          WHEN doneAt > 0 THEN excluded.cover ELSE (cover | excluded.cover) & (~${BARE} | (cover & excluded.cover)) END
-        RETURNING videoId`).bind(id, JSON.stringify(ids), JSON.stringify(where), parts, now), // 還在排隊的，兩次選的都要做
-    ]));
+    const [, {results}] = await withDb(env, () => db.batch([restart(db, id), enlist(db, id, every ? null : ids, where, parts, now)]));
     if (!results.length) throw new HttpError(400, '選的影片還沒有上傳到這些平台');
   }
-  await db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.stuck.rewrite') WHERE id = ?").bind(id).run();
+  await wake(db, id).run();
   return action;
 }
 
