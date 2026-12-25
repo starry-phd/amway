@@ -27,5 +27,7 @@ export const transcripts: Migration[] = [
     "CREATE TABLE IF NOT EXISTS track_summaries(trackId TEXT PRIMARY KEY,summary TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',tries INTEGER NOT NULL DEFAULT 0,error TEXT,updatedAt INTEGER NOT NULL)",
     'CREATE INDEX IF NOT EXISTS track_summaries_queue ON track_summaries(status,updatedAt)',
     "INSERT OR IGNORE INTO track_summaries(trackId,updatedAt) SELECT trackId,1 FROM transcript_index WHERE COALESCE(r2Key,'')<>''"
-  ] }
+  ] },
+  // 寫法改得比較有溫度，之前寫好的重寫一次；寫好之前先用原本那份
+  { id: 'transcripts-006-summary-voice', sql: ["UPDATE track_summaries SET status='pending' WHERE status='ready'"] }
 ];
