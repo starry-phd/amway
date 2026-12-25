@@ -1,4 +1,4 @@
-import { answerCostUsd, callUsd, canBeFree, FREE_LIMIT, mostUsd, routeFor, routes, toPoints, type QaConfig, type Route, type Today } from '../../shared/ai';
+import { answerCostUsd, callUsd, canBeFree, FREE_LIMIT, mostUsd, pointsUsd, routeFor, routes, toPoints, type QaConfig, type Route, type Today } from '../../shared/ai';
 import type { Env } from '../core/env';
 
 /**
@@ -79,8 +79,9 @@ export const settle = (env: Env, { slot, points, micros, free }: Booking, tab: T
 
 // ── 呼叫 Workers AI ─────────────────────────────────────────────────────────
 
-/** 模型回報的用量換算成美元；沒有回報就是 null。 */
+/** 模型回報的用量換算成美元；沒有回報就是 null。Workers AI 會直接說用了幾點，那就是帳單上的數字。 */
 export function usageUsd(model: string, reply: any): number | null {
+  if (reply?.usage?.neurons > 0) return pointsUsd(reply.usage.neurons);
   const read = reply?.usage?.prompt_tokens ?? reply?.usage?.input_tokens, write = reply?.usage?.completion_tokens ?? reply?.usage?.output_tokens;
   return Number.isFinite(read) && Number.isFinite(write) ? callUsd(model, read, write) : null;
 }

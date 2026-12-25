@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { answerCostUsd, canBeFree, DAILY_USD_MAX, FREE_LIMIT, FREE_MODEL, FREE_POINTS, QUESTION_MAX, routeFor, type QaAdminData, type QaConfig, type QaPolicy, type QaPreview, type QaRecord, type QaRules, type Route, type Today } from '../../../../shared/ai';
+import { answerCostUsd, canBeFree, DAILY_USD_MAX, FREE_LIMIT, FREE_MODEL, FREE_POINTS, QUESTION_MAX, routeFor, type QaAdminData, type QaConfig, type QaPolicy, type QaPreview, type QaRecord, type QaRules, type ModelWatch, type Route, type Today } from '../../../../shared/ai';
 import { clock, relativeTime } from '../../../../shared/time';
 import { api } from '../../../core/api';
 import { queryClient, useTracks } from '../../../core/query';
@@ -61,6 +61,16 @@ function Preview({ config, route, left }: { config: QaConfig; route: Route | nul
         </div>}
       </div>
     </Card>
+  );
+}
+
+/** 每週檢查模型的結果：有事才佔位置，沒事只留一行日期。 */
+function Watch({ checkedAt, notes }: ModelWatch) {
+  return (
+    <div className="-mt-2 grid grid-cols-1 gap-2">
+      {notes.map(note => <p key={note} className="rounded-2xl bg-tint px-4 py-3 text-brand-ink">{note}</p>)}
+      <p className="text-sm text-muted">每週自動檢查新版和下架{checkedAt > 0 && `，上次 ${new Date(checkedAt).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' })}${notes.length ? '' : '，都正常'}`}<Tip about="每週自動檢查">每週查一次 Cloudflare 的模型清單，不花錢。有新的 GLM 輕量版，或正在用的模型要下架、變價，會在「通知」告訴你。不會自動更換。</Tip></p>
+    </div>
   );
 }
 
@@ -132,6 +142,7 @@ function Settings({ data }: { data: QaAdminData }) {
         <div className="grid grid-cols-1 gap-4">
           <Switch label="開放會員提問" note={`今天已經問了 ${data.usedToday} 題`} checked={draft.enabled} onChange={enabled => set({ enabled })} />
           <Field label="回答的模型" hint={data.models.find(model => model.id === answering)?.strength}>{props => <Select {...props} value={answering} onChange={event => set({ model: event.target.value })}>{data.models.map(model => <option key={model.id} value={model.id} disabled={!canBeFree(model.id) && !(data.openAiReady && draft.paying)}>{model.label}{!canBeFree(model.id) && '（要花錢）'}</option>)}</Select>}</Field>
+          <Watch {...data.watch} />
           <Field label="全站每天最多幾題">{props => <Input {...props} type="number" inputMode="numeric" min={1} max={100} value={draft.globalDaily} onChange={event => set({ globalDaily: event.target.value })} />}</Field>
         </div>
       </Card>

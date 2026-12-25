@@ -50,6 +50,7 @@ export const callUsd = (model: string, read: number, write: number) => { const [
 /** 每天的免費額度：整個 Cloudflare 帳號共用一萬點，台灣早上八點重新計算；超過的每千點 US$0.011。 */
 export const FREE_POINTS = 10_000;
 export const toPoints = (usd: number) => usd / .011 * 1000;
+export const pointsUsd = (points: number) => points * .011 / 1000;
 /** 問答用到這裡就停，留一點給還沒回報的用量。 */
 export const FREE_LIMIT = FREE_POINTS - 1000;
 /** Cloudflare 的模型才有免費額度；ChatGPT 每一題都要花錢。 */
@@ -99,8 +100,10 @@ export type QaPolicy = { daily: number; free: number; cost: number };
 export type QaConfig = { enabled: boolean; model: string; dailyUsd: number; globalDaily: number; policies: QaPolicy[]; rules: QaRules };
 export type QaModel = { id: string; label: string; strength: string };
 export type QaRecord = { id: string; at: number; asker: string; /** 問哪一位講師；舊的紀錄沒有。 */ speaker: string; title: string; status: 'pending' | 'done' | 'failed'; error: string };
+/** 每週檢查模型清單的結果。notes 是要注意的事，空的就是都正常；checkedAt 是最後一次查到的時間。 */
+export type ModelWatch = { checkedAt: number; notes: string[] };
 export type QaAdminData = {
-  config: QaConfig; models: QaModel[]; tiers: string[]; usedToday: number; today: Today; previewsLeft: number;
+  config: QaConfig; models: QaModel[]; tiers: string[]; usedToday: number; today: Today; watch: ModelWatch; previewsLeft: number;
   available: boolean; openAiReady: boolean; history: { id: string; at: number; dailyUsd: number }[]; records: QaRecord[];
 };
 export type QaPreview = { answer: string; citations: Citation[]; model: string; repaired: boolean; issues: string[]; previewsLeft: number; today: Today };

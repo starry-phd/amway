@@ -7,6 +7,7 @@ import { finalText, QA_MODELS } from '../app/server/ai/models';
 import { closeStuckQuestions, compose, tierOf } from '../app/server/ai/qa';
 import { checkAnswer, DEFAULT_RULES, tidyAnswer, withNote, withoutNote } from '../app/server/ai/rules';
 import { analyzeNextStory, nextBatch, parseClaims } from '../app/server/ai/stories';
+import { modelsInUse, review, watchModels } from '../app/server/ai/watch';
 import { migrate } from '../app/server/db/migrate';
 import { book, newTab, runWorkersAi, settle, spentToday } from '../app/server/ai/budget';
 import { answerCostUsd, backupOf, callUsd, FREE_LIMIT, FREE_MODEL, FREE_POINTS, mostUsd, OTHER_CHARS, readingChars, routes, toPoints } from '../app/shared/ai';
@@ -430,7 +431,78 @@ test('轉錄和整理也記進同一份免費額度；記帳失敗不影響工�
   app.env.AI = { run: async () => { throw new Error('down'); } };
   await assert.rejects(runWorkersAi(app.env, 'x', {}, .00011), /down/);
   assert.ok(spent(app).points > 27);
+  const before = spent(app).points;
+  app.env.AI = { run: async () => ({ usage: { prompt_tokens: 1000, completion_tokens: 100, neurons: 77 } }) };
+  await runWorkersAi(app.env, '@cf/openai/gpt-oss-20b', {}, 9);
+  assert.ok(Math.abs(spent(app).points - before - 77) < 1e-6, '有回報點數就照帳單的數字');
   assert.deepEqual(await runWorkersAi({ AI: { run: async () => ({ text: '好' }) } } as any, 'x', {}, 1), { text: '好' });
+});
+
+// ── 每週檢查模型 ────────────────────────────────────────────────────────────
+
+const WEEK = 7 * 86400_000;
+/** Cloudflare 模型清單回傳的樣子。 */
+const listed = (name: string, read: number, write: number, retires = '') => ({
+  name, properties: [{ property_id: 'price', value: [{ unit: 'per M input tokens', price: read, currency: 'USD' }, { unit: 'per M output tokens', price: write, currency: 'USD' }] }, ...(retires ? [{ property_id: 'planned_deprecation_date', value: retires }] : [])]
+});
+const catalog = () => [
+  listed(FREE_MODEL, .0605, .4), listed('@cf/zai-org/glm-5.3', 1.4, 4.4), listed('@cf/google/gemma-4-26b-a4b-it', .1, .3), listed('@cf/openai/gpt-oss-20b', .2, .3),
+  { name: '@cf/openai/whisper-large-v3-turbo', properties: [{ property_id: 'price', value: [{ unit: 'per audio minute', price: .000513, currency: 'USD' }] }] }
+];
+const watching = (app: TestApp, models: any[]) => {
+  const searches: string[] = [];
+  app.env.AI.models = async ({ search }: any) => { searches.push(search); return models.filter(model => model.name.includes(search)); };
+  return searches;
+};
+const told = (app: TestApp) => app.db.rows("SELECT userId,title,message FROM member_notifications WHERE type='model_watch' ORDER BY createdAt,rowid");
+
+test('每週檢查模型：都正常就不吵人；滿一週才再查；只通知超級管理員', async () => {
+  const { app, calls } = await setup();
+  await migrate(app.env);
+  const models = catalog(), searches = watching(app, models), start = Date.UTC(2026, 11, 25);
+  await watchModels(app.env, start);
+  assert.deepEqual([searches.length, told(app), calls.length], [5, [], 0], '四個正在用的，加上找新的 GLM；不會呼叫模型');
+  const { watch } = (await app.call('GET', '/api/manage/qa', { as: 'owner' })).data;
+  assert.deepEqual(watch, { checkedAt: start, notes: [] });
+  await watchModels(app.env, start + WEEK - 3600_000);
+  assert.equal(searches.length, 5);
+  models.push(listed('@cf/zai-org/glm-5.5-flash', .1, .4));
+  await watchModels(app.env, start + WEEK);
+  await watchModels(app.env, start + 2 * WEEK);
+  assert.equal(searches.length, 15);
+  assert.deepEqual(told(app), [{ userId: 'owner', title: '有新的 GLM 輕量版', message: 'GLM-5.5 Flash 上架了，免費額度一天大約能問 31 題（現在的大約 48 題）。想換的話，先用逐字稿試過再決定。' }], '同一件事只通知一次');
+  assert.equal((await app.call('GET', '/api/manage/qa', { as: 'owner' })).data.watch.notes.length, 1);
+});
+
+test('每週檢查模型：下架日期、已經下架、變價都會說；太貴的新版不通知', () => {
+  const uses = modelsInUse({ model: 'gpt-6-luna' });
+  assert.equal(uses.get(FREE_MODEL), '問 AI 講師、講師介紹');
+  const row = (model: string, change = {}) => ({ name: model, retires: '', read: .0605, write: .4, minute: null, ...change });
+  const all = (change: Record<string, any>) => new Map([
+    [FREE_MODEL, row(FREE_MODEL)], ['@cf/google/gemma-4-26b-a4b-it', row('g', { read: .1, write: .3 })], ['@cf/openai/gpt-oss-20b', row('o', { read: .2, write: .3 })],
+    ['@cf/openai/whisper-large-v3-turbo', row('w', { read: null, write: null, minute: .000513 })], ...Object.entries(change)
+  ]);
+  const now = Date.UTC(2027, 0, 1), titles = (change: any, glm: any[] = []) => review(uses, all(change), glm, now).map(item => item.title);
+  assert.deepEqual(titles({}), []);
+  assert.deepEqual(titles({ [FREE_MODEL]: row(FREE_MODEL, { retires: '2027-02-01' }) }), ['AI 模型快要下架']);
+  assert.deepEqual(titles({ [FREE_MODEL]: row(FREE_MODEL, { retires: '2027-01-05' }) }), ['AI 模型這幾天就要下架']);
+  assert.deepEqual(titles({ '@cf/openai/whisper-large-v3-turbo': null }), ['AI 模型已經下架']);
+  assert.deepEqual(titles({ [FREE_MODEL]: row(FREE_MODEL, { read: .12 }), '@cf/openai/whisper-large-v3-turbo': row('w', { minute: .001 }) }), ['AI 模型的價格變了', 'AI 模型的價格變了']);
+  assert.deepEqual(titles({}, [row('@cf/zai-org/glm-5.3', { read: 1.4 }), row('@cf/zai-org/glm-4.5-air'), row('@cf/zai-org/glm-6-flash', { retires: '2027-03-01' }), row('@cf/zai-org/glm-6-air', { read: null })]), []);
+  assert.match(review(uses, all({ [FREE_MODEL]: null }), [], now)[0].message, /^GLM-4\.7 Flash（問 AI 講師、講師介紹）已經從 Cloudflare 下架/);
+});
+
+test('每週檢查模型：查不到清單時最多試三次，不會誤報下架', async () => {
+  const { app } = await setup();
+  await migrate(app.env);
+  let tries = 0;
+  const start = Date.UTC(2026, 11, 25), hour = 3600_000;
+  app.env.AI.models = async () => { tries += 1; throw new Error('down'); };
+  for (let i = 0; i < 10; i += 1) await watchModels(app.env, start + i * hour);
+  assert.equal(tries, 3 * 5);
+  const searches = watching(app, []);
+  await watchModels(app.env, start + 2 * hour + WEEK);
+  assert.deepEqual([searches.length, told(app)], [5, []], '清單是空的不算下架');
 });
 
 test('用量保全的紀錄還是這個格式：問答靠它知道整個帳號用了幾點', () => {

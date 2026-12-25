@@ -9,3 +9,9 @@ export const noticeStatement = (env: Env, notice: Notice) =>
 export async function notify(env: Env, ...notices: Notice[]) {
   if (notices.length) await env.DB.batch(notices.map(notice => noticeStatement(env, notice)));
 }
+
+/** 通知每一位超級管理員；同一個 sourceId 每個人只通知一次。 */
+export async function notifyOwners(env: Env, notice: Omit<Notice, 'userId'> & { sourceId: string }) {
+  const { results } = await env.DB.prepare("SELECT id FROM users WHERE role='超級管理員' AND COALESCE(isBlocked,0)=0").all();
+  await notify(env, ...results.map((owner: any) => ({ ...notice, userId: owner.id, sourceId: `${notice.sourceId}:${owner.id}` })));
+}
