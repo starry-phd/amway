@@ -1303,6 +1303,27 @@ test('the owner moves videos that WeChat had filed, and Google Drive, YouTube an
   assert.ok((await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_members GROUP BY sourceId, videoId')).every(({n}) => n === 1));
 });
 
+test('playlists: an empty one is created, a whole one is merged into another, and every video stays in one playlist', async () => {
+  w.connected = ['gdrive'];
+  w.collection('看世界'); w.collection('健康说');
+  for (let number = 1; number <= 5; number++) w.add(number, number < 4 ? ['看世界'] : number === 4 ? ['健康说'] : []);
+  const id = await add({name: '微信安利', sorted: false}), sort = body => w.api('POST', `/api/sync/${id}/sort`, body);
+  await w.tick();
+  const lists = async () => Object.fromEntries((await read()).lists.map(({name, all, enabled}) => [name, [all, enabled]])), idFor = async name => (await read()).lists.find(list => list.name === name).id;
+  for (const [body, code] of [[{create: '海外研討會'}, 200], [{create: '海外 研讨会'}, 409], [{create: '海外研討會'}, 409], [{create: '其他'}, 400], [{create: ' '}, 400]]) assert.equal((await sort(body)).code, code, JSON.stringify(body));
+  assert.deepEqual((await lists())['海外研討會'], [0, false]);
+  const [world, health, mine] = [await idFor('看世界'), await idFor('健康說'), await idFor('海外研討會')];
+  for (const [merge, code] of [[{list: world, to: world}, 400], [{list: world, to: 'x'}, 404], [{list: 'x', to: world}, 404], [{list: world}, 400], [{list: mine, to: world}, 400]]) assert.equal((await sort({merge})).code, code, JSON.stringify(merge));
+  assert.equal((await sort({merge: {list: world, to: mine, send: true}})).moved, 3);
+  assert.deepEqual([(await lists())['海外研討會'], (await lists())['看世界'][0]], [[3, true], 0]);
+  assert.equal((await sort({merge: {list: health, name: '海外研討會'}})).moved, 1); // 同名的用現有的
+  assert.equal((await sort({merge: {list: mine, name: '新的一個'}})).moved, 4);
+  assert.deepEqual([(await lists())['新的一個'], '海外研討會' in await lists()], [[4, false], false]);
+  await w.tick();
+  assert.ok((await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_members GROUP BY sourceId, videoId')).every(({n}) => n === 1));
+  assert.equal((await w.api('GET', `/api/sync/${id}/sort?list=${world}`)).list.total, 0);
+});
+
 test('the owner renames and deletes their own categories, and Google Drive, YouTube and Odysee follow', async () => {
   Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
   w.collection('看世界');
@@ -1313,7 +1334,7 @@ test('the owner renames and deletes their own categories, and Google Drive, YouT
   await settle();
   const folder = number => w.drive.files.filter(({appProperties, trashed}) => appProperties?.video === idOf(number) && !trashed).map(file => w.drive.path(file).split('/')[1]).join(), names = () => w.playlists.map(({title}) => title), titles = () => w.renewed.filter(([platform]) => platform === 'odysee').map(([, {title}]) => title).sort();
   assert.deepEqual([folder(2), names().at(-1)], ['海外研討會', '微信安利-海外研討會']);
-  assert.deepEqual((await w.api('GET', `/api/sync/${id}/sort?list=${mine}`)).list, {id: mine, name: '海外研討會', total: 2, youtube: 2, odysee: 2, made: true});
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/sort?list=${mine}`)).list, {id: mine, name: '海外研討會', total: 2, youtube: 2, loose: 0, odysee: 2, made: true});
 
   // 微信的不能改；沒有名稱、籠統的、重複的、沒有變的都不接受。
   for (const [body, code] of [[{rename: {list: world, name: '新'}}, 409], [{delete: world}, 409], [{delete: 'own-x'}, 404], [{rename: {list: mine, name: ' '}}, 400], [{rename: {list: mine, name: '其他'}}, 400], [{rename: {list: mine, name: '看世界'}}, 409], [{rename: {list: mine, name: '海外研討會'}}, 400]]) assert.equal((await sort(body)).code, code, JSON.stringify(body));

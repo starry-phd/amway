@@ -28,6 +28,14 @@ export const lbc = amount => `${Number(amount.toPrecision(2))} LBC`;
 export const uploadCost = ({youtube = 0, odysee = 0}) => ({youtube: youtube * EACH.youtube.upload, uploads: youtube, odysee: odysee * EACH.odysee.upload});
 export const sumCosts = (...costs) => costs.filter(Boolean).reduce((sum, {youtube = 0, uploads = 0, odysee = 0}) => ({youtube: sum.youtube + youtube, uploads: sum.uploads + uploads, odysee: sum.odysee + odysee}), {youtube: 0, uploads: 0, odysee: 0});
 
+/** 改了條件或勾選以後，每個平台會多傳幾支；還沒打開上傳的是 0。source 是 /api/sync 的帳號。 */
+export async function moreToSend(source, changes, settings = {}) {
+  const {publish, targets} = source.settings, left = ({platforms}, name) => platforms[name].total - platforms[name].done;
+  if (!publish) return {};
+  const next = await api(`/api/sync/${source.id}/preview`, {settings: {...source.settings, ...settings}, changes});
+  return Object.fromEntries(targets.map(name => [name, Math.max(0, left(next, name) - left(source, name))]));
+}
+
 /** 畫出要用多少、還剩多少。youtube 是點數，uploads 是其中要上傳幾支，odysee 是 LBC。都不會用到就是 null。 */
 export function costBox(cost) {
   const {youtube = 0, uploads = 0, odysee = 0} = cost || {};

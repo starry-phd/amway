@@ -36,13 +36,13 @@ const rowsOf = (db, id, settings) => [
   db.prepare('SELECT videoId, listId, filed FROM downloadstarry_sync_sorted WHERE sourceId = ? AND gone = 0').bind(id),
 ];
 
-/** 全部分類、沒有分類的影片與建議、擁有者自己分好的影片。加上 ?list= 只看一個自己建立的分類，改名或刪除之前用。 */
+/** 全部分類、沒有分類的影片與建議、擁有者自己分好的影片。加上 ?list= 只看一個分類，改名、刪除、合併、要不要傳之前用。 */
 export async function readSort(request, env, member, id) {
   const one = new URL(request.url).searchParams.get('list');
   if (one) {
     await owned(env, member, id);
-    const {listId, name, total, youtube, odysee, youtubeId} = await ownShelf(env, id, one);
-    return json({list: {id: listId, name, total, youtube: youtube || 0, odysee: odysee || 0, made: Boolean(youtubeId)}});
+    const {listId, name, total, youtube, loose, odysee, youtubeId} = await shelfOf(env, id, one);
+    return json({list: {id: listId, name, total, youtube: youtube || 0, loose: loose || 0, odysee: odysee || 0, made: Boolean(youtubeId)}});
   }
   const settings = settingsOf((await owned(env, member, id)).settings);
   const [lists, members, rows, sorted] = (await withDb(env, db => db.batch(rowsOf(db, id, settings)))).map(({results}) => results);
@@ -104,15 +104,37 @@ async function findOrMake(env, id, changes, lists) {
   return made;
 }
 
-/** 自己建立的一個分類，以及裡面有幾支、傳到平台的有幾支。微信的分類名稱由對方決定，不能改也不能刪。 */
-async function ownShelf(env, id, listId) {
-  if (!String(listId).startsWith(OWN)) throw new HttpError(409, '微信的分類不能改名或刪除，只有自己建立的可以');
+/** 一個分類，以及裡面有幾支、傳到平台的有幾支；loose 是在 YouTube、還沒放進這個播放清單的。 */
+async function shelfOf(env, id, listId) {
   const row = await withDb(env, db => db.prepare(`
-    SELECT l.*, COUNT(v.videoId) AS total, SUM(json_extract(v.done, '$.youtube.id') IS NOT NULL) AS youtube, SUM(json_extract(v.done, '$.odysee.id') IS NOT NULL AND json_extract(v.done, '$.odysee.privacy') IS NOT 'public') AS odysee
+    SELECT l.*, COUNT(v.videoId) AS total, SUM(json_extract(v.done, '$.youtube.id') IS NOT NULL) AS youtube,
+      SUM(json_extract(v.done, '$.youtube.id') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM json_each(v.done, '$.youtube.lists') e WHERE e.value = l.listId)) AS loose, SUM(json_extract(v.done, '$.odysee.id') IS NOT NULL AND json_extract(v.done, '$.odysee.privacy') IS NOT 'public') AS odysee
     FROM downloadstarry_sync_lists l LEFT JOIN downloadstarry_sync_members m ON m.sourceId = l.sourceId AND m.listId = l.listId LEFT JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId
     WHERE l.sourceId = ? AND l.listId = ? GROUP BY l.listId`).bind(id, listId).first());
   if (!row) throw new HttpError(404, '找不到這個分類，請重新整理頁面');
   return row;
+}
+/** 自己建立的才能改名和刪除，微信的分類名稱由對方決定。 */
+function ownShelf(env, id, listId) {
+  if (!String(listId).startsWith(OWN)) throw new HttpError(409, '微信的分類不能改名或刪除，只有自己建立的可以');
+  return shelfOf(env, id, listId);
+}
+
+/** 建立一個還沒有影片的分類，預設不傳。 */
+async function makeShelf(env, {id}, name) {
+  const db = env.STARRY_ID_DB, {results: lists} = await withDb(env, () => db.prepare('SELECT listId, name FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id).all());
+  const made = await findOrMake(env, id, [{list: '', name: cleanName(name, 30)}], lists);
+  if (!made.length) throw new HttpError(409, '已經有同名的播放清單了');
+  await db.batch(made);
+  return '';
+}
+
+/** 整個併過去：裡面的影片全部改放到另一個分類（to 是編號，或用 name 新增），和一支一支改放相同。 */
+async function mergeShelf(env, id, {list, to = '', name = '', send}) {
+  if (list === to) throw new HttpError(400, '要選另一個播放清單');
+  await shelfOf(env, id, list);
+  const {results} = await env.STARRY_ID_DB.prepare("SELECT v.videoId FROM downloadstarry_sync_members m JOIN downloadstarry_sync_videos v ON v.sourceId = m.sourceId AND v.videoId = m.videoId WHERE m.sourceId = ? AND m.listId = ? AND v.status != 'skipped'").bind(id, list).all();
+  return [{list: to, name, send, move: true, videos: results.map(({videoId}) => videoId)}];
 }
 
 /** 改名：雲端硬碟的資料夾、YouTube 的播放清單、Odysee 標題上的名稱都跟著換。回傳要告訴擁有者的事。 */
@@ -179,15 +201,16 @@ async function onlyOne(env, id, add, remove) {
  * add：放進分類（list 是現有的編號，或用 name 新增；send 是這個分類也要同步到影音平台），回傳的 to 依序是放到哪個分類。
  * add 加上 move：已經有分類的（包含微信分好的）也改放過來，已經上傳的在平台上跟著換。
  * remove：把自己分的移出來，微信分好的只能改放。
+ * merge {list, to 或 name, send}：整個併到另一個分類，微信分好的也可以。create（名稱）：建立一個空的。
  * rename {list, name}、delete（分類編號）：改名或刪除自己建立的分類，一次一個。
  */
 export async function changeSort(request, env, ctx, member, id) {
   const row = await owned(env, member, id), input = await readJson(request);
-  if (input.rename || input.delete) {
-    const note = input.rename ? await renameShelf(env, ctx, row, input.rename) : await dropShelf(env, row, input.delete);
+  if (input.rename || input.delete || input.create) {
+    const note = input.create ? await makeShelf(env, row, input.create) : input.rename ? await renameShelf(env, ctx, row, input.rename) : await dropShelf(env, row, input.delete);
     return json({note, lists: showLists((await listsOf(env.STARRY_ID_DB, id).all()).results)});
   }
-  const [add, remove] = [cleanChanges(input.add), cleanChanges(input.remove)];
+  const [add, remove] = [cleanChanges(input.merge ? await mergeShelf(env, id, input.merge) : input.add), cleanChanges(input.merge ? undefined : input.remove)];
   if (!add.length && !remove.length) throw new HttpError(400, '沒有要改的影片');
   const {results: lists} = await withDb(env, db => db.prepare('SELECT listId, name, enabled FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id).all());
   const made = await findOrMake(env, id, add, lists), now = Date.now();

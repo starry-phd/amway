@@ -1,5 +1,6 @@
 /** 「微信帳號」頁：連接 TikHub、加入視頻號帳號。每個帳號的開關與進度在 sync-card.js。 */
 import {enablePush, pushSupported} from './account.js';
+import {plain} from './placing.js';
 import {api} from './api.js';
 import {readQuota} from './cost.js';
 import {busy, button, h, icon, item, keepFresh, tip, toast} from './dom.js';
@@ -26,6 +27,7 @@ export function syncSection() {
   const cards = h('div', {className: 'members'}), rows = new Map(), overview = overviewRow();
   // 影片庫放在總覽上面，一次看所有視頻號
   const stock = h('span'), library = h('a', {className: 'member library-row', href: '/videos?source=all', hidden: true}, h('strong', {}, '影片庫'), stock, icon('next'));
+  const shelved = h('span'), shelves = h('a', {className: 'member library-row', href: '/playlists', hidden: true}, h('strong', {}, '播放清單'), shelved, icon('next'));
   let shown = [], sources = [];
 
   const key = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 TikHub 金鑰', 'aria-label': 'TikHub 金鑰'});
@@ -148,7 +150,9 @@ export function syncSection() {
     showPutAway(all.filter(({settings}) => settings.hidden));
     overview.update(all);
     showOrigins(all);
-    library.hidden = !data.sources.length;
+    library.hidden = shelves.hidden = !data.sources.length;
+    const unsorted = data.sources.reduce((sum, {excluded}) => sum + excluded.unsorted, 0);
+    shelved.textContent = [`${new Set(data.sources.flatMap(({lists}) => lists.map(({name}) => plain(name)))).size.toLocaleString()} 個播放清單`, unsorted > 0 && `待分類 ${unsorted.toLocaleString()} 支`].filter(Boolean).join('・');
     stock.textContent = `${data.sources.reduce((sum, {backup}) => sum + backup.total, 0).toLocaleString()} 支影片・搜尋、改分類`;
     running = data.sources.some(source => source.running);
     setup.hidden = data.connected;
@@ -174,7 +178,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, library, overview.node, cards, origins, putAway, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, library, shelves, overview.node, cards, origins, putAway, bell].filter(Boolean));
     if (data.sources.length) showQuota();
     if (data.connected) {
       const tell = (short, long) => { balance.textContent = short; funds.textContent = long; };
