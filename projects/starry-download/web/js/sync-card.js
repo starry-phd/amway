@@ -116,9 +116,12 @@ function driveState(source) {
 /** 第二階段打開了，或正在單次同步。 */
 const publishing = ({settings, once}) => settings.publish || Boolean(once && !once.over);
 
+/** 這個平台還有影片要傳，而且沒有在休息。兩支之間、兩輪排程之間都算，動畫才不會停下來讓人以為沒有在傳。 */
+const moving = (name, {platforms, pauses, settings}) => platforms[name].total > platforms[name].done + platforms[name].failed && !pauses.some(({platform}) => platform === name) && !missing(name, settings);
+
 /** 第二階段。 */
 function publishState(source) {
-  const {now, count: {total, waiting, filing, failed}, settings, problems, pauses, once} = source, quota = pauses.find(({platform}) => platform === 'youtube'), single = once && `單次同步 ${once.done}／${once.total}`;
+  const {now, count: {total, waiting, filing, failed}, settings, problems, pauses, once} = source, rest = pauses.find(({platform}) => source.platforms[platform]), single = once && `單次同步 ${once.done}／${once.total}`;
   if (!settings.publish && once?.over) return [`單次同步${once.failed ? '停了' : '完成'}：傳好 ${once.done} 支${once.failed ? `，失敗 ${once.failed} 支` : ''}`, once.failed ? '按「重試」再試一次。' : '已經停下來，不會再自動傳。', once.failed ? 'bad' : 'done'];
   if (!settings.publish && !once) return [source.backup.done ? '沒有打開，隨時可以開始' : '沒有打開', '', ''];
   if (problems.upload) return ['先停下來了', again(problems.upload), 'bad'];
@@ -126,7 +129,8 @@ function publishState(source) {
   if (!source.indexed) return ['等第一階段讀好影片清單', '', 'wait'];
   if (!total && !once) return ['沒有符合條件的影片', source.lists.some(({enabled}) => enabled) ? '改一下「要傳哪些影片」。' : '先到「要傳哪些影片」勾要傳的播放清單。', 'wait'];
   if (!waiting && !filing && !once) return failed ? [`傳完了，但有 ${failed} 支失敗`, '按「重試」再試一次。', 'bad'] : ['符合條件的都傳完了', '', 'done'];
-  if (quota) return ['YouTube 先休息', `${quota.reason}（${when(quota.until)} 繼續）`, 'wait'];
+  // 有平台在休息，其他的照傳：休息的寫在它自己那一列。沒有要傳的平台不必提。
+  if (rest && !Object.keys(source.platforms).some(name => moving(name, source))) return [`${PLATFORMS[rest.platform]} 先休息`, `${rest.reason}（${when(rest.until)} 繼續）`, 'wait'];
   if (!waiting && !once) return ['影片都傳好了，正在放進播放清單', '幾分鐘內完成。', 'work'];
   if (source.resumeAt > Date.now()) return [`今天的 ${settings.perDay} 支傳完了`, `${when(source.resumeAt)} 之後自動傳下一批。`, 'rest'];
   return [single || '正在上傳', once ? '幾分鐘內開始，傳完自動停。' : '幾分鐘內接著傳下一支。', 'work'];
@@ -307,7 +311,7 @@ const ABOUT_PUBLISH = [
 
 function platformLane(name, source) {
   const counts = source.platforms[name], {failed} = counts, on = publishing(source);
-  const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && source.now?.kind === 'upload' && source.now.platforms?.[name] === 'working';
+  const pause = on && source.pauses.find(({platform}) => platform === name), blocked = missing(name, source.settings), live = on && moving(name, source) && publishState(source)[2] === 'work';
   const note = blocked || [pause ? again(pause) : failed > 0 && `${failed} 支失敗`];
   return lane(name, counts, {live, held: blocked || pause, note: note.filter(Boolean)});
 }
@@ -606,7 +610,9 @@ export function sourceCard(source, reload, redraw) {
     publish.input.disabled = source.privacy.active;
     single.hidden = on || publishing(source) || !source.indexed || !backup.done;
     halt.hidden = on || !publishing(source);
-    publishAgain.hidden = !publishing(source) || !(problems.upload || Object.keys(PLATFORMS).some(held));
+    const paused = Object.keys(source.platforms).filter(held), others = Object.keys(source.platforms).some(name => moving(name, source));
+    publishAgain.hidden = !publishing(source) || !(problems.upload || paused.length);
+    publishAgain.textContent = `${!problems.upload && others ? `${paused.map(name => PLATFORMS[name]).join('、')} ` : ''}馬上再試`; // 其他平台還在傳時，寫清楚是哪一個
     retry.hidden = !failed;
     retry.textContent = `重試失敗的 ${failed} 支`;
     publishPanel.show(publishState(source));
