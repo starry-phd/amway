@@ -2,8 +2,8 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, button, clock, day, h, keepFresh, lasting, sign, size, term, tip, toast} from './dom.js';
-import {feeText} from './fixed-card.js';
-import {confirmChanges, count, pick} from './placing.js';
+import {EACH, sumCosts, uploadCost} from './cost.js';
+import {aside, confirmChanges, count, othersOf, pick} from './placing.js';
 import {buyShares} from './shares.js';
 import {LOGOS, NAMES, unsortedNote} from './sync-card.js';
 
@@ -125,34 +125,47 @@ function library(sources, wanted) {
   }
   /** 改放到別的分類：選一個，列出「原本 → 改成」，確認後才送出。微信分好的也能改。 */
   async function change(picked) {
-    const drafts = [], lists = () => [...source.lists.map(({id, name, all: total, enabled}) => ({id, name, total, enabled})), ...drafts], same = new Set(picked.map(({lists: [now = '']}) => now));
-    const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: false, draft: true}); return id; };
-    const answer = await pick(picked.length === 1 ? '改放到哪個分類？' : `這 ${count(picked.length)} 支改放到哪個分類？`, lists, same.size === 1 ? [...same] : [], make);
+    let drafts = [], touched = false;
+    const lists = () => [...source.lists.map(({id, name, all: total, enabled}) => ({id, name, total, enabled})), ...drafts], same = new Set(picked.map(({lists: [now = '']}) => now));
+    const make = (name, from) => { const id = `new:${name}`; drafts.push({id, name, from, total: 0, enabled: false, draft: true}); return id; };
+    const answer = await pick({title: picked.length === 1 ? '改放到哪個分類？' : `這 ${count(picked.length)} 支改放到哪個分類？`, source, lists, others: othersOf(sources, source.id), chosen: same.size === 1 ? [...same][0] : '', make,
+      drop: id => { drafts = drafts.filter(one => one.id !== id); },
+      changed: async (_, gone) => { touched = true; if (gone) for (const video of picked) video.lists = video.lists.filter(id => id !== gone); await refetch(); }});
+    if (touched) await load(); // 分類改名或刪掉了
     if (!answer) return;
-    const to = lists().find(({id}) => id === answer[0]), moved = picked.filter(({lists: [now]}) => now !== to.id);
+    const to = lists().find(({id}) => id === answer), moved = picked.filter(({lists: [now]}) => now !== to.id);
     if (!moved.length) { toast(`本來就在「${to.name}」`); return; }
     const from = new Map();
     for (const video of moved) from.set(video.lists[0] || '', [...from.get(video.lists[0] || '') || [], video]);
     const on = name => moved.filter(({platforms}) => platforms[name]?.state === 'done').length, unsent = moved.filter(({state: now}) => !['synced', 'partial'].includes(now)).length;
+    const {publish, targets, privacy} = source.settings, titled = privacy === 'public' ? 0 : on('odysee');
+    // 原本沒有分類、或分類沒有勾的，改放以後會開始傳。
+    const fresh = moved.filter(({state: now, lists: [list]}) => !['synced', 'partial'].includes(now) && !source.lists.find(one => one.id === list)?.enabled).length;
     confirmChanges(`改 ${count(moved.length)} 支影片的分類`, [
       ...[...from].map(([id, mine]) => { const total = id ? source.lists.find(one => one.id === id).all : source.excluded.unsorted; return [id ? nameOf(id) : '還沒有分類的', total, Math.max(0, total - mine.length), mine.map(({title}) => title)]; }),
       [to.draft ? `${to.name}（新分類）` : to.name, to.total, to.total + moved.length, moved.map(({title}) => title)],
     ], [
       '雲端硬碟裡的影片、封面、.json 會自動搬到新分類的資料夾，不花錢。',
       on('youtube') > 0 && `已經在 YouTube 的 ${count(on('youtube'))} 支，會換到新的播放清單，原本的會拿掉。`,
-      on('odysee') > 0 && source.settings.privacy !== 'public' && `已經在 Odysee 的 ${count(on('odysee'))} 支，標題最前面會換成「${source.settings.prefix}${to.name}」。${feeText(on('odysee'))}`,
+      on('odysee') > 0 && source.settings.privacy !== 'public' && `已經在 Odysee 的 ${count(on('odysee'))} 支，標題最前面會換成「${source.settings.prefix}${to.name}」。`,
+      aside(to, source.name),
       on('gjw') > 0 && '已經在乾淨世界的，原本的播放清單要自己移除。',
       unsent > 0 && !to.enabled && `還沒傳的 ${count(unsent)} 支，要勾下面的分類才會傳。`,
     ].filter(Boolean), '確認修改', async send => {
       await api(`/api/sync/${source.id}/sort`, {add: [{...to.draft ? {name: to.name} : {list: to.id}, videos: moved.map(({id}) => id), move: true, ...(send.has(to.id) && {send: true})}]});
       toast(`${count(moved.length)} 支改好了，雲端硬碟和平台幾分鐘內會跟著換`);
       for (const {id} of moved) ticked.delete(id);
-      source = (await api('/api/sync')).sources.find(({id}) => id === source.id) || source;
-      sources = sources.map(one => one.id === source.id ? source : one);
-      fillLists();
-      remind();
+      await refetch();
       await load();
-    }, to.enabled ? [] : [[to.id, to.name, null]]);
+    }, to.enabled ? [] : [[to.id, to.name, null]], send => sumCosts({youtube: on('youtube') * EACH.youtube.move, odysee: titled * EACH.odysee.update},
+      publish && fresh > 0 && (to.enabled || send.has(to.id)) && uploadCost(Object.fromEntries(targets.map(name => [name, fresh])))));
+  }
+  /** 分類的名稱、數量變了，重新讀帳號。 */
+  async function refetch() {
+    sources = (await api('/api/sync')).sources.filter(({settings}) => !settings.hidden);
+    source = sources.find(({id}) => id === source.id) || source;
+    fillLists();
+    remind();
   }
 
   const showTabs = counts => tabs.replaceChildren(...[['', '全部', counts.all], ...Object.entries(STATES).map(([name, label]) => [name, label, counts[name]])]

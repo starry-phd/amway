@@ -1,5 +1,6 @@
 /** 「要傳哪些影片」：長度、播放清單、標題、標籤與條件。改了就自動儲存，數量馬上跟著變，可以復原（擁有者 2026-12-24 指定，不必再按確認）。 */
 import {api} from './api.js';
+import {confirmCost, uploadCost} from './cost.js';
 import {busy, button, dialog, h, icon, item, lasting, sign, term, tip, toast} from './dom.js';
 import {lengthPicker, tellSpan} from './length.js';
 import {tally} from './tally.js';
@@ -112,13 +113,28 @@ export function filterBox(id, apply) {
   const path = `/api/sync/${id}`;
   let source = null, draft = {}; // draft 是平台設定那邊還沒確認的修改，也會影響數量
   let mine = {}, ticks = new Map(), sending = {mine: {}, ticks: new Map()}, sliding = null; // 改了還沒存的、正在存的、正在拖的
-  let saving = null, timer = 0, past = [], undoing = false, figures = null, basis = '', readAt = 0, readTotal = 0;
+  let saving = null, timer = 0, past = [], undoing = false, undone = null, figures = null, basis = '', readAt = 0, readTotal = 0;
 
   const settings = () => ({...source.settings, ...draft, ...sending.mine, ...mine, ...sliding});
   const ticked = list => ticks.get(list.id) ?? sending.ticks.get(list.id) ?? list.enabled;
   const dirty = () => Object.keys(mine).length > 0 || ticks.size > 0;
 
   // ---------- 儲存 ----------
+  /**
+   * 同步開著的時候，條件一放寬就會馬上開始傳：先列出會多用掉多少，確認了才存（擁有者 2026-12-25 指定）。
+   * 沒有多傳、或還沒打開同步的，照舊直接存，不必確認。
+   */
+  const agreed = async () => {
+    const {publish, targets} = source.settings;
+    if (!publish) return true;
+    const next = await api(`${path}/preview`, {settings: {...source.settings, ...mine}, changes: [...ticks].map(([list, enabled]) => ({id: list, enabled}))}), left = ({platforms}, name) => platforms[name].total - platforms[name].done;
+    const more = Object.fromEntries(targets.map(name => [name, Math.max(0, left(next, name) - left(source, name))])), most = Math.max(0, ...Object.values(more));
+    if (!most) return true;
+    return new Promise(resolve => {
+      let yes = false;
+      confirmCost({title: `會多傳 ${most.toLocaleString()} 支`, notes: ['同步開著，確認後幾分鐘內就會開始傳。', '按「取消」就改回原本的條件。'], cost: uploadCost(more), yes: '確認修改', run: () => { yes = true; }}).addEventListener('close', () => resolve(yes));
+    });
+  };
   const save = () => {
     clearTimeout(timer);
     if (saving || !dirty()) return saving;
@@ -127,6 +143,11 @@ export function filterBox(id, apply) {
     saving = Promise.resolve().then(async () => { // 下一步才開始，畫面更新時 saving 才有值，不會閃一下舊的數量
       try {
         while (dirty()) { // 存的時候又改了，就接著存
+          if (!await agreed()) {
+            [mine, ticks] = [{}, new Map()];
+            if (again) past.push(undone);
+            return;
+          }
           sending = {mine, ticks};
           [mine, ticks] = [{}, new Map()];
           draw();
@@ -158,6 +179,7 @@ export function filterBox(id, apply) {
     const was = past.pop();
     if (!was) return;
     undoing = true;
+    undone = was;
     change(was.settings, source.lists.map(({id: list}) => [list, was.on.has(list)]));
   };
   const self = {save, busy: () => dirty() || Boolean(saving)};

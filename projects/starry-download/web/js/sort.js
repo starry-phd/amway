@@ -5,8 +5,8 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, button, clock, day, h, icon, sign, term, tip, toast} from './dom.js';
-import {FEE} from './fixed-card.js';
-import {confirmChanges, count, pick} from './placing.js';
+import {EACH, sumCosts, uploadCost} from './cost.js';
+import {aside, confirmChanges, count, othersOf, pick} from './placing.js';
 
 const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
 const levelOf = video => video.level || 'none';
@@ -16,12 +16,25 @@ const PAGE = 60;
 
 function sorter(sources, wanted) {
   let source = sources.find(({id}) => id === wanted.get('source')) || sources[0], data = null, view = '', asked = 0, shown = [], drawn = 0;
-  let drafts = []; // 還沒送出的新分類
+  let drafts = [], stale = false; // 還沒送出的新分類；刪掉有影片的分類以後，要重新讀一次
   const places = new Map(), ticked = new Set(); // 每支影片要放到哪些分類；勾選了哪幾支
   const old = () => view === 'sorted';
 
   const lists = () => [...data.lists, ...drafts], nameOf = id => lists().find(list => list.id === id)?.name || '';
-  const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: false, draft: true}); return id; };
+  const make = (name, from) => { const id = `new:${name}`; if (!drafts.some(one => one.id === id)) drafts.push({id, name, from, total: 0, enabled: false, draft: true}); return id; };
+  /** 選分類。改名或刪除以後，已經勾好的留著。 */
+  const ask = (title, chosen) => pick({title, source, lists, others: othersOf(sources, source.id), chosen, make,
+    drop: id => forget(id),
+    changed: (rows, gone, total) => {
+      data.lists = rows.map(one => ({...one, more: data.lists.find(({id}) => id === one.id)?.more || 0}));
+      if (gone) forget(gone);
+      stale ||= Boolean(gone && total);
+    }});
+  /** 這個分類不在了：選了它的影片取消勾選。 */
+  function forget(id) {
+    drafts = drafts.filter(one => one.id !== id);
+    for (const [video, where] of places) if (where.includes(id)) { places.delete(video); ticked.delete(video); }
+  }
   const placesOf = video => places.get(video.id) || (old() ? video.lists : video.picks.slice(0, 1).map(({list}) => list));
 
   // ---------- 篩選 ----------
@@ -53,8 +66,8 @@ function sorter(sources, wanted) {
     return null;
   }
   async function choose(videos, before = []) {
-    const answer = await pick(videos.length === 1 ? '放到哪個分類？' : `這 ${count(videos.length)} 支放到哪個分類？`, lists, before, make);
-    if (answer) for (const video of videos) { places.set(video.id, answer); ticked.add(video.id); }
+    const answer = await ask(videos.length === 1 ? '放到哪個分類？' : `這 ${count(videos.length)} 支放到哪個分類？`, before[0]);
+    if (answer) for (const video of videos) { places.set(video.id, [answer]); ticked.add(video.id); }
     drafts = drafts.filter(({id}) => [...ticked].some(video => places.get(video)?.includes(id)));
     draw(false);
   }
@@ -156,7 +169,7 @@ function sorter(sources, wanted) {
     const say = (text, test) => { const total = videos.filter(test).length; if (total) notes.push(text(count(total))); };
     say(total => `${total} 支會自動排進同步，傳到影音平台${source.settings.publish ? '' : '（第 2 階段打開以後才開始）'}。`, video => ready(video) && open(placesOf(video)) && !open(video.lists));
     say(total => `${total} 支原本會傳，改放以後要勾下面的分類才會傳。`, video => ready(video) && !open(placesOf(video)) && open(video.lists));
-    say(total => `${total} 支已經上傳過，YouTube 會自動換到新的播放清單，Odysee 的標題也會換成新的名稱（一支大約 ${FEE} LBC 手續費）。`, video => video.sent && video.lists);
+    say(total => `${total} 支已經上傳過，YouTube 會自動換到新的播放清單，Odysee 的標題也會換成新的名稱。`, video => video.sent && video.lists);
     say(total => `${total} 支不符合「要傳哪些影片」的長度或其他條件，放好也不會傳。`, video => !video.fits);
     return notes;
   }
@@ -169,11 +182,11 @@ function sorter(sources, wanted) {
   };
   const addOf = (groups, send) => groups.map(([{id, name, draft}, videos]) => ({...draft ? {name} : {list: id}, ...(send.has(id) && {send: true}), videos: videos.map(video => video.id)}));
   function putIn() {
-    const videos = rowsTicked(), groups = byList(videos), closed = closedIn(groups);
+    const videos = rowsTicked(), groups = byList(videos), closed = closedIn(groups), {publish, targets} = source.settings, sending = videos.filter(video => ready(video) && opened()(placesOf(video))).length;
     confirmChanges(`把 ${count(videos.length)} 支放進分類`, [
       ['沒有分類的', data.videos.length, data.videos.length - videos.length],
       ...groups.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
-    ], effects(videos), '確認放進去', async chosen => {
+    ], [...effects(videos), ...groups.map(([one]) => aside(one, source.name)).filter(Boolean)], '確認放進去', async chosen => {
       const {to, lists: fresh} = await send({add: addOf(groups, chosen)}, `${count(videos.length)} 支放好了`), real = new Map(groups.map(([{id}], index) => [id, to[index]]));
       const moved = new Set(videos.map(({id}) => id));
       // 不必整份重讀：建議留到下次打開再重算。
@@ -181,12 +194,16 @@ function sorter(sources, wanted) {
       data.videos = data.videos.filter(({id}) => !moved.has(id));
       const more = new Map([...data.lists.map(one => [one.id, one.more]), ...closed.map(([id, , total]) => [real.get(id), total])]);
       data.lists = fresh.map(one => ({...one, more: one.enabled ? 0 : more.get(one.id) || 0}));
-      reset();
-    }, closed);
+      if (stale) await load(view); else reset();
+    }, closed, chosen => {
+      const total = sending + closed.filter(([id]) => chosen.has(id)).reduce((sum, [, , more]) => sum + more, 0);
+      return publish && uploadCost(Object.fromEntries(targets.map(name => [name, total])));
+    });
   }
   /** 放好的改放到別的分類。 */
   async function moveOld(videos, before = []) {
-    const answer = await pick(videos.length === 1 ? '改放到哪個分類？' : `這 ${count(videos.length)} 支改放到哪個分類？`, lists, before, make);
+    const chosen = await ask(videos.length === 1 ? '改放到哪個分類？' : `這 ${count(videos.length)} 支改放到哪個分類？`, before[0]), answer = chosen && [chosen];
+    if (stale) { await load(view); return; } // 剛才刪掉了有影片的分類
     if (!answer) { drafts = []; return; }
     const [add, remove] = [new Map(), new Map()], put = (map, id, video) => map.set(id, [...map.get(id) || [], video]);
     for (const video of videos) {
@@ -201,10 +218,10 @@ function sorter(sources, wanted) {
     confirmChanges(`改放 ${count(videos.length)} 支影片`, [
       ...from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]),
       ...into.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
-    ], notes, '確認改放', async chosen => {
+    ], [...notes, ...into.map(([one]) => aside(one, source.name)).filter(Boolean)], '確認改放', async chosen => {
       await send({add: addOf(into, chosen).map(change => ({...change, move: true}))}, `${count(videos.length)} 支改放好了`);
       await load(view);
-    }, closed);
+    }, closed, () => sumCosts({youtube: videos.filter(({youtube}) => youtube).length * EACH.youtube.move, odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}));
   }
   /** 移出分類。選了某一個分類時，只從那個分類移出來。 */
   function takeOut() {
@@ -228,6 +245,7 @@ function sorter(sources, wanted) {
   async function load(keep = '') {
     const turn = ++asked;
     data = null;
+    stale = false;
     view = keep;
     group.value = '';
     bar.hidden = true;

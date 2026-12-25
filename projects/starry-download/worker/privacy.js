@@ -38,7 +38,7 @@ export async function describePrivacy(env, id, now = Date.now()) {
   const sum = counts => Object.values(counts).reduce((total, value) => total + value, 0);
   const active = Boolean(change && !change.doneAt);
   return {
-    kind: change?.kind || '', active, doneAt: change?.doneAt || 0, videos: Number(row.videos) || 0, uploaded: each(), left: active ? each('Left') : {}, restorable: sum(each('Was')), refused: change ? sum(each('Refused')) : 0,
+    kind: change?.kind || '', active, doneAt: change?.doneAt || 0, videos: Number(row.videos) || 0, uploaded: each(), left: active ? each('Left') : {}, restorable: sum(each('Was')), was: each('Was'), refused: change ? sum(each('Refused')) : 0,
     pauses: active ? Object.entries(change.state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})) : [],
   };
 }

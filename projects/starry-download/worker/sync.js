@@ -356,6 +356,8 @@ class Run {
     await lists;
     // 擁有者按的「更新影片資訊」，和第二階段有沒有打開無關。
     await this.attempt('rewrite', () => rewrite(this));
+    // 改了分類的檔案先搬：上傳可能連續好幾個小時，等它做完就太久了。
+    if (upload && backup && this.state.indexed && !this.state.phase) await this.refile(() => LANES).catch(error => console.error('files not moved', error.message));
     // 讀清單出問題時（例如 TikHub 餘額不足），已經讀到的影片照樣處理。第二階段要等整份清單，才知道先傳哪些。
     if (upload && this.state.indexed && (!this.state.phase || this.stuck('read'))) {
       await this.attempt('upload', async () => {

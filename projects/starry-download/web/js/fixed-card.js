@@ -3,15 +3,10 @@
  * 確認時可以一起寫進已經上傳的影片：只改指定的這幾項，標題、說明、標籤都不動，見 worker/rewrite.js。
  */
 import {api} from './api.js';
+import {costBox, EACH} from './cost.js';
 import {busy, button, dialog, h, icon, item, term, tip, toast} from './dom.js';
 import {FIXED, fixedChanges, fixedText, PINNABLE, TARGETS} from './fields.js';
 
-/** YouTube 一天 10,000 點額度，改一支約 50 點。上傳也用同一份額度，所以抓少一點。 */
-export const POINTS = 50, POINTS_PER_DAY = 9000;
-/** Odysee 改一支會從帳號裡扣的手續費，單位是 LBC（Odysee 的點數）。照 2026-12-25 改過的兩支算，說明很長的會多一些。 */
-export const FEE = 0.0007;
-/** 改 number 支大約要多少 LBC。 */
-export const feeText = number => `Odysee 每改一支，會從你帳號裡的 LBC 扣一點手續費，${number.toLocaleString()} 支大約 ${Number((number * FEE).toPrecision(2))} LBC。`;
 const running = new Map();
 /**
  * 請伺服器馬上接著改，做完一段再請下一段，不必等五分鐘一次的排程。做完、平台要休息，或過了十分鐘就停，其餘由排程接手。
@@ -40,22 +35,21 @@ const ABOUT = {
     why: '要到 YouTube Studio 改：點「內容」，勾選影片，按「編輯」，選要改的項目。選單裡沒有的，只能打開影片一支一支改。',
     link: ['打開 YouTube Studio', 'https://studio.youtube.com'],
     terms: [['付費宣傳', '影片有收錢宣傳、置入或贊助時，YouTube 規定要勾「含有」，觀眾會看到標示。'], ['類別、授權、允許嵌入', '上傳時本來就會填，要換成別的才需要指定。']],
-    warn: (fixed, sent) => {
-      const days = Math.ceil(sent * POINTS / POINTS_PER_DAY);
-      return [Boolean(fixed.license || fixed.embed) && '改授權或嵌入時，你在 YouTube Studio 自己勾的「AI 使用」可能會被清掉，寫完要再看一次。', days > 1 && `YouTube 每天有額度，和上傳共用，大約要 ${several(days)} 天，會自動接著寫。`];
-    },
+    warn: fixed => [Boolean(fixed.license || fixed.embed) && '改授權或嵌入時，你在 YouTube Studio 自己勾的「AI 使用」可能會被清掉，寫完要再看一次。'],
+    each: {youtube: EACH.youtube.info},
   },
   odysee: {
     closed: '這裡沒有列的欄位', names: ['能見度：在「頻道與上傳設定」的「誰看得到」選', '留言、按讚和踩：一律關閉，所以「不喜歡」不用另外關', '押金：用 Odysee 規定的最低 0.001 LBC', '價格：不公開的影片不能設', '限制內容：要先在 Odysee 開頻道會員'],
     terms: [['授權', '別人能不能轉用你的影片。「版權所有」是都不行；「創用 CC」是照它寫的條件可以用，給了就很難收回。'], ['下載按鈕', '只是把按鈕藏起來，不是防止下載。'], ['小費和助推', '小費是觀眾送你的錢（Odysee 現在用 AR 幣），助推是用 LBC 讓影片排前面。']],
-    warn: (fixed, sent) => [feeText(sent)],
+    warn: () => [],
+    each: {odysee: EACH.odysee.update},
   },
 };
 
 /** 第二步：列出「原本 → 改成」，選要不要寫進已經上傳的影片，按了確認才生效。 */
 function confirmFixed(platform, source, fixed, {back, saved}) {
   const changes = fixedChanges(source.settings.fixed, fixed, platform), lines = fixedLines(fixed, platform), sent = lines.length ? source.privacy.uploaded[platform] || 0 : 0, path = `/api/sync/${source.id}`, label = TARGETS[platform];
-  const apply = h('input', {type: 'checkbox', checked: sent > 0, disabled: !changes.length, onchange: () => draw()}), effects = h('ul', {className: 'effects'});
+  const apply = h('input', {type: 'checkbox', checked: sent > 0, disabled: !changes.length, onchange: () => draw()}), effects = h('ul', {className: 'effects'}), spent = h('div', {});
   const yes = button('', () => busy(yes, async () => {
     const next = changes.length ? await api(path, {settings: {fixed}}) : null, all = sent > 0 && apply.checked;
     if (all) await api(`${path}/rewrite`, {videos: 'all', platforms: [platform], info: false, fixed: true});
@@ -70,15 +64,16 @@ function confirmFixed(platform, source, fixed, {back, saved}) {
       '之後上傳的影片會自動填。',
       all && '已經上傳的只改這幾項。標題、說明、標籤、封面、網址、觀看次數都不變。',
       all && `你在 ${label} 上自己改過的這幾項，會被蓋掉。`,
-      ...all ? ABOUT[platform].warn(fixed, sent) : [],
+      ...all ? ABOUT[platform].warn(fixed) : [],
       changes.some(([, , to]) => to === '不指定') && '改成「不指定」的，已經上傳的影片維持原樣。',
       `${all && platform === 'odysee' ? '不會另外收錢' : '不花錢'}${all ? '，關掉網頁也會繼續' : ''}。`,
     ].filter(Boolean).map(line => h('li', {}, line)));
+    spent.replaceChildren(all && costBox(Object.fromEntries(Object.entries(ABOUT[platform].each).map(([name, each]) => [name, each * sent]))) || '');
   }
   const row = (name, ...text) => h('li', {}, h('b', {}, name), h('span', {}, text));
   const node = dialog(changes.length ? `確認 ${label} 固定欄位` : '寫進已經上傳的影片',
     h('ul', {className: 'changes'}, changes.length ? changes.map(([name, from, to]) => row(name, h('s', {}, from), ' → ', h('em', {}, to))) : lines.map(([name, text]) => row(name, h('em', {}, text)))),
-    sent > 0 && h('label', {className: 'check'}, apply, `也寫進已經上傳的 ${several(sent)} 支影片`), effects,
+    sent > 0 && h('label', {className: 'check'}, apply, `也寫進已經上傳的 ${several(sent)} 支影片`), effects, spent,
     h('div', {className: 'row ends'}, button('上一步', () => { node.close(); back(fixed); }), yes));
   node.classList.add('renewing');
   draw();
