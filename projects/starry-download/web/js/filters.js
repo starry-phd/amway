@@ -186,7 +186,7 @@ export function filterBox(id, apply) {
 
   const chips = h('div', {className: 'list-chips', role: 'group', 'aria-label': '播放清單'}), listCount = h('small');
   const setAll = enabled => change({}, source.lists.map(({id: list}) => [list, enabled]));
-  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單', tip('播放清單', '後面的數字是「已傳/全部」。例如 0/26，是 26 支都還沒傳；26/26 是都傳完了。', '全部，是指符合長度和其他條件的支數；一支影片可能在好幾個清單裡。', sign('list-on', '紫色', '有勾，會傳。'), sign('list-off', '沒有顏色', '沒勾，不會傳。'), sign('list-empty', '淡色 0/0', '沒有符合條件的影片，不必勾。放寬長度或其他條件後，原本有勾的會自動變回紫色。'), term('怎樣算已傳', '連接中的平台都有了才算。之後才連接的平台，會自動補傳。'))), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
+  const listBox = h('div', {className: 'filter-part'}, h('div', {className: 'part-head'}, h('strong', {}, '播放清單', tip('播放清單', '後面的數字是「已傳/全部」。例如 0/26，是 26 支都還沒傳；26/26 是都傳完了。', '全部，是指符合長度和其他條件的支數；每支影片只屬於一個播放清單。', sign('list-on', '紫色', '有勾，會傳。'), sign('list-off', '沒有顏色', '沒勾，不會傳。'), sign('list-empty', '淡色 0/0', '沒有符合條件的影片，不必勾。放寬長度或其他條件後，原本有勾的會自動變回紫色。'), term('怎樣算已傳', '連接中的平台都有了才算。之後才連接的平台，會自動補傳。'))), listCount, button('全選', () => setAll(true), 'link'), button('全不選', () => setAll(false), 'link')), chips);
   const chip = (label, onpick) => {
     const input = h('input', {type: 'checkbox', onchange: () => onpick(input.checked)}), number = h('b');
     return {node: h('label', {className: 'list-chip', onclick: () => input.disabled && toast(`「${label}」沒有符合條件的影片，放寬長度或其他條件就能勾`)}, input, h('span', {}, icon('check'), h('i', {}, label), number)), show(checked, sent, found, all) {

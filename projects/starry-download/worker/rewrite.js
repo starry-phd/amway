@@ -9,7 +9,7 @@
  * Odysee 改一支會從帳號裡扣一點 LBC 手續費（2026-12-25 實測約 0.0007 LBC），不夠時也是先停下來。
  */
 import {isVague} from '../web/js/category.js';
-import {fixedOf, TARGETS} from '../web/js/fields.js';
+import {fixedOf, needsShelf, TARGETS} from '../web/js/fields.js';
 import {openDetails} from './backup.js';
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
@@ -59,7 +59,7 @@ export async function readRewrites(env, row, brief = false) {
     videos: results.map(video => {
       const done = JSON.parse(video.done), work = JSON.parse(video.work), links = Object.fromEntries(linksOf(video.done).map(({platform, url}) => [platform, url]));
       return {id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, lists: JSON.parse(video.lists), platforms: Object.fromEntries(NAMES.filter(name => done[name]?.id).map(name => {
-        const [doneAt, error, note] = work[name] || [1, '', ''], dated = done[name].form !== forms[name], unfixed = Boolean(pins[name]) && done[name].fixed !== pins[name]; // 指定的固定欄位還沒填上
+        const [doneAt, error, note] = work[name] || [1, '', ''], dated = done[name].form !== forms[name] || Boolean(done[name].shelf) && !JSON.parse(video.lists).includes(done[name].shelf), unfixed = Boolean(pins[name]) && done[name].fixed !== pins[name]; // 指定的固定欄位還沒填上
         return [name, {url: links[name] || '', state: !doneAt ? 'waiting' : error ? 'failed' : dated || unfixed ? 'old' : 'fresh', ...(dated && {dated}), ...(unfixed && {unfixed}), ...(done[name].renewed && {at: done[name].renewed}), ...(error && {error}), ...(note && {note}), ...(name === 'youtube' && (done.youtube.channel || '') !== settings.youtubeChannel && {elsewhere: true})}];
       }))};
     }),
@@ -169,7 +169,8 @@ export async function rewrite(run, alone = false) {
 
 /**
  * 把一支影片放進現在的播放清單：勾選的分類，都沒有勾選時是它的全部分類。
- * 回傳 {ids, names}；skip 是本來就不用放，不算失敗；problem 是這支放不進去的原因；ok 是 false 表示暫時不能做，和改資訊時一樣處理。
+ * 每支影片只能屬於一個播放清單，所以 YouTube 會順便從原本的拿掉；其他平台沒有拿掉的功能，stay 是還留在哪些裡面。
+ * 回傳 {ids, stay, names}；skip 是本來就不用放，不算失敗；problem 是這支放不進去的原因；ok 是 false 表示暫時不能做，和改資訊時一樣處理。
  */
 async function place(run, platform, state, video) {
   const {env, settings} = run, all = (await run.listsOf(video, true)).filter(({name}) => !isVague(name)), ticked = all.filter(({enabled}) => enabled), lists = ticked.length ? ticked : all;
@@ -201,7 +202,15 @@ async function place(run, platform, state, video) {
       return {...result, reason: `播放清單「${playlist.title}」剛被刪掉`};
     }
   }
-  return {ids: lists.map(({listId}) => listId), names};
+  const ids = lists.map(({listId}) => listId), before = state.lists || [];
+  if (platform !== 'youtube') return {ids, stay: before, names};
+  try {
+    await run.leaveYouTube(state, lists, run.shelves[channel]);
+    return {ids, stay: [], names};
+  } catch (error) {
+    console.error('video not taken out of its old playlist', video.videoId, error);
+    return wide({status: error.status || 500, error: error.message}) ? {ok: false, status: error.status || 500, error: error.message} : {ids, stay: before, names, problem: error.stuck || '還留在原本的播放清單'};
+  }
 }
 
 const UNREAD = {ok: false, status: 500, error: '', reason: '暫時讀不到雲端硬碟裡的資料'};
@@ -223,7 +232,7 @@ async function renew(run, platform, shown, video, {cover, pinned}, found) {
   const lists = await run.listsOf(video), shelves = lists.length ? lists : await run.listsOf(video, true);
   const draft = run.draftOf(video, found.draft), {cover: wanted, publishedAt, fixed, ...body} = run.request(platform, draft, shelves, shown.privacy || run.settings.privacy), image = cover && wanted ? found.cover : null;
   const result = await steps[platform](run.env, shown, cleanMetadata({...body, ...(pinned && {fixed})}), image, publishedAt);
-  return {...result, draft, ...(result.ok && cover && wanted && !image && {note: '雲端硬碟裡沒有封面，沿用原本的封面'})};
+  return {...result, draft, shelf: shelves[0]?.listId || '', ...(result.ok && cover && wanted && !image && {note: '雲端硬碟裡沒有封面，沿用原本的封面'})};
 }
 
 /** 改一支影片在一個平台上的資訊、固定欄位與播放清單，並記下結果。parts 見 COVER、LISTS、BARE、FIXED。 */
@@ -237,9 +246,9 @@ async function one(run, video, {platform, cover: parts, tries}, found) {
   try {
     if (parts & LISTS) placed = await place(run, platform, shown, video);
     if (placed.ids) {
-      const done = /^沒有加入播放清單/.test(shown.note) ? `json_remove(done, '$.${platform}.note')` : 'done';
+      const done = /^(沒有加入|還留在原本的)播放清單/.test(shown.note) ? `json_remove(done, '$.${platform}.note')` : 'done';
       await db.prepare(`UPDATE downloadstarry_sync_videos SET done = json_set(${done}, '$.${platform}.lists', json(?)) WHERE sourceId = ? AND videoId = ?`)
-        .bind(JSON.stringify([...new Set([...shown.lists || [], ...placed.ids])]), id, videoId).run();
+        .bind(JSON.stringify([...new Set([...placed.stay, ...placed.ids])]), id, videoId).run();
     }
     if (placed.ok === false) result = placed;
     else if (bare) result = pinned ? await pin(run, platform, shown, video, found) : {ok: true};
@@ -254,11 +263,11 @@ async function one(run, video, {platform, cover: parts, tries}, found) {
     return void await set("doneAt = ?, error = '', note = ?", Date.now(), [placed.skip, placed.names && `已放進「${placed.names.join('」「')}」`, pinned && '固定欄位填好了'].filter(Boolean).join('；')).run();
   }
   if (result.ok) {
-    const [form, now] = [formOf(run.settings, platform), Date.now()];
+    const [form, now] = [formOf(run.settings, platform), Date.now()], shelf = needsShelf(platform, shown.privacy || run.settings.privacy) ? result.shelf : null;
     await db.batch([
       set("doneAt = ?, error = '', note = ?", now, [result.note, placed.problem].filter(Boolean).join('；')),
-      db.prepare(`UPDATE downloadstarry_sync_videos SET title = ?, tags = ?, done = json_set(done, '$.${platform}.form', ?, '$.${platform}.renewed', ?) WHERE sourceId = ? AND videoId = ?`)
-        .bind(result.draft.title, JSON.stringify(result.draft.tags || []), form, now, id, videoId),
+      db.prepare(`UPDATE downloadstarry_sync_videos SET title = ?, tags = ?, done = json_set(done, '$.${platform}.form', ?, '$.${platform}.renewed', ?${shelf === null ? '' : `, '$.${platform}.shelf', ?`}) WHERE sourceId = ? AND videoId = ?`)
+        .bind(result.draft.title, JSON.stringify(result.draft.tags || []), form, now, ...(shelf === null ? [] : [shelf]), id, videoId),
     ]);
     return;
   }

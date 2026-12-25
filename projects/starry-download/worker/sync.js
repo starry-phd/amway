@@ -121,6 +121,8 @@ const fits = settings => `NOT ${spare} AND NOT ${short(settings)} AND NOT ${long
  * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
  */
 export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_sync_members_video';
+/** 還沒有任何分類。每支影片只能屬於一個播放清單（擁有者 2026-12-25 指定），所以寫進 downloadstarry_sync_members 之前一律要加這個條件：先放進去的留著。 */
+export const unfiled = (source, video) => `NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members o INDEXED BY downloadstarry_sync_members_video WHERE o.sourceId = ${source} AND o.videoId = ${video})`;
 /** 存好的影片寫資料檔、上傳時要用的全部資料。aboutOf 把一列整理成 record.js 要的樣子。 */
 export const ABOUT = `
   SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
@@ -533,7 +535,7 @@ class Run {
     if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
     if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
     const joined = await db.batch(videos.map(video => this.sql(`
-      INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING videoId
+      INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) SELECT ?1, ?2, ?3 WHERE ${unfiled('?1', '?3')} ON CONFLICT DO NOTHING RETURNING videoId
     `, this.id, listId, video.id)));
     const fresh = joined.flatMap(({results}) => results.map(row => row.videoId));
     await shareLists(db, this.id, videos.map(({id}) => id)).run();
@@ -945,7 +947,7 @@ class Run {
     const problems = Object.entries(done).filter(([name, state]) => state.error && this.targets.includes(name)).map(([name, state]) => `${LABELS[name]}：${state.error}`);
     // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單或換上封面。
     const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
-      && (name === 'youtube' && done[name].bare || lists.some(({listId}) => !done[name].lists?.includes(listId))));
+      && (name === 'youtube' && (done[name].bare || this.strays(done[name], lists).length) || lists.some(({listId}) => !done[name].lists?.includes(listId))));
     const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), done.youtube?.bare && this.state.coversAt > Date.now() ? this.state.coversAt : 0);
     const again = left.length || unfiled.length;
     await this.update(video, {
@@ -1036,7 +1038,7 @@ class Run {
   settle(name, result, done, {privacy}, lists, tries = 0) {
     if (result.type === 'done') {
       done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote}),
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(needsShelf(name, privacy) && {shelf: lists[0]?.listId || ''}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote}),
         ...(name === 'youtube' && result.cover === false && {bare: true})}; // 影片傳好了，封面沒有換上（多半是額度剛好用完），見 dress
     } else if (result.code === 'check') {
       // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。
@@ -1176,6 +1178,42 @@ class Run {
         }
       }
     }
+    const {youtube} = done;
+    if (!youtube?.id || !this.targets.includes('youtube') || this.state.pauses.youtube || !lists.every(({listId}) => youtube.lists?.includes(listId))) return;
+    try {
+      if (await this.leaveYouTube(youtube, lists)) delete youtube.note;
+    } catch (error) {
+      console.error('old playlist not left', video.videoId, error);
+      if (!this.state.pauses.youtube) youtube.filing = (youtube.filing || 0) + 1;
+      youtube.note = error.stuck;
+    }
+  }
+
+  /** 改了分類以後，還留在哪些原本的播放清單裡。只看程式自己放進去的，擁有者手動放的不管。 */
+  strays = (state, lists) => (state.lists || []).filter(id => !lists.some(({listId}) => listId === id));
+
+  /** 每支影片只能屬於一個播放清單：放進新的以後，從原本的拿掉，影片不會刪。回傳有沒有拿掉。shelf 見 fileYouTube。 */
+  async leaveYouTube(state, lists, {channel, playlists} = {channel: this.settings.youtubeChannel, playlists: this.playlists}) {
+    const strays = this.strays(state, lists);
+    if (!strays.length || !lists.length) return false;
+    const {results} = await this.sql('SELECT * FROM downloadstarry_sync_lists WHERE sourceId = ? AND listId IN (SELECT value FROM json_each(?))', this.id, JSON.stringify([...strays, ...lists.map(({listId}) => listId)])).all();
+    const find = list => playlists.find(({id}) => id === list.youtubeId) || playlists.find(({title}) => plain(title) === plain(listTitle(this.settings, list)));
+    const stay = new Set(results.filter(({listId}) => !strays.includes(listId)).map(list => find(list)?.id));
+    for (const list of results.filter(({listId}) => strays.includes(listId))) {
+      const playlist = find(list);
+      if (playlist && !stay.has(playlist.id)) {
+        const result = await this.env.YOUTUBE.removeFromPlaylist({playlistId: playlist.id, videoId: state.id, channel});
+        if (!result.ok) this.refused(result, `還留在原本的播放清單「${playlist.title}」`);
+      }
+    }
+    state.lists = lists.map(({listId}) => listId);
+    return true;
+  }
+
+  /** YouTube 不接受播放清單的操作：額度用完就先停，其餘交給呼叫端。 */
+  refused(result, stuck = '') {
+    if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
+    throw Object.assign(new Error(result.error), {status: result.status, stuck});
   }
 
   /** 剛建立的播放清單，YouTube 可能過一會兒才列出來，先補上，才不會再建一份。 */
@@ -1191,13 +1229,9 @@ class Run {
     // 原本的清單在 YouTube 上被刪掉了：重建時用現在的帳號名稱，不沿用當時的。
     const title = !id && list.youtubeId && list.title.endsWith(list.name) ? listTitle(this.settings, {...list, title: ''}) : playlist.title;
     id ||= playlists.find(item => plain(item.title) === plain(title))?.id;
-    const refuse = result => {
-      if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
-      throw Object.assign(new Error(result.error), {status: result.status});
-    };
     if (!id) {
       const made = await this.env.YOUTUBE.createPlaylist({...playlist, title, channel});
-      if (!made.ok) refuse(made);
+      if (!made.ok) this.refused(made);
       id = made.playlist.id;
       fresh = true;
       playlists.push(made.playlist);
@@ -1209,7 +1243,7 @@ class Run {
     const result = await this.env.YOUTUBE.addToPlaylist({playlistId: id, videoId: state.id, first: again || this.settings.order === 'new' && !video.fresh, once: !fresh && (again || Boolean(state.before || state.filing)), channel});
     if (!result.ok) {
       if (/playlistNotFound/i.test(result.error)) this.state.made = this.state.made?.filter(item => item.id !== id);
-      refuse(result);
+      this.refused(result);
     }
     return playlists.find(item => item.id === id).title; // 擁有者可能在 YouTube 改過名稱
   }

@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 【要改程式】每支影片只能屬於一個播放清單，沒有例外。POST /api/sync/{id}/sort 的 add 如果會讓影片同時在兩個分類，會回 409（同一次放進兩個分類是 400），而且完全不改；要換分類，就在同一次用 remove 把原本的移出來，已經上傳的 YouTube 影片會自動換到新的播放清單。微信分好的不能換。POST /api/publish/{平台} 的 playlists 超過一個會回 400
 - Odysee 的播放清單只收公開的影片，所以不公開、私人的影片改把播放清單名稱寫在標題最前面，例如「微信安利-企業實力 | 極地科考」。自動同步、更新影片資訊和 POST /api/publish/odysee（有帶 playlist 時）都一樣
 - 重複的影片自動只傳一支：已經傳過的優先，再來是檔案較大的。POST /api/sync/overview 可以改要傳哪一支。excluded 多了 twins（因為重複而不傳的），figures 的原因多了 3
 - 新增 GET /api/sync/overview：所有視頻號帳號並排比較，並找出重複的影片（兩個帳號都有、同帳號重發、檔案相同、標題一樣），以及封面縮圖 GET /api/sync/{id}/cover。都不收費
@@ -269,7 +270,7 @@ POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]
 POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], keys: [影片編號，和 videos 同樣順序], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
 GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
-POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。送出前請先讓擁有者確認
+POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。每支影片只能屬於一個分類，要換就把 add 和 remove 放在同一次送。送出前請先讓擁有者確認
 GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note, dated: true 是欄位對應改過了, elsewhere: true 是傳在別的 YouTube 頻道，不是現在設定的那個, unfixed: true 是指定的固定欄位還沒填上}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
 POST   /api/sync/{id}/rewrite {"videos": ["影片 id"], "platforms": ["youtube", "gjw", "odysee"], "cover": true} 把已經上傳的影片換成最新的欄位對應：標題、說明、標籤、封面、日期。platforms 省略是傳過的都換，cover: false 是不換封面。
     "lists": true 是一起放進現在分類的播放清單：平台上沒有就建立（例如在 YouTube 刪掉了），已經在裡面的不重複放，不會移出別的清單。再加上 "info": false 就只放播放清單，標題等內容與封面都不動

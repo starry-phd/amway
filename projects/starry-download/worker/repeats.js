@@ -7,7 +7,7 @@
 import {withDb} from './db.js';
 import {json} from './http.js';
 import {simplify} from './simplified.js';
-import {homeOf, LOOSE, MEMBERS, monthOf, plain, settingsOf, UNSORTED} from './sync.js';
+import {homeOf, LOOSE, MEMBERS, monthOf, plain, settingsOf, unfiled, UNSORTED} from './sync.js';
 
 const SHORTEST = 12; // 說明太短的（例如「新年快樂」）不拿來比對
 
@@ -34,11 +34,12 @@ export function compare(db, userId, sourceId, videos) {
   ];
 }
 
-/** 沒有存的那一支如果在別的合集裡，第一份也算在那個合集：資料夾會放捷徑，播放清單也不會少一支。 */
+/** 第一份沒有分類，而沒有存的那一支在合集裡時，第一份就用那個分類。已經有分類的不變：每支影片只能屬於一個播放清單。 */
 export const shareLists = (db, sourceId, ids) => db.prepare(`
   INSERT OR IGNORE INTO downloadstarry_sync_members (sourceId, listId, videoId)
-  SELECT r.ofSource, m.listId, r.ofVideo FROM json_each(?2) j CROSS JOIN downloadstarry_sync_repeats r ON r.sourceId = ?1 AND r.videoId = j.value AND r.exact = 1 AND r.ofSource = ?1
-    CROSS JOIN ${MEMBERS} ON m.sourceId = ?1 AND m.videoId = r.videoId`).bind(sourceId, JSON.stringify(ids));
+  SELECT r.ofSource, MIN(m.listId), r.ofVideo FROM json_each(?2) j CROSS JOIN downloadstarry_sync_repeats r ON r.sourceId = ?1 AND r.videoId = j.value AND r.exact = 1 AND r.ofSource = ?1
+    CROSS JOIN ${MEMBERS} ON m.sourceId = ?1 AND m.videoId = r.videoId
+  WHERE ${unfiled('?1', 'r.ofVideo')} GROUP BY r.ofVideo`).bind(sourceId, JSON.stringify(ids));
 
 /** 這個功能之前就讀進來的影片補比對一次。已經存好的優先當作第一份，再來是比較早發布的。 */
 export async function compareAll(env, userId, sourceId) {
