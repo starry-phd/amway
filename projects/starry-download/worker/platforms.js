@@ -161,11 +161,11 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, publ
   })]);
   await send({type: 'stage', message: 'Odysee 正在發布'});
 
-  const hidden = HIDDEN[metadata.privacy];
+  const hidden = HIDDEN[metadata.privacy], {fixed = {}} = metadata;
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
-      name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: [...(metadata.tags || []).map(tag => tag.toLowerCase()), ...CLOSED, ...(hidden ? [hidden] : [])],
-      languages: ['zh-Hant'], locations: [], bid: ODYSEE_BID, release_time: publishedAt || publishedIn(metadata.description) || Math.floor(Date.now() / 1000), channel_id: account.channelId,
+      name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: switched([...(metadata.tags || []).map(tag => tag.toLowerCase()), ...CLOSED, ...(hidden ? [hidden] : [])], fixed),
+      languages: [fixed.odyseeLanguage || 'zh-Hant'], ...licensed(fixed), locations: [], bid: ODYSEE_BID, release_time: publishedAt || publishedIn(metadata.description) || Math.floor(Date.now() / 1000), channel_id: account.channelId,
       ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true, preview: false, file_path: uploaded.replace(/\/$/, ''),
     },
   })});
@@ -229,16 +229,35 @@ export async function odyseePrivacy(env, {claimId, privacy}) {
   return {old};
 }
 
-/** 換掉 Odysee 影片的標題、說明、標籤、發布日期與封面。網址與誰看得到不變：Odysee 自己的標籤（c: 開頭）原樣留著。 */
-export async function odyseeRewrite(env, {claimId, title, description, tags = [], publishedAt, cover}) {
+/** 擁有者指定的固定欄位（web/js/fields.js 的 FIXED）在 Odysee 怎麼寫，沒有指定的不寫。授權的名稱與網址照官網的 ui/constants/licenses.ts，另外兩項是標籤。 */
+const DEEDS = {by: 'Attribution', 'by-sa': 'Attribution-ShareAlike', 'by-nd': 'Attribution-NoDerivatives', 'by-nc': 'Attribution-NonCommercial', 'by-nc-sa': 'Attribution-NonCommercial-ShareAlike', 'by-nc-nd': 'Attribution-NonCommercial-NoDerivatives'};
+const PLAIN = {none: 'None', copyright: '版權所有', public: 'Public Domain'};
+const SWITCHES = {odyseeDownload: ['hide', 'c:disable-download'], odyseeTips: ['off', 'disable-support']};
+const licensed = ({odyseeLicense: id}) => !id ? {} : PLAIN[id] ? {license: PLAIN[id], license_url: ''} : {license: `Creative Commons ${DEEDS[id]} 4.0 International`, license_url: `https://creativecommons.org/licenses/${id}/4.0/legalcode`};
+function switched(tags, fixed) {
+  const all = new Set(tags);
+  for (const [id, [on, tag]] of Object.entries(SWITCHES)) if (fixed[id] === on) all.add(tag); else if (fixed[id]) all.delete(tag);
+  return [...all];
+}
+
+/** Odysee 自己的標籤，用來記瀏覽權限、限制內容與各種開關，不是給人看的標籤。 */
+const OWN = /^(c:|chat:|disable-support$)/;
+/**
+ * 換掉 Odysee 影片的標題、說明、標籤、發布日期與封面（沒有給 title 就都不動），以及指定的固定欄位（fixed）。
+ * 網址與誰看得到不變：Odysee 自己的標籤原樣留著。每改一次 Odysee 都會扣一點 LBC 手續費，所以只填固定欄位而內容都一樣時就不送。
+ */
+export async function odyseeRewrite(env, {claimId, title, description, tags = [], publishedAt, cover, fixed = {}}) {
   const account = await env.PLATFORMS.odyseeTarget();
   if (!account) throw new RemoteError(401, 'not connected');
   const claim = await odyseeClaim(account.token, claimId);
   if (!claim) return {refused: ODYSEE_GONE};
-  const own = (claim.value?.tags || []).filter(tag => tag.startsWith('c:')), thumbnail = await odyseeThumbnail(cover);
+  const now = claim.value || {}, before = now.tags || [], text = title !== undefined, {odyseeLanguage: language} = fixed, license = licensed(fixed), thumbnail = await odyseeThumbnail(cover);
   if (cover && !thumbnail) throw new RemoteError(502, 'thumbnail not uploaded');
+  const after = switched([...text ? tags.map(tag => tag.toLowerCase()) : before, ...CLOSED, ...before.filter(tag => OWN.test(tag))], fixed);
+  const same = after.length === before.length && after.every(tag => before.includes(tag)) && (!language || String(now.languages) === language) && (!license.license || (now.license || 'None') === license.license && (now.license_url || '') === license.license_url);
+  if (!text && same) return {};
   await odyseeCall(account.token, 'stream_update', {
-    claim_id: claimId, title, description, clear_tags: true, tags: [...new Set([...tags.map(tag => tag.toLowerCase()), ...CLOSED, ...own])],
+    claim_id: claimId, ...(text && {title, description}), clear_tags: true, tags: after, ...(language && {clear_languages: true, languages: [language]}), ...license,
     ...(publishedAt && {release_time: publishedAt}), ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true,
   });
   return {};

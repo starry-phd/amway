@@ -3,7 +3,7 @@ import {api} from './api.js';
 import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
-import {fixedDialog, fixedRow, keepGoing} from './fixed-card.js';
+import {fixedDialog, fixedRows, keepGoing} from './fixed-card.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
 import {askOnce} from './once.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
@@ -521,9 +521,9 @@ export function sourceCard(source, reload, redraw) {
   const renewCount = h('em'), renewing = h('a', {className: 'fields-row', href: `/rewrite?source=${source.id}`}, h('strong', {}, '更新已上傳的影片'), renewCount, icon('next'));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
   // 固定欄位有自己的確認視窗，可以同時寫進已經上傳的影片，所以不放進 draft。
-  const pinned = fixedRow(() => {
+  const pinned = fixedRows(platform => {
     if (Object.keys(draft).length || listDraft.size) return toast('還有修改沒確認，請先按下面的「確認修改」或「取消」', 'bad');
-    return fixedDialog(source, async (next, all) => {
+    return fixedDialog(platform, source, async (next, all) => {
       if (next) update(next);
       if (all) void keepGoing(source.id).then(reload);
       await reload();
@@ -537,7 +537,7 @@ export function sourceCard(source, reload, redraw) {
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
   const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
-    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, pinned.node, renewing, options.node, listsBox, recentBox));
+    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, pinned.nodes, renewing, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
@@ -616,8 +616,7 @@ export function sourceCard(source, reload, redraw) {
     targets.update(wanted.targets);
     privacy.update(wanted.privacy);
     fieldList.update(wanted.fields);
-    pinned.update(wanted.fixed);
-    pinned.node.hidden = !wanted.targets.includes('youtube') && !source.privacy.uploaded.youtube;
+    pinned.update(wanted, source.privacy.uploaded);
     const sentOut = source.privacy.videos, {rewrite} = source;
     renewing.hidden = !sentOut;
     renewCount.textContent = rewrite?.left ? `更新中 ${rewrite.done + rewrite.failed}／${rewrite.total}` : rewrite?.failed ? `${rewrite.failed} 項失敗` : `${sentOut.toLocaleString()} 支`;

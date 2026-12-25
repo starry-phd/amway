@@ -76,11 +76,13 @@ export const cleanExtras = (input, current) => Object.fromEntries(Object.keys(TA
 export const NOTHING = cleanExtras({}, every({ending: '', tags: []}));
 
 /**
- * YouTube 固定欄位：微信沒有的資料，由擁有者指定一次，每支影片都填一樣。blank 是不指定時上傳會填的內容，空白的欄位就是空白。
- * 只列 YouTube 開放程式填的。影片地點、字幕認證、自動章節、Shorts 重混、留言這些不開放，要到 YouTube Studio 改。
+ * 固定欄位：微信沒有的資料，由擁有者指定一次，每支影片都填一樣。target 是哪個平台的，blank 是不指定時上傳會填的內容，空白的欄位就是空白。
+ * 只列平台開放程式填的。YouTube 的影片地點、字幕認證、自動章節、Shorts 重混、留言不開放，要到 YouTube Studio 改；
+ * Odysee 的押金要用 LBC、價格只有公開影片能設、限制內容要先開頻道會員，所以不列。乾淨世界沒有這類欄位。
  */
 const LANGUAGES = {'zh-CN': '中文（中國）', 'zh-TW': '中文（台灣）', 'zh-HK': '中文（香港）', yue: '粵語', en: '英文', ja: '日文', ko: '韓文'};
-export const FIXED = [
+const DEEDS = {by: '姓名標示', 'by-sa': '姓名標示－相同方式分享', 'by-nd': '姓名標示－禁止改作', 'by-nc': '姓名標示－非商業性', 'by-nc-sa': '姓名標示－非商業性－相同方式分享', 'by-nc-nd': '姓名標示－非商業性－禁止改作'};
+const YOUTUBE = [
   {id: 'audio', name: '影片語言', options: LANGUAGES, blank: ''},
   {id: 'language', name: '標題和說明的語言', options: LANGUAGES, blank: 'zh-TW'},
   {id: 'category', name: '類別', options: {1: '電影與動畫', 2: '汽車與車輛', 10: '音樂', 15: '寵物與動物', 17: '體育', 19: '旅遊與活動', 20: '遊戲', 22: '人物與網誌', 23: '喜劇', 24: '娛樂', 25: '新聞與政治', 26: 'DIY 教學', 27: '教育', 28: '科學與科技'}, blank: '22'},
@@ -88,17 +90,26 @@ export const FIXED = [
   {id: 'license', name: '授權', options: {youtube: '標準授權', creativeCommon: '創用 CC - 姓名標示'}, blank: 'youtube'},
   {id: 'embed', name: '允許嵌入', options: {yes: '允許', no: '不允許'}, blank: 'yes'},
 ];
+const ODYSEE = [
+  {id: 'odyseeLanguage', name: '語言', options: {'zh-Hant': '中文（繁體）', 'zh-Hans': '中文（簡體）', en: '英文', ja: '日文', ko: '韓文'}, blank: 'zh-Hant'},
+  {id: 'odyseeLicense', name: '授權', options: {none: '無', copyright: '版權所有', public: '公有領域', ...Object.fromEntries(Object.entries(DEEDS).map(([id, name]) => [id, `創用 CC ${name}`]))}, blank: 'none'},
+  {id: 'odyseeDownload', name: '下載按鈕', options: {show: '顯示', hide: '隱藏'}, blank: 'show'},
+  {id: 'odyseeTips', name: '小費和助推', options: {on: '開放', off: '禁用'}, blank: 'on'},
+];
+export const FIXED = [...YOUTUBE.map(field => ({...field, target: 'youtube'})), ...ODYSEE.map(field => ({...field, target: 'odysee'}))];
+/** 有固定欄位可以指定的平台。 */
+export const PINNABLE = [...new Set(FIXED.map(({target}) => target))];
 /** 只留認得的內容，空字串是不指定。input 沒有寫的用 current。 */
 export const cleanFixed = (input, current = {}) => Object.fromEntries(FIXED.map(({id, options}) => {
   const value = String(input?.[id] ?? current[id] ?? '');
   return [id, Object.hasOwn(options, value) ? value : ''];
 }));
 export const UNFIXED = cleanFixed({});
-/** 指定了哪些，濃縮成一行，記在影片上：和現在的不同，就知道還沒填上。都沒有指定是空字串。 */
-export const fixedOf = fixed => FIXED.filter(({id}) => fixed?.[id]).map(({id}) => `${id}=${fixed[id]}`).join();
+/** 這個平台指定了哪些，濃縮成一行，記在影片上：和現在的不同，就知道還沒填上。都沒有指定是空字串。 */
+export const fixedOf = (fixed, platform) => FIXED.filter(({id, target}) => target === platform && fixed?.[id]).map(({id}) => `${id}=${fixed[id]}`).join();
 export const fixedText = ({id, options}, value) => options[value] || '不指定';
-/** 兩份固定欄位差在哪裡：[[欄位, 原本, 改成], …]。 */
-export const fixedChanges = (before, after) => FIXED.filter(({id}) => before[id] !== after[id]).map(field => [field.name, fixedText(field, before[field.id]), fixedText(field, after[field.id])]);
+/** 這個平台的兩份固定欄位差在哪裡：[[欄位, 原本, 改成], …]。 */
+export const fixedChanges = (before, after, platform) => FIXED.filter(({id, target}) => target === platform && before[id] !== after[id]).map(field => [field.name, fixedText(field, before[field.id]), fixedText(field, after[field.id])]);
 
 const LIMIT = 5000; // 三個平台的說明都照 YouTube 的上限：5,000 bytes，一個中文字是 3 bytes
 const encoder = new TextEncoder();
@@ -143,5 +154,5 @@ export function difference(before, after) {
       String(old.tags) !== String(next.tags) && [`${label} 的固定標籤`, tell.tags(old.tags), tell.tags(next.tags)],
     ].filter(Boolean);
   });
-  return [...targets, ...fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed)).map(([name, from, to]) => [`YouTube 的${name}`, from, to])];
+  return [...targets, ...PINNABLE.flatMap(target => fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed), target).map(([name, from, to]) => [`${TARGETS[target]} 的${name}`, from, to]))];
 }
