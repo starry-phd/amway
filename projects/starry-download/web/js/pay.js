@@ -32,6 +32,8 @@ export const agree = ({title, low, high, every = '', notes = [], yes, free = '',
 
 /** 檢查一次新影片：沒有新影片時查 1 次，有的話要多查幾次，最多就是這個數字（worker/sync.js 的 CHECK_LIMIT）。 */
 export const CHECK_LIMIT = 5;
+/** 一次最多付費重新取得幾支（worker/refetch.js 的 LIMIT）。 */
+export const REFETCH = 50;
 export const monthly = hours => [720 / hours * PRICE, 720 / hours * PRICE * CHECK_LIMIT];
 /** 第一次讀清單：影片清單一頁約 15 支，播放清單一頁 20 支。 */
 export const firstRead = videos => (Math.ceil(videos / 15) + 1 + Math.ceil(videos / 20) + 10) * PRICE;

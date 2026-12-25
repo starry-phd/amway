@@ -38,6 +38,7 @@ function world() {
   w.collection = name => { w.collections.push({name, id: `99${w.collections.length}00000000000000001`, videos: []}); };
   const object = video => `{"id":${video.id},"objectNonceId":"77${video.number}${video.number % 2 ? '_0_31' : ''}","createtime":${video.time},"contact":{"nickname":"安利"},"objectDesc":{${video.name ? `"shortTitle":[{"shortTitle":"${video.name}"}],` : ''}"description":"《${video.title}》${video.tags ?? '#健康'}","mediaType":${video.type || 4},
     "media":[{"url":"http://finder.video.qq.com/251/${video.number}/stodownload?encfilekey=K","urlToken":"&token=T","decodeKey":18446744073709551615,${video.seconds ? `"videoPlayLen":${video.seconds},` : ''}"mediaType":${video.type || 4},${video.md5 ? `"md5Sum":"${video.md5}",` : ''}"coverUrl":"http://wx.qlogo.cn/c","spec":[{"fileFormat":"xWT111","width":1280,"height":720,"codingFormat":"h264","bypass":"{\\\"video_play_len\\\":9;\\\"size_ps\\\":${video.best || 40};\\\"duration_ps\\\":9.5}"}]}]}}`;
+  w.object = object;
   const page = (videos, buffer, flag) => {
     const from = Number(buffer?.slice(1) || 0), rest = videos.length > from + w.page;
     return `{"object":[${videos.slice(from, from + w.page).map(object).join(',')}],"${flag}":${rest ? 1 : 0},"lastBuffer":"b${rest ? from + w.page : from}"}`;
@@ -1506,10 +1507,36 @@ test('videos that can no longer be downloaded are given up at once, and the owne
   await w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 RETURNING 1');
   await w.tick();
   assert.deepEqual([(await read()).backup.total, (await read()).backup.lost], [4, 3], '網址舊了就不再試');
+  // 付費重新取得：沒有同意不查，每支一次，同時按兩次也不會重複付費，查不到的回到存不了。
+  const {tikhub} = w, asked = [], buy = body => w.api('POST', `/api/sync/${id}`, {action: 'refetch', count: 3, ...body});
+  w.tikhub = (path, body) => {
+    if (!body?.object_id) return tikhub(path, body);
+    asked.push(body.object_id);
+    assert.match(body.object_nonce_id, /^\d+$/, 'TikHub 只收數字');
+    w.calls.push('fetch_video_detail');
+    const video = body.object_id !== idOf(3) && w.object(w.videos.find(({number}) => idOf(number) === body.object_id));
+    return new Response(`{"code":200,"data":{"objectResponses":[${video ? `{"object":${video}}` : ''}]}}`);
+  };
+  assert.deepEqual([(await buy()).code, (await buy({count: 0, pay: true})).code, (await buy({count: 51, pay: true})).code, asked.length], ['PAYMENT', 400, 400, 0]);
+  w.container = container;
+  assert.equal((await buy({pay: true})).code, 409, '剛剛才試過');
+  const later = () => w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 WHERE tries >= 3 RETURNING 1');
+  await later();
+  const answers = await Promise.all([buy({pay: true}), buy({pay: true})]);
+  assert.deepEqual([asked.length, new Set(asked).size, answers.reduce((sum, {refetched}) => sum + (refetched?.found || 0), 0)], [3, 3, 2]);
+  assert.doesNotMatch(JSON.stringify(answers), /encfilekey|token=/);
+  await w.tick();
+  assert.deepEqual([(await read()).backup.done, (await read()).backup.lost], [3, 1]);
+  assert.equal((await w.rows("SELECT SUM(count) AS n FROM downloadstarry_tikhub_usage WHERE kind = 'refetch'"))[0].n, 3);
+  w.tikhub = () => new Response('{}', {status: 402});
+  await later();
+  assert.match((await buy({pay: true})).error, /餘額不足/);
+  assert.equal((await read()).backup.lost, 1);
+  w.tikhub = tikhub;
   await w.api('POST', `/api/sync/${id}`, {action: 'skip'});
   const {backup} = await read(), {videos} = await w.api('GET', `/api/sync/${id}/videos?state=excluded`);
-  assert.deepEqual([backup.total, backup.done, backup.left, backup.lost], [1, 1, 0, 0]);
-  assert.deepEqual([videos.length, videos[0].error], [3, '下載不到，你選擇略過']);
+  assert.deepEqual([backup.total, backup.done, backup.left, backup.lost], [3, 3, 0, 0]);
+  assert.deepEqual([videos.length, videos[0].error], [1, '下載不到，你選擇略過']);
 });
 
 test('a restarting download service is not the fault of any video', async () => {

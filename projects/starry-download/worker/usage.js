@@ -10,7 +10,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Ang
 /** 沒有記到用途的查詢（記帳功能上線以前、逾時但已扣款），依介面判斷。 */
 const GUESS = {fetch_user_collections: 'lists', fetch_collection_videos: 'lists', fetch_user_videos: 'videos', fetch_video_detail: 'single', fetch_channel_id_to_username: 'single', fetch_video_share_url: 'share'};
 
-/** 付費查詢的身分。kind：add 加入帳號、lists 讀合集、videos 讀影片清單、check 檢查新影片、paste 貼連結、share 取得視頻號連結。 */
+/** 付費查詢的身分。kind：add 加入帳號、lists 讀合集、videos 讀影片清單、check 檢查新影片、paste 貼連結、share 取得視頻號連結、refetch 重新取得存不了的影片。 */
 export const payer = (env, key, kind, sourceId = '') => ({
   key,
   // 記帳失敗不能影響同步，之後會由官方次數補上。
