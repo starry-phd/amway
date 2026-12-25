@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 新增 GET /api/sync/overview：所有視頻號帳號並排比較，並找出重複的影片（兩個帳號都有、同帳號重發、檔案相同、標題一樣），以及封面縮圖 GET /api/sync/{id}/cover。都不收費
 - 【要改程式】settings.extras（每支影片固定加上的文字與標籤）改成所有平台共用一份：{"ending": 說明最後的一段文字, "tags": [標籤]}，不能再分平台設定。讀到的格式已經改了；送出時仍用舊的 {平台: {ending, tags}} 也收，但會套用到全部平台
 - 單次同步（{"action": "once"}）會補傳後來才選、才連接的平台：影片已經在其他平台的不重複傳，只傳還沒有的那個平台
 - 新增 Odysee 固定欄位：settings.fixed 多了 odyseeLanguage 語言、odyseeLicense 授權、odyseeDownload 下載按鈕、odyseeTips 小費和助推，GET /api/sync/fields 的 fixed 多了 platform。寫進已經上傳的影片：POST /api/sync/{id}/rewrite {"videos": "all", "platforms": ["odysee"], "info": false, "fixed": true}
@@ -231,6 +232,11 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, repeats, resumeAt, lists, recent, news, checkedAt, nextAt, privacy, rewrite}]}
 POST   /api/sync             {"channelId", "pay": true, "name": 帳號名稱, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
+GET    /api/sync/overview    → {accounts, groups, spare}，所有帳號（包含隱藏的）的總覽與重複影片，不收費。每次都會把全部影片讀一遍，請在使用者要看的時候才讀，不要定時讀
+    accounts：[{id, name, hidden, videos, saved: 已存幾支, bytes, seconds, first, last: 最早與最新的發布時間（秒）, lists, unsorted, platforms: {平台: 已傳幾支}, shared: 別的帳號也有的}]
+    groups：[{kind, match: 標題和說明有多像 0～1, gap: 長度差幾秒, videos: [{source, account, id, title, publishedAt, duration, size, cover: 有沒有封面, url: 雲端硬碟, share, platforms: {平台: 網址}}]}]，新的在前。kind：both 不同帳號的同一支、again 同帳號重發、file 檔案完全相同（後面的沒有存）、title 標題一樣但長度差很多。file 以外都是推測，要自己打開比對
+    spare：{videos, bytes}，both 和 again 每組只留最大的一份時，可以少傳幾支、省多少空間
+GET    /api/sync/{id}/cover?id=影片 id → 封面縮圖，沒有封面回 404。不收費
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
 POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜retry｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
     start、pause：打開、關閉第二階段，等於 settings.publish。once：單次同步，第二階段關著時才能用，{"action": "once", "count": 要傳幾支，不填就是全部}，選好現在符合條件而且還沒傳的影片，傳完就停，pause 可以中途停止，進度在 once：{total, done, failed, over: 傳完的時間，0 是還在傳}，沒有就是 null。resume：出錯停下來時馬上再試。retry：重試失敗的影片。hide、show：隱藏帳號（settings.hidden，全部暫停，紀錄都留著）、恢復。都不收費

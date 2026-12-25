@@ -138,6 +138,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 | `worker/quality.js` | 「檢查畫質」：逐支向 Google 核對實際檔案是不是微信列出的最高版本，一次 100 支，不付費。不是的馬上重抓。 |
 | `worker/record.js` | 影片旁邊的資料檔（同名的 .json）與說明的內容。同步到平台時以資料檔的「中文欄位」為準，雲端硬碟的「說明」只給人看。 |
 | `web/js/fields.js` | 欄位對應：每個中文欄位在三個平台放到哪裡（專屬欄位或說明）、原廠設定，以及實際填入的內容（`fill`）。網頁的預覽和伺服器的上傳用同一份。 |
+| `web/js/overview.js`、`worker/overview.js` | 「總覽與重複影片」：帳號頁最上面的一列，點開才算。所有帳號並排比較，並用標題、說明、長度與發布日期找出重複的影片（規則與依據寫在檔案開頭，2026-12-25 用正式資料核對：跨帳號 261 組）。只列出來，不影響存檔與上傳；讀清單時認得同一個檔案的是 `worker/repeats.js`。 |
 | `web/js/fixed-card.js` | YouTube、Odysee 固定欄位的視窗與確認。可以填的欄位和值在 `web/js/fields.js` 的 `FIXED`。 |
 | `worker/fields.js` | 擁有者存的欄位預設（`downloadstarry_preferences` 的 `fields`）與預覽用的範例。 |
 | `worker/sort.js`、`worker/suggest.js` | 整理分類（`/sort`）：對沒有分類的影片提出前三個適合的分類，由擁有者決定；也能新增分類、移出來。不查微信、不付費。 |

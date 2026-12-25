@@ -601,6 +601,34 @@ body:has(.pending) { padding-bottom: 260px; }
 .ends { justify-content: space-between; margin-top: 20px; }
 
 /* 微信帳號：每個帳號一列，點開才看到細節 */
+/* 總覽與重複影片：所有帳號並排比較，重複的兩支並排 */
+.overview-row > summary { min-height: 58px; }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 12px 14px; }
+.compare { overflow-x: auto; }
+.compare table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.compare th, .compare td { padding: 7px 6px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.compare thead > tr > * { border-top: 0; }
+.compare th { font-weight: 800; }
+.compare thead th { vertical-align: bottom; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.compare th[scope="row"] { padding-left: 0; color: var(--muted); font-weight: 700; text-align: left; }
+.compare small { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+.compare td:last-child, .compare thead th:last-child { padding-right: 0; }
+.spare { font-weight: 700; }
+.spare b { color: var(--coral-text); font-weight: 900; }
+.twins { display: grid; gap: 12px; }
+.twins > li:not(.end) { padding: 10px; border-radius: 14px; background: var(--well); }
+.twins > li > small { color: var(--muted); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.twins > li > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr)); gap: 10px; margin-top: 6px; }
+.twins > li > div > div { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.twins .poster { display: grid; place-items: center; height: 150px; overflow: hidden; border-radius: 10px; background: var(--line); }
+.twins .poster img { width: 100%; height: 100%; object-fit: contain; }
+.twins b { color: var(--blue); font-size: 14px; font-weight: 800; }
+.twins strong { display: -webkit-box; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.twins span { color: var(--muted); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.twins p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.twins .btn { max-width: 100%; flex-wrap: wrap; justify-content: center; white-space: normal; }
+.overview .states { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+
 .members { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .member { border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); }
 .member > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 11px 14px; cursor: pointer; list-style: none; }
@@ -1000,6 +1028,10 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
   .checks .fee { padding: 1px 4px; font-size: 10.5px; }
   input[type="date"] { min-width: 0; padding-inline: 7px 4px; font-size: 15px; }
   ::-webkit-calendar-picker-indicator { margin-inline-start: 0; padding: 0; }
+  .compare table { font-size: 13.5px; }
+  .compare th, .compare td { padding: 6px 3px; }
+  .overview .states { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .twins .poster { height: 128px; }
   .pair { grid-template-columns: minmax(0, 1fr) auto; } /* 餘額一定要完整看得到 */
   .pair > .btn { padding-inline: 6px; white-space: nowrap; }
   .service.item > summary { padding: 4px 10px; }

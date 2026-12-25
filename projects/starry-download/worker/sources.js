@@ -2,7 +2,7 @@
 import {cleanExtras, cleanFields, cleanFixed} from '../web/js/fields.js';
 import {TRIES} from './backup.js';
 import {withDb} from './db.js';
-import {renameFolder} from './drive.js';
+import {readDriveThumb, renameFolder} from './drive.js';
 import {readMine, readSample} from './fields.js';
 import {readRepeats} from './repeats.js';
 import {changeRewrites, describeRewrites, readRewrites} from './rewrite.js';
@@ -266,6 +266,15 @@ export async function watchVideo(request, env, member, id) {
   const row = wanted.get('id') ? await find('videoId', wanted.get('id')) : Number.isSafeInteger(place) && await find('rowid', place);
   if (!row?.url?.startsWith('https://drive.google.com/')) throw new HttpError(404, '這支影片還沒存到雲端硬碟');
   return new Response(null, {status: 302, headers: {Location: row.url, 'Cache-Control': 'no-store'}});
+}
+
+/** 影片的封面縮圖，讓擁有者一眼比對兩支影片是不是同一支。圖不會變，瀏覽器留著就不必再讀。 */
+export async function showCover(request, env, member, id) {
+  await owned(env, member, id);
+  const row = await env.STARRY_ID_DB.prepare('SELECT coverId FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ?').bind(id, new URL(request.url).searchParams.get('id') || '').first();
+  const cover = row?.coverId && await readDriveThumb(env, row.coverId).catch(error => { console.error('cover not shown', error.message); return null; });
+  if (!cover) throw new HttpError(404, '這支影片沒有封面');
+  return new Response(cover.image, {headers: {'Content-Type': /^image\/(jpeg|png|webp|gif)$/.test(cover.mimeType) ? cover.mimeType : 'application/octet-stream', 'Cache-Control': 'private, max-age=2592000, immutable', 'X-Content-Type-Options': 'nosniff'}});
 }
 
 /** 同意付費後馬上先讀一點清單，畫面才有反應；其餘由排程接手。 */
