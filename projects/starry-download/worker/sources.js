@@ -1,6 +1,6 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {cleanExtras, cleanFields, cleanFixed} from '../web/js/fields.js';
-import {TRIES} from './backup.js';
+import {REFUSED, TRIES} from './backup.js';
 import {LIMIT as REFETCH, refetch} from './refetch.js';
 import {withDb} from './db.js';
 import {readDriveThumb, renameFolder} from './drive.js';
@@ -164,7 +164,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     `).bind(now - 3600000, now, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved}`).bind(row.id),
     db.prepare(`
-      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(${lower}) AS lower, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers, SUM(${unsure}) AS unsure,
+      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ${REFUSED}) AS refused, SUM(${lower}) AS lower, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers, SUM(${unsure}) AS unsure,
         SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(TRIES, row.id),
@@ -185,7 +185,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     // 第一階段
-    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, lower: saved.lower, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, refused: saved.refused || 0, lower: saved.lower, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段。once 是單次同步的進度，沒有就是 null
@@ -404,7 +404,7 @@ export async function changeSource(request, env, ctx, member, id) {
       await db.batch(results.slice(start, start + 50).map(video => db.prepare("UPDATE downloadstarry_sync_videos SET status = 'waiting', tries = 0, nextAt = 0, error = '', done = ? WHERE sourceId = ? AND videoId = ?")
         .bind(JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(video.done)).filter(([, state]) => !state.error))), id, video.videoId)));
     }
-    await withDb(env, () => db.prepare("UPDATE downloadstarry_sync_files SET tries = 0, savedAt = 0 WHERE sourceId = ? AND fileId = ''").bind(id).run());
+    await withDb(env, () => db.prepare("UPDATE downloadstarry_sync_files SET tries = 0, savedAt = 0 WHERE sourceId = ? AND fileId = '' AND tries < ?").bind(id, REFUSED).run());
   }
   if (Object.hasOwn(ACTIONS, action || '')) {
     if (action === 'check') {

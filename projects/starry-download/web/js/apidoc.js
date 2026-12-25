@@ -265,7 +265,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
         fixed：YouTube 和 Odysee 的固定欄位 {欄位 id: 值}，空字串是不指定，可以填的用 GET /api/sync/fields 查。改了只影響之後上傳的，已經上傳的用 /rewrite 寫進去
         extras：每支影片固定加上的 {ending: 說明最後的一段文字, tags: [標籤]}，所有平台都一樣，只送要改的就好
         每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, refused: 其中微信不提供的幾支（重試、付費都拿不到，只能 skip）, lower: 不是最高畫質的幾支, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null

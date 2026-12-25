@@ -109,7 +109,7 @@ function driveState(source) {
   if (now?.kind === 'backup') return [source.indexed || resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
   if (!source.indexed) return [resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
-  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '試了很多次都下載不到，多半是微信的下載網址過期了。可以付費重新取得，或略過。其他都存好了。', 'bad'];
+  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, backup.refused < backup.lost ? '試了很多次都下載不到，可能是下載網址過期了。可以重試、付費重新取得，或略過。其他都存好了。' : '微信不提供這幾支影片，付費也拿不到，可以按「略過」。其他都存好了。', 'bad'];
   return ['全部都存好了', '', 'done'];
 }
 
@@ -501,7 +501,7 @@ export function sourceCard(source, reload, redraw) {
       run: async () => { await post({action: 'skip'}); await reload(); toast(`略過了 ${lost.toLocaleString()} 支`); }});
   });
   const driveBuy = button('', event => busy(event.currentTarget, async () => {
-    const count = Math.min(REFETCH, source.backup.lost);
+    const count = Math.min(REFETCH, source.backup.lost - source.backup.refused);
     const answer = await agree({title: `重新取得 ${count} 支`, low: count * PRICE, high: count * PRICE, yes: '重新取得', notes: [`向 TikHub 重新查這 ${count} 支的下載網址，每支 US$${PRICE}，這是最多會花的錢。`, '查到就馬上下載最高畫質，存到雲端硬碟，以後不必再付費。', '作者已經刪掉的影片，付費也拿不到。']});
     if (answer !== 'pay') return;
     const {refetched: {found, missing}, ...next} = await api(path, {action: 'refetch', count, pay: true});
@@ -654,9 +654,11 @@ export function sourceCard(source, reload, redraw) {
     const {settings, backup, count: {failed}, problems, pauses} = source, wanted = {...settings, ...draft}, on = settings.publish, held = name => pauses.some(({platform}) => platform === name);
     drive.input.checked = settings.backup;
     driveAgain.hidden = !settings.backup || !(problems.backup || held('gdrive') || (problems.read && !source.indexed));
-    driveRetry.hidden = driveSkip.hidden = driveBuy.hidden = !settings.backup || !backup.lost;
-    driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
-    driveBuy.replaceChildren(...paid(`重新取得 ${Math.min(REFETCH, backup.lost)} 支`));
+    const worth = backup.lost - backup.refused; // 微信不提供的，重試和付費都沒有用
+    driveSkip.hidden = !settings.backup || !backup.lost;
+    driveRetry.hidden = driveBuy.hidden = !settings.backup || !worth;
+    driveRetry.textContent = `重試存不了的 ${worth} 支`;
+    driveBuy.replaceChildren(...paid(`重新取得 ${Math.min(REFETCH, worth)} 支`));
     drivePanel.show(driveState(source));
     drawLanes();
     driveLanes.hidden = !backup.total;

@@ -9,6 +9,9 @@ import {listVideos, openDriveVideo, readDriveCover, readRecordFile, saveCover} f
 import {readRecord} from './record.js';
 
 export const TRIES = 3;
+/** tries 記成這個數字：微信不提供這支影片。網址還新就明確拒絕兩次，再試或付費拿新的網址都一樣（2026-12-25 付費查了 11 支，全部還是被拒絕）。 */
+export const REFUSED = 100;
+const NO = /-5103189/; // 微信拒絕下載時的錯誤代碼
 
 /** 擁有者自己從硬碟刪掉的：不再自動存一次，等他重貼連結或按重試。 */
 export const forgetBackup = (env, sourceId, videoId) => env.STARRY_ID_DB.batch([
@@ -69,14 +72,14 @@ export async function measureSaved(env) {
 const ALIVE = 20 * 3600000;
 /**
  * 這一次沒存到。網址還新的時候，連線中斷和過期分不出來，所以每小時再試，不算到放棄；
- * 網址舊了又說過期，就是真的過期，不必再試。error.low 是拿到較低的畫質，照樣一次一次算。
+ * 微信明確拒絕（NO）的，第二次就確定是不提供；網址舊了又說過期，就是真的過期，不必再試。error.low 是拿到較低的畫質，照樣一次一次算。
  */
 export const missBackup = (env, sourceId, videoId, error = {}) => {
   console.warn('video not saved', videoId, error.detail || error.message || '');
-  const next = `CASE WHEN ?4 THEN COALESCE(f.tries, 0) + 1 WHEN l.linkAt > ?3 - ${ALIVE} THEN MAX(COALESCE(f.tries, 0), ${TRIES - 2}) WHEN ?5 THEN ${TRIES} ELSE COALESCE(f.tries, 0) + 1 END`;
+  const next = `CASE WHEN ?4 THEN COALESCE(f.tries, 0) + 1 WHEN ?6 AND l.linkAt > ?3 - ${ALIVE} AND f.tries > 0 THEN ${REFUSED} WHEN l.linkAt > ?3 - ${ALIVE} THEN MAX(COALESCE(f.tries, 0), ${TRIES - 2}) WHEN ?5 THEN ${TRIES} ELSE COALESCE(f.tries, 0) + 1 END`;
   return withDb(env, db => db.prepare(`
     INSERT INTO downloadstarry_sync_files (sourceId, videoId, tries, savedAt)
     SELECT ?1, ?2, ${next}, ?3 FROM (SELECT 1) LEFT JOIN downloadstarry_sync_files f ON f.sourceId = ?1 AND f.videoId = ?2 LEFT JOIN downloadstarry_sync_links l ON l.sourceId = ?1 AND l.videoId = ?2 WHERE true
     ON CONFLICT(sourceId, videoId) DO UPDATE SET tries = excluded.tries, savedAt = excluded.savedAt
-  `).bind(sourceId, videoId, Date.now(), Number(Boolean(error.low)), Number(Boolean(error.gone))).run());
+  `).bind(sourceId, videoId, Date.now(), Number(Boolean(error.low)), Number(Boolean(error.gone)), Number(NO.test(error.detail || ''))).run());
 };
