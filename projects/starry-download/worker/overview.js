@@ -121,7 +121,7 @@ export async function settle(env, userId, change) {
   if (!sources.length) return {sources, videos: [], groups: [], spares: [], answers: []};
   const db = env.STARRY_ID_DB, parts = 4, owned = JSON.stringify(sources.map(({id}) => id));
   const answers = await db.batch([...sources.flatMap(({id}) => [
-    db.prepare(`SELECT v.videoId AS id, v.title, v.publishedAt, v.duration, v.status, v.done, f.fileId, f.size, f.width, f.height, f.coverId, json_extract(f.draft, '$.title') AS named, substr(json_extract(f.draft, '$.caption'), 1, 300) AS caption, s.url AS share,
+    db.prepare(`SELECT v.videoId AS id, v.title, v.publishedAt, v.duration, v.status, v.done, f.fileId, f.size, f.width, f.height, f.coverId, json_extract(f.draft, '$.fields.畫質') AS quality, json_extract(f.draft, '$.title') AS named, substr(json_extract(f.draft, '$.caption'), 1, 300) AS caption, s.url AS share,
         (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = v.sourceId AND s.videoId = v.videoId
       WHERE v.sourceId = ?`).bind(id),
@@ -129,7 +129,10 @@ export async function settle(env, userId, change) {
     db.prepare('SELECT COUNT(*) AS lists FROM downloadstarry_sync_lists WHERE sourceId = ?').bind(id),
     db.prepare('SELECT videoId, mode, at FROM downloadstarry_sync_picks WHERE sourceId = ?').bind(id),
   ]), db.prepare('SELECT sourceId, videoId FROM downloadstarry_sync_spares WHERE sourceId IN (SELECT value FROM json_each(?)) ORDER BY sourceId, videoId').bind(owned)]);
-  const everything = sources.flatMap(({id}, index) => answers[index * parts].results.map(row => ({...row, source: id, lists: JSON.parse(row.lists)})));
+  const everything = sources.flatMap(({id}, index) => answers[index * parts].results.map(row => {
+    const [, width = 0, height = 0] = /^(\d+)×(\d+)/.exec(row.quality || '') || []; // 存的時候 Google 還沒量好的，用整理好的畫質
+    return {...row, source: id, lists: JSON.parse(row.lists), width: row.width || Number(width), height: row.height || Number(height)};
+  }));
   // 同一個檔案沒有再存的那一支（skipped）另外列，不算在影片數裡。
   const videos = everything.filter(({status}) => status !== 'skipped'), known = new Map(everything.map(video => [keyOf(video), video]));
   const files = sources.flatMap(({id}, index) => answers[index * parts + 1].results.map(({videoId, ofSource, ofVideo}) => ({kind: 'file', match: 1, gap: 0, videos: [known.get(`${ofSource}/${ofVideo}`), known.get(`${id}/${videoId}`)].filter(Boolean)}))).filter(group => group.videos.length > 1);

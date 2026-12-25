@@ -2014,6 +2014,7 @@ test('the overview compares every account and lists the repeats, without paying 
   assert.deepEqual(accounts.map(({name, videos, saved, shared, platforms}) => [name, videos, saved, shared, platforms]), [[source.name, 2, 2, 1, {youtube: 2}], ['另一個', 1, 0, 1, {}]]);
   assert.deepEqual(groups.map(({kind, gap, videos}) => [kind, gap, videos.map(video => [video.account, video.id, Boolean(video.url), video.size > 0])]), [['both', 2, [[source.name, idOf(1), true, true], ['另一個', '777', false, false]]]]);
   assert.equal(spare.videos, 1);
+  assert.deepEqual(groups[0].videos.map(({width, height}) => [width, height]), [[1280, 720], [0, 0]], '解析度，沒有存的不知道');
   assert.deepEqual([w.calls.length, JSON.stringify(await w.rows('SELECT * FROM downloadstarry_sync_videos ORDER BY sourceId, videoId'))], [calls, before]);
   assert.deepEqual(groups[0].videos.map(({send, lists}) => [send, lists.length > 0]), [[true, true], [false, false]], '已經傳過的優先');
   // 封面縮圖：有存的才有。
