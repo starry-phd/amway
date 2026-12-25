@@ -54,6 +54,12 @@ export async function save(env, provider, {access, refresh = '', expiresIn = 0, 
     .bind(provider, String(id), String(name), ...sealed, now + expiresIn * 1000, now).run());
 }
 
+/** 帳號在平台上改了名稱。上傳紀錄靠名稱認頻道（youtube.js 的 channelLabel），要一起改，否則自動同步會以為那些影片還沒傳過。 */
+export const rename = (env, provider, name, before, after) => withDb(env, db => db.batch([
+  db.prepare('UPDATE downloadstarry_connections SET accountName = ? WHERE provider = ?').bind(name, provider),
+  ...(before === after ? [] : [db.prepare("UPDATE downloadstarry_history SET quality = replace(quality, ?1, ?2) WHERE type = 'upload' AND instr(quality, ?1) > 0").bind(before, after)]),
+]));
+
 /** 只忘記這份授權，回傳那個帳號的編號。不向平台撤銷：同一個 Google 帳號的其他授權會一起失效。 */
 export async function forget(env, provider) {
   const row = await withDb(env, db => db.prepare('DELETE FROM downloadstarry_connections WHERE provider = ? RETURNING accountId').bind(provider).first());

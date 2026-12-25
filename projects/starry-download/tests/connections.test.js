@@ -188,6 +188,23 @@ test('YouTube channels: the first is the main one, others can be added, reconnec
   assert.equal((await env.YOUTUBE.status()).channelName, '安利', '主要頻道中斷後，改用另外加入的第一個');
 });
 
+test('a YouTube channel that was renamed shows its new name, and its earlier uploads are still recognised', async t => {
+  const {world, raw, db} = await setup(t), youtube = new YouTube(raw), names = async () => (await youtube.channels()).map(({name, connected}) => [name, connected]);
+  await save(raw, 'youtube:UCbbbbbbbbbb', {access: 'b', refresh: 'b', expiresIn: 3600, id: 'UCbbbbbbbbbb', name: '舊名'});
+  const add = (id, type, quality) => db.prepare("INSERT INTO downloadstarry_history (id, userId, type, quality, createdAt) VALUES (?, 'owner', ?, ?, 1)").bind(id, type, quality).run();
+  await add('1', 'upload', 'YouTube（舊名）、Odysee'); await add('2', 'upload', 'YouTube'); await add('3', 'video', 'YouTube（舊名）'); await add('4', 'upload', 'YouTube（別的）');
+  world.channel = {id: 'UCbbbbbbbbbb', snippet: {title: '微信、安利'}};
+  assert.deepEqual(await names(), [['微信、安利', true]]);
+  assert.equal((await youtube.status({channel: 'UCbbbbbbbbbb'})).channelName, '微信、安利');
+  assert.deepEqual((await db.prepare('SELECT quality FROM downloadstarry_history ORDER BY id').all()).results.map(({quality}) => quality), ['YouTube（微信 安利）、Odysee', 'YouTube', 'YouTube（舊名）', 'YouTube（別的）']);
+  assert.equal((await read(raw, 'youtube:UCbbbbbbbbbb')).refresh, 'b', '授權不變');
+  // 問不到或不是同一個頻道，就沿用原本的名稱，也不算中斷。
+  world.channel = null;
+  assert.deepEqual(await names(), [['微信、安利', true]]);
+  world.channel = {id: 'UCaaaaaaaaaa', snippet: {title: '杜杜龍'}};
+  assert.deepEqual(await names(), [['微信、安利', true]]);
+});
+
 test('a revoked YouTube authorization shows as disconnected and never throws at the caller', async t => {
   const {world, raw} = await setup(t), youtube = new YouTube(raw);
   await save(raw, 'youtube', {access: 'old', refresh: 'gone', id: 'UCaaaaaaaaaa', name: '杜杜龍'});
