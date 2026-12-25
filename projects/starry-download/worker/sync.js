@@ -13,7 +13,7 @@
  */
 import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, NOTHING, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
-import {forgetBackup, measureSaved, missBackup, openBackup, saveBackup, TRIES} from './backup.js';
+import {forgetBackup, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
@@ -921,6 +921,7 @@ class Run {
       }
       if (this.unfit(video)) return;
       await this.file(video, done, lists);
+      await this.dress(video, done.youtube);
     } catch (error) {
       if (error.restarting) {
         await this.update(video, {status: 'waiting', done: JSON.stringify(done)});
@@ -936,9 +937,9 @@ class Run {
 
     const left = this.targets.filter(open);
     const problems = Object.entries(done).filter(([name, state]) => state.error && this.targets.includes(name)).map(([name, state]) => `${LABELS[name]}：${state.error}`);
-    // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單。
+    // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單或換上封面。
     const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
-      && lists.some(({listId}) => !done[name].lists?.includes(listId)));
+      && (name === 'youtube' && done[name].bare || lists.some(({listId}) => !done[name].lists?.includes(listId))));
     const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), 0);
     const again = left.length || unfiled.length;
     await this.update(video, {
@@ -1028,7 +1029,8 @@ class Run {
   settle(name, result, done, {privacy}, lists, tries = 0) {
     if (result.type === 'done') {
       done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote})};
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote}),
+        ...(name === 'youtube' && result.cover === false && {bare: true})}; // 影片傳好了，封面沒有換上（多半是額度剛好用完），見 dress
     } else if (result.code === 'check') {
       // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。
       done[name] = name === 'youtube' ? {sending: Date.now(), tries} : {error: result.error, final: true};
@@ -1132,6 +1134,17 @@ class Run {
     // 一鍵上傳用的是另一個頻道時，同步專用的頻道還是要有這支影片。
     const labels = {...LABELS, youtube: channelLabel(this.settings.youtubeChannel, this.channelName)};
     return ALL.filter(name => names.includes(labels[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
+  }
+
+  /** 補上傳時沒有換成功的 YouTube 封面，圖從雲端硬碟讀。 */
+  async dress(video, state) {
+    if (!state?.id || !state.bare || !this.targets.includes('youtube') || this.state.pauses.youtube) return;
+    const {cover} = await openDetails(this.env, this.id, video.videoId).catch(error => { console.error('cover not read', video.videoId, error); return {}; });
+    const result = cover ? await this.env.YOUTUBE.setThumbnail({videoId: state.id, ...cover, ...this.channel}).catch(error => ({ok: false, error: String(error?.message)})) : {ok: cover === null, error: '讀不到封面'};
+    if (result.ok) return void delete state.bare;
+    console.error('cover not set', video.videoId, result.status, result.error);
+    if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
+    else state.filing = (state.filing || 0) + 1;
   }
 
   // ---------- 播放清單 ----------

@@ -25,7 +25,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 function world() {
   const w = {
     videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], odysee: []}, filed: [], rpc: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
-    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], renewed: [], quota: 0,
+    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], renewed: [], dressed: [], quota: 0,
   };
   w.add = (number, lists = [], more = {}) => {
     const video = {number, id: idOf(number), title: `影片${number}`, time: at(number), ...more};
@@ -119,7 +119,7 @@ function world() {
         w.items.push(item);
         return {ok: true};
       },
-      setThumbnail: async () => ({ok: true}),
+      setThumbnail: async item => { if (w.refuse.covers) return {ok: false, ...w.refuse.covers}; w.dressed.push(item); return {ok: true}; },
       rewrite: async video => {
         if (w.refuse.rewrite && w.quota-- <= 0) return {ok: false, ...w.refuse.rewrite};
         if (w.gone?.includes(video.id)) return {ok: false, refused: '找不到'};
@@ -1972,6 +1972,26 @@ test('one press sends what was picked and then stops, with the switch still off'
   await refused({}, 400, /已經打開/);
   await w.tick();
   assert.equal(titles().length, 6);
+});
+
+test('a cover that YouTube refused when the quota ran out is put on later, without uploading the video again', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.add(1);
+  const id = await add({targets: ['youtube']}), video = async () => { const [{status, done}] = await w.rows('SELECT status, done FROM downloadstarry_sync_videos'); return [status, JSON.parse(done).youtube]; };
+  await w.tick();
+  w.refuse.covers = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  await start(id);
+  await w.tick();
+  let [status, youtube] = await video();
+  assert.deepEqual([w.uploads.youtube.length, status, youtube.bare, youtube.lists.length, w.dressed.length], [1, 'waiting', true, 1, 0]);
+  assert.match((await read()).pauses[0].reason, /額度已用完/);
+  // 額度恢復後只補封面。
+  delete w.refuse.covers;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+  await w.tick();
+  [status, youtube] = await video();
+  assert.deepEqual([w.uploads.youtube.length, status, youtube.bare, w.dressed.map(({videoId, image}) => [videoId, image.byteLength > 0])], [1, 'done', undefined, [[youtube.id, true]]]);
 });
 
 test('after sending one range, widening it sends only the rest, and a platform added later gets what the others already have', async () => {
