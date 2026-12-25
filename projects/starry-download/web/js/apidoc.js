@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- Odysee 的播放清單只收公開的影片，所以不公開、私人的影片改把播放清單名稱寫在標題最前面，例如「微信安利-企業實力 | 極地科考」。自動同步、更新影片資訊和 POST /api/publish/odysee（有帶 playlist 時）都一樣
 - 重複的影片自動只傳一支：已經傳過的優先，再來是檔案較大的。POST /api/sync/overview 可以改要傳哪一支。excluded 多了 twins（因為重複而不傳的），figures 的原因多了 3
 - 新增 GET /api/sync/overview：所有視頻號帳號並排比較，並找出重複的影片（兩個帳號都有、同帳號重發、檔案相同、標題一樣），以及封面縮圖 GET /api/sync/{id}/cover。都不收費
 - 【要改程式】settings.extras（每支影片固定加上的文字與標籤）改成所有平台共用一份：{"ending": 說明最後的一段文字, "tags": [標籤]}，不能再分平台設定。讀到的格式已經改了；送出時仍用舊的 {平台: {ending, tags}} 也收，但會套用到全部平台

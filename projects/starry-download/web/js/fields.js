@@ -150,6 +150,13 @@ export function fill(target, picked, {title, caption = '', tags = [], fields = {
   };
 }
 
+/**
+ * Odysee 的播放清單只收公開的影片，所以不公開和私人的改把播放清單名稱寫在標題最前面（擁有者 2026-12-25 指定），
+ * 例如「微信安利-企業實力 | 極地科考」。shelves 是播放清單的名稱，沒有就維持原樣。
+ */
+export const shelved = (title, shelves = []) => shelves.length ? `${shelves.join('、')} | ${title}` : title;
+export const needsShelf = (target, privacy) => target === 'odysee' && privacy !== 'public';
+
 /** 兩份設定差在哪裡，照平台列出來：[[哪一項, 原本, 改成], …]。 */
 export function difference(before, after) {
   const names = (ids, others) => FIELDS.filter(({id}) => ids.includes(id) && !others.includes(id)).map(({name}) => `「${name}」`).join('');

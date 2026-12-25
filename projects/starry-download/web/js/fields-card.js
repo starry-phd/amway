@@ -1,7 +1,7 @@
 /** 欄位對應的視窗：每個欄位在各平台放到哪裡、要不要放，所有平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
 import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
-import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, NOTHING, placeOf, TARGETS, UNFIXED} from './fields.js';
+import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, needsShelf, NOTHING, placeOf, shelved, TARGETS, UNFIXED} from './fields.js';
 import {fixedLines} from './fixed-card.js';
 import {LOGOS} from './sync-card.js';
 
@@ -68,11 +68,11 @@ export function fieldDialog(source, settings, onsave) {
         return h('label', {className: 'cell', dataset: {place: isOwn(field, target) ? 'own' : 'note', target}, onclick: must(field, target) ? () => toast(must(field, target)) : null}, input, h('span', {}, icon(must(field, target) ? 'lock' : 'check'), placeOf(field, target)));
       }));
   };
-  // 播放清單由別的設定決定，這裡只顯示會不會放，點了就說明在哪裡改。
-  const listed = target => target !== 'odysee' || settings.privacy === 'public';
-  const why = target => toast(listed(target) ? '影片一定要有分類才會傳，固定照分類放進播放清單' : 'Odysee 的播放清單只收公開的影片，現在的設定不是公開');
+  // 播放清單由別的設定決定，這裡只顯示放在哪裡，點了就說明。
+  const shelf = target => needsShelf(target, settings.privacy);
+  const why = target => toast(shelf(target) ? 'Odysee 的播放清單只收公開的影片，所以把播放清單名稱寫在標題最前面，用「|」隔開' : '影片一定要有分類才會傳，固定照分類放進播放清單');
   const lists = h('li', {}, h('div', {className: 'what'}, h('strong', {}, '分類'), h('span', {className: 'value'}, '照影片的分類放進播放清單')),
-    NAMES.map(target => h('label', {className: 'cell', dataset: {place: 'own', target}, onclick: () => why(target)}, h('input', {type: 'checkbox', disabled: true, checked: listed(target), 'aria-label': `分類放進 ${TARGETS[target]}的播放清單`}), h('span', {}, icon('check'), '播放清單'))));
+    NAMES.map(target => h('label', {className: 'cell', dataset: {place: 'own', target}, onclick: () => why(target)}, h('input', {type: 'checkbox', disabled: true, checked: true, 'aria-label': `分類放進 ${TARGETS[target]}的${shelf(target) ? '標題最前面' : '播放清單'}`}), h('span', {}, icon('check'), shelf(target) ? '標題前面' : '播放清單'))));
 
   const heads = h('div', {className: 'heads'}, h('span', {}, '欄位'), NAMES.map(target => h('span', {}, logo(target), TARGETS[target])));
   const table = h('div', {className: 'mapping'}, heads, Object.entries(GROUPS).map(([group, name]) => h('section', {'aria-label': name}, h('h3', {}, name),
@@ -101,7 +101,7 @@ export function fieldDialog(source, settings, onsave) {
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
-    result.replaceChildren(...outcome(shown, {...fill(shown, chosen.fields[shown], sample, chosen.extras), fixed: chosen.fixed}));
+    result.replaceChildren(...outcome(shown, {...fill(shown, chosen.fields[shown], sample, chosen.extras), ...(shelf(shown) && {title: shelved(sample.title, sample.shelves)}), fixed: chosen.fixed}));
   }
 
   const load = async skip => {

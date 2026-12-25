@@ -115,11 +115,12 @@ const PLAYLIST = {title: '微信安利君-紐崔萊', privacy: 'unlisted'};
 async function odysee(t, {privacy = 'public', pages = [[]], refuse} = {}) {
   const tus = tusServer('https://uploads-v4.na-backend.odysee.com/v1/uploads');
   const calls = [];
+  let made = null;
   const events = await run(t, 'odysee', {input: {privacy, playlist: PLAYLIST}, platforms: {odyseeTarget: async () => ({token: 'OD', channelId: 'chan'})}, fetcher: async (url, init) => {
     if (url.hostname.startsWith('uploads-v4')) return tus.handle(url, init);
     if (url.hostname === 'thumbs.odycdn.com') return Response.json({type: 'success', message: 'https://thumbs.odycdn.com/x.jpg'});
     if (url.pathname.endsWith('/uploads/')) return Response.json({payload: {token: 'UP', location: 'https://uploads-v4.na-backend.odysee.com/v1/uploads/'}});
-    if (url.pathname.endsWith('/asynqueries/')) return Response.json({payload: {query_id: 'q1'}});
+    if (url.pathname.endsWith('/asynqueries/')) { made = JSON.parse(init.body).params; return Response.json({payload: {query_id: 'q1'}}); }
     if (url.pathname.endsWith('/q1')) return Response.json({result: {outputs: [{claim_id: 'ab12', name: 'n'}]}});
     const {method, params} = JSON.parse(init.body);
     if (method === 'channel_sign') return Response.json({result: {signature: 's', signing_ts: '1'}});
@@ -127,7 +128,7 @@ async function odysee(t, {privacy = 'public', pages = [[]], refuse} = {}) {
     if (method === 'collection_list') return Response.json({result: {items: pages[params.page - 1], total_pages: pages.length}});
     return refuse ? Response.json({error: {message: refuse}}) : Response.json({result: {}});
   }});
-  return {calls, done: events.at(-1)};
+  return {calls, done: events.at(-1), made};
 }
 
 test('a public Odysee video joins the playlist with the same title', async t => {
@@ -147,12 +148,13 @@ test('a missing Odysee playlist is created on the channel', async t => {
   assert.equal(done.playlist, true);
 });
 
-test('hidden Odysee videos never reach a public playlist', async t => {
-  for (const privacy of ['unlisted', 'private']) {
-    const {calls, done} = await odysee(t, {privacy});
-    assert.equal(calls.length, 0);
-    assert.deepEqual([done.type, done.playlist], ['done', false]);
-    assert.match(done.playlistNote, /只有公開的影片/);
+test('hidden Odysee videos never reach a public playlist, and carry its name in front of their title instead', async t => {
+  for (const privacy of ['unlisted', 'private', 'public']) {
+    const {calls, done, made} = await odysee(t, {privacy}), hidden = privacy !== 'public';
+    assert.equal(calls.length === 0, hidden);
+    assert.deepEqual([done.type, done.playlist, done.playlistNote], ['done', hidden ? undefined : true, undefined]);
+    assert.equal(made.title.startsWith(`${PLAYLIST.title} | `), hidden);
+    assert.ok(!made.name.includes('紐崔萊'), '網址只用原本的標題');
   }
 });
 

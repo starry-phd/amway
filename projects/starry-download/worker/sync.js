@@ -11,7 +11,7 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, NOTHING, UNFIXED} from '../web/js/fields.js';
+import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, needsShelf, NOTHING, shelved, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
@@ -77,9 +77,9 @@ export const plain = title => String(title ?? '').replace(/[^\p{L}\p{M}\p{N}]+/g
 /** 播放清單的前綴詞一定是「帳號名稱-」，沒有另外的設定（擁有者 2026-12-24 指定）。 */
 export const prefixOf = name => `${name}-`;
 /** 一個平台的欄位對應濃縮成幾個字，記在上傳好的影片上：和現在的不同，就知道是用舊的設定傳的。 */
-export function formOf({fields, extras}, name) {
+export function formOf({fields, extras, privacy}, name) {
   let hash = 0x811c9dc5;
-  for (const character of JSON.stringify([fields[name], extras.ending, extras.tags])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+  for (const character of JSON.stringify([fields[name], extras.ending, extras.tags, ...(needsShelf(name, privacy) ? ['shelf'] : [])])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
   return hash.toString(36);
 }
 /** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就和帳號同名。 */
@@ -946,7 +946,7 @@ class Run {
     // 影片傳好了，但額度剛好用完或暫時出錯，還沒放進清單或換上封面。
     const unfiled = REFILE.filter(name => this.targets.includes(name) && done[name]?.id && (this.state.pauses[name] || (done[name].filing || 0) < TRIES)
       && (name === 'youtube' && done[name].bare || lists.some(({listId}) => !done[name].lists?.includes(listId))));
-    const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), 0);
+    const until = Math.max(...[...left, ...unfiled].map(name => this.state.pauses[name]?.until || 0), done.youtube?.bare && this.state.coversAt > Date.now() ? this.state.coversAt : 0);
     const again = left.length || unfiled.length;
     await this.update(video, {
       status: again ? 'waiting' : problems.length ? 'failed' : 'done', error: problems.join('；'), done: JSON.stringify(done),
@@ -1021,12 +1021,13 @@ class Run {
   draftOf({videoId, publishedAt}, draft) { return draft.fields?.原發布時間 ? draft : enrich(draft, {id: videoId, published: publishedAt}); }
 
   /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
-  request(name, draft, lists = []) {
-    const {privacy, fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras);
+  request(name, draft, lists = [], privacy = this.settings.privacy) {
+    const {fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, shelf = needsShelf(name, privacy), {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras);
     return {
       ...filled, publishedAt: published ? Date.parse(`${published.replace(' ', 'T')}+08:00`) / 1000 : 0, privacy, patience: 5 * MINUTE,
-      // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。
-      playlists: name === 'odysee' && privacy !== 'public' ? [] : lists.map(list => ({title: listTitle(this.settings, list), privacy})),
+      // 不公開的影片進不了 Odysee 的清單，名稱寫在標題最前面；網址還是只用原本的標題。
+      ...(shelf && {title: shelved(filled.title, lists.map(list => listTitle(this.settings, list))), slug: filled.title}),
+      playlists: shelf ? [] : lists.map(list => ({title: listTitle(this.settings, list), privacy})),
       ...(name === 'youtube' && {channelId: youtubeChannel}), ...(name === 'odysee' && {channelId: odyseeChannel}), ...(fixedOf(fixed, name) && {fixed}),
     };
   }
@@ -1142,14 +1143,15 @@ class Run {
     return ALL.filter(name => names.includes(labels[name]) && (name !== 'odysee' || this.settings.odyseeChannel === this.mainChannel));
   }
 
-  /** 補上傳時沒有換成功的 YouTube 封面，圖從雲端硬碟讀。 */
+  /** 補上傳時沒有換成功的 YouTube 封面，圖從雲端硬碟讀。YouTube 嫌封面換得太頻繁（uploadRateLimitExceeded）時只是暫時的，和每天的額度無關：影片照傳，封面隔一小時再補。 */
   async dress(video, state) {
-    if (!state?.id || !state.bare || !this.targets.includes('youtube') || this.state.pauses.youtube) return;
+    if (!state?.id || !state.bare || !this.targets.includes('youtube') || this.state.pauses.youtube || this.state.coversAt > Date.now()) return;
     const {cover} = await openDetails(this.env, this.id, video.videoId).catch(error => { console.error('cover not read', video.videoId, error); return {}; });
     const result = cover ? await this.env.YOUTUBE.setThumbnail({videoId: state.id, ...cover, ...this.channel}).catch(error => ({ok: false, error: String(error?.message)})) : {ok: cover === null, error: '讀不到封面'};
     if (result.ok) return void delete state.bare;
     console.error('cover not set', video.videoId, result.status, result.error);
-    if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
+    if (/uploadRateLimit|too many thumbnails/i.test(result.error)) this.state.coversAt = Date.now() + HOUR;
+    else if (/quota|rateLimit/i.test(result.error)) this.state.pauses.youtube = {until: nextQuotaReset(), reason: 'YouTube API 今天的額度已用完，明天自動繼續'};
     else state.filing = (state.filing || 0) + 1;
   }
 

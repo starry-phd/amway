@@ -3,7 +3,7 @@ import {cleanExtras, cleanFields, cleanFixed, FACTORY, FIELDS, FIXED, GROUPS, mu
 import {withDb} from './db.js';
 import {HttpError, json, readJson} from './http.js';
 import {enrich} from './record.js';
-import {ABOUT, aboutOf} from './sync.js';
+import {ABOUT, aboutOf, listTitle, MEMBERS, settingsOf} from './sync.js';
 
 const whole = ({fields, extras, fixed}) => ({fields: cleanFields(fields, FACTORY), extras: cleanExtras(extras, NOTHING), fixed: cleanFixed(fixed)});
 /** 擁有者存的預設 {fields, extras, fixed}，新加入的帳號都用這一份；沒有存過就是 null。 */
@@ -39,9 +39,12 @@ export async function readSample(request, env, member, id) {
       : db.prepare(`${ABOUT} WHERE f.sourceId = ?1 AND f.videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId != '' ORDER BY videoId DESC LIMIT 1 OFFSET ?2)`).bind(id, skip)).first(),
     skip || video ? null : (await db.prepare(`SELECT e.key AS name, COUNT(*) AS total FROM (SELECT draft FROM downloadstarry_sync_files WHERE sourceId = ? AND fileId != '' ORDER BY videoId DESC LIMIT 1000) d, json_each(d.draft, '$.fields') e GROUP BY 1`).bind(id).all()).results,
   ]);
+  // 播放清單在平台上的名稱，Odysee 的標題會用到（shelved）。
+  const shelves = row ? (await env.STARRY_ID_DB.prepare(`SELECT l.title, l.name, s.settings FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId
+    CROSS JOIN downloadstarry_sync_sources s ON s.id = m.sourceId WHERE m.sourceId = ? AND m.videoId = ? AND l.enabled = 1 ORDER BY l.position`).bind(id, row.videoId).all()).results.map(({settings, ...list}) => listTitle(settingsOf(settings), list)) : [];
   const saved = row && JSON.parse(row.draft), draft = saved && (saved.fields ? saved : enrich(saved, aboutOf(row)));
   return json({
-    mine: await readMine(env, member), sample: draft && {id: row.videoId, title: draft.title, caption: draft.caption || '', tags: draft.tags || [], fields: draft.fields},
+    mine: await readMine(env, member), sample: draft && {id: row.videoId, title: draft.title, caption: draft.caption || '', tags: draft.tags || [], fields: draft.fields, shelves},
     ...(counts && {have: Object.fromEntries(counts.map(({name, total}) => [name, total]))}),
   });
 }
