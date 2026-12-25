@@ -52,6 +52,7 @@ function mount() {
 let heading: (() => void) | undefined;
 export default {
   parts: { Frame, HomeLead: Handscroll, TrackCard: HangingScroll, Artwork: Enso, Lucky: Summon, RankBadge: Seal, Podium, CrownArt, BatteryArt },
+  poster: () => import('./poster'),
   dark: false,
   paint: { dark: '#111828', light: '#f4ecdb' },
   mount,

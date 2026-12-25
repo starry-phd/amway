@@ -21,5 +21,11 @@ export const transcripts: Migration[] = [
     "UPDATE comments SET authorBadge='AI_QUESTION' WHERE id IN (SELECT commentId FROM qa_claims)"
   ] },
   // AI 的花費帳：每五分鐘一列，見 ai/budget.ts
-  { id: 'transcripts-004-spend', sql: ['CREATE TABLE IF NOT EXISTS ai_spend(slot INTEGER PRIMARY KEY,points REAL NOT NULL DEFAULT 0,micros INTEGER NOT NULL DEFAULT 0)'] }
+  { id: 'transcripts-004-spend', sql: ['CREATE TABLE IF NOT EXISTS ai_spend(slot INTEGER PRIMARY KEY,points REAL NOT NULL DEFAULT 0,micros INTEGER NOT NULL DEFAULT 0)'] },
+  // 錄音圖卡上的摘要，背景慢慢整理，見 ai/summary.ts。已經有逐字稿的先排進去
+  { id: 'transcripts-005-summaries', sql: [
+    "CREATE TABLE IF NOT EXISTS track_summaries(trackId TEXT PRIMARY KEY,summary TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',tries INTEGER NOT NULL DEFAULT 0,error TEXT,updatedAt INTEGER NOT NULL)",
+    'CREATE INDEX IF NOT EXISTS track_summaries_queue ON track_summaries(status,updatedAt)',
+    "INSERT OR IGNORE INTO track_summaries(trackId,updatedAt) SELECT trackId,1 FROM transcript_index WHERE COALESCE(r2Key,'')<>''"
+  ] }
 ];

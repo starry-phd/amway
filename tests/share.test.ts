@@ -4,7 +4,8 @@ import test from 'node:test';
 import { romanize, sharePage } from '../app/server/modules/share';
 import { shareText, trackText } from '../app/shared/discussion';
 import { qrMatrix } from '../app/web/features/share/card/qr';
-import { wrap } from '../app/web/features/share/card/text';
+import { LINES } from '../app/web/features/share/card/lines';
+import { phrase, wrap } from '../app/web/features/share/card/text';
 import { testApp, type TestApp } from './support/app';
 
 const setup = async () => {
@@ -169,6 +170,27 @@ test('圖卡的換行：標點不在行首、引號不在行尾、英文不拆�
   assert.deepEqual(lines('第一行\n\n第三行', 20), ['第一行', '', '第三行']);
   assert.deepEqual(lines('abcdefghij', 4), ['abcd', 'efgh', 'ij']);
   assert.equal(lines('長，'.repeat(300), 10).join(''), '長，'.repeat(300));
+});
+
+test('圖卡的標題：不把一個詞拆成兩行，能在標點後面換就在那裡換', () => {
+  const lines = (text: string, width: number) => phrase(text, width, value => [...value].reduce((sum, char) => sum + (char.charCodeAt(0) < 256 ? 1 : 2), 0));
+  assert.deepEqual(lines('成功之路', 20), ['成功之路']);
+  assert.deepEqual(lines('每個人心裡都有一片星空，只是需要有人一起抬頭。', 30), ['每個人心裡都有一片星空，', '只是需要有人一起抬頭。']);
+  assert.deepEqual(lines('如何做好自身建設與建設團隊', 18), ['如何做好自身', '建設與建設團隊']);
+  for (const text of ['聊天不卡關 回應有方法', '「先把自己照顧好」，才有力氣', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '長'.repeat(200)]) {
+    const all = lines(text, 12);
+    assert.equal(all.join('').replace(/\s/g, ''), text.replace(/\s/g, ''), '一個字都不能少');
+    assert.ok(all.every(line => !/^[，。」！？]/.test(line)));
+  }
+});
+
+test('圖卡上溫暖的話：夠多、不重複、不太長，也不談錢和保證', () => {
+  assert.ok(LINES.length >= 50);
+  assert.equal(new Set(LINES).size, LINES.length);
+  for (const line of LINES) {
+    assert.ok([...line].length <= 30 && /[。！]$/.test(line), line);
+    assert.doesNotMatch(line, /賺|收入|獎金|致富|保證|療效|(?:这|来|说|话|们|时|会|对|个|为|给|开|还|让|听)/, line);
+  }
 });
 
 test('用分享碼查錄音一定走索引，機器人一直試也只讀一列', async () => {

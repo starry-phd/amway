@@ -32,6 +32,7 @@ function planks() {
 
 export default {
   parts: { Frame, HomeLead: HiFi, TrackCard: Sleeve, Artwork: Picture, Lucky: Summon, RankBadge: Badge, Podium: Charts, CrownArt, BatteryArt: Tube },
+  poster: () => import('./poster'),
   dark: false,
   paint: { dark: '#150d08', light: '#f0e2c4' },
   mount: mountSkin({ react(name, detail) { react(name, detail); celebrate(name, detail.level); }, stage: room, prepare: prepareSummon, extra: [planks] }),

@@ -26,6 +26,7 @@ function celebrate(name: string, level = 0) {
 
 export default {
   parts: { Frame, HomeLead: Carts, TrackCard: SignCard, Artwork: NeonRing, Lucky: Summon, RankBadge: Badge, Podium: Columns, CrownArt, BatteryArt: MilkTea },
+  poster: () => import('./poster'),
   dark: true,
   paint: { dark: '#0d0624', light: '#fdeee6' },
   mount: mountSkin({ react(name, detail) { react(name, detail); celebrate(name, detail.level); }, stage: street, prepare: prepareSummon }),

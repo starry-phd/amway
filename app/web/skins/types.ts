@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import type { AroundNavHandler } from 'wouter';
 import type { Track } from '../../shared/types';
 import type { Row } from '../features/rankings/boards';
+import type { CardLook } from '../features/share/card/poster';
 
 /** 每一款都要做齊的零件。頁面用 part('名稱') 放一個位置，畫面由目前這款介面提供。 */
 export type SkinParts = {
@@ -28,6 +29,8 @@ export type SkinParts = {
 /** 一款介面。 */
 export type SkinModule = {
   parts: { [Name in keyof SkinParts]: ComponentType<SkinParts[Name]> };
+  /** 錄音圖卡：分享出去的那張圖，用這一款的風格畫。按了「圖卡」才下載。 */
+  poster: () => Promise<{ default: CardLook }>;
   /** 套用時執行一次（掛背景、接聲音），回傳的函式在換成別款時執行。 */
   mount: () => () => void;
   /** 使用者剛選了這一款：歡迎他的那一下。 */
