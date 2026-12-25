@@ -919,7 +919,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, lower: 0, unsure: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 0]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, refused: 0, lower: 0, unsure: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 0]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
@@ -1518,6 +1518,26 @@ test('failed backups never hold back the uploads, and are given up after three t
   await w.api('POST', `/api/sync/${id}`, {action: 'resume'});
   await w.tick();
   assert.deepEqual([(await read()).backup.done, (await read()).backup.lost], [8, 0]);
+});
+
+test('videos WeChat refuses are not retried or paid for again, and can only be skipped', async () => {
+  w.connected = ['gdrive'];
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({sorted: false, perDay: 0}), {container} = w, again = () => w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 RETURNING 1');
+  w.container = async request => new URL(request.url).pathname === '/api/info' && !(await request.clone().text()).includes('/251/3/') ? Response.json({error: '這支影片的下載網址已經過期，或微信不提供這支影片（HTTP 400 X-Errno=-5103189）'}, {status: 422}) : container(request);
+  await w.tick();
+  assert.deepEqual([(await read()).backup.lost, (await read()).backup.refused], [0, 0], '第一次還不確定');
+  await again();
+  await w.tick();
+  assert.deepEqual([(await read()).backup.lost, (await read()).backup.refused], [2, 2]);
+  await again();
+  const before = w.calls.length;
+  assert.equal((await w.api('POST', `/api/sync/${id}`, {action: 'refetch', count: 2, pay: true})).code, 409);
+  assert.equal(w.calls.length, before, '不可以付費');
+  await w.api('POST', `/api/sync/${id}`, {action: 'retry'});
+  assert.equal((await read()).backup.refused, 2);
+  await w.api('POST', `/api/sync/${id}`, {action: 'skip'});
+  assert.deepEqual([(await read()).backup.lost, (await read()).backup.total], [0, 1]);
 });
 
 test('videos that can no longer be downloaded are given up at once, and the owner can skip them', async () => {
