@@ -7,7 +7,6 @@ import { api } from '../../core/api';
 import { askLogin } from '../../core/login';
 import { useMe, useSession, useTracks } from '../../core/query';
 import { Button, Chip, Empty, ErrorNote, Page, ScrollRow, Select, Skeleton } from '../../ui';
-import { usePlaylist } from '../../player/engine';
 import { isHiddenBy, useHiddenSpeakers } from '../shared/hidden';
 import { SearchBox } from '../shared/SearchBox';
 import { TrackCard, TrackGrid } from '../shared/TrackCard';
@@ -48,7 +47,6 @@ export default function Home() {
     return [listed.filter(onHome), listed.filter(track => !onHome(track))];
   }, [data, hidden.data, guest]);
   const found = useMemo(() => searchTracks(visible, filters), [visible, filters]);
-  usePlaylist(found);
   const active = activeFilters(filters);
   const searching = Boolean(filters.q || filters.cat || active.length);
   // 照後台排的順序；還沒建檔的分類排在後面，沒有錄音的不列

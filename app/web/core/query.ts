@@ -6,7 +6,7 @@ export const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, gcTime: 30 * 60_000, refetchOnWindowFocus: false, retry: (count, error) => count < 2 && !(error instanceof RequestError && error.status >= 400 && error.status < 500) } }
 });
 
-export const keys = { session: ['session'], tracks: ['tracks'], track: (id: string) => ['track', id], comments: (id: string) => ['comments', id], notifications: ['notifications'] } satisfies Record<string, QueryKey | ((id: string) => QueryKey)>;
+export const keys = { session: ['session'], tracks: ['tracks'], hiddenSpeakers: ['hidden-speakers'], track: (id: string) => ['track', id], comments: (id: string) => ['comments', id], notifications: ['notifications'] } satisfies Record<string, QueryKey | ((id: string) => QueryKey)>;
 
 const session = { queryKey: keys.session, queryFn: () => api.get<SessionInfo>('/api/session'), staleTime: 5 * 60_000 };
 const tracks = { queryKey: keys.tracks, queryFn: () => api.get<{ tracks: Track[] }>('/api/tracks').then(data => data.tracks) };

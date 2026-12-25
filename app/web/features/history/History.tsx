@@ -7,7 +7,7 @@ import type { Track } from '../../../shared/types';
 import { api, url } from '../../core/api';
 import { to } from '../../core/links';
 import { patchTrack, queryClient, useMe, useTracks } from '../../core/query';
-import { play, player, toggle, usePlaylist } from '../../player/engine';
+import { play, player, toggle } from '../../player/engine';
 import { canSaveOffline, offline } from '../../player/offline';
 import { askRemoveOffline, megabytes, OFFLINE_HELP } from '../../player/SaveOffline';
 import { Button, ButtonLink, Cover, Empty, ErrorNote, IconButton, Page, Sheet, Skeleton, Stars, Tabs, cx, Tip } from '../../ui';
@@ -118,7 +118,6 @@ function Listening() {
   }, [data, tracks, items, filter]);
   const word = search.toLowerCase();
   const found = rows.filter(row => !word || [row.title, ...row.speakers].some(text => text.toLowerCase().includes(word)));
-  usePlaylist(useMemo(() => found.flatMap(row => row.track || []), [rows, search]));
   const days = new Map<string, Row[]>();
   for (const row of found) { const label = dayLabel(row.at); days.set(label, [...(days.get(label) || []), row]); }
   const total = Object.values(items).reduce((sum, item) => sum + item.size, 0);

@@ -1,5 +1,5 @@
 import { isStaff } from '../../shared/access';
-import type { Citation, QaEntry } from '../../shared/ai';
+import type { Citation, QaEntry, QaRecord } from '../../shared/ai';
 import { speakerNames } from '../../shared/studio';
 import type { Context } from '../core/api';
 import type { Env } from '../core/env';
@@ -51,6 +51,19 @@ export async function boardEntries(context: Reader, shelf: Shelf, onlyId = ''): 
     asker: faces.get(row.authorId) || unknownPerson('', row.authorName || '訪客'), mine: Boolean(row.mine), canDelete: Boolean(row.mine) || viewer?.role === 'owner' || isStaff(viewer) && !row.authorId,
     status: row.answerId ? 'done' : row.status === 'failed' ? 'failed' : 'pending', error: row.answerId ? '' : row.error || '',
     answer: row.answerId ? { id: row.answerId, speaker: row.speaker, text: withoutNote(row.answer), at: row.answeredAt, citations: row.citations, likes: row.likes, liked: Boolean(row.liked) } : null
+  }));
+}
+
+/** 後台「最近的提問」：不分講師，連問題和回答的內容。 */
+export async function recentQuestions(env: Env): Promise<QaRecord[]> {
+  const { results } = await env.DB.prepare(`SELECT k.commentId,k.createdAt,k.status,k.error,k.speaker,t.title,q.authorId,q.authorName,q.content,r.authorName AS answeredAs,r.content AS answer
+    FROM qa_claims k LEFT JOIN tracks t ON t.id=k.trackId LEFT JOIN comments q ON q.id=k.commentId
+    LEFT JOIN comments r ON r.id=(SELECT a.id FROM comments a WHERE a.replyToId=k.commentId AND ${AI_ANSWER} ORDER BY a.createdAt DESC LIMIT 1)
+    ORDER BY k.createdAt DESC LIMIT 50`).all();
+  const faces = await people(env, results.map((row: any) => row.authorId));
+  return results.map((row: any): QaRecord => ({
+    id: row.commentId, at: row.createdAt, asker: faces.get(row.authorId)?.name || row.authorName || '已刪除的留言', speaker: row.speaker, title: row.title || '已刪除的錄音', status: row.status, error: row.error || '',
+    question: row.content || '', answer: row.answer ? withoutNote(row.answer) : '', answeredAs: row.answeredAs || ''
   }));
 }
 

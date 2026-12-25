@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { answerCostUsd, canBeFree, DAILY_USD_MAX, FREE_LIMIT, FREE_MODEL, FREE_POINTS, QUESTION_MAX, routeFor, type QaAdminData, type QaConfig, type QaPreview, type QaRecord, type QaRules, type ModelWatch, type Route, type Today } from '../../../../shared/ai';
 import { clock, relativeTime } from '../../../../shared/time';
@@ -91,18 +92,33 @@ function Spending({ draft, today, set }: { draft: Draft; today: Today; set: (cha
 }
 
 const STATUS = { pending: '回答中', done: '已回答', failed: '沒有成功' } as const;
+/** 一則提問：先露出問題的第一行，點了在原地展開完整的問題和回答。 */
+function Asked({ record }: { record: QaRecord }) {
+  const [open, setOpen] = useState(false);
+  const { asker, status, at, speaker, title, question, answer, answeredAs, error } = record;
+  const head = <>
+    <span className="flex gap-3"><b className="min-w-0 flex-1 truncate">{asker}</b><span className={cx('font-semibold', status === 'failed' ? 'text-bad' : status === 'done' ? 'text-good' : 'text-brand-ink')}>{STATUS[status]}</span>{question && <ChevronDown className={cx('size-6 shrink-0 text-muted transition', open && 'rotate-180')} aria-hidden />}</span>
+    <span className="block truncate text-muted">{relativeTime(at)} · {speaker ? `問${speaker}` : title}</span>
+    {!open && <span className={cx('block truncate', !question && 'text-muted')}>{question || '問題和回答都刪除了'}</span>}
+  </>;
+  if (!question) return <li className="py-3">{head}</li>;
+  return (
+    <li>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="block w-full py-3 text-left">{head}</button>
+      {open && <div className="grid grid-cols-1 gap-3 pb-4">
+        <div className="rounded-2xl bg-tint px-4 py-3"><p className="text-sm font-semibold text-brand-ink">問題</p><p className="whitespace-pre-line break-words">{question}</p></div>
+        {answer && <div className="rounded-2xl bg-sunken px-4 py-3"><p className="text-sm font-semibold text-muted">AI 模擬{answeredAs}的回答</p><p className="whitespace-pre-line break-words">{answer}</p></div>}
+        {error && <p className="break-words text-sm text-muted">{error}</p>}
+      </div>}
+    </li>
+  );
+}
 function Records({ records }: { records: QaRecord[] }) {
   const [limit, setLimit] = useState(8);
   if (!records.length) return null;
   return (
     <Card title="最近的提問">
-      <ul className="divide-y divide-line">{records.slice(0, limit).map(record => (
-        <li key={record.id} className="py-3">
-          <p className="flex gap-3"><b className="min-w-0 flex-1 truncate">{record.asker}</b><span className={cx('font-semibold', record.status === 'failed' ? 'text-bad' : record.status === 'done' ? 'text-good' : 'text-brand-ink')}>{STATUS[record.status]}</span></p>
-          <p className="truncate text-muted">{relativeTime(record.at)} · {record.speaker ? `問${record.speaker}` : record.title}</p>
-          {record.error && <p className="break-words text-sm text-muted">{record.error}</p>}
-        </li>
-      ))}</ul>
+      <ul className="divide-y divide-line">{records.slice(0, limit).map(record => <Asked key={record.id} record={record} />)}</ul>
       {records.length > limit && <Button variant="soft" size="sm" block className="mt-2" onClick={() => setLimit(records.length)}>看更多</Button>}
     </Card>
   );
