@@ -41,18 +41,6 @@ function crowded(bytes) {
   return free !== null && bytes > free ? [`空間可能不夠：還要大約 ${size(bytes)}，只剩 ${size(free)}。`, h('a', {href: 'https://one.google.com/storage', target: '_blank', rel: 'noopener'}, '看容量')] : null;
 }
 
-/** 要同步到哪些平台，至少留一個。 */
-function targetPicker(picked, onpick) {
-  const inputs = Object.keys(PLATFORMS).map(name => h('input', {type: 'checkbox', value: name, checked: picked.includes(name), onchange: event => {
-    if (chosen().length) return onpick(chosen());
-    event.target.checked = true;
-    toast('至少要選一個平台', 'bad');
-  }}));
-  const chosen = () => inputs.filter(input => input.checked).map(input => input.value);
-  return {update: names => inputs.forEach(input => { input.checked = names.includes(input.value); }), node: h('fieldset', {className: 'chips even'}, h('legend', {}, '同步到哪些平台'),
-    inputs.map(input => h('label', {className: 'chip tick'}, input, h('span', {}, icon('check'), PLATFORMS[input.value]))))};
-}
-
 /** 同步要傳到哪個頻道，可以和一鍵上傳用的不同。空的選項：YouTube 是主要頻道，Odysee 是還沒選。 */
 const CHANNELS = {
   youtube: {label: 'YouTube 帳號・頻道', setting: 'youtubeChannel', list: () => known.linked?.channels, more: () => h('button', {className: 'btn small', type: 'button', value: '/api/youtube/channels', onclick: event => googleLogin(event.currentTarget)}, '加入另一個頻道')},
@@ -306,8 +294,28 @@ const ABOUT_PUBLISH = [
   '把雲端硬碟裡的影片傳到你選的平台，不花錢。每支影片都要有明確的分類才會傳，沒有分類的只存在雲端硬碟。', '先選好要傳哪些影片，再打開開關；打開前會再確認一次。',
   '標題、說明、標籤這些欄位，用的是每支影片自己的 .json。還沒有的，輪到它上傳時會先做好那一支再傳，所以不必等全部的 .json 都做完。',
   '傳過的都記得，關掉再打開會從那裡接著傳。之後的新影片，符合條件也會自動傳。關掉網頁也會繼續。',
+  term('各平台的開關', '每個平台右邊都有開關，決定要不要傳到那裡，改之前會再確認一次。關掉只是先不傳，傳好的都會留著，再打開就接著傳。'),
   term('單次同步', '開關關著也能按。選這次傳幾支，傳完自動停。'),
 ];
+
+/** 沒有打開的平台：只寫以前傳過幾支。 */
+const closedLane = (name, uploaded) => h('li', {dataset: {platform: name, off: ''}}, h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 20, height: 20}), h('strong', {}, PLATFORMS[name]),
+  h('span', {className: 'closed'}, uploaded ? `沒有打開・傳過 ${uploaded.toLocaleString()} 支` : '沒有打開'));
+
+/** 打開或關閉一個平台之前，列出「原本 → 改成」和會發生的事。left 是打開以後會補傳幾支。 */
+function confirmPlatform(name, on, source, left, run) {
+  const {settings: {publish}, platforms, pauses} = source;
+  const pause = pauses.find(({platform}) => platform === name), gap = missing(name, source.settings), rest = platforms[name] && platforms[name].total - platforms[name].done;
+  const yes = button('確認修改', () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
+  const node = dialog(`${on ? '打開' : '關閉'} ${PLATFORMS[name]}`,
+    h('ul', {className: 'moves'}, h('li', {}, h('div', {}, h('strong', {}, PLATFORMS[name]), h('span', {}, on ? '關閉 → 打開' : '打開 → 關閉')))),
+    h('ul', {className: 'effects'}, (on ? [
+      left ? `會補傳 ${left.toLocaleString()} 支。已經傳過的不會重傳。` : '符合條件的都傳過了，之後的新影片會傳。',
+      gap ? [`${PLATFORMS[name]} `, ...gap, '，處理好才會開始傳。'] : pause ? `${pause.reason}（${when(pause.until)} 繼續）` : publish && left > 0 && '確認後幾分鐘內開始。',
+      !publish && '第 2 階段的開關打開以後才會開始傳。',
+    ] : [rest > 0 ? `還有 ${rest.toLocaleString()} 支沒傳，先不傳。` : '之後的新影片不會傳到這裡。', '已經傳好的都會留著，再打開就接著傳。', '其他平台照樣傳。']).filter(Boolean).map(line => h('li', {}, line))),
+    h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
+}
 
 function platformLane(name, source) {
   const counts = source.platforms[name], {failed} = counts, on = publishing(source);
@@ -330,7 +338,7 @@ function confirmPublish(source, run) {
     source.excluded.unsorted > 0 && h('li', {}, `還沒分類的 ${source.excluded.unsorted.toLocaleString()} 支不會傳，分類後才會自動接著傳。`),
     h('li', {}, `還沒傳的：${perPlatform(left) || '沒有'}。`),
     h('li', {}, `影片會是「${PRIVACY[settings.privacy]}」。`),
-    h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。`),
+    h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, 0, settings.targets)} 天傳完。`),
     h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')),
   h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
@@ -383,7 +391,7 @@ const agreeToChecks = hours => agree({
 
 const SETTINGS = {
   name: '帳號名稱', driveFolder: '雲端硬碟資料夾',
-  targets: '同步到哪些平台', youtubeChannel: 'YouTube 帳號・頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些',
+  youtubeChannel: 'YouTube 帳號・頻道', odyseeChannel: 'Odysee 頻道', privacy: '誰看得到', perDay: '每天最多傳幾支', order: '先傳哪些',
 };
 /** 一項設定的內容寫成看得懂的字。 */
 function tell(name, value) {
@@ -391,7 +399,6 @@ function tell(name, value) {
   const channels = {youtubeChannel: known.linked?.channels, odyseeChannel: known.channels}[name];
   if (channels) { const found = channels.find(({id}) => id === value); return found ? channelText(found) : '沒有選'; }
   if (name === 'perDay') return value ? `${value} 支` : '不限';
-  if (name === 'targets') return value.map(target => PLATFORMS[target]).join('、');
   return {privacy: PRIVACY, order: ORDER}[name]?.[value] || value || '沒有';
 }
 
@@ -510,7 +517,26 @@ export function sourceCard(source, reload, redraw) {
       run: async wanted => { await post({action: 'once', count: wanted}); toast('幾分鐘內就會開始'); }});
   }), 'btn small');
   const halt = button('停止', event => confirm('停止單次同步？已經傳好的都會保留。') && act(event, {action: 'pause'}, '已經停止'), 'btn small');
-  const publishPanel = panel(single, halt, publishAgain, retry), lanes = h('ul', {className: 'lanes', 'aria-label': '各平台的進度'});
+  const publishPanel = panel(single, halt, publishAgain, retry), lanes = h('ul', {className: 'lanes flips', 'aria-label': '各平台的開關與進度'});
+  // 每個平台一個開關，直接在這裡打開或關閉。列會一直重畫，開關留著，才不會按到一半不見。
+  const flips = Object.keys(PLATFORMS).map(name => {
+    const {input, node} = toggle(`同步到 ${PLATFORMS[name]}`, async on => {
+      update(source); // 確認之前先不要顯示成改好了
+      const targets = Object.keys(PLATFORMS).filter(one => one === name ? on : source.settings.targets.includes(one));
+      if (!targets.length) throw new Error('至少要留一個平台。要全部停止，請關掉上面的開關');
+      const count = on && (await api(`${path}/preview`, {settings: {targets}})).platforms[name];
+      confirmPlatform(name, on, source, count && count.total - count.done, async () => { await post({settings: {targets}}); toast(`${PLATFORMS[name]} ${on ? '已打開' : '已關閉'}`); });
+    }), row = h('li', {}, node);
+    return {row, update() {
+      const on = source.settings.targets.includes(name), next = on ? platformLane(name, source) : closedLane(name, source.privacy.uploaded[name]);
+      input.checked = on;
+      for (const key of Object.keys(row.dataset)) delete row.dataset[key];
+      Object.assign(row.dataset, next.dataset);
+      while (row.firstChild !== node) row.firstChild.remove();
+      node.before(...next.childNodes);
+    }};
+  });
+  lanes.append(...flips.map(({row}) => row));
   const filters = filterBox(source.id, next => update(next));
   const pickers = Object.keys(CHANNELS).map(name => channelPicker(name, stage));
   const perDay = h('select', {onchange: () => stage({perDay: Number(perDay.value)})},
@@ -522,7 +548,7 @@ export function sourceCard(source, reload, redraw) {
     return name ? {name, ...(together && {driveFolder: name})} : {};
   };
   const naming = {name: typed('name', '帳號名稱', rename), driveFolder: typed('driveFolder', '雲端硬碟資料夾')};
-  const targets = targetPicker(source.settings.targets, names => stage({targets: names})), privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
+  const privacy = choices('誰看得到', PRIVACY, source.settings.privacy, picked => stage({privacy: picked})), order = choices('先傳哪些', ORDER, source.settings.order, picked => stage({order: picked}));
   // 欄位對應改過以後，已經上傳的影片要自己選哪些要跟著換。
   const renewCount = h('em'), renewing = h('a', {className: 'fields-row', href: `/rewrite?source=${source.id}`}, h('strong', {}, '更新已上傳的影片'), renewCount, icon('next'));
   const fieldList = fieldsRow(() => fieldDialog(source, {...source.settings, ...draft}, stage));
@@ -535,8 +561,8 @@ export function sourceCard(source, reload, redraw) {
       await reload();
     });
   });
-  const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
-    targets.node, pickers.map(({node}) => node), privacy.node,
+  const options = item('頻道與上傳設定', tip('頻道與上傳設定', '傳到哪個頻道、誰看得到。要傳到哪些平台，用上面各平台的開關。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
+    pickers.map(({node}) => node), privacy.node,
     h('label', {className: 'side'}, h('span', {}, '每天最多傳幾支'), perDay),
     order.node));
   const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。', '已經在平台上建立的清單，要到平台上改名。', '在 YouTube 刪掉的清單，新影片上傳時會重新建立；以前傳的影片，到「更新已上傳的影片」勾「播放清單」就會放回去。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
@@ -582,7 +608,7 @@ export function sourceCard(source, reload, redraw) {
 
   function update(next) {
     source = next;
-    const {settings, backup, count: {total, failed}, problems, pauses} = source, wanted = {...settings, ...draft}, on = settings.publish, held = name => pauses.some(({platform}) => platform === name);
+    const {settings, backup, count: {failed}, problems, pauses} = source, wanted = {...settings, ...draft}, on = settings.publish, held = name => pauses.some(({platform}) => platform === name);
     drive.input.checked = settings.backup;
     driveAgain.hidden = !settings.backup || !(problems.backup || held('gdrive') || (problems.read && !source.indexed));
     driveRetry.hidden = !settings.backup || !backup.lost;
@@ -616,12 +642,10 @@ export function sourceCard(source, reload, redraw) {
     retry.hidden = !failed;
     retry.textContent = `重試失敗的 ${failed} 支`;
     publishPanel.show(publishState(source));
-    lanes.replaceChildren(...Object.keys(source.platforms).map(name => platformLane(name, source)));
-    lanes.hidden = !total;
+    for (const row of flips) row.update();
     options.value.textContent = `${PRIVACY[wanted.privacy]}・${wanted.perDay ? `每天 ${wanted.perDay}` : '不限量'}`;
     filters.update(source, draft);
     for (const picker of pickers) picker.update(wanted);
-    targets.update(wanted.targets);
     privacy.update(wanted.privacy);
     fieldList.update(wanted.fields);
     pinned.update(wanted, source.privacy.uploaded);

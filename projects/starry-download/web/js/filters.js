@@ -6,8 +6,8 @@ import {tally} from './tally.js';
 import {titleList} from './titles.js';
 
 export const PLATFORMS = {youtube: 'YouTube', gjw: '乾淨世界', odysee: 'Odysee'};
-const MOST = 80; // 不限時，YouTube 一天大約也只能傳這麼多
-export const daysFor = (waiting, perDay) => Math.ceil(waiting / (perDay || MOST));
+const MOST = 80, FAST = 2000; // 不限支數時，一天大約能傳幾支：YouTube 有額度限制，其他平台沒有（2026-12-25 實測 Odysee 一支約 14 秒，長的影片會久一點）
+export const daysFor = (waiting, perDay, targets = ['youtube']) => Math.ceil(waiting / (perDay || (targets.includes('youtube') ? MOST : FAST)));
 
 const minutes = seconds => Math.round(seconds / 6) / 10;
 /** 把一批的條件寫成一句話。 */
@@ -233,7 +233,7 @@ export function filterBox(id, apply) {
     const ready = figures && basis === key(now), sum = ready ? tally(figures, now, on) : null;
     const settled = !dirty() && !saving && !sliding && !Object.keys(trying).length;
     const {count, excluded} = sum && !settled ? sum : source, waitingFor = !settled && !sum;
-    const days = count.waiting && daysFor(count.waiting, now.perDay);
+    const days = count.waiting && daysFor(count.waiting, now.perDay, source.settings.targets);
     total.textContent = `會傳 ${count.waiting.toLocaleString()} 支`;
     detail.textContent = [count.seconds > 0 && `共 ${lasting(count.seconds)}`, days && `約 ${days} 天傳完`, count.done > 0 && `已傳 ${count.done.toLocaleString()} 支`, count.failed > 0 && `失敗 ${count.failed.toLocaleString()} 支`].filter(Boolean).join('・') || (on.size ? '沒有符合的影片' : '先勾要傳哪些播放清單');
     value.textContent = count.waiting || !count.done ? `${count.waiting.toLocaleString()} 支${days ? `・約 ${days} 天` : ''}` : '都傳完了';
