@@ -23,7 +23,7 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_members (
     sourceId TEXT NOT NULL, listId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, listId, videoId))`,
   'CREATE INDEX IF NOT EXISTS downloadstarry_sync_members_video ON downloadstarry_sync_members(sourceId, videoId)',
-  // 擁有者自己分類的影片（worker/sort.js）；微信本來就分好的不在這裡。filed 是雲端硬碟的檔案搬好了沒，gone 是移出分類、等檔案搬回去。
+  // 擁有者自己分類的影片（worker/sort.js）；微信分好、沒有改放過的不在這裡。filed 是雲端硬碟的檔案搬好了沒，gone 是移出分類、等檔案搬回去。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_sorted (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, listId TEXT NOT NULL, at INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0, filed INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (sourceId, videoId, listId)) WITHOUT ROWID`,

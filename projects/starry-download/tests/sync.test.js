@@ -1257,6 +1257,50 @@ test('the owner files videos into old and new categories, and Google Drive, the 
   assert.equal(w.drive.videos().length, 5, '沒有重新上傳');
 });
 
+test('the owner moves videos that WeChat had filed, and Google Drive, YouTube and the Odysee title follow', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  w.collection('看世界'); w.collection('健康說');
+  for (let number = 1; number <= 3; number++) w.add(number, ['看世界'], {seconds: number * 100});
+  const id = await add({name: '微信安利', targets: ['youtube', 'odysee'], odyseeChannel: 'main', publish: true}), sort = body => w.api('POST', `/api/sync/${id}/sort`, body);
+  await w.tick(); await w.tick();
+  const [world, health] = (await read()).lists.map(list => list.id), move = (list, numbers, more = {}) => sort({add: [{...list, videos: numbers.map(idOf), move: true, ...more}]});
+  const home = async number => { const {youtube} = JSON.parse((await w.rows(`SELECT done FROM downloadstarry_sync_videos WHERE videoId = '${idOf(number)}'`))[0].done); return w.items.filter(({videoId}) => videoId === youtube.id).map(({playlistId}) => w.playlists.find(({id: list}) => list === playlistId).title).join(); };
+  const folder = number => w.drive.files.filter(({appProperties, trashed}) => appProperties?.video === idOf(number) && !trashed).map(file => w.drive.path(file).split('/')[1]).join(), titles = () => w.renewed.filter(([platform]) => platform === 'odysee').map(([, {title}]) => title);
+  const settle = async () => { await new Promise(resolve => setTimeout(resolve, 5)); await w.tick(); await w.tick(); };
+  assert.deepEqual([await home(1), folder(1), titles()], ['微信安利-看世界', '看世界', []]);
+
+  // 沒有寫 move 的照樣擋；改放到原本的分類什麼都不做。
+  assert.equal((await sort({add: [{list: health, videos: [idOf(1)]}]})).code, 409);
+  const same = await move({list: world}, [1, 2]);
+  await settle();
+  assert.deepEqual([same.code, same.moved, same.added, titles()], [200, 0, 0, []]);
+
+  const done = await move({list: health}, [1, 2]);
+  assert.deepEqual([done.code, done.moved, done.added, done.lists.map(({name, total}) => [name, total])], [200, 2, 2, [['看世界', 1], ['健康說', 2]]]);
+  await settle();
+  assert.deepEqual([await home(1), await home(2), await home(3), folder(1), folder(3)], ['微信安利-健康說', '微信安利-健康說', '微信安利-看世界', '健康說', '看世界']);
+  assert.deepEqual(titles().sort(), ['微信安利-健康說 | 《影片1》', '微信安利-健康說 | 《影片2》']);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length, w.drive.videos().length, w.drive.files.filter(({shortcutDetails, trashed}) => shortcutDetails && !trashed).length], [3, 3, 3, 0], '沒有重傳，也沒有捷徑');
+
+  // 重讀微信的清單不會改回去，也不會一直重讀。
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.listedAt', 1) RETURNING 1");
+  await w.rows('UPDATE downloadstarry_sync_lists SET seen = 0 RETURNING 1');
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await settle();
+  assert.deepEqual((await read()).lists.map(({name, all}) => [name, all]), [['看世界', 1], ['健康說', 2]]);
+
+  // 不符合「要傳哪些影片」的，已經上傳的也會換；放進新分類，再放回來，空的新分類會消失。
+  await w.api('POST', `/api/sync/${id}`, {settings: {maxSeconds: 150}});
+  const [fresh] = (await move({name: '新的'}, [3])).to;
+  await settle();
+  assert.deepEqual([await home(3), folder(3), titles().at(-1)], ['微信安利-新的', '新的', '微信安利-新的 | 《影片3》']);
+  await w.rows(`UPDATE downloadstarry_sync_lists SET youtubeId = '' WHERE listId = '${fresh}' RETURNING 1`);
+  await move({list: world}, [3]);
+  await settle();
+  assert.deepEqual([(await read()).lists.map(({name}) => name), folder(3), (await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_sorted WHERE filed = 0 OR gone = 1'))[0].n], [['看世界', '健康說'], '看世界', 0]);
+  assert.ok((await w.rows('SELECT COUNT(*) AS n FROM downloadstarry_sync_members GROUP BY sourceId, videoId')).every(({n}) => n === 1));
+});
+
 test('a video that WeChat puts into a second collection stays in its first category', async () => {
   w.connected = ['youtube', 'gdrive'];
   w.collection('健康说'); w.collection('纽崔莱');

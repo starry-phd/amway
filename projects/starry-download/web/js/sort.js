@@ -4,63 +4,15 @@
  */
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
-import {isVague, NOT_VAGUE} from './category.js';
-import {$, busy, button, clock, day, dialog, h, icon, sign, term, tip, toast} from './dom.js';
+import {$, button, clock, day, h, icon, sign, term, tip, toast} from './dom.js';
+import {FEE} from './fixed-card.js';
+import {confirmChanges, count, pick} from './placing.js';
 
 const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
 const levelOf = video => video.level || 'none';
 const BY = {tags: '看標籤', title: '看標題', caption: '看說明'};
 const LOOKS = {high: 'done', maybe: 'working', low: 'waiting', none: 'failed'};
 const PAGE = 60;
-const plain = name => name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
-const count = number => number.toLocaleString();
-
-/** 選分類的視窗，也可以新增。每支影片只能屬於一個播放清單，所以只能選一個。回傳 [編號]，取消是 null。 */
-const pick = (title, lists, chosen, make) => new Promise(resolve => {
-  let answer = null, picked = chosen[0] || '';
-  const box = h('div', {className: 'list-chips'}), name = h('input', {type: 'text', maxLength: 30, placeholder: '新分類的名稱', 'aria-label': '新分類的名稱', enterKeyHint: 'done'});
-  const chip = ({id, name: label, total}) => {
-    const input = h('input', {type: 'radio', name: 'place', checked: picked === id, 'aria-label': `${label}，現在有 ${total} 支`, onchange: () => { picked = id; say(); }});
-    return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), h('b', {}, count(total))));
-  };
-  const draw = () => { box.replaceChildren(...lists().map(chip)); say(); };
-  const say = () => { yes.disabled = !picked; };
-  const add = () => {
-    const label = name.value.replace(/\s+/g, ' ').trim();
-    if (!plain(label)) return name.focus();
-    if (isVague(label)) return toast(NOT_VAGUE, 'bad');
-    const same = lists().find(list => plain(list.name) === plain(label));
-    if (same) toast(`已經有「${same.name}」，幫你選好了`);
-    picked = same?.id || make(label);
-    name.value = '';
-    draw();
-    return box.lastElementChild.scrollIntoView({block: 'nearest'});
-  };
-  const yes = h('button', {className: 'btn sun', type: 'button', onclick: () => { answer = [picked]; node.close(); }}, '放到這個分類');
-  const node = dialog(title, box, h('form', {className: 'new-list', onsubmit: event => { event.preventDefault(); add(); }}, name, h('button', {className: 'btn small', type: 'submit'}, '新增分類')),
-    h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
-  node.classList.add('picker');
-  node.addEventListener('close', () => resolve(answer));
-  draw();
-});
-
-/** 列出「原本 → 改成」，按了確認才做。changes 是 [分類, 原本幾支, 改成幾支, 有哪些影片]；closed 是還沒勾選要傳的分類 [編號, 名稱, 勾了會多傳幾支]，直接在這裡問要不要傳，run 收到勾了哪些。 */
-const confirmChanges = (title, changes, notes, yes, run, closed = []) => {
-  const send = new Set(), all = button('全選', () => { for (const input of asking.querySelectorAll('input:not(:checked)')) input.click(); }, 'link');
-  const asking = h('div', {className: 'asking'}, h('div', {className: 'part-head'}, h('strong', {}, closed.length > 1 ? '這些分類也要傳嗎？' : '這個分類也要傳嗎？', tip('這個分類也要傳嗎？', '「要傳哪些影片」還沒有勾這個分類，不勾就不會傳到影音平台。', '勾起來，這個分類裡所有符合條件的影片都會傳，數字是會多傳幾支。', '之後可以到「微信帳號」的「要傳哪些影片」改。')), closed.length > 1 && all),
-    h('div', {className: 'list-chips'}, closed.map(([id, label, more]) => {
-      const input = h('input', {type: 'checkbox', 'aria-label': `「${label}」也要傳，會多傳 ${more} 支`, onchange: () => { if (input.checked) send.add(id); else send.delete(id); }});
-      return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), h('b', {}, `多傳 ${count(more)} 支`)));
-    })));
-  const go = button(yes, () => busy(go, async () => { await run(send); node.close(); }), 'btn sun');
-  const node = dialog(title,
-    h('ul', {className: 'moves'}, changes.map(([label, from, to, titles]) => {
-      const line = [h('strong', {}, label), h('span', {}, `${count(from)} → ${count(to)} 支`)];
-      return h('li', {}, titles ? h('details', {}, h('summary', {}, line), h('ol', {}, titles.map(text => h('li', {}, text)))) : h('div', {}, line));
-    })),
-    notes.length > 0 && h('ul', {className: 'effects'}, notes.map(note => h('li', {}, note))), closed.length > 0 && asking,
-    h('div', {className: 'row ends'}, button('取消', () => node.close()), go));
-};
 
 function sorter(sources, wanted) {
   let source = sources.find(({id}) => id === wanted.get('source')) || sources[0], data = null, view = '', asked = 0, shown = [], drawn = 0;
@@ -204,7 +156,7 @@ function sorter(sources, wanted) {
     const say = (text, test) => { const total = videos.filter(test).length; if (total) notes.push(text(count(total))); };
     say(total => `${total} 支會自動排進同步，傳到影音平台${source.settings.publish ? '' : '（第 2 階段打開以後才開始）'}。`, video => ready(video) && open(placesOf(video)) && !open(video.lists));
     say(total => `${total} 支原本會傳，改放以後要勾下面的分類才會傳。`, video => ready(video) && !open(placesOf(video)) && open(video.lists));
-    say(total => `${total} 支已經上傳過，下次同步時 YouTube 會自動換到新的播放清單，原本的會拿掉。`, video => video.sent && video.lists && open(placesOf(video)));
+    say(total => `${total} 支已經上傳過，YouTube 會自動換到新的播放清單，Odysee 的標題也會換成新的名稱（一支大約 ${FEE} LBC 手續費）。`, video => video.sent && video.lists);
     say(total => `${total} 支不符合「要傳哪些影片」的長度或其他條件，放好也不會傳。`, video => !video.fits);
     return notes;
   }
@@ -250,7 +202,7 @@ function sorter(sources, wanted) {
       ...from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]),
       ...into.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
     ], notes, '確認改放', async chosen => {
-      await send({add: addOf(into, chosen), remove: from.map(([{id}, mine]) => ({list: id, videos: mine.map(video => video.id)}))}, `${count(videos.length)} 支改放好了`);
+      await send({add: addOf(into, chosen).map(change => ({...change, move: true}))}, `${count(videos.length)} 支改放好了`);
       await load(view);
     }, closed);
   }
@@ -300,13 +252,13 @@ const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2
 setupTheme();
 $('h1').append(tip('整理分類',
   '微信那邊沒有分類的影片，每支列出最適合的前三個分類，1 最適合。點分類就是選它，再按下面的「放進分類」。',
-  term('只能一個', '每支影片只能屬於一個播放清單，所以只能放進一個分類。微信分好的不能改。'),
+  term('只能一個', '每支影片只能屬於一個播放清單，所以只能放進一個分類。要改已經分好的，到影片庫勾選影片，按「改分類」。'),
   term('依據', '先看 # 標籤，再看標題，最後看說明，和已經分好的影片比對。全部用已經存好的資料算，不查微信、不花錢。'),
   sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，沒有建議，要請你自己選。'),
   sign('hit', '藍色的標籤', '和選的分類裡的影片一樣的標籤。'),
   term('一次放很多支', '上面先選「很像」或某一個分類，再按「全選」。「改放到…」可以一起改成別的分類，或新增分類。'),
   term('放好以後', '影片要有分類才會傳到影音平台，會放進「帳號名稱-分類」這個播放清單。雲端硬碟的檔案會搬到分類的資料夾；帳號還在存影片時，存完才搬。放錯了，到「我放好的」移出來。'),
-  term('改放已經上傳的', 'YouTube 會自動換到新的播放清單。Odysee 的標題要到「更新已上傳的影片」更新；乾淨世界原本的播放清單要自己移除。')));
+  term('改放已經上傳的', 'YouTube 會自動換到新的播放清單，Odysee 會換標題最前面的名稱。乾淨世界原本的播放清單要自己移除。')));
 const member = await loadSession(), root = $('#sort');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能整理影片的分類。', '登入', '/auth/login'));
 else {
