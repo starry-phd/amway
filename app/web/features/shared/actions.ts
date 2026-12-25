@@ -26,8 +26,11 @@ export function toggleLike(track: Track) {
 
 export function toggleFavorite(track: Track) {
   if (!signedIn()) return askLogin('登入後就能收藏，換手機也找得到。');
-  cue(track.favorited ? 'unlike' : 'favorite');
-  return react(track, { favorited: !track.favorited }, () => api.put<Reaction>(url`/api/tracks/${track.id}/favorite`, { on: !track.favorited }));
+  const on = !track.favorited;
+  cue(on ? 'favorite' : 'unlike');
+  // 收藏頁上的卡片一取消就不見了，按錯要能馬上放回來
+  if (!on) toast.ok('已取消收藏', { label: '復原', run: () => void toggleFavorite({ ...track, favorited: false }) });
+  return react(track, { favorited: on }, () => api.put<Reaction>(url`/api/tracks/${track.id}/favorite`, { on }));
 }
 
 export function rate(track: Track, score: number) {

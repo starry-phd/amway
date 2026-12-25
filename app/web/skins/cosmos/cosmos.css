@@ -113,8 +113,11 @@ html[data-skin=cosmos] .track-grid > .animate-pulse { height: 20rem; }
 .star-actions [aria-pressed=true] { color: #ff6b98; }
 .star-actions [aria-pressed=true] svg { filter: drop-shadow(0 0 6px #ff5f8f); animation: heart-pop .5s cubic-bezier(.3, 2, .5, 1); }
 @keyframes heart-pop { from { transform: scale(.3) rotateY(180deg) } }
-.star-menu { position: absolute; right: .55rem; top: .55rem; z-index: 10; }
-.star-menu .ui-icon-btn { color: #fff; background: rgb(10 13 38 / .5); width: 2.5rem; height: 2.5rem; }
+.star-save { position: absolute; right: .55rem; top: .55rem; z-index: 10; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: #fff; background: rgb(10 13 38 / .5); transition: transform .2s cubic-bezier(.3, 2, .5, 1), background .2s; }
+.star-save::after { content: ""; position: absolute; inset: -2px; } /* 按得到的範圍 44px */
+.star-save:active { transform: scale(.8); }
+.star-save[aria-pressed=true] { background: radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 45%, white), var(--brand) 60%); }
+.star-save[aria-pressed=true] svg { animation: heart-pop .5s cubic-bezier(.3, 2, .5, 1); }
 /* 捲動時從下方翻上來；不支援的瀏覽器直接出現 */
 @supports (animation-timeline: view()) {
   html[data-skin=cosmos]:not([data-lite]) .track-grid > .star-slot { animation: slot-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 75%; transform-origin: 50% 0; }
@@ -199,7 +202,6 @@ html[data-skin=cosmos] .track-hero { background: linear-gradient(rgb(16 20 56 / 
 /* ── 電池能量槽 ── */
 html[data-skin=cosmos] .battery-hero { min-height: 196px; padding-right: 118px; white-space: nowrap; background: linear-gradient(150deg, color-mix(in oklab, var(--brand) 60%, rgb(20 24 66 / .9)), rgb(12 15 46 / .92)); box-shadow: 0 1px 0 rgb(255 255 255 / .4) inset, 0 6px 0 -1px color-mix(in oklab, var(--brand) 30%, #0a0e2c), 0 30px 44px -22px var(--cast); }
 html[data-skin=cosmos] .battery-hero p { flex-wrap: wrap; }
-@media (width < 40rem) { html[data-skin=cosmos] .battery-hero .ui-btn { margin-left: 0; } }
 /* 用 px：放大字級時玻璃槽不跟著變大，才不會壓到數字 */
 .cell { position: absolute; right: 20px; top: 50%; width: clamp(50px, calc(100% - 12.4rem), 84px); height: 152px; margin-top: -76px; transform: perspective(500px) rotateY(-16deg) rotateX(4deg); }
 .cell-cap { position: absolute; inset: 0 17% auto; height: .8rem; border-radius: .5rem .5rem 0 0; background: linear-gradient(90deg, #8b94b5, #fff 35%, #a7b0cc 70%, #5f6888); }

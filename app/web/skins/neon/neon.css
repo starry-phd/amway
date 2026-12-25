@@ -123,8 +123,8 @@ html[data-skin=neon] {
 
 /* ── 燈箱招牌 ── */
 .ne-slot { --hi: #fffbe3; --lo: #ffd84f; --pop: #860d1b; --shine: 255 214 80; display: grid; padding: 6px 6px 16px; margin: -6px -6px -4px; }
-/* 招牌是亮的，裡面的字要用深色；卡片選單是另開的視窗，不能一起變深 */
-.ne-box > :not(.kc-menu) { --muted: color-mix(in oklab, var(--pop) 74%, #3a3040); --brand-ink: var(--pop); --good: #0b5a3a; --star: #8a4b00; }
+/* 招牌是亮的，裡面的字要用深色 */
+.ne-box > * { --muted: color-mix(in oklab, var(--pop) 74%, #3a3040); --brand-ink: var(--pop); --good: #0b5a3a; --star: #8a4b00; }
 .ne-slot:nth-child(5n+2) { --hi: #e6fff4; --lo: #63e6aa; --pop: #04402b; --shine: 70 240 160; }
 .ne-slot:nth-child(5n+3) { --hi: #fff0f8; --lo: #ffa3d2; --pop: #76084a; --shine: 255 110 190; }
 .ne-slot:nth-child(5n+4) { --hi: #e6fbff; --lo: #72defb; --pop: #053a5b; --shine: 60 215 255; }
@@ -137,13 +137,14 @@ html[data-skin=neon]:not(.dark) .ne-box { box-shadow: inset 0 0 18px rgb(255 255
 .ne-photo .kc-lock { color: #fff; background: #1c0b36; }
 .ne-photo-bars { position: absolute; left: .35rem; top: .35rem; padding: .35rem; border-radius: .4rem; color: #8dffc6; background: rgb(18 6 44 / .82); }
 .ne-words { display: flex; flex-direction: column; min-width: 0; }
-.ne-box .kc-title { --menu: 2.1rem; font-size: 1.2rem; font-weight: 800; color: var(--pop); }
+.ne-box .kc-title { --corner: 2.1rem; font-size: 1.2rem; font-weight: 800; color: var(--pop); }
 .ne-box .kc-by { color: #2c1438; font-weight: 600; }
 .ne-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; margin: auto 0 -.25rem -.25rem; }
 .ne-knob { margin-bottom: .1rem; color: #fff; background: #1a0b30; box-shadow: 0 0 0 2.5px rgb(255 255 255 / .9), 0 0 0 5px #1a0b30, 0 4px 10px rgb(0 0 0 / .4); }
 .ne-knob::before { content: ""; position: absolute; inset: -.3rem; }
-.ne-box .kc-menu { top: .2rem; right: .15rem; }
-.ne-box .kc-menu > .ui-icon-btn { color: var(--pop); }
+/* 320px 的手機：讚、心得、分享剛好排滿一列，播放鈕就掛在照片的角落 */
+@container (17.6rem < width < 19.5rem) { .ne-slot .ne-knob { position: absolute; left: calc(30vw - 1.9rem); top: calc(30vw - 1.6rem); } }
+.ne-box .kc-save { top: .2rem; right: .15rem; }
 .ne-heard { position: absolute; left: .7rem; right: .7rem; bottom: .18rem; height: 4px; border-radius: 4px; background: color-mix(in oklab, var(--pop) 22%, transparent); }
 .ne-heard > i { display: block; height: 100%; border-radius: inherit; background: var(--pop); }
 .ne-live { box-shadow: inset 0 0 26px #fff, 0 0 0 4px #2f1b55, 0 5px 0 4px #1c0e36, 0 0 44px rgb(var(--shine) / .85) !important; }

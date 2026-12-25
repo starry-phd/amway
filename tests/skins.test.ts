@@ -191,7 +191,7 @@ test('窄手機把字放大：錄音卡換成左欄照片、右欄給字，字�
     if (!parts.includes('<CardTitle') || id === 'simple') continue; // 至尊簡約有自己的排法
     assert.match(parts, /className="kc-slot /, `${id} 的卡片外層少了 kc-slot`);
     assert.ok(css.includes(`@container (max-width: ${limit}rem) {`), `${id} 要和 kit/card.css 用同一個寬度`);
-    assert.doesNotMatch(css, /\.kc-title \{[^}]*padding-right/, `${id}：讓給「⋮」的寬度寫 --menu`);
+    assert.doesNotMatch(css, /\.kc-title \{[^}]*padding-right/, `${id}：讓給「收藏」的寬度寫 --corner`);
   }
 });
 

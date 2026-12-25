@@ -1,10 +1,11 @@
-import { Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Star } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Bookmark, Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Share2, Star } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
-import { toggleLike } from '../../features/shared/actions';
+import { shareTrack } from '../../features/share/share';
+import { toggleFavorite, toggleLike } from '../../features/shared/actions';
 import { lockLabel } from '../../features/shared/TrackCard';
 import { play, player, toggle } from '../../player/engine';
 import { cx } from '../../ui';
@@ -38,7 +39,9 @@ export const CardPlay = ({ track, card: { on, loading }, className, children }: 
 );
 export const CardLock = ({ lock }: { lock: ReturnType<typeof lockLabel> }) => lock && <span className="kc-lock"><lock.icon className="size-3.5 shrink-0" aria-hidden />{lock.text}</span>;
 export const CardTitle = ({ track, lines = 'line-clamp-2' }: { track: Track; lines?: string }) => <h3 className="kc-title"><Link href={to.track(track.id)} className={cx(lines, 'outline-none after:absolute after:inset-0')}>{track.title}</Link></h3>;
-export const CardBy = ({ track }: { track: Track }) => <p className="kc-by"><span>{track.speakers.join('、')}</span>{track.speakerRank && <small>{track.speakerRank}</small>}</p>;
+/** 講師的名字，點了到他那一頁。整張卡片都是連結，所以名字要疊在上面才點得到。 */
+export const CardNames = ({ track, className }: { track: Track; className?: string }) => <span className={className}>{track.speakers.map((name, i) => <Fragment key={name}>{i > 0 && '、'}<Link href={to.speaker(name)} className="relative z-10 py-1.5 underline decoration-current/35 decoration-1 underline-offset-[5px]">{name}</Link></Fragment>)}</span>;
+export const CardBy = ({ track }: { track: Track }) => <p className="kc-by"><CardNames track={track} />{track.speakerRank && <small>{track.speakerRank}</small>}</p>;
 export const CardFacts = ({ track, children }: { track: Track; children?: ReactNode }) => (
   <p className="kc-facts">
     {children}<span>{minutesLabel(track.duration)}</span>
@@ -47,9 +50,18 @@ export const CardFacts = ({ track, children }: { track: Track; children?: ReactN
     {track.ratingCount > 0 && <span className="inline-flex items-center gap-0.5 tabular-nums"><Star className="size-4 text-star" fill="currentColor" aria-hidden />{track.rating.toFixed(1)}</span>}
   </p>
 );
-export const CardActs = ({ track }: { track: Track }) => (
-  <div className="kc-acts">
+/** 收藏和分享直接放在卡片上，一按就好（擁有者 2026-12-25 指定，不要再收進「⋮」）。 */
+export const CardSave = ({ track, className = 'kc-save' }: { track: Track; className?: string }) => (
+  <button type="button" aria-pressed={track.favorited} aria-label={`收藏：${track.title}`} title="收藏" onClick={() => void toggleFavorite(track)} className={className}><Bookmark className="size-[1.35rem]" fill={track.favorited ? 'currentColor' : 'none'} aria-hidden /></button>
+);
+/** 私密錄音只有上傳者能分享。 */
+export const CardShare = ({ track, className }: { track: Track; className?: string }) => (!track.isVip || track.canEdit) && (
+  <button type="button" aria-label={`分享：${track.title}`} title="分享" onClick={() => void shareTrack(track)} className={className}><Share2 className="size-5" aria-hidden /></button>
+);
+export const CardActs = ({ track, className = 'kc-acts' }: { track: Track; className?: string }) => (
+  <div className={className}>
     <button type="button" aria-pressed={track.liked} aria-label={`按讚，目前 ${track.likes}`} onClick={() => void toggleLike(track)}><Heart className="size-5" fill={track.liked ? 'currentColor' : 'none'} aria-hidden />{track.likes}</button>
     <Link href={`${to.track(track.id)}#comments`} aria-label={`${track.comments} 則心得`}><MessageCircle className="size-5" aria-hidden />{track.comments}</Link>
+    <CardShare track={track} />
   </div>
 );

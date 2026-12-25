@@ -4,12 +4,11 @@ import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { player } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
-import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
+import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
 import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
@@ -77,7 +76,7 @@ const Dial = ({ done, on }: { done: number; on: boolean }) => (
 );
 
 /** 一場錄音是一塊燈箱招牌，第一次捲到時會閃兩下才亮；播放時一圈跑馬燈繞著跑。顏色由樣式輪流換。 */
-export function SignCard({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+export function SignCard({ track, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'ne-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 170)} className="kc-slot ne-slot">
@@ -91,7 +90,7 @@ export function SignCard({ track, menu = <TrackMenu track={track} />, eager }: S
           <CardTitle track={track} /><CardBy track={track} /><CardFacts track={track} />
           <div className="ne-foot"><CardActs track={track} />{!card.lock && <CardPlay track={track} card={card} className="ne-knob" />}</div>
         </div>
-        {menu && <div className="kc-menu">{menu}</div>}
+        <CardSave track={track} />
         {card.progress > 0 && <span className="ne-heard" aria-hidden><i style={{ width: `${card.progress}%` }} /></span>}
       </div>
     </article>

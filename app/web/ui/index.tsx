@@ -188,6 +188,35 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
   return <div role="alert" className="card flex flex-wrap items-center gap-3 p-4 text-bad"><CircleAlert className="size-6 shrink-0" aria-hidden /><p className="min-w-0 flex-1">{(error as Error)?.message || '讀取失敗'}</p>{onRetry && <Button size="sm" variant="outline" onClick={onRetry}>再試一次</Button>}</div>;
 }
 
+// ── 原地確認 ────────────────────────────────────────────────────────────────
+
+/**
+ * 刪除、送電池這類不能復原的事：按下去就在原地再問一次，不跳視窗，前台才不會視窗上面又疊視窗。
+ * 什麼時候出現由外面決定；按 Esc 等於 no。
+ */
+export function ConfirmHere({ children, yes, no = '留著', danger, busy, onYes, onNo, className }: { /** 問什麼、會怎麼樣，一句話說完 */ children: ReactNode; yes: string; no?: string; danger?: boolean; busy?: boolean; onYes: () => void; onNo: () => void; className?: string }) {
+  const id = useId(), box = useRef<HTMLDivElement>(null), since = useRef(0);
+  const [from] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    since.current = performance.now();
+    box.current!.focus({ preventScroll: true });
+    box.current!.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // 收起來以後回到原本按的那顆按鈕；使用者已經點到別的地方就不搶
+    return () => { if (from?.isConnected && document.activeElement === document.body) from.focus({ preventScroll: true }); };
+  }, []);
+  return (
+    <div ref={box} role="group" aria-labelledby={id} tabIndex={-1} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); onNo(); } }}
+      className={cx('ui-confirm grid animate-rise scroll-mt-4 scroll-mb-[calc(var(--bar)+6.5rem)] gap-3 rounded-2xl p-3.5 outline-none', danger ? 'bg-bad/10' : 'bg-tint', className)}>
+      <p id={id} className="font-semibold">{children}</p>
+      <div className="flex gap-2 [&>.ui-btn]:flex-1 [&>.ui-btn]:px-3!">
+        <Button variant="outline" disabled={busy} onClick={onNo}>{no}</Button>
+        {/* 確認的按鈕剛好出現在手指下面，連點兩下不可以就這樣送出去 */}
+        <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={() => { if (performance.now() - since.current > 400) onYes(); }}>{yes}</Button>
+      </div>
+    </div>
+  );
+}
+
 // ── 視窗 ────────────────────────────────────────────────────────────────────
 
 let sheets = Date.now();

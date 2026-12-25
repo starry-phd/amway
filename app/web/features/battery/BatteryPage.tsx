@@ -37,9 +37,10 @@ function Balance({ data, onGift }: { data: BatteryOverview; onGift: () => void }
       <BatteryArt amount={data.balance} />
       <p className="font-semibold text-white/80">目前有</p>
       <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-5xl font-bold tabular-nums">{formatBatteries(data.balance)}</span><span className="whitespace-nowrap text-xl">顆電池</span></p>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      {/* 裝飾圖在右邊：這一排靠左、疊在圖的上面，「送電池」才按得到 */}
+      <div className="relative mt-4 flex flex-col items-start gap-3">
         {data.multiplier > 1 && <span className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/15 px-4 font-semibold"><Star className="size-4 text-star" fill="currentColor" aria-hidden />互動獎勵 {data.multiplier} 倍</span>}
-        {data.canGift && <button type="button" onClick={onGift} className="ml-auto inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-5 font-semibold text-[#101532] transition active:scale-95"><Gift className="size-5" aria-hidden />送電池</button>}
+        {data.canGift && <button type="button" onClick={onGift} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-5 font-semibold text-[#101532] transition active:scale-95"><Gift className="size-5" aria-hidden />送電池</button>}
       </div>
     </section>
   );

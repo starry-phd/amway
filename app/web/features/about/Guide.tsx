@@ -1,4 +1,4 @@
-import { BatteryCharging, BookmarkPlus, Check, Download, EllipsisVertical, KeyRound, Lock, LogIn, MoonStar, Play, RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Star, type LucideIcon } from 'lucide-react';
+import { BatteryCharging, Bookmark, Check, Download, Heart, KeyRound, Lock, LogIn, MessageCircle, MoonStar, Play, RotateCcw, RotateCw, Search, Share2, SlidersHorizontal, Star, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { BatteryRules } from '../../../shared/batteryApi';
 import { formatBatteries } from '../../../shared/battery';
@@ -12,7 +12,6 @@ import '../../skins/chooser.css';
 /** 插圖用和真正畫面一樣的樣子畫，但只是圖，不能按，也不念給螢幕閱讀器聽。窄手機把字放大時也要放得下，不能撐寬整頁。 */
 const Picture = ({ children }: { children: ReactNode }) => <div aria-hidden className="grid min-h-44 grid-cols-1 content-center gap-3 rounded-2xl bg-tint p-[min(1rem,5vw)] font-semibold select-none">{children}</div>;
 const Pill = ({ icon: Icon, children, on }: { icon?: LucideIcon; children?: ReactNode; on?: boolean }) => <span className={`inline-flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 ${on ? 'bg-brand text-white' : 'border border-line bg-surface'}`}>{Icon && <Icon className="size-5" />}{children}</span>;
-const Menu = ({ icon: Icon, children, on }: { icon: LucideIcon; children: ReactNode; on?: boolean }) => <span className={`flex min-h-11 items-center gap-3 rounded-xl px-3 ${on ? 'bg-tint ring-2 ring-brand' : ''}`}><Icon className="size-5 text-brand-ink" />{children}</span>;
 
 const FindPicture = () => (
   <Picture>
@@ -55,8 +54,11 @@ const AskPicture = () => (
 
 const SharePicture = () => (
   <Picture>
-    <span className="flex justify-end"><span className="grid size-11 place-items-center rounded-full bg-brand text-white"><EllipsisVertical className="size-6" /></span></span>
-    <span className="grid gap-1 rounded-2xl bg-surface p-2 shadow-float"><Menu icon={BookmarkPlus}>加入收藏</Menu><Menu icon={Share2} on>分享給朋友</Menu></span>
+    <span className="relative flex gap-3 rounded-2xl bg-surface p-3 shadow-float">
+      <span className="size-20 shrink-0 rounded-xl bg-line" />
+      <span className="grid min-w-0 flex-1 content-between"><span className="truncate pr-9">從零開始</span><span className="flex items-center gap-[min(1.1rem,3vw)] text-sm text-muted"><Heart className="size-5" /><MessageCircle className="size-5" /><span className="grid size-10 place-items-center rounded-full bg-tint text-brand-ink ring-2 ring-brand"><Share2 className="size-5" /></span></span></span>
+      <Bookmark className="absolute right-3 top-3 size-6 text-brand" fill="currentColor" />
+    </span>
   </Picture>
 );
 
@@ -72,6 +74,9 @@ const OfflinePicture = () => (
 
 const SkinPicture = () => <Picture><span className="flex justify-center gap-2">{SKINS.slice(0, 3).map(item => <span key={item.id} className="grid w-24 gap-1.5 text-center text-sm"><SkinPreview info={item} />{item.name}</span>)}</span></Picture>;
 
+/** 夾在一句話裡的圖示。 */
+const INLINE = 'inline size-5 align-[-.2em]';
+
 type Topic = { id: string; title: string; picture: ReactNode; steps: ReactNode[]; more?: ReactNode };
 
 export default function Guide() {
@@ -82,7 +87,7 @@ export default function Guide() {
     { id: 'unlock', title: '解鎖錄音', picture: <UnlockPicture />, steps: ['封面下方會寫還差什麼：登入、獎銜、電池或密碼。', '點進錄音，照畫面上的按鈕做就能聽。', '要更新獎銜，到「我的」按「編輯資料」。'], more: <ButtonLink href={to.editProfile} variant="soft">更新我的獎銜</ButtonLink> },
     { id: 'battery', title: '賺電池', picture: <BatteryPicture rules={rules} />, steps: ['聽完錄音，寫下心得就有電池。', '評分、按讚、加關鍵字、回覆別人，也都有。', '真的聽滿八成、播到結尾才算聽完，直接拖到最後不算。'], more: <ButtonLink href={to.battery} variant="soft">看完整的電池規則</ButtonLink> },
     { id: 'ask', title: '問 AI 講師', picture: <AskPicture />, steps: ['在錄音頁按「問 AI 講師」，或從首頁最上面選一位講師，直接打上你的問題。', 'AI 讀完這位講師的演講再回答。下面附的出處，點一下就從那一句開始聽。', '想再問深一點，在回答下面接著問。大家的問答都看得到。'], more: <ButtonLink href={to.ask} variant="soft">選一位講師來問</ButtonLink> },
-    { id: 'share', title: '分享給朋友', picture: <SharePicture />, steps: ['點錄音右上角的「⋮」，再點「分享給朋友」。', '選 LINE 或其他 App 傳出去，對方點開就會到這場錄音。', '想做成圖片，到錄音頁按「圖卡」。'], more: <ButtonLink href={to.card} variant="soft">做我的學習卡</ButtonLink> },
+    { id: 'share', title: '收藏和分享', picture: <SharePicture />, steps: [<>在錄音卡片上按 <Bookmark className={INLINE} role="img" aria-label="收藏" /> 就收藏好了，再按一次取消。收藏的都在「我的」→「我的收藏」。</>, <>按 <Share2 className={INLINE} role="img" aria-label="分享" /> 傳到 LINE 或其他 App，對方點開就會到這場錄音。</>, '想做成圖片，到錄音頁按「圖卡」。'], more: <ButtonLink href={to.card} variant="soft">做我的學習卡</ButtonLink> },
     { id: 'offline', title: '沒有網路也能聽', picture: <OfflinePicture />, steps: ['有 Wi-Fi 的時候，在錄音頁按「離線播放」。', '沒有網路時，打開「收聽紀錄」的「離線播放」就能播。', '登出會自動清掉存下來的檔案。'], more: <ButtonLink href={to.install} variant="soft">把網站裝到桌面</ButtonLink> },
     { id: 'skin', title: '換介面', picture: <SkinPicture />, steps: ['打開「我的」，按「介面設定」。', `有 ${SKINS.length} 款，每一款的畫面、聲音和召喚繁星的玩法都不一樣。點一下馬上就會換，之後會記住。`, '音效、震動、省電模式也在同一頁。'], more: <ButtonLink href={to.settings} variant="soft">去介面設定</ButtonLink> }
   ];

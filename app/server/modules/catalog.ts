@@ -1,13 +1,12 @@
 import { z } from 'zod';
-import { ownsTrack } from '../../shared/access';
 import { toBatteries } from '../../shared/battery';
-import { cleanKeyword, MAX_KEYWORD_LENGTH, MAX_KEYWORDS, type Category, type TrackKeyword } from '../../shared/catalog';
+import { cleanKeyword, MAX_KEYWORD_LENGTH, MAX_KEYWORDS, type Category } from '../../shared/catalog';
 import { route, type Module } from '../core/api';
 import type { Env } from '../core/env';
 import { forbidden, HttpError, notFound } from '../core/http';
 import { reward, type LedgerEntry } from '../core/ledger';
 import { getSettings } from '../core/settings';
-import { accessOf, openPlayable, openTrack, parseJson } from '../core/tracks';
+import { keywordsOf, openPlayable, openTrack, parseJson } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 import { drawLucky, hiddenSpeakers } from '../rewards/lucky';
 
@@ -23,12 +22,6 @@ async function earn(env: Env, viewer: Viewer | null, entry: Omit<LedgerEntry, 'a
 // 內容壞掉的舊欄位當作空的，不讓一筆壞資料擋住整個功能
 const LIST = "CASE WHEN json_valid(keywords) THEN keywords ELSE '[]' END";
 const META = "CASE WHEN json_valid(keywordMeta) THEN keywordMeta ELSE '{}' END";
-
-function keywordsOf(row: any, viewer: Viewer): TrackKeyword[] {
-  const meta = parseJson<Record<string, { creatorId?: string }>>(row.keywordMeta, {});
-  const all = viewer.role === 'owner' || ownsTrack(viewer, accessOf(row));
-  return parseJson<string[]>(row.keywords, []).map(name => ({ name, removable: all || meta[name]?.creatorId === viewer.id }));
-}
 
 export const catalog: Module = {
   name: 'catalog',
@@ -80,10 +73,6 @@ export const catalog: Module = {
       return earned;
     }),
 
-    route('GET', '/api/tracks/:id/keywords', 'member', {}, async context => {
-      const { row } = await openTrack(context, context.params.id);
-      return { keywords: keywordsOf(row, context.viewer) };
-    }),
     // 新增與刪除都在一句 SQL 裡完成，兩個人同時加也不會蓋掉對方的。
     route('POST', '/api/tracks/:id/keywords', 'member', { body: keyword }, async context => {
       const { env, viewer, params: { id }, body } = context;
@@ -91,15 +80,14 @@ export const catalog: Module = {
       const saved = await env.DB.prepare(`UPDATE tracks SET keywords=json_insert(${LIST},'$[#]',?2),keywordMeta=json_patch(${META},json_object(?2,json_object('creatorId',?3,'createdAt',?4)))
         WHERE id=?1 AND json_array_length(${LIST})<${MAX_KEYWORDS} AND NOT EXISTS(SELECT 1 FROM json_each(${LIST}) WHERE LOWER(TRIM(value))=LOWER(?2)) RETURNING id`)
         .bind(id, body.keyword, viewer.id, Date.now()).first();
-      const { row } = await openTrack(context, id);
-      const keywords = keywordsOf(row, viewer);
+      const now = keywordsOf((await openTrack(context, id)).row, viewer);
       if (!saved) {
-        if (keywords.some(({ name }) => name.trim().toLowerCase() === body.keyword.toLowerCase())) throw new HttpError(409, '已經有這個關鍵字了');
+        if (now.keywords.some(name => name.toLowerCase() === body.keyword.toLowerCase())) throw new HttpError(409, '已經有這個關鍵字了');
         throw new HttpError(400, `每場錄音最多 ${MAX_KEYWORDS} 個關鍵字`);
       }
       const settings = await getSettings(env);
       return {
-        keywords,
+        ...now,
         ...await earn(env, viewer, {
           units: settings.keyword_reward_units, cap: { units: settings.keyword_reward_cap_units, types: ['keyword_reward'] }, type: 'keyword_reward',
           key: `keyword:${viewer.id}:${id}:${body.keyword.toLocaleLowerCase('zh-Hant')}`, description: `新增關鍵字「${body.keyword}」`, trackId: id
@@ -108,12 +96,12 @@ export const catalog: Module = {
     }),
     route('DELETE', '/api/tracks/:id/keywords', 'member', { body: z.object({ keyword: z.string() }) }, async context => {
       const { env, viewer, params: { id }, body } = context;
-      const target = keywordsOf((await openTrack(context, id)).row, viewer).find(({ name }) => name === body.keyword);
-      if (!target) throw notFound('這個關鍵字');
-      if (!target.removable) throw forbidden('只能刪除自己加的關鍵字');
-      await env.DB.prepare(`UPDATE tracks SET keywords=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(${LIST}) WHERE value<>?2 ORDER BY key)),
+      const before = keywordsOf((await openTrack(context, id)).row, viewer);
+      if (!before.keywords.includes(body.keyword)) throw notFound('這個關鍵字');
+      if (!before.myKeywords.includes(body.keyword)) throw forbidden('只能刪除自己加的關鍵字');
+      await env.DB.prepare(`UPDATE tracks SET keywords=(SELECT json_group_array(value) FROM (SELECT value FROM json_each(${LIST}) WHERE TRIM(value)<>?2 ORDER BY key)),
         keywordMeta=json_patch(${META},json_object(?2,NULL)) WHERE id=?1`).bind(id, body.keyword).run();
-      return { keywords: keywordsOf((await openTrack(context, id)).row, viewer) };
+      return keywordsOf((await openTrack(context, id)).row, viewer);
     }),
 
     // 訪客也能呼叫（回空清單），首頁才能和錄音清單同時讀取，不必先等登入狀態。

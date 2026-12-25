@@ -22,7 +22,7 @@ export const useTrack = (id: string) => useQuery({
   queryKey: keys.track(id), queryFn: () => api.get<TrackDetail>(url`/api/tracks/${id}`), enabled: Boolean(id),
   placeholderData: () => {
     const track = queryClient.getQueryData<Track[]>(keys.tracks)?.find(item => item.id === id);
-    return track && { ...track, description: '', videos: [], slides: [], files: [], socials: [], uploader: null };
+    return track && { ...track, myKeywords: [], description: '', videos: [], slides: [], files: [], socials: [], uploader: null };
   }
 });
 
