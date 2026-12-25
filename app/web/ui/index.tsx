@@ -24,7 +24,7 @@ const SIZES = { sm: 'min-h-10 px-3.5 text-sm gap-1.5', md: 'min-h-12 px-5 gap-2'
 
 type ButtonLook = { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES; icon?: LucideIcon; busy?: boolean; block?: boolean };
 const buttonClass = ({ variant = 'primary', size = 'md', block }: ButtonLook, extra?: string) => cx(
-  `ui-btn ui-btn-${variant} inline-flex items-center justify-center rounded-full font-semibold text-center transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none`,
+  `ui-btn ui-btn-${variant} inline-flex items-center justify-center rounded-full font-semibold text-center break-keep wrap-break-word transition duration-150 active:scale-[.97] disabled:opacity-50 disabled:pointer-events-none`,
   VARIANTS[variant], SIZES[size], block && 'w-full', extra
 );
 
@@ -224,7 +224,7 @@ export function Sheet({ open, onClose, title, hint, children, footer, wide }: { 
       className={cx('ui-sheet fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[92dvh] w-full max-w-none flex-col overflow-hidden rounded-t-[1.75rem] border-0 bg-surface p-0 text-ink shadow-float open:flex animate-[sheet_.32s_var(--ease-out)_both] sm:inset-0 sm:m-auto sm:h-fit sm:rounded-[1.75rem] sm:animate-rise', wide ? 'sm:max-w-3xl' : 'sm:max-w-lg')}>
       <header className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2"><h2 tabIndex={-1} className="min-w-0 flex-1 text-lg font-bold outline-none">{title}{hint && <Tip about={typeof title === 'string' ? title : '這個視窗'}>{hint}</Tip>}</h2><IconButton label="關閉" icon={X} onClick={onClose} /></header>
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-5">{children}</div>
-      {footer && <footer className="flex gap-3 border-t border-line px-5 pb-[calc(env(safe-area-inset-bottom)+.9rem)] pt-3">{footer}</footer>}
+      {footer && <footer className="flex flex-wrap gap-3 border-t border-line px-5 [&>.ui-btn]:px-3! [&>.ui-btn.w-full]:flex-1 pb-[calc(env(safe-area-inset-bottom)+.9rem)] pt-3">{footer}</footer>}
     </dialog>
   );
 }

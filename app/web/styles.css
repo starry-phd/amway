@@ -88,6 +88,13 @@
   *, ::before, ::after, ::backdrop { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+/* 放不下的一行字慢慢左右移動（ui/Sliding.tsx）；省電或減少動態時照平常用「…」收尾 */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-lite]) .sliding[data-over] { text-overflow: clip; mask: linear-gradient(90deg, #000 calc(100% - 1rem), transparent); }
+  html:not([data-lite]) .sliding[data-over] > span { display: inline-block; animation: sliding var(--time) ease-in-out 1s infinite alternate; }
+}
+@keyframes sliding { 0%, 15% { transform: none; } 85%, 100% { transform: translateX(calc(var(--over) - 1rem)); } }
+
 /* 程式還在下載：中間一顆呼吸的星星 */
 #app:empty::before { content: ""; position: fixed; left: 50%; top: 50%; width: 3rem; height: 3rem; margin: -1.5rem; background: var(--brand); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: twinkle 1.4s ease-in-out .3s infinite both; }
 

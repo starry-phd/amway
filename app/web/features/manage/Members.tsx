@@ -23,6 +23,7 @@ const STATES: { value: string; label: string; test: (row: MemberRow) => boolean 
   { value: 'pending', label: '獎銜待審核', test: row => !row.rankApproved },
   { value: 'staff', label: '管理員與審核員', test: row => row.role !== 'member' },
   { value: 'upload', label: '可以上傳', test: row => row.canUpload },
+  { value: 'transcript', label: '可以改逐字稿', test: row => row.canEditTranscripts },
   { value: 'quiet', label: '30 天沒聽錄音', test: row => row.lastActive < quietSince },
   { value: 'blocked', label: '已停用', test: row => row.blocked }
 ];
@@ -40,7 +41,7 @@ type Filters = Record<(typeof KEYS)[number], string>;
 function Row({ row, owner, picked, onPick }: { row: MemberRow; owner: boolean; picked: boolean | null; onPick?: () => void }) {
   const { person } = row;
   const rank = row.rankApproved ? person.rank : `${row.claimedRank}（待審核）`;
-  const tags = [row.role !== 'member' && ROLE_NAMES[row.role], row.role === 'member' && row.canUpload && '可上傳', row.blocked && '已停用'].filter(Boolean) as string[];
+  const tags = [row.role !== 'member' && ROLE_NAMES[row.role], row.role === 'member' && row.canUpload && '可上傳', row.role !== 'owner' && row.canEditTranscripts && '可改逐字稿', row.blocked && '已停用'].filter(Boolean) as string[];
   const content = <>
     <Avatar person={person} size={48} />
     <span className="min-w-0 flex-1">

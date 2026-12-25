@@ -7,9 +7,9 @@ import { currentGuest, guestIdentity } from './guest';
 
 /**
  * 每一條 API 都必須寫明「誰可以用」，沒寫就無法登記，所以不會有忘記檢查權限的路徑。
- * public 任何人／member 登入會員／uploader 有上傳權限／staff 審核員以上／owner 超級管理員
+ * public 任何人／member 登入會員／transcriber 超級管理員指定可以改逐字稿的／uploader 有上傳權限／staff 審核員以上／owner 超級管理員
  */
-export type RouteAccess = 'public' | 'member' | 'uploader' | 'staff' | 'owner';
+export type RouteAccess = 'public' | 'member' | 'transcriber' | 'uploader' | 'staff' | 'owner';
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 type Schema = z.ZodType;
 type Parsed<S> = S extends Schema ? z.infer<S> : undefined;
@@ -49,6 +49,7 @@ export type Module = { name: string; routes?: Route[]; jobs?: Job[] };
 function allowed(access: RouteAccess, viewer: Viewer | null): void {
   if (access === 'public') return;
   if (!viewer) throw new HttpError(401, '請先登入', 'LOGIN_REQUIRED');
+  if (access === 'transcriber' && !viewer.canEditTranscripts) throw forbidden('逐字稿只開放給一起修改的夥伴');
   if (access === 'uploader' && !viewer.canUpload && viewer.role !== 'owner') throw forbidden('沒有上傳音檔的權限');
   if (access === 'staff' && viewer.role === 'member') throw forbidden('需要管理權限');
   if (access === 'owner' && viewer.role !== 'owner') throw forbidden('只有超級管理員可以操作');

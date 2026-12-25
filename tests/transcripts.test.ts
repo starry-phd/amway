@@ -40,8 +40,9 @@ const setup = async () => {
 };
 const balance = (app: TestApp, id: string) => app.central.rows('SELECT COALESCE(SUM(deltaUnits),0) AS n FROM battery_transactions WHERE userId=?', id)[0].n / 10;
 const open = (app: TestApp, as: string, id = 'talk') => app.call('GET', `/api/transcripts/${id}`, { as });
-const unlock = (app: TestApp, as: string, cost = 1, id = 'talk') => app.call('POST', `/api/transcripts/${id}/unlock`, { as, body: { cost } });
 const fix = (app: TestApp, as: string, before: string, text: string, segment = 's000002') => app.call('PUT', `/api/transcripts/talk/segments/${segment}`, { as, body: { before, text } });
+/** 超級管理員指定他可以看和修改逐字稿。 */
+const choose = async (app: TestApp, id: string) => { await migrate(app.env); app.db.sqlite.exec(`UPDATE users SET canEditTranscripts=1 WHERE id='${id}'`); };
 const review = (app: TestApp, id: string, body: any, as = 'owner') => app.call('POST', `/api/manage/transcripts/corrections/${id}`, { as, body });
 
 test('句子：依標點切開、時間照字數分配、找得到目前講到哪一句', () => {
@@ -91,36 +92,31 @@ test('中文才轉繁體；模型回傳的格式不對就保留原句', async ()
   assert.deepEqual(await toTraditional(reply('["只有一句"]'), ['我们', '你好']), ['我们', '你好']);
 });
 
-test('逐字稿要登入並解鎖；只扣一次電池，超級管理員免費', async () => {
+test('逐字稿只有超級管理員和他指定的會員看得到；指定、取消馬上生效，並通知本人', async () => {
   const app = await setup();
-  assert.deepEqual((await open(app, 'guest')).data, { state: 'login', unlockCost: 1, words: 40 });
-  assert.deepEqual((await open(app, 'silver')).data, { state: 'locked', unlockCost: 1, words: 40 });
-  assert.equal((await open(app, 'owner')).data.state, 'open');
-  assert.equal((await open(app, 'silver', 'gold')).status, 403);
-  assert.equal((await unlock(app, 'guest')).status, 401);
-  assert.equal((await unlock(app, 'silver', 1, 'gold')).status, 403);
-  assert.equal((await unlock(app, 'silver', .5)).status, 409);
-  assert.equal((await unlock(app, 'poor')).status, 402);
-  assert.equal((await open(app, 'poor')).data.state, 'locked');
-  const [first] = await Promise.all([unlock(app, 'silver'), unlock(app, 'silver')]);
-  assert.equal(first.data.state, 'open');
-  assert.deepEqual(first.data.segments.map((s: any) => s.text), [segments[0].text, segments[1].text, '我們要行動。']);
-  await unlock(app, 'silver');
-  assert.equal(balance(app, 'silver'), 9);
-  assert.equal(app.central.rows("SELECT uniqueKey FROM battery_transactions WHERE type='transcript_unlock_cost'")[0].uniqueKey, 'echostars:transcript-unlock:silver:talk');
+  const allow = (id: string, on: boolean, as = 'owner') => app.call('PUT', `/api/manage/members/${id}`, { as, body: { canEditTranscripts: on } });
+  const me = async (as: string) => (await app.call('GET', '/api/session', { as })).data.me.canEditTranscripts;
+  assert.equal((await open(app, 'guest')).status, 401);
+  for (const as of ['platinum', 'uploader', 'auditor']) assert.deepEqual([(await open(app, as)).status, (await fix(app, as, segments[1].text, 'x')).status, await me(as)], [403, 403, false], as);
+  assert.deepEqual((await open(app, 'owner')).data.segments.map((s: any) => s.text), [segments[0].text, segments[1].text, '我們要行動。']);
+  assert.equal(await me('owner'), true);
+  assert.equal((await allow('platinum', true, 'auditor')).status, 403, '只有超級管理員能指定');
+  assert.equal((await allow('platinum', true)).data.canEditTranscripts, true);
+  await allow('platinum', true);
+  assert.deepEqual([(await open(app, 'platinum')).data.state, await me('platinum')], ['open', true]);
+  assert.equal((await fix(app, 'platinum', segments[1].text, '我們從寫名單開始。')).status, 200);
+  assert.equal(app.db.rows("SELECT * FROM member_notifications WHERE userId='platinum' AND type='transcriber'").length, 1, '重複按不會重複通知');
+  assert.equal((await open(app, 'platinum', 'gold')).data.state, 'open');
+  await choose(app, 'silver');
+  assert.equal((await open(app, 'silver', 'gold')).status, 403, '聽不到的錄音，指定了也看不到');
+  await allow('platinum', false);
+  assert.deepEqual([(await open(app, 'platinum')).status, await me('platinum')], [403, false]);
+  assert.equal((await open(app, 'owner')).data.segments[1].text, '我們從寫名單開始。', '改過的句子保留');
 });
 
-test('扣款後沒寫完解鎖紀錄，再按一次會補上，不會再扣', async () => {
+test('重新轉錄期間和失敗後，還是看得到舊稿', async () => {
   const app = await setup();
-  await unlock(app, 'silver');
-  app.db.sqlite.exec('DELETE FROM transcript_unlocks');
-  assert.equal((await unlock(app, 'silver')).data.state, 'open');
-  assert.equal(balance(app, 'silver'), 9);
-});
-
-test('重新轉錄期間和失敗後，已經解鎖的人還是看得到舊稿', async () => {
-  const app = await setup();
-  await unlock(app, 'silver');
+  await choose(app, 'silver');
   for (const status of ['pending', 'queued', 'processing', 'failed']) {
     app.db.sqlite.exec(`UPDATE transcript_index SET status='${status}' WHERE trackId='talk'`);
     const { data } = await open(app, 'silver');
@@ -134,10 +130,10 @@ test('重新轉錄期間和失敗後，已經解鎖的人還是看得到舊稿',
 
 test('勘誤：同一句可以一改再改，獎勵只給第一次；同時改只有一個成功', async () => {
   const app = await setup();
-  await unlock(app, 'silver');
+  await choose(app, 'silver');
   const before = segments[1].text;
   assert.equal((await fix(app, 'guest', before, '我們從寫名單開始。')).status, 401);
-  assert.equal((await fix(app, 'poor', before, '我們從寫名單開始。')).status, 402);
+  assert.equal((await fix(app, 'poor', before, '我們從寫名單開始。')).status, 403);
   assert.equal((await fix(app, 'silver', before, before)).status, 400);
   assert.equal((await fix(app, 'silver', before, '  ')).status, 400);
   assert.equal((await fix(app, 'silver', before, 'x', 'nope')).status, 404);
@@ -148,13 +144,13 @@ test('勘誤：同一句可以一改再改，獎勵只給第一次；同時改�
   assert.equal((await open(app, 'silver')).data.segments[1].text, '我們就從寫名單開始。');
   const race = await Promise.all(['甲版本', '乙版本'].map(text => fix(app, 'silver', segments[0].text, text, 's000001')));
   assert.deepEqual(race.map(r => r.status).sort(), [200, 409]);
-  assert.equal(balance(app, 'silver'), 9.2);
+  assert.equal(balance(app, 'silver'), 10.2);
   assert.equal((await fix(app, 'silver', '我們要行動。', '我們要馬上行動。', 's000003')).status, 200);
 });
 
 test('審核：通過、補充、退回；退回恢復原文並收回獎勵，只收一次，並通知本人', async () => {
   const app = await setup();
-  await unlock(app, 'silver');
+  await choose(app, 'silver');
   await fix(app, 'silver', segments[1].text, '我們從寫名單開始。');
   await fix(app, 'silver', segments[0].text, '亂改', 's000001');
   const list = async (view = 'pending') => (await app.call('GET', `/api/manage/transcripts/corrections?view=${view}`, { as: 'owner' })).data.corrections;
@@ -165,9 +161,9 @@ test('審核：通過、補充、退回；退回恢復原文並收回獎勵，�
   assert.equal((await review(app, right.id, { action: 'accept' })).status, 200);
   assert.equal((await review(app, right.id, { action: 'accept' })).status, 409);
   assert.equal((await review(app, right.id, { action: 'supplement', text: '我們從寫下名單開始。' })).status, 200);
-  assert.equal(balance(app, 'silver'), 9.2);
+  assert.equal(balance(app, 'silver'), 10.2);
   // 獎勵已經花掉也要收得回來
-  app.central.sqlite.exec("INSERT INTO battery_transactions(id,userId,deltaUnits,balanceAfterUnits,type,sourceApp,description,uniqueKey,createdAt) VALUES('spent','silver',-92,0,'x','echostars','x','spent',1)");
+  app.central.sqlite.exec("INSERT INTO battery_transactions(id,userId,deltaUnits,balanceAfterUnits,type,sourceApp,description,uniqueKey,createdAt) VALUES('spent','silver',-102,0,'x','echostars','x','spent',1)");
   assert.deepEqual((await Promise.all([review(app, wrong.id, { action: 'revoke' }), review(app, wrong.id, { action: 'revoke' })])).map(r => r.status).sort(), [200, 409]);
   assert.equal(balance(app, 'silver'), -.1);
   assert.deepEqual((await open(app, 'silver')).data.segments.slice(0, 2).map((s: any) => s.text), [segments[0].text, '我們從寫下名單開始。']);
@@ -178,21 +174,21 @@ test('審核：通過、補充、退回；退回恢復原文並收回獎勵，�
 
 test('發獎的同時被退回：獎勵不會留在會員身上', async () => {
   const app = await setup();
-  await unlock(app, 'silver');
+  await choose(app, 'silver');
   // 模擬管理員在「存好修正」和「發獎」之間按了退回
   const batch = app.central.batch.bind(app.central);
   app.central.batch = async statements => { app.db.sqlite.exec("UPDATE transcript_correction_events SET status='revoked'"); return batch(statements); };
   assert.deepEqual((await fix(app, 'silver', segments[1].text, '新的內容')).data, { reward: 0 });
-  assert.equal(balance(app, 'silver'), 9);
+  assert.equal(balance(app, 'silver'), 10);
 });
 
-test('舊資料：中央代碼和站內代碼不同的會員，解鎖紀錄、勘誤與通知都對得上', async () => {
+test('舊資料：中央代碼和站內代碼不同的會員，勘誤與通知都對得上', async () => {
   const app = await setup();
   app.central.insert('users', { id: 'central-9', primaryEmail: 'real@example.com', status: 'active', createdAt: 1, updatedAt: 1 });
   app.central.insert('profiles', { userId: 'central-9', name: '老會員', rank: '銀章', approvedRank: '銀章', rankApproved: 1, rankAuditStatus: 'approved', createdAt: 1, updatedAt: 1 });
   await app.member({ id: 'old' });
   app.central.sqlite.exec("UPDATE legacy_links SET userId='central-9' WHERE sourceUserId='old'");
-  app.db.insert('transcript_unlocks', { userId: 'central-9', trackId: 'talk', costUnits: 10, createdAt: 1 });
+  await choose(app, 'old');
   app.db.insert('transcript_correction_events', { id: 'legacy', trackId: 'talk', segmentId: 's000002', oldText: segments[1].text, newText: '舊版改過的句子。', userId: 'central-9', userName: '老會員', rewardUnits: 1, createdAt: 2000, updatedAt: 2000 });
   app.db.insert('transcript_correction_events', { id: 'before-redo', trackId: 'talk', segmentId: 's000001', oldText: 'x', newText: '重新轉錄前的修正', userId: 'central-9', createdAt: 500, updatedAt: 500 });
   const { data } = await open(app, 'old');
@@ -218,11 +214,10 @@ test('後台：費用、清理規則的版本與還原、常錯字立刻套用�
   const app = await setup();
   const manage = (method: string, path: string, body?: any, as = 'owner') => app.call(method, `/api/manage/transcripts${path}`, { as, body });
   const { rows, prices, available } = (await manage('GET', '')).data;
-  assert.deepEqual([rows.length, rows.find((r: any) => r.trackId === 'talk').hasDraft, prices, available], [2, true, { unlockCost: 1, correctionReward: .1 }, false]);
-  assert.equal((await manage('PUT', '/prices', { unlockCost: 101, correctionReward: 0 })).status, 400);
-  assert.equal((await manage('PUT', '/prices', { unlockCost: 0, correctionReward: .3 })).status, 200);
-  assert.equal((await open(app, 'poor')).data.state, 'open');
-  assert.equal((await open(app, 'guest')).data.state, 'login');
+  assert.deepEqual([rows.length, rows.find((r: any) => r.trackId === 'talk').hasDraft, prices, available], [2, true, { correctionReward: .1 }, false]);
+  assert.equal((await manage('PUT', '/prices', { correctionReward: 11 })).status, 400);
+  assert.equal((await manage('PUT', '/prices', { correctionReward: .3 })).status, 200);
+  assert.equal((await manage('GET', '')).data.prices.correctionReward, .3);
 
   const start = (await manage('GET', '/cleanup')).data;
   assert.deepEqual([start.version, start.rules, start.history], [1, DEFAULT_CLEANUP, []]);

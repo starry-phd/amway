@@ -10,20 +10,18 @@ import { confirm, toast } from '../../../ui/feedback';
 import { refresh } from './data';
 
 function Prices({ prices }: { prices: TranscriptPrices }) {
-  const [unlock, setUnlock] = useState(String(prices.unlockCost));
   const [reward, setReward] = useState(String(prices.correctionReward));
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await api.put('/api/manage/transcripts/prices', { unlockCost: Number(unlock || NaN), correctionReward: Number(reward || NaN) }); toast.ok('費用已更新'); await refresh(); } catch (error) { toast.error(error); } finally { setBusy(false); }
+    try { await api.put('/api/manage/transcripts/prices', { correctionReward: Number(reward || NaN) }); toast.ok('獎勵已更新'); await refresh(); } catch (error) { toast.error(error); } finally { setBusy(false); }
   };
   const number = { type: 'number', inputMode: 'decimal', min: 0, step: .1 } as const;
   return (
-    <Card title="電池費用">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <Field label="看一場逐字稿（顆）">{props => <Input {...props} {...number} max={100} value={unlock} onChange={event => setUnlock(event.target.value)} />}</Field>
+    <Card title="修正獎勵">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
         <Field label="修正錯字的獎勵（顆）">{props => <Input {...props} {...number} max={10} value={reward} onChange={event => setReward(event.target.value)} />}</Field>
-        <Button busy={busy} disabled={Number(unlock) === prices.unlockCost && Number(reward) === prices.correctionReward} onClick={save}>儲存</Button>
+        <Button busy={busy} disabled={Number(reward) === prices.correctionReward} onClick={save}>儲存</Button>
       </div>
     </Card>
   );

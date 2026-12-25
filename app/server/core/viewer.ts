@@ -15,6 +15,8 @@ export type Viewer = AccessViewer & {
   rankApproved: boolean;
   sessionHash: string;
   homeApps: HomeApp[];
+  /** 看得到逐字稿、可以一起修改：超級管理員，和他指定的會員。 */
+  canEditTranscripts: boolean;
 };
 
 const COOKIE = 'echostars_session';
@@ -79,6 +81,7 @@ export async function viewerFrom(env: Env, user: any, sessionHash = ''): Promise
     rank: rankApproved ? profile.approvedRank || profile.rank || '無' : '無',
     claimedRank: profile.rank || '無',
     homeApps: HOME_APPS.filter(app => String(user.homeApps || '').includes(app)),
-    canUpload: role === 'owner' || Boolean(user.canUpload || user.isContributor)
+    canUpload: role === 'owner' || Boolean(user.canUpload || user.isContributor),
+    canEditTranscripts: role === 'owner' || Boolean(user.canEditTranscripts)
   };
 }

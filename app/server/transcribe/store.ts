@@ -42,15 +42,14 @@ export async function loadTranscripts(env: Env, trackIds: string[]): Promise<Map
 
 export const loadTranscript = async (env: Env, trackId: string) => (await loadTranscripts(env, [trackId])).get(trackId) ?? null;
 
-const PRICE_KEYS = { unlockCost: 'unlock_cost_units', correctionReward: 'correction_reward_units' } as const;
+const REWARD_KEY = 'correction_reward_units';
 
 export async function transcriptPrices(env: Env): Promise<TranscriptPrices> {
-  const { results } = await env.DB.prepare('SELECT key,valueUnits FROM transcript_settings').all();
-  const units = Object.fromEntries(results.map((row: any) => [row.key, row.valueUnits]));
-  return { unlockCost: toBatteries(units[PRICE_KEYS.unlockCost] ?? 10), correctionReward: toBatteries(units[PRICE_KEYS.correctionReward] ?? 1) };
+  const units = await env.DB.prepare('SELECT valueUnits FROM transcript_settings WHERE key=?').bind(REWARD_KEY).first('valueUnits');
+  return { correctionReward: toBatteries(units ?? 1) };
 }
 
-export async function savePrices(env: Env, prices: TranscriptPrices, by: string) {
-  await env.DB.batch(Object.entries(PRICE_KEYS).map(([field, key]) => env.DB.prepare(`INSERT INTO transcript_settings(key,valueUnits,updatedAt,updatedBy) VALUES(?,?,?,?)
-    ON CONFLICT(key) DO UPDATE SET valueUnits=excluded.valueUnits,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`).bind(key, toUnits(prices[field as keyof TranscriptPrices]), Date.now(), by)));
+export async function savePrices(env: Env, { correctionReward }: TranscriptPrices, by: string) {
+  await env.DB.prepare(`INSERT INTO transcript_settings(key,valueUnits,updatedAt,updatedBy) VALUES(?,?,?,?)
+    ON CONFLICT(key) DO UPDATE SET valueUnits=excluded.valueUnits,updatedAt=excluded.updatedAt,updatedBy=excluded.updatedBy`).bind(REWARD_KEY, toUnits(correctionReward), Date.now(), by).run();
 }
