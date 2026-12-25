@@ -421,7 +421,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .live:is([data-tone="done"], [data-tone="rest"]) > i::after { content: ""; width: 7px; height: 12px; margin-top: -3px; border: solid; border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .live[data-tone="bad"] > i::after { content: "!"; font: 900 17px/1 var(--font); }
 
-/* 每個平台一條進度 */
+/* 每個平台一條進度。第二階段的每一列最右邊有開關（flips） */
 /* 圖示、名稱、進度條、數字都在同一行 */
 .lanes { display: grid; gap: 9px; }
 .lanes li { display: grid; grid-template-columns: 20px 4.4em minmax(0, 1fr) auto; align-items: center; gap: 1px 9px; }
@@ -431,6 +431,12 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .tally b { font-size: 16px; font-weight: 900; }
 .lanes p { grid-column: 2 / -1; font-size: 14px; font-weight: 600; line-height: 1.45; }
 .lanes p a { color: var(--blue); font-weight: 800; }
+.flips li { grid-template-columns: 20px 4.4em minmax(0, 1fr) auto auto; }
+.flips .switch { grid-row: 1; grid-column: 5; width: 44px; height: 26px; }
+.flips .switch i::after { width: 18px; height: 18px; }
+.flips .switch input:checked + i::after { transform: translateX(18px); }
+.flips [data-off] > :is(img, strong) { opacity: .5; }
+.closed { grid-column: 3 / 5; font-size: 14px; font-weight: 600; }
 .bar { height: 11px; overflow: hidden; border-radius: 6px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .bar i { display: block; height: 100%; border-radius: 6px; background: var(--tint, var(--mint)); transition: width .6s; }
 [data-some] .bar i { min-width: 11px; }
@@ -1016,7 +1022,8 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
   .live > i { width: 20px; height: 20px; border-width: 3px; }
   .lanes { gap: 6px; }
   .lanes strong { font-size: 14px; }
-  .lanes p, .live p { font-size: 13px; }
+  .lanes p, .live p, .closed { font-size: 13px; }
+  .flips li { column-gap: 7px; }
   .tally { font-size: 13px; }
   .tally b { font-size: 14px; }
   .bar { height: 9px; }
