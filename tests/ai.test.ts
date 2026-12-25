@@ -791,3 +791,17 @@ test('身分分級：還沒審核通過的獎銜算一般會員', () => {
   const viewer = (rank: string) => ({ rank }) as any;
   assert.deepEqual([null, viewer('無'), viewer('12%初階'), viewer('白金'), viewer('創辦人翡翠'), viewer('鑽石級以上'), viewer('皇冠大使'), viewer('看不懂')].map(limitRow), ['訪客', '無', '12%初階', '白金', '創辦人翡翠', '鑽石級以上', '鑽石級以上', '無']);
 });
+
+test('後台「最近的提問」看得到問題和回答；刪除以後就看不到內容', async () => {
+  const { app } = await setup({ daily: 5 });
+  const { entry } = (await ask(app, 'newbie')).data;
+  // 夥伴在那一題下面的留言不是 AI 的回答
+  app.db.insert('comments', { id: 'c-friend', trackId: 'talk', authorId: 'poor', authorName: 'poor', content: '我也想知道', replyToId: entry.id, createdAt: Date.now() + 1000 });
+  const records = async () => (await app.call('GET', '/api/manage/qa', { as: 'owner' })).data.records;
+  const [record, ...rest] = await records();
+  assert.equal(rest.length, 0);
+  assert.deepEqual([record.question, record.answer, record.answeredAs, record.status], ['列名單要怎麼開始？', GOOD, '許文雄', 'done']);
+  assert.equal((await app.call('DELETE', `/api/comments/${entry.id}`, { as: 'newbie' })).status, 200);
+  const [gone] = await records();
+  assert.deepEqual([gone.asker, gone.question, gone.answer], ['已刪除的留言', '', '']);
+});

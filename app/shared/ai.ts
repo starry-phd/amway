@@ -107,7 +107,10 @@ export const DEFAULT_LIMIT: QaPolicy = { daily: 1, cost: 0 };
 /** dailyUsd：問答一天最多花多少錢（美元），花到就停。預設 0，只用免費額度。 */
 export type QaConfig = { enabled: boolean; model: string; dailyUsd: number; globalDaily: number; limits: QaLimits; rules: QaRules };
 export type QaModel = { id: string; label: string; strength: string };
-export type QaRecord = { id: string; at: number; asker: string; /** 問哪一位講師；舊的紀錄沒有。 */ speaker: string; title: string; status: 'pending' | 'done' | 'failed'; error: string };
+export type QaRecord = {
+  id: string; at: number; asker: string; /** 問哪一位講師；舊的紀錄沒有。 */ speaker: string; title: string; status: 'pending' | 'done' | 'failed'; error: string;
+  /** 問題被刪除了就是空的。 */ question: string; answer: string; /** AI 用誰的身分回答 */ answeredAs: string;
+};
 /** 每週檢查模型清單的結果。notes 是要注意的事，空的就是都正常；checkedAt 是最後一次查到的時間。 */
 export type ModelWatch = { checkedAt: number; notes: string[] };
 export type QaAdminData = {
