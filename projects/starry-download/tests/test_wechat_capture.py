@@ -161,11 +161,27 @@ def test_synced_videos_keep_their_date_and_author(monkeypatch):
 
 def test_expired_cloud_addresses_do_not_mention_the_pc_tool(monkeypatch):
     monkeypatch.setattr(wechat_quality, 'measure', lambda *_: [])
-    for reachable, words in ((False, '過期'), (True, '解不開')):
-        monkeypatch.setattr(wechat_quality, 'reachable', lambda _url, answer=reachable: answer)
+    for why, words in (('HTTP 404 X-ErrNo=-1', r'過期.*HTTP 404 X-ErrNo=-1'), ('', '解不開'), ('TimeoutError', '暫時連不上')):
+        monkeypatch.setattr(wechat_quality, 'refusal', lambda _url, answer=why: answer)
         with pytest.raises(wechat.WeChatError, match=words) as raised:
             wechat_capture.resolve(f'{LINK}&time=1786575601')
         assert 'res-downloader' not in str(raised.value)
+        assert ('過期' in str(raised.value)) is why.startswith('HTTP'), '連不上不是過期，不可以因此再付費'
+
+
+def test_a_refusal_says_why_without_the_address(cdn):
+    base, _ = cdn
+    assert wechat_quality.refusal(base) == ''
+    why = wechat_quality.refusal(base.replace('token=T', 'token=OLD'))
+    assert why.startswith('HTTP 4') and 'token' not in why
+
+
+def test_slow_videos_are_measured_again(monkeypatch):
+    best = {'width': 1920, 'height': 1080, 'codec': 'h264', 'bitrate': 1, 'duration': 2.0, 'name': '原始', 'url': 'hd', 'size': 9}
+    answers = [[], [best]]
+    monkeypatch.setattr(wechat_quality, 'measure', lambda *_: answers.pop(0))
+    monkeypatch.setattr(wechat_quality, 'refusal', lambda _url: '')
+    assert wechat_capture.resolve(f'{LINK}&time=1786575601')['url'] == 'hd'
 
 
 @pytest.mark.parametrize('where', ['start', 'end'])

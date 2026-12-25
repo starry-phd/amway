@@ -1015,7 +1015,7 @@ class Run {
   async look(link) {
     if (!link) throw failure(GONE, {gone: true});
     const response = await this.container('/api/info', {url: link}), info = await response.json();
-    if (!response.ok) throw /過期/.test(info.error) ? failure(GONE, {gone: true}) : failure(info.error || '無法解析影片', {restarting: info.code === 'STARTING'});
+    if (!response.ok) throw /過期/.test(info.error) ? failure(GONE, {gone: true, detail: info.error}) : failure(info.error || '無法解析影片', {restarting: info.code === 'STARTING'});
     return {link, draft: info.youtube, thumbnail: info.thumbnail, duration: info.duration};
   }
 
