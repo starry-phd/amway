@@ -79,7 +79,7 @@
 - 乾淨世界的規格在 https://www.ganjingworld.com/developers/ 。授權頁出現「Invalid Request」通常是應用程式還沒通過審核、被停用、App ID 不對，或回呼網域不在 Redirect Domain Allow List；更新授權憑證 30 天沒用過就會失效，要重新連接。
 - 播放清單以 YouTube 的選擇為準，其他平台用同樣的名稱對應，沒有就自動建立；失敗只提醒，不影響上傳結果：
   - 乾淨世界：官方 playlist API，應用程式要有 `playlist.read`、`playlist.write`。
-  - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制，見 odysee-frontend 的 `isClaimAllowedForCollection`）；上傳本身不限，不公開和私人都可以。
+  - Odysee：`collection_create`／`collection_update`。清單一定是公開的，所以只收「公開」的影片（官網也這樣限制，見 odysee-frontend 的 `isClaimAllowedForCollection`）；其餘的把清單名稱寫在標題最前面，用「 | 」隔開（`web/js/fields.js` 的 `shelved`，擁有者 2026-12-25 指定），網址只用原本的標題；上傳本身不限，不公開和私人都可以。
 - 每一段都可以續傳；整個上傳失敗時不自動重來，避免出現重複影片。再按一次「一鍵上傳」只會補傳失敗的平台。
 - Google 雲端硬碟：
   - 只要求 `drive.file` 權限，看得到的只有這個程式建立的檔案。Google Cloud 專案要先啟用 Google Drive API；登入的回呼網址見「平台授權」。

@@ -5,7 +5,7 @@ import {handle} from '../worker/router.js';
 import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {chooseOne, findRepeats} from '../worker/overview.js';
-import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, TARGETS} from '../web/js/fields.js';
+import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, shelved, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
@@ -2071,6 +2071,50 @@ test('which repeat to upload: what is on a platform first, then the larger file,
   assert.deepEqual(ids({videos: [video('a', 0), large]}), ['auto', ['b']]);
   for (const group of [{videos: [small, large], match: 0.7}, {videos: [small, large], kind: 'title'}, {videos: [video('a', 0), video('b', 0)]}]) assert.deepEqual(ids(group), ['all', ['a', 'b']]);
   assert.deepEqual(ids({videos: [small, large], match: 0.7}, new Map([['s/a', {mode: 'only', at: 1}]])), ['mine', ['a']]);
+});
+
+test('a hidden Odysee video starts with the name of its playlist, YouTube and public videos do not', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  w.collection('企業實力'); w.collection('節日節氣');
+  w.add(1, ['企業實力']); w.add(2, ['企業實力']); w.collections[1].videos.push(w.collections[0].videos[1]);
+  const id = await add({name: '微信安利', targets: ['youtube', 'odysee'], odyseeChannel: 'main'}), titles = name => w.uploads[name].map(({title}) => title).sort();
+  await start(id); await w.tick(); await w.tick();
+  assert.deepEqual(titles('youtube'), ['《影片1》', '《影片2》']);
+  assert.deepEqual(titles('odysee'), ['微信安利-企業實力 | 《影片1》', '微信安利-企業實力、微信安利-節日節氣 | 《影片2》']);
+  assert.ok(w.uploads.odysee.every(({name}) => !name.includes('微信')), '網址只用原本的標題');
+  // 預覽用的播放清單名稱，和實際上傳的相同。
+  const {sample} = await w.api('GET', `/api/sync/${id}/fields?id=${idOf(1)}`);
+  assert.equal(shelved(sample.title, sample.shelves), '微信安利-企業實力 | 《影片1》');
+
+  // 以前上傳、沒有加名稱的，算是舊的設定；更新以後就加上。
+  await w.rows(`UPDATE downloadstarry_sync_videos SET done = json_set(done, '$.odysee.form', 'old') WHERE videoId = '${idOf(1)}' RETURNING 1`);
+  assert.equal((await w.api('GET', `/api/sync/${id}/rewrite`)).videos.find(video => video.id === idOf(1)).platforms.odysee.state, 'old');
+  await renew(id, {videos: [idOf(1)], platforms: ['odysee']}); await w.tick();
+  assert.equal(w.renewed.filter(([platform]) => platform === 'odysee').at(-1)[1].title, '微信安利-企業實力 | 《影片1》');
+
+  // 公開的影片可以放進播放清單，標題不加。
+  await w.api('POST', `/api/sync/${id}`, {settings: {privacy: 'public'}});
+  w.add(3, ['企業實力']);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick(); await w.tick();
+  assert.ok(titles('odysee').includes('《影片3》'));
+});
+
+test('YouTube saying that covers change too often only delays the covers, never the uploads', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.add(1); w.add(2);
+  const id = await add({targets: ['youtube']});
+  await w.tick();
+  w.refuse.covers = {status: 429, error: '{"reason":"uploadRateLimitExceeded","message":"The user has uploaded too many thumbnails recently."}'};
+  await start(id); await w.tick();
+  const source = await read(), rows = await w.rows('SELECT status, nextAt, done FROM downloadstarry_sync_videos');
+  assert.deepEqual([w.uploads.youtube.length, source.pauses], [2, []]);
+  assert.ok(rows.every(({status, nextAt, done}) => status === 'waiting' && nextAt > Date.now() + 50 * 60000 && JSON.parse(done).youtube.bare));
+  w.refuse = {};
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.coversAt') RETURNING 1");
+  await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.dressed.length, (await w.rows("SELECT COUNT(*) AS n FROM downloadstarry_sync_videos WHERE status = 'done'"))[0].n], [2, 2, 2]);
 });
 
 test('while the YouTube quota is used up its playlists cannot be read either, and videos already there still go to the other platforms', async () => {

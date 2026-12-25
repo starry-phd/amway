@@ -220,7 +220,8 @@ function pin(run, platform, shown, video, found) {
 async function renew(run, platform, shown, video, {cover, pinned}, found) {
   if (!found) return UNREAD;
   if (!found.draft.title) return {refused: '雲端硬碟裡沒有這支影片的資料'};
-  const draft = run.draftOf(video, found.draft), {cover: wanted, publishedAt, fixed, ...body} = run.request(platform, draft), image = cover && wanted ? found.cover : null;
+  const lists = await run.listsOf(video), shelves = lists.length ? lists : await run.listsOf(video, true);
+  const draft = run.draftOf(video, found.draft), {cover: wanted, publishedAt, fixed, ...body} = run.request(platform, draft, shelves, shown.privacy || run.settings.privacy), image = cover && wanted ? found.cover : null;
   const result = await steps[platform](run.env, shown, cleanMetadata({...body, ...(pinned && {fixed})}), image, publishedAt);
   return {...result, draft, ...(result.ok && cover && wanted && !image && {note: '雲端硬碟裡沒有封面，沿用原本的封面'})};
 }

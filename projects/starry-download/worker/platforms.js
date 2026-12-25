@@ -2,6 +2,7 @@
 import {withDb} from './db.js';
 import {fileInDrive, saveToDrive} from './drive.js';
 import {HttpError, json, readJson} from './http.js';
+import {needsShelf, shelved} from '../web/js/fields.js';
 import {eventStream, failureCode, openVideo, progress, readCover, SourceError} from './stream.js';
 import {RemoteError, tusUpload} from './tus.js';
 import {cleanMetadata, publishedIn} from './youtube.js';
@@ -146,7 +147,7 @@ async function odyseeAccount(env, channelId) {
   return account && channelId ? {...account, channelId} : account;
 }
 
-async function toOdysee({env, video, metadata, cover, playlists, channelId, publishedAt, send, poll = 5000, patience = 20 * 60000}) {
+async function toOdysee({env, video, metadata, slug, cover, playlists, channelId, publishedAt, send, poll = 5000, patience = 20 * 60000}) {
   const account = await odyseeAccount(env, channelId);
   if (!account) throw new Refused('還沒連接 Odysee', 'auth');
   const headers = {'X-Lbry-Auth-Token': account.token};
@@ -164,7 +165,7 @@ async function toOdysee({env, video, metadata, cover, playlists, channelId, publ
   const hidden = HIDDEN[metadata.privacy], {fixed = {}} = metadata;
   const query = await fetch(`${ODYSEE}/asynqueries/`, {method: 'POST', headers: {...headers, 'Content-Type': 'application/json'}, body: JSON.stringify({
     jsonrpc: '2.0', method: 'stream_create', id: Date.now(), params: {
-      name: odyseeName(metadata.title), title: metadata.title, description: metadata.description, tags: switched([...(metadata.tags || []).map(tag => tag.toLowerCase()), ...CLOSED, ...(hidden ? [hidden] : [])], fixed),
+      name: odyseeName(slug), title: metadata.title, description: metadata.description, tags: switched([...(metadata.tags || []).map(tag => tag.toLowerCase()), ...CLOSED, ...(hidden ? [hidden] : [])], fixed),
       languages: [fixed.odyseeLanguage || 'zh-Hant'], ...licensed(fixed), locations: [], bid: ODYSEE_BID, release_time: publishedAt || publishedIn(metadata.description) || Math.floor(Date.now() / 1000), channel_id: account.channelId,
       ...(thumbnail && {thumbnail_url: thumbnail}), blocking: true, preview: false, file_path: uploaded.replace(/\/$/, ''),
     },
@@ -399,9 +400,11 @@ export async function publish(request, env, ctx, platform) {
 
 /** 自動同步也用這裡；影片可能在容器裡，也可能在雲端硬碟。video 與 cover 的格式見 stream.js。 */
 export function publishFrom(env, ctx, platform, input, {video, cover}) {
-  const metadata = cleanMetadata(input), {channelId = '', key = ''} = input, publishedAt = Number.isInteger(input.publishedAt) && input.publishedAt > 0 ? input.publishedAt : 0;
+  let playlists = cleanPlaylists(input), metadata = cleanMetadata(input);
+  const {channelId = '', key = ''} = input, slug = cleanTitle(input.slug) || metadata.title, publishedAt = Number.isInteger(input.publishedAt) && input.publishedAt > 0 ? input.publishedAt : 0;
+  if (needsShelf(platform, metadata.privacy) && playlists.length) [metadata, playlists] = [cleanMetadata({...input, title: shelved(metadata.title, playlists.map(({title}) => title))}), []];
   return eventStream(ctx, async send => {
-    const result = await UPLOADERS[platform]({env, video, metadata, cover, playlists: cleanPlaylists(input), channelId, publishedAt, folder: input.home || cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
+    const result = await UPLOADERS[platform]({env, video, metadata, slug, cover, playlists, channelId, publishedAt, folder: input.home || cleanTitle(input.folder), key, send, poll: env.POLL_MS, patience: Math.min(Number(input.patience) || Infinity, 20 * 60000)});
     return {type: 'done', platform, privacy: platform === 'gdrive' ? 'private' : metadata.privacy, ...result};
   }, error => ({error: explain(platform, error), code: codeOf(error)}));
 }

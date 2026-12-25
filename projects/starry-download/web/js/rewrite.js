@@ -7,7 +7,7 @@ import {api} from './api.js';
 import {isVague} from './category.js';
 import {$, busy, button, clock, day, dialog, h, icon, keepFresh, sign, term, tip, toast} from './dom.js';
 import {outcome} from './fields-card.js';
-import {fill} from './fields.js';
+import {fill, needsShelf, shelved} from './fields.js';
 import {PLATFORMS} from './filters.js';
 import {feeText, fixedDialog, fixedLines, fixedRows, keepGoing, POINTS, POINTS_PER_DAY} from './fixed-card.js';
 import {lane, LOGOS} from './sync-card.js';
@@ -87,7 +87,7 @@ function confirmRewrite(source, chosenVideos, run) {
     result.hidden = !sample || !open.length || yes.disabled;
     if (!result.hidden) result.replaceChildren(...[
       lists.checked && h('div', {}, h('dt', {}, '播放清單'), h('dd', {}, placeOf(shown, here))),
-      ...info.checked ? outcome(shown, {...fill(shown, fields[shown], sample, extras), ...(filled.includes(shown) && {fixed})}, cover.checked ? '換成雲端硬碟裡的' : '不換') : filled.includes(shown) ? pins[shown].map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text))) : [],
+      ...info.checked ? outcome(shown, {...fill(shown, fields[shown], sample, extras), ...(needsShelf(shown, source.settings.privacy) && {title: shelved(sample.title, sample.shelves)}), ...(filled.includes(shown) && {fixed})}, cover.checked ? '換成雲端硬碟裡的' : '不換') : filled.includes(shown) ? pins[shown].map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text))) : [],
     ].filter(Boolean));
   }
   const load = async next => {
