@@ -4,13 +4,14 @@ import {TRIES} from './backup.js';
 import {withDb} from './db.js';
 import {readDriveThumb, renameFolder} from './drive.js';
 import {readMine, readSample} from './fields.js';
+import {keepSettled} from './overview.js';
 import {readRepeats} from './repeats.js';
 import {changeRewrites, describeRewrites, readRewrites} from './rewrite.js';
 import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, spare, tick, toTraditional, unsaved, unsorted, unwanted} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -123,7 +124,7 @@ export const owned = async (env, member, id) => {
 };
 
 /** 不傳的原因，照這個順序只算第一個。 */
-const reasonOf = settings => `CASE WHEN ${unsorted} THEN 'unsorted' WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
+const reasonOf = settings => `CASE WHEN ${spare} THEN 'twins' WHEN ${unsorted} THEN 'unsorted' WHEN ${short(settings)} THEN 'short' WHEN ${long(settings)} THEN 'long' WHEN ${unwanted(settings)} THEN 'words' WHEN ${mistagged(settings)} THEN 'tags' WHEN NOT (${included(settings)}) THEN 'lists' WHEN NOT ${chosen(settings)} THEN 'batches' ELSE 'sent' END`;
 /** 還沒連接的平台不算，連接以後才會補傳。 */
 const connectedOf = ({targets}, {connected = []}) => targets.filter(name => connected.includes(name));
 const sentOf = (settings, state) => sent(connectedOf(settings, state));
@@ -189,7 +190,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     // 第二階段。once 是單次同步的進度，沒有就是 null
     once: await describeOnce(env, row.id, settings, connectedOf(settings, state), now),
     count: {...Object.fromEntries(['total', 'done', 'waiting', 'filing', 'failed', 'today'].map(name => [name, number[name]])), short: left('short'), seconds: reasons.results.find(({reason}) => reason === 'sent')?.seconds || 0},
-    excluded: Object.fromEntries(['unsorted', 'short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
+    excluded: Object.fromEntries(['twins', 'unsorted', 'short', 'long', 'words', 'tags', 'lists', 'batches'].map(name => [name, left(name)])), lengths: Object.values(numbers(lengths.results[0])),
     platforms: Object.fromEntries(targets.map(name => [name, {total: number.total, done: number[`${name}_done`], failed: number[`${name}_failed`]}])),
     batches: settings.batches.length ? [...settings.batches, null].map((_, index) => {
       const found = numbers(batches.results.find(({batch}) => batch === index));
@@ -231,7 +232,7 @@ export async function previewSource(request, env, member, id) {
 
 /**
  * 每支影片的長度、合集與狀況，讓網頁自己算數量：拖動時間軸、勾清單時馬上看得到剩幾支，不必每動一下就查一次資料庫。
- * keys 是每支影片的編號，和 videos 一樣的順序，標題另外用 readTitles 讀。每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
+ * keys 是每支影片的編號，和 videos 一樣的順序，標題另外用 readTitles 讀。每支是 [長度, 不傳的原因（0 沒有、1 標題、2 標籤、3 和別支重複）, 第幾批, 狀況（0 還沒傳、1 傳好了、2 失敗）, …在 lists 的第幾個（-1 是已經不在的合集）]。
  * 怎麼算在 web/js/tally.js，結果要和 describe 相同。
  */
 export async function readFigures(request, env, member, id) {
@@ -239,7 +240,7 @@ export async function readFigures(request, env, member, id) {
   const [{results: lists}, {results}] = await db.batch([
     db.prepare('SELECT listId FROM downloadstarry_sync_lists WHERE sourceId = ? ORDER BY position, name').bind(id),
     db.prepare(`
-      SELECT v.rowid AS place, v.duration, CASE WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, CASE WHEN ${sentOf(settings, JSON.parse(row.state))} THEN 1 WHEN v.status = 'failed' THEN 2 ELSE 0 END AS state,
+      SELECT v.rowid AS place, v.duration, CASE WHEN ${spare} THEN 3 WHEN ${unwanted(settings)} THEN 1 WHEN ${mistagged(settings)} THEN 2 ELSE 0 END AS reason, ${settings.batches.length ? batchOf(settings) : 0} AS batch, CASE WHEN ${sentOf(settings, JSON.parse(row.state))} THEN 1 WHEN v.status = 'failed' THEN 2 ELSE 0 END AS state,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
       FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(id),
@@ -376,6 +377,7 @@ export async function changeSource(request, env, ctx, member, id) {
   if (action === 'once') {
     await requireSettled(env, id);
     await noticePlatforms(env, member, id);
+    await keepSettled(env, {userId: member.id, within: 600000});
     const now = await owned(env, member, id), settings = settingsOf(now.settings), once = await pickOnce(env, id, settings, connectedOf(settings, JSON.parse(now.state)), input.count);
     await db.prepare("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.once', json(?)), state = json_remove(state, '$.connectedAt', '$.stuck.upload') WHERE id = ?").bind(JSON.stringify(once), id).run();
   }

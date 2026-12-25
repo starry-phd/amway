@@ -8,7 +8,7 @@ import {HttpError, json, readJson, sha256} from './http.js';
 import {simplify} from './simplified.js';
 import {cleanName, owned, tickList} from './sources.js';
 import {suggest} from './suggest.js';
-import {eligible, plain, settingsOf, toTraditional} from './sync.js';
+import {eligible, plain, settingsOf, spare, toTraditional} from './sync.js';
 
 const CAPTION = 200; // 說明文字看前面幾個字
 const TAGS = 6; // 每支影片最多回傳幾個標籤
@@ -26,7 +26,7 @@ const rowsOf = (db, id, settings) => [
   listsOf(db, id),
   db.prepare('SELECT videoId, json_group_array(listId) AS lists FROM downloadstarry_sync_members WHERE sourceId = ? GROUP BY videoId').bind(id),
   db.prepare(`
-    SELECT v.videoId, v.title, v.tags, v.publishedAt, v.duration, v.status, ${eligible(settings)} AS fits, COALESCE(f.fileId, '') != '' AS saved, substr(json_extract(f.draft, '$.caption'), 1, ${CAPTION}) AS caption
+    SELECT v.videoId, v.title, v.tags, v.publishedAt, v.duration, v.status, ${eligible(settings)} AS fits, ${spare} AS spare, COALESCE(f.fileId, '') != '' AS saved, substr(json_extract(f.draft, '$.caption'), 1, ${CAPTION}) AS caption
     FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
     WHERE v.sourceId = ? AND v.status != 'skipped' ORDER BY v.publishedAt DESC, v.videoId
   `).bind(id),
@@ -46,7 +46,7 @@ export async function readSort(env, member, id) {
   const about = ({videoId, title, publishedAt, duration, saved, fits, status}) => ({id: videoId, title: Array.from(title).slice(0, 80).join(''), publishedAt: publishedAt * 1000, duration, saved: Boolean(saved), fits: Boolean(fits), sent: status === 'done'});
   return json({
     lists: showLists(lists).map(list => ({...list, more: more.get(list.id) || 0})),
-    videos: [...suggest(lists.map(({listId, name}) => ({id: listId, name})), videos)].map(([video, {level, picks}]) => {
+    videos: [...suggest(lists.map(({listId, name}) => ({id: listId, name})), videos.filter(({spare: twin, lists: inside}) => !twin || inside.length))].map(([video, {level, picks}]) => {
       // 對得上的標籤排前面，其餘的補到 TAGS 個。
       const useful = [...new Set([...picks.flatMap(({tags}) => tags), ...video.tags.keys()])].slice(0, TAGS), shown = new Map(useful.map((from, to) => [from, to]));
       return {...about(video), tags: useful.map(index => video.tags[index]), level, picks: picks.map(({list, by, tags}) => ({list, by, tags: tags.filter(tag => shown.has(tag)).map(tag => shown.get(tag))}))};

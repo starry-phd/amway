@@ -3,7 +3,7 @@ import {withDb} from './db.js';
 import {HttpError, json} from './http.js';
 import {simplify} from './simplified.js';
 import {TRIES} from './backup.js';
-import {chosen, lower, MEMBERS, plain, settingsOf, unsorted} from './sync.js';
+import {chosen, lower, MEMBERS, plain, settingsOf, spare, unsorted} from './sync.js';
 
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
@@ -59,7 +59,7 @@ export async function readVideos(request, env, member, id) {
   const order = `${SORTS[sort]}, publishedAt DESC, videoId DESC`;
   const values = [id, query.get('list') || '', await search(env, id, query.get('q')), JSON.stringify(settings.targets)];
   const videos = `WITH videos AS (
-    SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} THEN v.best END AS better, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' THEN 'excluded' WHEN ${unsorted} THEN 'unsorted' WHEN NOT ${chosen(settings)} THEN 'excluded'
+    SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} THEN v.best END AS better, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR ${spare} THEN 'excluded' WHEN ${unsorted} THEN 'unsorted' WHEN NOT ${chosen(settings)} THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
     FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
     WHERE v.sourceId = ?1${low ? ` AND ${lower}` : ''}${light ? ` AND f.size >= ${light * MB}` : ''}${heavy ? ` AND f.size > 0 AND f.size < ${heavy * MB}` : ''}${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}

@@ -1,11 +1,12 @@
-/** 「總覽與重複影片」：放在所有視頻號上面的一列，點開才讀。所有帳號並排比較，並列出重複的影片讓擁有者自己比對。 */
+/** 「總覽與重複影片」：放在所有視頻號上面的一列，點開才讀。所有帳號並排比較；重複的影片自動只傳檔案較大的那支，擁有者可以改。 */
 import {api} from './api.js';
-import {busy, button, clock, day, h, size, term, tip} from './dom.js';
+import {busy, button, clock, day, dialog, h, icon, sign, size, term, tip, toast} from './dom.js';
 import {PLATFORMS} from './filters.js';
 import {paid} from './pay.js';
 import {buyShares} from './shares.js';
 
 const PAGE = 12;
+const STUCK = 'stuck'; // 不是一種重複：要傳的那支還沒分類，所以整組都還不會傳
 const KINDS = {
   both: ['兩個帳號都有', '不同的視頻號在 30 天內發布，長度差不多，標題和說明也很像。常常只是多幾秒片頭，內容是同一支。'],
   again: ['同帳號重發', '同一個視頻號發了兩次，標題或說明的開頭相同，長度也差不多。'],
@@ -39,17 +40,36 @@ export function overviewRow() {
   const pressed = h('div', {className: 'states', role: 'group', 'aria-label': '哪一種重複'}), list = h('ul', {className: 'twins'}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
   const watcher = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting) next(); }, {rootMargin: '700px'});
 
+  const waiting = group => group.kind !== 'title' && group.kind !== 'file' && group.choice !== 'all' && group.videos.every(({send, lists, platforms}) => !send || !lists.length && !Object.keys(platforms).length);
+  const inside = group => kind === STUCK ? waiting(group) : group.kind === kind;
+  const uploaded = ({platforms}) => Object.keys(platforms).map(name => PLATFORMS[name] || name);
+  /** 改要傳哪一支：先列出「原本 → 改成」，按了確認才存。 */
+  const change = (group, video, keep) => {
+    const say = send => send ? '會傳' : '不傳', next = one => keep === 'all' || one === video;
+    const gone = keep === 'only' ? group.videos.filter(one => one !== video && uploaded(one).length) : [];
+    const yes = button('確認修改', () => busy(yes, async () => { take(await api('/api/sync/overview', {source: video.source, id: video.id, keep})); node.close(); toast('改好了'); }), 'btn sun');
+    const node = dialog({only: '改傳這一支', all: '每一支都傳', auto: '恢復自動'}[keep],
+      keep === 'auto' ? h('p', {}, '改回自動判斷：已經傳過的優先，再來是檔案較大的。') : h('ul', {className: 'changes'}, group.videos.map(one => h('li', {}, h('b', {}, `${one.account}・${one.title || '未命名影片'}${one.size ? `（${size(one.size)}）` : ''}`), h('span', {}, h('s', {}, say(one.send)), ' → ', h('em', {}, say(next(one))))))),
+      gone.length > 0 && h('p', {}, `已經傳到 ${[...new Set(gone.flatMap(uploaded))].join('、')} 的那支不會自動刪除，要的話請自己到平台上刪。`),
+      h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
+  };
+
   const side = (video, group) => {
     const buy = button(paid('視頻號連結'), () => busy(buy, () => buyShares([{source: video.source, id: video.id}], (_, links) => { video.share = links[video.id]; list.querySelector(`[data-group="${group.key}"]`)?.replaceWith(card(group)); })), 'btn small');
     const sent = Object.entries(video.platforms);
     return h('div', {},
-      h('span', {className: 'poster'}, video.cover && h('img', {src: `/api/sync/${video.source}/cover?id=${video.id}`, alt: '', loading: 'lazy', onerror: event => event.target.remove()})),
+      h('span', {className: 'poster'}, h('em', {dataset: {send: !video.send ? 'no' : uploaded(video).length || video.lists.length ? 'yes' : 'wait'}}, !video.send ? '不傳' : uploaded(video).length ? [icon('check'), '已傳'] : video.lists.length ? [icon('check'), '會傳'] : '等分類'), video.cover && h('img', {src: `/api/sync/${video.source}/cover?id=${video.id}`, alt: '', loading: 'lazy', onerror: event => event.target.remove()})),
       h('b', {}, video.account), h('strong', {}, video.title || '未命名影片'),
-      h('span', {}, [day(video.publishedAt * 1000), long(video.duration), video.size > 0 && size(video.size)].filter(Boolean).join('・')),
-      h('p', {}, open('雲端硬碟', video.url), open('視頻號', video.share), !video.url && video.share === null && buy, sent.map(([name, url]) => open(`已傳 ${PLATFORMS[name] || name}`, url)), !video.url && h('small', {}, '沒有存')));
+      h('span', {}, [day(video.publishedAt * 1000), long(video.duration), video.size > 0 && size(video.size), video.width > 0 && `${video.width}×${video.height}`].filter(Boolean).join('・')),
+      h('span', {className: 'inside'}, h('i', {}, '播放清單'), video.lists.length ? video.lists.join('、') : h('a', {href: `/sort?source=${video.source}`}, '還沒分類')),
+      h('p', {}, open('雲端硬碟', video.url), open('視頻號', video.share), !video.url && video.share === null && buy, sent.map(([name, url]) => open(`已傳 ${PLATFORMS[name] || name}`, url)), !video.url && h('small', {}, '沒有存')),
+      group.kind !== 'file' && group.videos.some(one => one !== video && one.send) && button(video.send ? '只傳這支' : '改傳這支', () => change(group, video, 'only'), 'btn small pick'));
   };
   const why = ({kind: name, match, gap}) => name === 'file' ? '檔案完全相同' : [name !== 'title' && `文字相符 ${Math.round(match * 100)}%`, gap ? `長度差 ${gap < 60 ? `${gap} 秒` : long(gap)}` : '長度相同'].filter(Boolean).join('・');
-  const card = group => h('li', {dataset: {group: group.key}}, h('small', {}, why(group)), h('div', {}, group.videos.map(video => side(video, group))));
+  const HOW = {auto: '自動選的', mine: '你選的', all: '每一支都會傳', file: '只存一份'};
+  const card = group => h('li', {dataset: {group: group.key}}, h('div', {className: 'why'}, h('small', {}, `${why(group)}・${HOW[group.choice]}`),
+    group.kind !== 'file' && group.videos.some(({send}) => !send) && button('都傳', () => change(group, group.videos[0], 'all'), 'link'), group.choice === 'mine' && button('恢復自動', () => change(group, group.videos[0], 'auto'), 'link')),
+    h('div', {className: 'pairs'}, group.videos.map(video => side(video, group))));
   const next = () => {
     end.before(...shown.slice(drawn, drawn += PAGE).map(card));
     watcher.disconnect();
@@ -58,25 +78,33 @@ export function overviewRow() {
   const pick = name => {
     kind = name;
     for (const one of pressed.children) one.setAttribute('aria-pressed', String(one.value === kind));
-    shown = data.groups.filter(group => group.kind === kind);
+    shown = data.groups.filter(inside);
     drawn = 0;
     list.replaceChildren(end);
     next();
   };
 
   const again = button('重新比對', () => busy(again, read), 'btn small');
-  const label = total => { state.textContent = data ? `${count(data.accounts.length)} 個帳號・${count(total)} 支影片・重複 ${count(data.spare.videos)} 支` : basis; };
-  async function read() {
-    data = await api('/api/sync/overview');
+  const label = total => { state.textContent = data ? `${count(data.accounts.length)} 個帳號・${count(total)} 支影片・重複不傳 ${count(data.spare.videos)} 支` : basis; };
+  const read = async () => take(await api('/api/sync/overview'));
+  /** 收到最新的結果就重畫；改了一組以後，停在原本看到的地方。 */
+  function take(found) {
+    const seen = data && drawn, at = scrollY;
+    data = found;
     data.groups.forEach((group, index) => { group.key = String(index); });
     label(data.accounts.reduce((sum, {videos}) => sum + videos, 0));
-    const {spare, groups, accounts} = data, found = Object.keys(KINDS).filter(name => groups.some(group => group.kind === name));
-    pressed.replaceChildren(...found.map(name => h('button', {type: 'button', value: name, onclick: () => pick(name)}, h('strong', {}, count(groups.filter(group => group.kind === name).length)), accounts.length > 2 && name === 'both' ? '好幾個帳號都有' : KINDS[name][0])));
+    const {spare, groups, accounts} = data, kinds = Object.keys(KINDS).filter(name => groups.some(group => group.kind === name)), stuck = groups.filter(waiting).length;
+    pressed.replaceChildren(...[...kinds, stuck > 0 && STUCK].filter(Boolean).map(name => h('button', {type: 'button', value: name, onclick: () => pick(name)}, h('strong', {}, count(name === STUCK ? stuck : groups.filter(group => group.kind === name).length)), name === STUCK ? '要先分類' : accounts.length > 2 && name === 'both' ? '好幾個帳號都有' : KINDS[name][0])));
     body.replaceChildren(...[table(accounts),
-      h('div', {className: 'part-head'}, h('strong', {}, '重複的影片', tip('重複的影片', ...Object.values(KINDS).map(([name, text]) => term(name, text)), term('文字相符', '標題和說明有多少字一樣，越高越可能是同一支。'), '這裡只是列出來讓你比對，不會刪掉影片，也不會改變要上傳哪些。比對只讀資料庫，不收費。')), h('small', {}), again),
-      found.length ? h('p', {className: 'spare'}, '每組只留一份的話，可以少傳 ', h('b', {}, `${count(spare.videos)} 支`), `，省下 ${size(spare.bytes)}`) : h('p', {}, '沒有找到重複的影片。'),
-      found.length > 0 && pressed, found.length > 0 && list].filter(Boolean));
-    if (found.length) pick(found.includes(kind) ? kind : found[0]);
+      h('div', {className: 'part-head'}, h('strong', {}, '重複的影片', tip('重複的影片', '文字相符 80% 以上的，自動只傳一支：已經傳過的優先，再來是檔案較大的。其餘的都會傳，你可以自己改。',
+        sign('send', '會傳', '這一組要傳的那支。帳號的篩選條件仍然有效。'), sign('hanging', '等分類', '選了它，但是還沒分類，分類後才會傳。'), sign('hold', '不傳', '和另一支重複。檔案留在雲端硬碟，不會刪掉。'),
+        ...Object.values(KINDS).map(([name, text]) => term(name, text)), term('要先分類', '要傳的那支還沒分類，另一支又不傳，所以整組都在等你分類。'), term('文字相符', '標題和說明有多少字一樣，越高越可能是同一支。'))), h('small', {}), again),
+      kinds.length ? h('p', {className: 'spare'}, '重複的只傳一支，少傳 ', h('b', {}, `${count(spare.videos)} 支`)) : h('p', {}, '沒有找到重複的影片。'),
+      kinds.length > 0 && pressed, kinds.length > 0 && list].filter(Boolean));
+    if (!kinds.length) return;
+    pick(kinds.includes(kind) || kind === STUCK && stuck ? kind : kinds[0]);
+    while (drawn < seen && drawn < shown.length) next();
+    if (seen) scrollTo(0, at);
   }
   const begin = () => {
     if (!node.open || data || reading) return;

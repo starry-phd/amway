@@ -58,6 +58,9 @@ const TABLES = [
     userId TEXT NOT NULL, mark TEXT NOT NULL, sourceId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (userId, mark)) WITHOUT ROWID`,
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_repeats (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, exact INTEGER NOT NULL, ofSource TEXT NOT NULL, ofVideo TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
+  // 重複的影片只傳一支（worker/overview.js）。spares：不傳的那幾支；picks：擁有者自己選的，only 只傳這支、all 這一組都傳。
+  'CREATE TABLE IF NOT EXISTS downloadstarry_sync_spares (sourceId TEXT NOT NULL, videoId TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID',
+  'CREATE TABLE IF NOT EXISTS downloadstarry_sync_picks (sourceId TEXT NOT NULL, videoId TEXT NOT NULL, mode TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID',
   // 視頻號分享連結（https://weixin.qq.com/sph/…），一支付費取得一次就一直留著；url 是空字串表示微信不給。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_shares (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
