@@ -2072,6 +2072,35 @@ test('which repeat to upload: what is on a platform first, then the larger file,
   assert.deepEqual(ids({videos: [small, large], match: 0.7}, new Map([['s/a', {mode: 'only', at: 1}]])), ['mine', ['a']]);
 });
 
+test('while the YouTube quota is used up its playlists cannot be read either, and videos already there still go to the other platforms', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.add(1); w.add(2);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'main'}), later = async () => { // 一小時後重新確認平台
+    await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.connectedAt', '$.stuck') RETURNING 1");
+    await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+    await w.tick();
+    return read();
+  };
+  await start(id); await w.tick(); await w.tick();
+  assert.equal(w.uploads.youtube.length, 2);
+  w.add(3); w.refuse.youtube = {status: 403, error: '{"reason":"quotaExceeded"}'};
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  assert.equal((await later()).pauses[0].platform, 'youtube');
+  // YouTube 連清單都讀不到：不說成發生問題，已經在 YouTube 上的兩支照樣補傳到剛連接的 Odysee。
+  Object.assign(w, {playlistsDown: true, connected: ['youtube', 'odysee', 'gdrive']});
+  assert.equal((await later()).problems.upload, null);
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [2, 2]);
+  // 額度恢復但清單還讀不到：先不傳，不可以重複建立清單。
+  const made = w.playlists.length;
+  w.refuse = {};
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  assert.ok((await later()).problems.upload);
+  assert.deepEqual([w.uploads.youtube.length, w.playlists.length], [2, made]);
+  w.playlistsDown = false;
+  await later();
+  assert.equal(w.uploads.youtube.length, 3);
+});
+
 test('a cover that YouTube refused when the quota ran out is put on later, without uploading the video again', async () => {
   Object.assign(w, {connected: ['youtube', 'gdrive']});
   w.add(1);
