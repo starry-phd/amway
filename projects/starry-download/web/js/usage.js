@@ -4,7 +4,7 @@ import {h, say, section} from './dom.js';
 import {firstRead, monthly, money, PRICE, range, twd} from './pay.js';
 
 const KINDS = {
-  lists: '讀播放清單', videos: '讀影片清單', check: '檢查有沒有新影片', paste: '貼連結抓高畫質', share: '取得視頻號連結', add: '加入帳號', single: '查單支影片', other: '其他程式',
+  lists: '讀播放清單', videos: '讀影片清單', check: '檢查有沒有新影片', paste: '貼連結抓高畫質', share: '取得視頻號連結', refetch: '重新取得下載網址', add: '加入帳號', single: '查單支影片', other: '其他程式',
 };
 const PERIODS = {today: '今天', month: '這個月', all: '全部'};
 const number = value => value.toLocaleString('zh-TW');

@@ -187,3 +187,9 @@ export async function sharedVideo(payer, url) {
   const item = search(await channels(payer, 'fetch_video_detail', {share_url: url, raw: true}), isVideoItem);
   return item ? toVideo(item) : null;
 }
+
+/** 由影片編號取得影片，不必先查分享連結。nonce 可以提高找到的機會，TikHub 只收數字的部分。回來的不是同一支就當作沒找到。 */
+export async function videoById(payer, id, nonce = '') {
+  const item = search(await channels(payer, 'fetch_video_detail', {object_id: id, ...(/^\d+/.test(nonce) && {object_nonce_id: nonce.match(/^\d+/)[0]}), raw: true}), isVideoItem), video = item && toVideo(item);
+  return video?.id === id ? video : null;
+}

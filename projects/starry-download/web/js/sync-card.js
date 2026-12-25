@@ -8,7 +8,7 @@ import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
 import {confirmCost, costBox, EACH, uploadCost} from './cost.js';
 import {askOnce} from './once.js';
 import {dropShelf, isOwn, renameShelf} from './placing.js';
-import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
+import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, REFETCH} from './pay.js';
 import {buyShares} from './shares.js';
 import {autoTitle} from './tally.js';
 
@@ -109,7 +109,7 @@ function driveState(source) {
   if (now?.kind === 'backup') return [source.indexed || resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
   if (!source.indexed) return [resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
-  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '試了很多次都下載不到，多半是微信的下載網址過期了。再試也沒有用的話，可以略過。其他都存好了。', 'bad'];
+  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '試了很多次都下載不到，多半是微信的下載網址過期了。可以付費重新取得，或略過。其他都存好了。', 'bad'];
   return ['全部都存好了', '', 'done'];
 }
 
@@ -499,7 +499,16 @@ export function sourceCard(source, reload, redraw) {
     confirmCost({title: `略過 ${lost.toLocaleString()} 支`, notes: ['這幾支以後不再下載，也不會傳到平台，紅色提醒會消失。', '其他影片不受影響。', '到影片庫選「不同步」還看得到是哪幾支。'], yes: '確認略過',
       run: async () => { await post({action: 'skip'}); await reload(); toast(`略過了 ${lost.toLocaleString()} 支`); }});
   });
-  const drivePanel = panel(driveAgain, driveRetry, driveSkip), driveLanes = h('ul', {className: 'lanes', 'aria-label': '雲端硬碟的進度'}), tools = h('div', {className: 'acts'});
+  const driveBuy = button('', event => busy(event.currentTarget, async () => {
+    const count = Math.min(REFETCH, source.backup.lost);
+    const answer = await agree({title: `重新取得 ${count} 支`, low: count * PRICE, high: count * PRICE, yes: '重新取得', notes: [`向 TikHub 重新查這 ${count} 支的下載網址，每支 US$${PRICE}，這是最多會花的錢。`, '查到就馬上下載最高畫質，存到雲端硬碟，以後不必再付費。', '作者已經刪掉的影片，付費也拿不到。']});
+    if (answer !== 'pay') return;
+    const {refetched: {found, missing}, ...next} = await api(path, {action: 'refetch', count, pay: true});
+    update(next);
+    toast(missing ? `查到 ${found} 支，${missing} 支查不到` : `查到 ${found} 支，正在下載`, missing ? 'bad' : '');
+    await reload();
+  }));
+  const drivePanel = panel(driveBuy, driveAgain, driveRetry, driveSkip), driveLanes = h('ul', {className: 'lanes', 'aria-label': '雲端硬碟的進度'}), tools = h('div', {className: 'acts'});
   const setChecks = async hours => {
     const more = hours && (!source.settings.checkHours || hours < source.settings.checkHours);
     often.blur();
@@ -644,8 +653,9 @@ export function sourceCard(source, reload, redraw) {
     const {settings, backup, count: {failed}, problems, pauses} = source, wanted = {...settings, ...draft}, on = settings.publish, held = name => pauses.some(({platform}) => platform === name);
     drive.input.checked = settings.backup;
     driveAgain.hidden = !settings.backup || !(problems.backup || held('gdrive') || (problems.read && !source.indexed));
-    driveRetry.hidden = driveSkip.hidden = !settings.backup || !backup.lost;
+    driveRetry.hidden = driveSkip.hidden = driveBuy.hidden = !settings.backup || !backup.lost;
     driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
+    driveBuy.replaceChildren(...paid(`重新取得 ${Math.min(REFETCH, backup.lost)} 支`));
     drivePanel.show(driveState(source));
     drawLanes();
     driveLanes.hidden = !backup.total;

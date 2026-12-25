@@ -247,8 +247,9 @@ GET    /api/sync/overview    → {accounts, groups, spare}，所有帳號（包�
 POST   /api/sync/overview    {"source": 帳號 id, "id": 影片 id, "keep": only 只傳這支｜all 這一組都傳｜auto 恢復自動} → 和 GET 相同。馬上生效，請先讓擁有者確認。已經傳到平台上的不會刪除
 GET    /api/sync/{id}/cover?id=影片 id → 封面縮圖，沒有封面回 404。不收費
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
-POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜retry｜skip｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
+POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜retry｜skip｜refetch｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認
     start、pause：打開、關閉第二階段，等於 settings.publish。once：單次同步，第二階段關著時才能用，{"action": "once", "count": 要傳幾支，不填就是全部}，選好現在符合條件而且還沒傳的影片，傳完就停，pause 可以中途停止，進度在 once：{total, done, failed, over: 傳完的時間，0 是還在傳}，沒有就是 null。resume：出錯停下來時馬上再試。retry：重試失敗的影片。skip：略過試到放棄、雲端硬碟沒有的影片（backup.lost），以後不再下載也不上傳。hide、show：隱藏帳號（settings.hidden，全部暫停，紀錄都留著）、恢復。都不收費
+    refetch：付費重新取得存不了的影片（backup.lost）的下載網址，{"action": "refetch", "count": 1～50, "pay": true}，每支最多 US$0.01，回傳多一個 refetched：{found, missing: 查不到幾支}，查到的會自動下載
     check：馬上檢查有沒有新影片，要付費，帶 "pay": true。第一階段要打開
     settings（只送要改的，隨時可以改，不會重複下載或上傳）：
         backup：第一階段的開關。driveFolder：雲端硬碟的資料夾名稱，空字串是和帳號同名；改了會直接幫原本的資料夾改名，和別的帳號相同會回 400。裡面照視頻號的合集分資料夾，沒有合集的放在「未分類」裡的發布月份。封面放在影片旁邊，檔名相同，多一個 -cover
