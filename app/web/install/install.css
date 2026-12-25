@@ -1,29 +1,27 @@
-/* 每一頁都會問的安裝視窗。用網站的色名，跟著目前那一款介面走。 */
-.install-ask{width:min(calc(100% - 2rem),25rem);margin:auto;max-height:calc(100dvh - 1rem);padding:min(1.6rem,3.4dvh) 1.2rem min(1.2rem,2.4dvh);border-radius:1.6rem;text-align:center;color:var(--ink);background:linear-gradient(var(--surface),var(--surface)),var(--page);animation:install-ask .38s cubic-bezier(.2,1.2,.3,1) both}
-.install-ask::backdrop{background:rgb(8 6 24/.72)}
-.install-ask img{width:min(5.5rem,15dvh);height:auto;margin:0 auto min(.9rem,2dvh);border-radius:25%;box-shadow:0 10px 24px -8px rgb(0 0 0/.5)}
-.install-ask h2{margin:0 0 min(1.1rem,2.4dvh);font-size:1.5rem;line-height:1.35;font-weight:800;text-wrap:balance;outline:none}
-.install-ask div{display:grid;gap:.6rem}
-@keyframes install-ask{from{opacity:0;transform:translateY(1.6rem) scale(.92)}}
-.install-steps{width:min(100%,520px);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);border:0;border-radius:26px 26px 0 0;color:#2a1a3a;background:#fff;font-size:18px;overflow:hidden auto}
-.install-steps::backdrop{background:#0b0726a6}
-.install-steps h2{margin:0 48px 12px;text-align:center;font-size:26px;font-weight:900}
-.install-steps button{min-height:52px;border:0;border-radius:999px;font:inherit;font-weight:800;cursor:pointer}
-.install-steps .install-close{position:absolute;top:10px;right:10px;width:48px;height:48px;font-size:22px;color:#6a5a78;background:none}
-.install-line{display:flex;list-style:none;margin:0 0 12px;padding:0}
-.install-line li{display:flex;flex:1;align-items:center}
-.install-line li:last-child{flex:none}
-.install-line li:not(:last-child):after{content:"";flex:1;height:3px;margin:0 6px;background:#e4dcea}
-.install-steps .install-line button{width:44px;min-height:44px;padding:0;color:#7a6a88;background:#efe8f3}
-.install-steps .install-line button.done{color:#fff;background:#8c3b78}
-.install-line button[aria-current=true]{box-shadow:0 0 0 4px #8c3b7833}
-.install-pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
-.install-pages section{flex:none;width:100%;scroll-snap-align:center;display:grid;gap:10px;align-content:start}
-.install-pages p{margin:0;text-align:center;font-size:23px;font-weight:800;line-height:1.4}
-.install-pages em{font-style:normal;color:#8c3b78;padding:0 .2em}
-.install-pages svg{display:block;max-width:420px;margin:0 auto;border-radius:14px}
-.install-home svg{display:block;max-width:420px;margin:0 auto;border-radius:14px}
-.install-text{list-style:decimal;font-size:20px;line-height:2;padding-left:1.6em}
-.install-actions{display:flex;gap:10px;margin-top:16px}
-.install-actions button{flex:1;color:#fff;background:#8c3b78}
-.install-steps .install-actions .quiet{color:#8c3b78;background:#f5ebf4}
+/* 安裝視窗。用網站的色名，跟著目前那一款介面走；iPhone、iPad 的圖解從畫面下方出現，其他的在正中間。 */
+.install { width: min(calc(100% - 2rem), 25rem); max-height: calc(100dvh - 1rem); margin: auto; padding: min(1.6rem, 3.4dvh) 1.2rem min(1.2rem, 2.4dvh); border-radius: 1.6rem; text-align: center; color: var(--ink); background: linear-gradient(var(--surface), var(--surface)), var(--page); animation: install .38s cubic-bezier(.2, 1.2, .3, 1) both; }
+.install::backdrop { background: rgb(8 6 24 / .72); }
+.install > img { width: min(5.5rem, 15dvh); height: auto; margin: 0 auto min(.9rem, 2dvh); border-radius: 25%; box-shadow: 0 10px 24px -8px rgb(0 0 0 / .5); }
+.install h2 { margin: 0 0 min(1.1rem, 2.4dvh); font-size: 1.5rem; line-height: 1.35; font-weight: 800; text-wrap: balance; outline: none; }
+.install-column { display: grid; gap: .6rem; }
+@keyframes install { from { opacity: 0; transform: translateY(1.6rem) scale(.92); } }
+
+/* 圖太高就在圖那一塊捲動，按鈕永遠看得到 */
+.install-low { width: 100%; max-width: 32.5rem; margin-bottom: 0; padding: 1.1rem 1.2rem calc(env(safe-area-inset-bottom) + .6rem); border-radius: 1.6rem 1.6rem 0 0; }
+.install-low[open] { display: flex; flex-direction: column; }
+.install-low > * { flex: none; }
+.install-low h2 { margin-bottom: .7rem; font-size: 1.35rem; }
+.install-line { display: flex; margin: 0 0 .5rem; padding: 0; list-style: none; }
+.install-line li { display: flex; flex: 1; align-items: center; }
+.install-line li:last-child { flex: none; }
+.install-line li:not(:last-child)::after { content: ""; flex: 1; height: 3px; margin: 0 .35rem; background: var(--line); }
+.install-line button { width: 44px; height: 44px; border-radius: 50%; font-weight: 800; color: var(--brand-ink); background: var(--tint); transition: color .2s, background .2s; }
+.install-line .done { color: #fff; background: var(--brand); }
+.install-line [aria-current] { box-shadow: 0 0 0 4px color-mix(in oklab, var(--brand) 28%, transparent); }
+.install-pages { display: flex; flex: 0 1 auto; min-height: 0; margin-top: .3rem; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.install-pages section { display: grid; flex: none; align-content: start; gap: .6rem; width: 100%; overflow: hidden auto; scroll-snap-align: center; scroll-snap-stop: always; }
+.install-pages p { font-size: 1.2rem; line-height: 1.4; font-weight: 800; }
+.install-pages em { padding: 0 .2em; font-style: normal; color: var(--brand-ink); }
+.install-art svg { display: block; max-width: 26rem; margin: 0 auto; border-radius: .9rem; }
+.install-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .9rem; }
+.install-text { padding-left: 1.6em; list-style: decimal; font-size: 1.2rem; line-height: 2; text-align: left; }

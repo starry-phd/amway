@@ -5,12 +5,12 @@ import type { BatteryOverview, GiftResult } from '../../../shared/batteryApi';
 import { formatBatteries, toUnits } from '../../../shared/battery';
 import type { Person } from '../../../shared/types';
 import { api } from '../../core/api';
-import { Avatar, Button, Empty, ErrorNote, Field, Input, Sheet, Spinner } from '../../ui';
-import { confirm, toast } from '../../ui/feedback';
+import { Avatar, Button, ConfirmHere, Empty, ErrorNote, Field, Input, Sheet, Spinner } from '../../ui';
+import { toast } from '../../ui/feedback';
 import { SearchBox } from '../shared/SearchBox';
 import { refreshBatteries } from './data';
 
-/** 送電池：先選人（person 已經指定就跳過），再填數量和原因，最後確認。 */
+/** 送電池：先選人（person 已經指定就跳過），再填數量和原因，按送出後在原地確認。 */
 export function GiftSheet({ open, onClose, person = null, batteries }: { open: boolean; onClose: () => void; person?: Person | null; batteries: BatteryOverview }) {
   const [picked, setPicked] = useState<Person | null>(null);
   const target = person || picked;
@@ -43,31 +43,32 @@ function PickPerson({ onPick, everyone }: { onPick: (person: Person) => void; ev
 function GiftForm({ person, batteries, onDone, onBack }: { person: Person; batteries: BatteryOverview; onDone: () => void; onBack?: () => void }) {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   // 同一張表單重送都用同一個代碼，網路不穩也不會送兩次
   const [operationId] = useState(() => crypto.randomUUID());
   const units = toUnits(amount);
   const short = !batteries.freeGift && units > toUnits(batteries.balance);
+  const count = `${formatBatteries(units / 10)} 顆`;
   const send = async () => {
-    const left = batteries.freeGift ? '' : `送出後你會剩 ${formatBatteries(batteries.balance - units / 10)} 顆，`;
-    if (!await confirm({ title: `送 ${formatBatteries(units / 10)} 顆電池給${person.name}？`, confirm: '送出', body: `${left}送出後不能收回。` })) return;
     setBusy(true);
     try {
       await api.post<GiftResult>('/api/batteries/gifts', { to: person.id, amount: units / 10, reason, operationId });
       onDone();
-      toast.reward(`送了 ${formatBatteries(units / 10)} 顆電池給${person.name}`);
+      toast.reward(`送了 ${count}電池給${person.name}`);
       await refreshBatteries();
-    } catch (error) { toast.error(error); setBusy(false); }
+    } catch (error) { toast.error(error); setBusy(false); setAsking(false); }
   };
   return (
-    <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void send(); }}>
+    <form className="grid gap-4" onSubmit={event => { event.preventDefault(); setAsking(true); }}>
       <Field label="要送幾顆" note={batteries.freeGift ? undefined : `你有 ${formatBatteries(batteries.balance)} 顆`} error={short ? `電池不夠，你有 ${formatBatteries(batteries.balance)} 顆` : undefined}>
-        {props => <Input {...props} type="number" inputMode="decimal" min={0.1} max={1000} step={0.1} required autoFocus value={amount} onChange={event => setAmount(event.target.value)} />}
+        {props => <Input {...props} type="number" inputMode="decimal" min={0.1} max={1000} step={0.1} required autoFocus value={amount} disabled={busy} onChange={event => { setAmount(event.target.value); setAsking(false); }} />}
       </Field>
-      <Field label="想對他說的話">{props => <Input {...props} required maxLength={500} value={reason} placeholder="例：這週聽完三場，太棒了" onChange={event => setReason(event.target.value)} />}</Field>
-      <div className="flex gap-2">
+      <Field label="想對他說的話">{props => <Input {...props} required maxLength={500} value={reason} placeholder="例：這週聽完三場，太棒了" disabled={busy} onChange={event => { setReason(event.target.value); setAsking(false); }} />}</Field>
+      {asking && <ConfirmHere yes={`確定送 ${count}`} no="取消" busy={busy} onYes={() => void send()} onNo={() => setAsking(false)}>{batteries.freeGift ? '送出後不能收回' : `送出後你會剩 ${formatBatteries(batteries.balance - units / 10)} 顆，不能收回`}</ConfirmHere>}
+      <div hidden={asking} className="flex gap-2">
         {onBack && <Button variant="outline" block onClick={onBack}>換一位</Button>}
-        <Button type="submit" block icon={Send} busy={busy} disabled={units <= 0 || short || !reason.trim()}>送出</Button>
+        <Button type="submit" block icon={Send} disabled={units <= 0 || short || !reason.trim()}>送出</Button>
       </div>
     </form>
   );

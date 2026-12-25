@@ -1,18 +1,17 @@
-import { Check, EyeOff, Heart, LoaderCircle, MessageCircle, Pause, Play, Star } from 'lucide-react';
+import { Check, EyeOff, LoaderCircle, Pause, Play, Star } from 'lucide-react';
 import { Link } from 'wouter';
 import { minutesLabel } from '../../../shared/time';
 import { to } from '../../core/links';
-import { toggleLike } from '../../features/shared/actions';
 import { lazyPaint } from '../../features/shared/lazyPaint';
 import { lockLabel } from '../../features/shared/TrackCard';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import type { SkinParts } from '../types';
+import { CardActs, CardNames, CardSave } from '../kit/card';
 import { gemStyle } from '../kit/gems';
 
 /** 星卡：每一場錄音都是一張有厚度的收藏卡，邊框是講師獎銜的寶石色，傾斜時會反光。 */
-export function StarCard({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+export function StarCard({ track, eager }: SkinParts['TrackCard']) {
   const status = player.use(state => state.track?.id === track.id ? state.status : 'idle');
   const playing = status === 'playing', on = playing || status === 'loading';
   const lock = lockLabel(track);
@@ -32,7 +31,7 @@ export function StarCard({ track, menu = <TrackMenu track={track} />, eager }: S
               </button>}
           {progress > 0 && <span aria-hidden className="star-progress"><span style={{ width: `${progress}%` }} /></span>}
         </div>
-        <p className="star-plate"><span className="truncate">{track.speakers.join('、')}</span>{track.speakerRank && <small className="truncate">{track.speakerRank}</small>}</p>
+        <p className="star-plate"><CardNames track={track} className="truncate" />{track.speakerRank && <small className="truncate">{track.speakerRank}</small>}</p>
         <h3 className="star-title"><Link href={to.track(track.id)} className="line-clamp-3 outline-none after:absolute after:inset-0 after:rounded-[inherit]">{track.title}</Link></h3>
         <p className="mt-auto flex flex-wrap items-center gap-x-2 pt-1 text-sm text-muted">
           <span>{minutesLabel(track.duration)}</span>
@@ -40,11 +39,8 @@ export function StarCard({ track, menu = <TrackMenu track={track} />, eager }: S
           {track.listen?.completed && <span className="inline-flex items-center gap-1 text-good"><Check className="size-4" aria-hidden />聽完了</span>}
           {track.ratingCount > 0 && <span className="inline-flex items-center gap-0.5 font-semibold tabular-nums"><Star className="size-4 text-star" fill="currentColor" aria-hidden />{track.rating.toFixed(1)}</span>}
         </p>
-        <div className="star-actions">
-          <button type="button" aria-pressed={track.liked} aria-label={`按讚，目前 ${track.likes}`} onClick={() => void toggleLike(track)}><Heart className="size-5" fill={track.liked ? 'currentColor' : 'none'} aria-hidden />{track.likes}</button>
-          <Link href={`${to.track(track.id)}#comments`} aria-label={`${track.comments} 則心得`}><MessageCircle className="size-5" aria-hidden />{track.comments}</Link>
-        </div>
-        {menu && <div className="star-menu">{menu}</div>}
+        <CardActs track={track} className="star-actions" />
+        <CardSave track={track} className="star-save" />
       </div>
     </article>
   );

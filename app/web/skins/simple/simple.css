@@ -146,14 +146,18 @@ html[data-skin=simple] {
 .si-row-photo { position: relative; align-self: start; overflow: hidden; border-radius: .7rem; }
 .si-row-bars { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / .5); }
 .si-row-text { min-width: 0; }
-.si-row:has(> .kc-menu) .si-row-text::before { content: ""; float: right; width: calc(var(--spacing) * 8); height: 1.5rem; } /* 只有第一行讓位給「⋮」 */
 .si-row .kc-title { overflow-wrap: anywhere; }
 .si-row .kc-title > a { display: block; overflow: visible; -webkit-line-clamp: none; text-wrap-style: auto; } /* 標題完整寫出來，不用「…」 */
-.si-row .kc-by { margin-top: .15rem; color: var(--ink); }
+.si-row-by { display: flex; align-items: center; } /* 名字、收藏、分享排在同一列，標題才有整行可以用 */
+.si-row .kc-by { flex: 1; min-width: 0; color: var(--ink); }
+.si-do { position: relative; z-index: 10; display: grid; place-items: center; flex: none; width: calc(var(--spacing) * 11); height: calc(var(--spacing) * 11); border-radius: 50%; transition: scale .2s; }
+.si-do svg { width: 1.35rem; height: 1.35rem; }
+.si-do:active { scale: .85; }
+.si-do[aria-pressed=true] { color: var(--brand-ink); }
+.si-do:last-child { margin-right: calc(var(--spacing) * -2.5); } /* 圖示和下面的「播放」切齊 */
 .si-row-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
 .si-row-foot > .kc-facts { flex: 1; min-width: 0; } /* 放不下就自己分兩行，「播放」一直在同一列 */
 .si-row-foot > .kc-facts > * { white-space: nowrap; }
-.si-row .kc-menu { top: var(--spacing); right: 0; }
 .si-row .kc-lock { min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border: 2px solid var(--line); border-radius: .85rem; font-size: .95rem; font-weight: 700; }
 .si-play { position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--spacing) * 1.5); flex: none; min-width: calc(var(--spacing) * 26); min-height: calc(var(--spacing) * 11.5); padding-inline: calc(var(--spacing) * 4); border-radius: .85rem; color: #fff; background: var(--brand); font-weight: 700; transition: scale .16s; }
 .si-play:active { scale: .94; }
@@ -216,7 +220,7 @@ html[data-skin=simple] .hall-badge-big img { filter: none; }
 .si-crown circle { fill: var(--brand-strong); transform-box: fill-box; transform-origin: center; animation: si-pop .4s 1.5s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes si-crown { from { stroke-dashoffset: 1; opacity: 0 } 2% { opacity: 1 } }
 @keyframes si-pop { from { scale: 0 } }
-html[data-skin=simple] .battery-hero > div { order: 2; }
+html[data-skin=simple] .battery-hero > div { order: 2; flex-flow: row wrap; align-items: center; justify-content: space-between; }
 html[data-skin=simple] .battery-hero { display: grid; border-radius: 1rem; background: #14161a; box-shadow: none; }
 html[data-skin=simple].dark .battery-hero { border: 2px solid var(--line); background: var(--surface); }
 .si-battery { position: relative; order: 1; display: block; width: calc(100% - .8rem); height: 3.2rem; margin-top: 1rem; padding: .35rem; border: 4px solid #fff; border-radius: .9rem; }

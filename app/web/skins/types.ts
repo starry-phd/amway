@@ -11,7 +11,7 @@ export type SkinParts = {
   /** 首頁清單上方：繼續收聽、精選。 */
   HomeLead: { tracks: Track[] };
   /** 清單上的一張錄音卡。 */
-  TrackCard: { track: Track; menu?: ReactNode; eager?: boolean };
+  TrackCard: { track: Track; eager?: boolean };
   /** 錄音頁與播放器裡的大張照片。 */
   Artwork: { track: Track };
   /** 召喚繁星（抽卡）。規則與扣電池都在 features/lucky/summon.ts，這裡只管畫面。 */

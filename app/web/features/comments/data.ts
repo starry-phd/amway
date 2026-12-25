@@ -34,13 +34,15 @@ export async function edit(trackId: string, id: string, content: string) {
   toast.ok('已更新');
 }
 
+/** 刪掉了就回 true。 */
 export async function remove(trackId: string, comment: Comment) {
   try {
     const { returned } = await api.delete<{ returned: number }>(url`/api/comments/${comment.id}`);
     change(trackId, list => list.filter(item => item.id !== comment.id).map(item => item.replyToId === comment.id ? { ...item, replyToId: comment.replyToId } : item));
     toast.ok(returned ? `已刪除，收回 ${returned} 顆電池` : '已刪除');
     if (returned) void refreshSession();
-  } catch (error) { toast.error(error); }
+    return true;
+  } catch (error) { toast.error(error); return false; }
 }
 
 export async function like(trackId: string, { id, liked, likes }: Comment) {

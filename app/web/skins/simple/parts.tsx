@@ -5,12 +5,11 @@ import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { play, player, toggle } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
-import { CardBy, CardFacts, CardLock, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
+import { CardBy, CardFacts, CardLock, CardSave, CardShare, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
 import { useFeatured } from '../kit/featured';
 import { createStand } from '../kit/stand';
 import { useSwipe } from '../kit/swipe';
@@ -49,21 +48,20 @@ function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
   );
 }
 
-/** 清單上的一場：照片、標題、講師、幾分鐘，和一顆寫著「播放」的按鈕。按讚和心得在點進去的那一頁。 */
-export function Plain({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+/** 清單上的一場：照片、標題、講師、幾分鐘，收藏、分享，和一顆寫著「播放」的按鈕。按讚和心得在點進去的那一頁。 */
+export function Plain({ track, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), { on, loading } = card, show = useMemo(() => appear(`track-${track.id}`, 'si-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 180)} className="si-slot">
       <div ref={show} className={cx('kc-card si-row', on && 'si-row-on')}>
         <span className="si-row-photo"><Cover track={track} eager={eager} />{card.playing && <span className="si-row-bars"><PlayingBars className="h-6" /></span>}</span>
-        <div className="si-row-text"><CardTitle track={track} /><CardBy track={track} /></div>
+        <div className="si-row-text"><CardTitle track={track} /><div className="si-row-by"><CardBy track={track} /><CardSave track={track} className="si-do" /><CardShare track={track} className="si-do" /></div></div>
         <div className="si-row-foot">
           <CardFacts track={track} />
           {card.lock ? <CardLock lock={card.lock} /> : (
             <button type="button" aria-label={`${on ? '暫停' : '播放'}：${track.title}`} onClick={() => on ? toggle() : void play(track)} className="si-play"><PlayIcon on={on} loading={loading} size={18} />{on ? '暫停' : '播放'}</button>
           )}
         </div>
-        {menu && <div className="kc-menu">{menu}</div>}
         {card.progress > 0 && <span className="si-line si-row-line" aria-hidden><i style={{ width: `${card.progress}%` }} /></span>}
       </div>
     </article>

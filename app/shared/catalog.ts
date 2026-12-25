@@ -4,7 +4,6 @@ export const MAX_KEYWORDS = 20;
 export const MAX_KEYWORD_LENGTH = 30;
 
 export type Category = { name: string; count: number };
-export type TrackKeyword = { name: string; /** 自己加的，或自己是上傳者、超級管理員。 */ removable: boolean };
 export type LuckyDraw = {
   track: Track;
   /** 今天聽完可以再拿幾顆；聽過、領過或今天已達上限是 0。 */

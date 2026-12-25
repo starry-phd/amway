@@ -75,6 +75,8 @@ export type Track = {
 export type Listen = { position: number; progress: number; completed: boolean; lastAt: number };
 
 export type TrackDetail = Track & {
+  /** 關鍵字裡我可以刪掉的：自己加的；上傳者和超級管理員是全部。 */
+  myKeywords: string[];
   description: string;
   videos: LinkItem[];
   slides: LinkItem[];

@@ -170,7 +170,7 @@ html[data-skin=vinyl].dark .vi-item { box-shadow: inset 0 0 0 1px var(--line), 0
 .vi-item-turn .vi-item-disc :is(.vi-grooves, i) { animation: vi-turn 2.6s linear infinite; }
 .vi-item-play { position: absolute !important; right: .55rem; bottom: .55rem; background: radial-gradient(closest-side, transparent 80%, rgb(0 0 0 / .28) 81%), radial-gradient(circle at 34% 26%, color-mix(in oklab, var(--brand) 50%, #ffc890), var(--brand) 64%); box-shadow: 0 0 0 3px #d8cfbf, 0 0 0 4px #33291f, 0 5px 9px rgb(0 0 0 / .55); }
 .vi-item-text { display: flex; flex-direction: column; min-width: 0; padding: .7rem .7rem .15rem .75rem; }
-.vi-item .kc-title { --menu: 2.1rem; font-family: var(--song); font-weight: 900; font-size: 1.16rem; }
+.vi-item .kc-title { --corner: 2.1rem; font-family: var(--song); font-weight: 900; font-size: 1.16rem; }
 .vi-item .kc-acts { margin: auto 0 0 -.25rem; }
 .vi-heard { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--sunken); }
 .vi-heard > i { display: block; height: 100%; background: linear-gradient(90deg, #e3a72f, #e0692a); }

@@ -132,7 +132,7 @@ html[data-skin=clay] [data-drag] > .cl-photo { transition: none; }
 html[data-skin=clay] .cl-dent > .kc-play { position: absolute; right: -.5rem; bottom: -.55rem; width: 3.3rem; height: 3.3rem; }
 html[data-skin=clay] .cl-dent > .kc-lock { margin: -.5rem -.15rem 0; position: relative; color: #43203f; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 2rem; border-radius: 99px; background: color-mix(in oklab, var(--c) 72%, #fff); box-shadow: 0 .25rem .3rem -.05rem var(--edge); }
 .cl-words { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.cl-words > .kc-title { --menu: 1.9rem; font-size: 1.2rem; }
+.cl-words > .kc-title { --corner: 1.9rem; font-size: 1.2rem; }
 .cl-words > .kc-acts { margin: auto 0 -.35rem -.25rem; }
 .cl-words > .cl-tube { height: .55rem; margin: .2rem .3rem .1rem 0; background: color-mix(in oklab, var(--ink) 18%, var(--surface)); }
 .cl-words > .cl-tube > i { background: linear-gradient(rgb(255 255 255 / .45), transparent 50%, rgb(74 26 74 / .2)), var(--brand); }

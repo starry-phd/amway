@@ -13,7 +13,7 @@ function Saved() {
     <Page wide title="我的收藏" subtitle={tracks.length ? `${tracks.length} 場` : undefined}>
       {!data ? error ? <ErrorNote error={error} onRetry={() => void refetch()} /> : <TrackGrid>{[1, 2, 3].map(i => <Skeleton key={i} className="h-40" />)}</TrackGrid>
         : tracks.length ? <TrackGrid>{tracks.map((track, i) => <TrackCard key={track.id} track={track} eager={i < 6} />)}</TrackGrid>
-        : <Empty icon={Bookmark} title="還沒有收藏" action={<ButtonLink href={to.home}>去找錄音</ButtonLink>}>在錄音右上角的選單按「加入收藏」，就會放在這裡。</Empty>}
+        : <Empty icon={Bookmark} title="還沒有收藏" action={<ButtonLink href={to.home}>去找錄音</ButtonLink>}>在錄音卡片上按 <Bookmark className="inline size-5 align-[-.2em]" role="img" aria-label="收藏" />，就會放在這裡。</Empty>}
     </Page>
   );
 }

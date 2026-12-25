@@ -1,4 +1,4 @@
-import { canEditTrack, isListed, trackAccess, type AccessTrack, type TrackAccess } from '../../shared/access';
+import { canEditTrack, isListed, isOwner, ownsTrack, trackAccess, type AccessTrack, type TrackAccess } from '../../shared/access';
 import { speechDate } from '../../shared/studio';
 import { normalizeDate } from '../../shared/time';
 import type { LinkItem, SocialLink, Track, TrackDetail } from '../../shared/types';
@@ -128,11 +128,18 @@ export async function openPlayable(context: Reader, id: string): Promise<OpenTra
   return track;
 }
 
+/** 這場的關鍵字，和其中這個人可以刪掉的。 */
+export function keywordsOf(row: any, viewer: Viewer | null): Pick<TrackDetail, 'keywords' | 'myKeywords'> {
+  const keywords = strings(row.keywords), meta = parseJson<Record<string, { creatorId?: string }>>(row.keywordMeta, {});
+  const all = isOwner(viewer) || ownsTrack(viewer, accessOf(row));
+  return { keywords, myKeywords: all ? keywords : viewer ? keywords.filter(name => meta[name]?.creatorId === viewer.id) : [] };
+}
+
 export async function trackDetail(context: Reader, id: string): Promise<TrackDetail> {
   const { row, proof } = await openTrack(context, id);
   const uploaders = await people(context.env, [row.uploaderId]);
   return {
-    ...toTrack(row, context.viewer, proof), description: String(row.description || ''), videos: links(row.externalVideos), slides: links(row.externalPpts), files: links(row.externalFiles),
+    ...toTrack(row, context.viewer, proof), ...keywordsOf(row, context.viewer), description: String(row.description || ''), videos: links(row.externalVideos), slides: links(row.externalPpts), files: links(row.externalFiles),
     socials: parseJson<SocialLink[]>(row.socialLinks, []), uploader: uploaders.get(row.uploaderId) || null
   };
 }

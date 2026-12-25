@@ -25,7 +25,7 @@ export function Keywords() {
     setBusy(true);
     try {
       await api.put('/api/manage/keywords', { names: picked, target: name });
-      await Promise.all([refetch(), refreshStudio(), queryClient.invalidateQueries({ queryKey: ['keywords'] })]);
+      await Promise.all([refetch(), refreshStudio(), queryClient.invalidateQueries({ queryKey: ['track'] })]);
       setPicked([]);
       setTarget(null);
       toast.ok(message);

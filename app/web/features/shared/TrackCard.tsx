@@ -15,7 +15,7 @@ export function lockLabel(track: Track): { icon: typeof Lock; text: string } | n
   }
 }
 
-/** 清單上的一張錄音卡。整張可以點進詳細頁，圖上的按鈕直接播放。右上角預設是更多選單，傳 menu 可以換掉，傳 null 就不顯示。 */
+/** 清單上的一張錄音卡。整張可以點進詳細頁；播放、收藏、分享、講師名字都直接按，沒有「更多」選單。 */
 export const TrackCard = part('TrackCard');
 
 export const TrackGrid = ({ children }: { children: ReactNode }) => <div className="track-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;

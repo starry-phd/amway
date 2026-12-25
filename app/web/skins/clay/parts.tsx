@@ -4,12 +4,11 @@ import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { player } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
-import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
+import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
 import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
@@ -53,7 +52,7 @@ function Yard({ list, resume }: { list: Track[]; resume: Set<string> }) {
 
 /** 一場錄音是一塊白色黏土板，照片壓在凹槽裡，旁邊黏著一顆會按得下去的球。 */
 const tint = (id: string) => { let sum = 0; for (const letter of id) sum = sum * 31 + letter.charCodeAt(0) >>> 0; return SIX[sum % 6]; };
-export function Slab({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+export function Slab({ track, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'cl-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 178)} className="kc-slot cl-slot" style={{ '--c': tint(track.id) } as React.CSSProperties}>
@@ -67,7 +66,7 @@ export function Slab({ track, menu = <TrackMenu track={track} />, eager }: SkinP
           <CardFacts track={track} /><CardActs track={track} />
           {card.progress > 0 && <span className="cl-tube" aria-hidden><i style={{ width: `${Math.max(6, card.progress)}%` }} /></span>}
         </div>
-        {menu && <div className="kc-menu">{menu}</div>}
+        <CardSave track={track} />
       </div>
     </article>
   );

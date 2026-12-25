@@ -4,12 +4,11 @@ import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { player } from '../../player/engine';
 import { Cover, cx, PlayingBars } from '../../ui';
 import { cue } from '../cue';
 import { appear } from '../kit/appear';
-import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
+import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
 import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
@@ -59,7 +58,7 @@ function Acts({ list, resume }: { list: Track[]; resume: Set<string> }) {
 }
 
 /** 一場錄音是一張入場券。按下播放，票根就撕開。 */
-export function Ticket({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+export function Ticket({ track, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'th-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 176)} className="kc-slot th-slot">
@@ -73,7 +72,7 @@ export function Ticket({ track, menu = <TrackMenu track={track} />, eager }: Ski
           <CardTitle track={track} /><CardBy track={track} />
           <CardFacts track={track} /><CardActs track={track} />
           {card.progress > 0 && <span className="th-heard" aria-hidden><i style={{ width: `${card.progress}%` }} /></span>}
-          {menu && <div className="kc-menu">{menu}</div>}
+          <CardSave track={track} />
         </div>
       </div>
     </article>

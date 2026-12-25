@@ -13,7 +13,7 @@ async function visit({ agent, touch = 0, standalone = false, disk = new Map<stri
   });
   const state: typeof import('../app/web/install/state') = await import(`../app/web/install/state?${version += 1}`);
   state.watchInstall();
-  return { state, disk, offer: () => events.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })), done: () => events.dispatchEvent(new Event('appinstalled')) };
+  return { state, disk, offer: (prompt = {}) => events.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), prompt)), done: () => events.dispatchEvent(new Event('appinstalled')) };
 }
 
 test('還沒安裝就要問：iPhone、iPad、Android 都問，已經用 App 打開就不問', async () => {
@@ -60,4 +60,22 @@ test('移除過 App：瀏覽器又說可以安裝，就重新問', async () => {
   assert.equal(state.canSuggestInstall(), false);
   offer();
   assert.equal(state.canSuggestInstall(), true);
+});
+
+test('按「安裝」：能一鍵安裝就裝，不能裝或裝不成，就在同一個視窗換成圖解', async () => {
+  const { close, dialog, install } = await import('../app/web/install/dialog'), { watchInstall } = await import('../app/web/install/state');
+  const press = async (phone: string, prompt?: object) => {
+    const { offer } = await visit({ agent: phone, touch: 5 });
+    watchInstall(); // 視窗用的是這一份，不是 visit 每次重新載入的那一份
+    if (prompt) offer(prompt);
+    dialog.set({ view: 'ask', must: true });
+    await install();
+    return dialog.get();
+  };
+  assert.deepEqual(await press(IPHONE), { view: 'steps', must: true });
+  let asked = 0;
+  for (const outcome of ['accepted', 'dismissed']) assert.deepEqual(await press(ANDROID, { prompt: async () => { asked += 1; }, userChoice: Promise.resolve({ outcome }) }), { view: null, must: false }, outcome);
+  assert.equal(asked, 2);
+  assert.equal((await press(ANDROID, { prompt: async () => { throw new Error('NotAllowedError'); } })).view, 'steps');
+  close();
 });

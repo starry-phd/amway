@@ -205,9 +205,11 @@ html[data-skin=ink] .track-grid > .animate-pulse { height: 21rem; }
 .ink-acts [aria-pressed=true] { color: var(--brand-ink); }
 .ink-acts [aria-pressed=true] svg { color: var(--brand); animation: ink-press .34s cubic-bezier(.5, 0, .9, .6) both; }
 @keyframes ink-press { from { scale: 2.4; opacity: 0 } }
-.ink-menu { position: absolute; right: .4rem; top: 1.9rem; z-index: 10; }
-html[data-skin=ink] .ink-menu .ui-icon-btn { color: #fff; }
-html[data-skin=ink] .ink-menu .ui-icon-btn::before { scale: .92; background: rgb(18 13 8 / .6); }
+.ink-save { position: absolute; right: .4rem; top: 1.9rem; z-index: 10; isolation: isolate; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: #fff; transition: scale .2s cubic-bezier(.3, 2, .5, 1); }
+.ink-save::before { content: ""; position: absolute; inset: 0; z-index: -1; scale: .92; background: rgb(18 13 8 / .6); mask: var(--blot) center / 100% 100% no-repeat; }
+.ink-save:active { scale: .8; }
+.ink-save[aria-pressed=true]::before { background: var(--brand); } /* 收藏了就蓋上印泥 */
+.ink-save[aria-pressed=true] svg { animation: ink-press .34s cubic-bezier(.5, 0, .9, .6) both; }
 .ink-hang.ink-now .ink-mount { background: linear-gradient(var(--brand) 0 8px, transparent 8px calc(100% - 8px), var(--brand) 0), linear-gradient(90deg, var(--brand) 0 3px, transparent 3px calc(100% - 3px), var(--brand) 0), var(--surface); }
 .ink-hang.ink-in { animation: ink-hang-in .7s var(--wait, 0s) cubic-bezier(.25, .7, .3, 1) both; }
 .ink-in > .ink-mount { animation: ink-drop-open .6s var(--wait, 0s) cubic-bezier(.3, .6, .3, 1) both; }

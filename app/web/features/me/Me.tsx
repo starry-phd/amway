@@ -1,4 +1,4 @@
-import { BadgeCheck, BadgeInfo, BatteryCharging, BookOpen, Boxes, ChevronRight, Crown, Download, Heart, History, Hourglass, IdCard, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BadgeInfo, BatteryCharging, Bookmark, BookOpen, Boxes, ChevronRight, Crown, Download, History, Hourglass, IdCard, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
@@ -8,7 +8,7 @@ import { api } from '../../core/api';
 import { to } from '../../core/links';
 import { askLogin, logout } from '../../core/login';
 import { refreshAll, useSession } from '../../core/query';
-import { install } from '../../install/steps';
+import { install } from '../../install/dialog';
 import { Appearance } from '../../shell/Appearance';
 import { useSkinName } from '../../skins/runtime';
 import { Avatar, Button, ButtonLink, Card, Page, Spinner } from '../../ui';
@@ -41,7 +41,7 @@ export default function Me() {
           {me && <>
             <Row href={to.battery} icon={BatteryCharging} value={`${formatBatteries(me.batteries)} 顆`}>我的電池</Row>
             <Row href={to.history} icon={History}>收聽紀錄</Row>
-            <Row href={to.favorites} icon={Heart}>我的收藏</Row>
+            <Row href={to.favorites} icon={Bookmark}>我的收藏</Row>
             <Row href={to.card} icon={IdCard}>學習卡</Row>
             <Row href={to.team} icon={UsersRound}>我的組織</Row>
           </>}

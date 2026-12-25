@@ -1,4 +1,4 @@
-import { CircleCheck, EllipsisVertical, FileAudio, Headphones, ImageDown, Lock, Pause, Play, RotateCcw, SearchX, Smartphone, SquareArrowOutUpRight, Trash2, type LucideIcon } from 'lucide-react';
+import { CircleCheck, EllipsisVertical, FileAudio, Headphones, ImageDown, Lock, MessageCircle, Pause, Play, RotateCcw, SearchX, Trash2, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLocation } from 'wouter';
 import { COMPLETE_HEARD, COMPLETE_POSITION, type HistoryEntry } from '../../../shared/listening';
@@ -8,13 +8,12 @@ import { api, url } from '../../core/api';
 import { to } from '../../core/links';
 import { patchTrack, queryClient, useMe, useTracks } from '../../core/query';
 import { play, player, toggle } from '../../player/engine';
-import { canSaveOffline, offline } from '../../player/offline';
-import { askRemoveOffline, megabytes, OFFLINE_HELP } from '../../player/SaveOffline';
-import { Button, ButtonLink, Cover, Empty, ErrorNote, IconButton, Page, Sheet, Skeleton, Stars, Tabs, cx, Tip } from '../../ui';
+import { canSaveOffline, offline, removeOffline } from '../../player/offline';
+import { megabytes, OFFLINE_HELP } from '../../player/SaveOffline';
+import { Button, ButtonLink, ConfirmHere, Cover, Empty, ErrorNote, IconButton, Page, Skeleton, Stars, Tabs, cx, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { MembersOnly } from '../me/MembersOnly';
 import { SearchBox } from '../shared/SearchBox';
-import { afterSheet } from '../shared/urlState';
 import { dayLabel, spent, useLearning } from './learning';
 
 type Filter = 'all' | 'half' | 'done' | 'saved';
@@ -31,61 +30,73 @@ function status({ entry, size, track }: Row) {
   return short ? `跳過的部分再聽約 ${spent(short)}就算聽完` : `聽到 ${clock(entry.position)}，全長 ${clock(entry.duration)}`;
 }
 
-function Item({ row, onMore }: { row: Row; onMore: () => void }) {
+function Item({ row }: { row: Row }) {
   const { track, entry } = row;
   const playing = player.use(state => state.track?.id === row.id && state.status === 'playing');
   const playable = track?.access === 'play';
   const done = playable && entry?.completed;
+  // 每一場各開各的：打開這一場時別場不會收起來，畫面才不會跳動
+  const [open, setOpen] = useState(false);
   const [, go] = useLocation();
   return (
-    <li className="card flex items-center gap-1 p-2.5 pr-0.5">
-      <button type="button" aria-label={`${!playable ? '看介紹' : playing ? '暫停' : '播放'}：${row.title}`} onClick={() => !playable ? go(to.track(row.id)) : playing ? toggle() : void play(track!)} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-xl text-left">
-        <span className="relative w-20 shrink-0 overflow-hidden rounded-xl">
-          <Cover track={row} />
-          {playable && <span className="absolute inset-0 grid place-items-center bg-black/20 text-white">{playing ? <Pause className="size-8 drop-shadow" fill="currentColor" aria-hidden /> : <Play className="size-8 drop-shadow" fill="currentColor" aria-hidden />}</span>}
-        </span>
-        <span className="min-w-0 flex-1">
-          <b className="line-clamp-2 leading-snug">{row.title}</b>
-          <span className="block truncate text-brand-ink">{row.speakers.join('、')}</span>
-          <span className={cx('flex items-center gap-1 text-sm tabular-nums', done ? 'text-good' : 'text-muted')}>{!playable ? <Lock className="size-4 shrink-0" aria-hidden /> : done && <CircleCheck className="size-4 shrink-0" aria-hidden />}{status(row)}</span>
-          {entry && !entry.completed && <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(3, entry.progress)}%` }} /></span>}
-        </span>
-      </button>
-      <IconButton label={`更多：${row.title}`} icon={EllipsisVertical} aria-haspopup="dialog" onClick={onMore} />
+    <li className="card">
+      <div className="flex items-center gap-1 p-2.5 pr-0.5">
+        <button type="button" aria-label={`${!playable ? '看介紹' : playing ? '暫停' : '播放'}：${row.title}`} onClick={() => !playable ? go(to.track(row.id)) : playing ? toggle() : void play(track!)} className="flex min-w-0 flex-1 items-center gap-3.5 rounded-xl text-left">
+          <span className="relative w-20 shrink-0 overflow-hidden rounded-xl">
+            <Cover track={row} />
+            {playable && <span className="absolute inset-0 grid place-items-center bg-black/20 text-white">{playing ? <Pause className="size-8 drop-shadow" fill="currentColor" aria-hidden /> : <Play className="size-8 drop-shadow" fill="currentColor" aria-hidden />}</span>}
+          </span>
+          <span className="min-w-0 flex-1">
+            <b className="line-clamp-2 leading-snug">{row.title}</b>
+            <span className="block truncate text-brand-ink">{row.speakers.join('、')}</span>
+            <span className={cx('flex items-center gap-1 text-sm tabular-nums', done ? 'text-good' : 'text-muted')}>{!playable ? <Lock className="size-4 shrink-0" aria-hidden /> : done && <CircleCheck className="size-4 shrink-0" aria-hidden />}{status(row)}</span>
+            {entry && !entry.completed && <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(3, entry.progress)}%` }} /></span>}
+          </span>
+        </button>
+        <IconButton label={`更多：${row.title}`} icon={EllipsisVertical} aria-expanded={open} onClick={() => setOpen(!open)} />
+      </div>
+      {open && <More row={row} onDone={() => setOpen(false)} />}
     </li>
   );
 }
 
-function More({ row, onClose }: { row: Row; onClose: () => void }) {
-  const [, go] = useLocation();
+/** 在原地展開的資料和功能，不另外開視窗。 */
+function More({ row, onDone }: { row: Row; onDone: () => void }) {
+  const [asking, setAsking] = useState<'' | 'entry' | 'file'>('');
+  const [busy, setBusy] = useState(false);
   const { entry, track } = row;
-  const remove = async () => {
-    if (!await confirm({ title: '刪除這筆收聽紀錄？', body: `《${row.title}》的進度會清掉，已經拿到的電池不受影響。`, confirm: '刪除', danger: true })) return;
+  const facts = entry ? [['第一次聽', relativeTime(entry.firstAt)], ['最近一次', relativeTime(entry.lastAt)], ['實際聽了', spent(entry.heard)], ['錄音長度', spent(entry.duration)]] : [];
+  const erase = async () => {
+    setBusy(true);
     try {
-      await api.delete(url`/api/listening/${row.id}`);
-      patchTrack(row.id, { listen: null });
-      await queryClient.invalidateQueries({ queryKey: ['listening'] });
+      if (asking === 'file') await removeOffline(row.id);
+      else {
+        await api.delete(url`/api/listening/${row.id}`);
+        patchTrack(row.id, { listen: null });
+        await queryClient.invalidateQueries({ queryKey: ['listening'] });
+      }
+      onDone();
       toast.ok('已經刪除');
-    } catch (error) { toast.error(error); }
+    } catch (error) { toast.error(error); setBusy(false); setAsking(''); }
   };
-  const actions = ([
-    // iPhone 只准在點下去的當下開始播放，不能等視窗關好
-    track?.access === 'play' && [RotateCcw, '從頭開始聽', () => { onClose(); void play(track, 0); }],
-    track && [SquareArrowOutUpRight, '看介紹和心得', () => { onClose(); afterSheet(() => go(to.track(row.id))); }],
-    row.size && [Smartphone, `移除存下來的檔案（${megabytes(row.size)}）`, () => { onClose(); afterSheet(() => void askRemoveOffline(row)); }],
-    entry && [Trash2, '刪除這筆紀錄', () => { onClose(); afterSheet(() => void remove()); }]
-  ] as (false | undefined | 0 | [LucideIcon, string, () => void])[]).filter(action => Boolean(action)) as [LucideIcon, string, () => void][];
+  const ask = (what: 'entry' | 'file', label: string, question: string) => <>
+    {asking === what && <ConfirmHere danger yes="刪除" busy={busy} onYes={() => void erase()} onNo={() => setAsking('')}>{question}</ConfirmHere>}
+    <Button variant="ghost" icon={Trash2} hidden={asking === what} disabled={busy} onClick={() => setAsking(what)}>{label}</Button>
+  </>;
   return (
-    <Sheet open onClose={onClose} title={row.title}>
-      {entry && <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl bg-sunken p-4">
-        {[['第一次聽', relativeTime(entry.firstAt)], ['最近一次', relativeTime(entry.lastAt)], ['實際聽了', spent(entry.heard)], ['錄音長度', spent(entry.duration)]].map(([label, value]) => <div key={label}><dt className="text-sm text-muted">{label}</dt><dd className="font-semibold">{value || '很久以前'}</dd></div>)}
+    <div className="grid animate-fade grid-cols-1 gap-2.5 px-2.5 pb-2.5">
+      {entry && <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl bg-sunken p-4">
+        {facts.map(([label, value]) => <div key={label}><dt className="text-sm text-muted">{label}</dt><dd className="font-semibold">{value || '很久以前'}</dd></div>)}
         {entry.rating > 0 && <div className="col-span-2"><dt className="text-sm text-muted">我的評分</dt><dd><Stars value={entry.rating} /></dd></div>}
         {entry.comment && <div className="col-span-2"><dt className="text-sm text-muted">我的心得</dt><dd className="line-clamp-6 whitespace-pre-line">{entry.comment}</dd></div>}
       </dl>}
-      <ul className="-mx-2 grid gap-1">
-        {actions.map(([Icon, label, run]) => <li key={label}><button type="button" onClick={run} className="flex min-h-14 w-full items-center gap-4 rounded-2xl px-3 text-left text-lg font-semibold hover:bg-tint"><Icon className="size-6 shrink-0 text-brand-ink" aria-hidden />{label}</button></li>)}
-      </ul>
-    </Sheet>
+      {track && <div className="flex gap-2.5 [&>.ui-btn]:flex-1 [&>.ui-btn]:px-3!">
+        {track.access === 'play' && <Button variant="outline" icon={RotateCcw} onClick={() => void play(track, 0)}>從頭聽</Button>}
+        <ButtonLink variant="outline" icon={MessageCircle} href={`${to.track(row.id)}#comments`}>看心得</ButtonLink>
+      </div>}
+      {row.size && ask('file', `刪除離線檔案（${megabytes(row.size)}）`, '刪除這台裝置裡的檔案？有網路時還是可以聽')}
+      {entry && ask('entry', '刪除這筆紀錄', '刪除這筆紀錄？進度會清掉')}
+    </div>
   );
 }
 
@@ -102,7 +113,6 @@ function Listening() {
   const items = offline.use(state => state.items);
   const [filter, setFilter] = useState<Filter>(navigator.onLine ? 'all' : 'saved');
   const [search, setSearch] = useState('');
-  const [more, setMore] = useState('');
 
   const rows = useMemo(() => {
     const known = new Map((tracks || []).map(track => [track.id, track]));
@@ -121,7 +131,6 @@ function Listening() {
   const days = new Map<string, Row[]>();
   for (const row of found) { const label = dayLabel(row.at); days.set(label, [...(days.get(label) || []), row]); }
   const total = Object.values(items).reduce((sum, item) => sum + item.size, 0);
-  const selected = rows.find(row => row.id === more);
   const [icon, title, hint] = EMPTY[filter];
 
   const clear = async () => {
@@ -147,10 +156,9 @@ function Listening() {
         : !found.length ? search ? <Empty icon={SearchX} title={`找不到「${search}」`}>換個講師名字或標題裡的字試試看。</Empty>
           : <Empty icon={icon} title={title} action={filter !== 'done' && <ButtonLink href={to.home}>去找錄音</ButtonLink>}>{hint}</Empty>
         : <div className="grid grid-cols-1 gap-6">{[...days].map(([label, list]) => (
-            <section key={label}><h2 className="mb-2 font-bold text-muted">{label}</h2><ul className="grid grid-cols-1 gap-2.5">{list.map(row => <Item key={row.id} row={row} onMore={() => setMore(row.id)} />)}</ul></section>
+            <section key={label}><h2 className="mb-2 font-bold text-muted">{label}</h2><ul className="grid grid-cols-1 gap-2.5">{list.map(row => <Item key={row.id} row={row} />)}</ul></section>
           ))}</div>}
       {filter === 'all' && !search && rows.length > 0 && <div className="mt-8 text-center"><Button variant="ghost" icon={Trash2} onClick={() => void clear()}>清除全部紀錄</Button></div>}
-      {selected && <More row={selected} onClose={() => setMore('')} />}
     </Page>
   );
 }

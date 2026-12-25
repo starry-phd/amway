@@ -4,13 +4,12 @@ import { minutesLabel } from '../../../shared/time';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
 import { lazyPaint } from '../../features/shared/lazyPaint';
-import { TrackMenu } from '../../features/shared/TrackMenu';
 import { player } from '../../player/engine';
 import { Cover, cx } from '../../ui';
 import { cue } from '../cue';
 import { starText } from '../kit/art';
 import { appear } from '../kit/appear';
-import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
+import { CardActs, CardBy, CardFacts, CardLock, CardPlay, CardSave, CardTitle, PlayIcon, useCard, usePlaying } from '../kit/card';
 import { useFeatured } from '../kit/featured';
 import { lively } from '../kit/prefs';
 import { createStand } from '../kit/stand';
@@ -65,7 +64,7 @@ function Deck({ list, resume }: { list: Track[]; resume: Set<string> }) {
 }
 
 /** 一場錄音是一張唱片。按下播放，唱片就從封套滑出來轉。 */
-export function Sleeve({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
+export function Sleeve({ track, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'vi-in'), [track.id]);
   return (
     <article {...lazyPaint(track.id, 160)} className="kc-slot vi-slot">
@@ -78,7 +77,7 @@ export function Sleeve({ track, menu = <TrackMenu track={track} />, eager }: Ski
         <div className="vi-item-text">
           <CardTitle track={track} /><CardBy track={track} />
           <CardFacts track={track} /><CardActs track={track} />
-          {menu && <div className="kc-menu">{menu}</div>}
+          <CardSave track={track} />
         </div>
         {card.progress > 0 && <span className="vi-heard" aria-hidden><i style={{ width: `${card.progress}%` }} /></span>}
       </div>

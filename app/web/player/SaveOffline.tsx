@@ -8,7 +8,7 @@ import { cancelOffline, canSaveOffline, offline, removeOffline, saveOffline } fr
 export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1048576))} MB`;
 export const OFFLINE_HELP = '先把錄音存在這台裝置，之後沒有網路也能聽，也不會用到行動數據。\n存好的在「收聽紀錄」的「離線播放」，隨時可以移除；登出時會自動清掉。';
 
-export async function askRemoveOffline(track: Pick<Track, 'id' | 'title'>) {
+async function askRemoveOffline(track: Pick<Track, 'id' | 'title'>) {
   if (!await confirm({ title: '移除離線播放？', body: `《${track.title}》從這台裝置移除後，有網路時還是可以聽。`, confirm: '移除', danger: true })) return;
   await removeOffline(track.id);
   toast.ok('已經移除');
