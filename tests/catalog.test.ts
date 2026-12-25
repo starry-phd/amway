@@ -199,12 +199,14 @@ test('召喚繁星：沒聽過的優先，今天抽過的往後排', async () =>
   assert.deepEqual([third.data.track.id, third.data.bonus], ['open', 0], '聽完過的沒有加碼');
 });
 
-test('召喚繁星：電池不足不留下紀錄，訪客免費而且只抽公開錄音', async () => {
+test('召喚繁星：電池不足不留下紀錄，訪客免費，抽得到能聽的和登入後能用電池解鎖的', async () => {
   const app = await setup();
   await app.member({ id: 'empty', batteries: 0 });
   assert.deepEqual([(await draw(app, 'empty', 'operation-1')).status, app.db.rows('SELECT * FROM sticker_lucky_draws')], [402, []]);
-  const guest = await draw(app, 'guest', 'operation-1');
-  assert.deepEqual([guest.data.track.id, guest.data.bonus], ['open', 0]);
+  const seen = new Map<string, string>();
+  for (let n = 0; n < 60; n += 1) { const { data } = await draw(app, 'guest', `operation-${n}`); assert.equal(data.bonus, 0); seen.set(data.track.id, data.track.access); }
+  assert.deepEqual([...seen].sort(), [['open', 'play'], ['paid', 'login']], '獎銜不夠、私密、隱藏的抽不到');
+  assert.equal((await app.call('POST', '/api/tracks/paid/play', { as: 'guest' })).status, 401, '抽到也要登入、解鎖才能聽');
   assert.deepEqual(app.db.rows('SELECT * FROM sticker_lucky_draws'), []);
   app.db.insert('sticker_settings', { key: 'lucky_cost_units', valueUnits: 0, updatedAt: 1 });
   assert.equal((await draw(app, 'empty', 'operation-1')).status, 200, '管理員設成免費時不必有電池');

@@ -222,12 +222,12 @@ test('播完隨機播下一場：只挑聽得到、還沒聽過的，都聽過�
 });
 
 test('首頁推薦：隨機挑能聽或用電池解鎖就能聽、還沒聽過的，同一排裡每個人只出現一次', () => {
-  const track = (id: string, speakers: string[], more: object = {}) => ({ id, speakers, access: 'play', listen: null, thumb: '/t.webp', isHidden: false, ...more }) as Parameters<typeof pickFeatured>[0][number];
+  const track = (id: string, speakers: string[], more: object = {}) => ({ id, speakers, access: 'play', unlockCost: 0, requiredRank: '無', listen: null, thumb: '/t.webp', isHidden: false, ...more }) as Parameters<typeof pickFeatured>[0][number];
   const heard = (more: object) => ({ listen: { position: 0, progress: 0, completed: false, lastAt: 1, ...more } });
-  const never = [track('locked', ['鎖著的'], { access: 'rank' }), track('guest', ['要登入的'], { access: 'login' }), track('vip', ['要密碼的'], { access: 'vip' }), track('private', ['私密的'], { isHidden: true }), track('faceless', ['沒照片的'], { thumb: '' }),
+  const never = [track('locked', ['鎖著的'], { access: 'rank' }), track('guest', ['要登入的'], { access: 'login' }), track('guest-rank', ['要獎銜的'], { access: 'login', unlockCost: 3, requiredRank: '金章' }), track('vip', ['要密碼的'], { access: 'vip' }), track('private', ['私密的'], { isHidden: true }), track('faceless', ['沒照片的'], { thumb: '' }),
     track('done', ['聽完的'], heard({ completed: true })), track('half', ['聽一半的'], heard({ position: 900, progress: 40 })), track('just-now', ['剛剛播過的'])];
   const good = [track('lin-1', ['林沐德']), track('lin-2', ['林沐德']), track('lin-3', ['林沐德', '王小明']), track('wang', ['王小明']), track('wu-1', ['吳彩雲']), track('wu-2', ['吳彩雲Anita']),
-    track('touched', ['點錯的'], heard({ position: 4 })), track('a', ['陳一']), track('b', ['陳二']), track('c', ['陳三'], { access: 'battery' }), track('nameless', [])];
+    track('touched', ['點錯的'], heard({ position: 4 })), track('a', ['陳一']), track('b', ['陳二']), track('c', ['陳三'], { access: 'battery' }), track('visitor', ['陳四'], { access: 'login', unlockCost: 3 }), track('nameless', [])];
   let seed = 7;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const draw = (most = 9) => pickFeatured([...never, ...good], new Set(['just-now']), most, random);
@@ -239,7 +239,7 @@ test('首頁推薦：隨機挑能聽或用電池解鎖就能聽、還沒聽過�
     assert.equal(new Set(people).size, people.length, `人物重複：${people.join('、')}`);
   }
   assert.ok(new Set(rows.map(([first]) => first.id)).size === good.length, '第一張也是隨機的，不是固定放最新的');
-  assert.ok(rows.every(({ length }) => length === 7 || length === 8), '不夠九場就少放幾場，不拿聽過的來補');
+  assert.ok(rows.every(({ length }) => length === 8 || length === 9), '不夠九場就少放幾場，不拿聽過的來補');
   assert.equal(draw(3).length, 3);
   assert.deepEqual(pickFeatured(never, new Set(['just-now']), 9), []);
 });

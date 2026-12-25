@@ -4,11 +4,10 @@ import { Link } from 'wouter';
 import { isHalfway } from '../../../shared/listening';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
-import { lockLabel } from '../../features/shared/TrackCard';
 import { player } from '../../player/engine';
 import { Cover, cx, IconButton, PlayingBars } from '../../ui';
 import { cue } from '../cue';
-import { PlayIcon, pressName, pressTrack, usePlaying } from '../kit/card';
+import { PlayIcon, pressName, pressTrack, priceTag, usePlaying } from '../kit/card';
 import type { SkinParts } from '../types';
 
 /** 首頁最上面的手卷：左右拉開，兩邊的木軸會跟著轉。 */
@@ -53,7 +52,7 @@ export function Handscroll({ tracks: list }: SkinParts['HomeLead']) {
       <div ref={box} className="ink-scroll">
         <div ref={strip} className="ink-strip" onScroll={rolled} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDragStart={event => event.preventDefault()}
           onClickCapture={event => { if (drag.current?.moved) { event.preventDefault(); event.stopPropagation(); } drag.current = null; }}>
-          {list.map((track, i) => <Portrait key={track.id} track={track} label={lockLabel(track)?.text || (isHalfway(track) ? '繼續聽' : '推薦')} front={i === front} order={i} onPick={() => pick(i)} />)}
+          {list.map((track, i) => <Portrait key={track.id} track={track} label={priceTag(track) || (isHalfway(track) ? '繼續聽' : '推薦')} front={i === front} order={i} onPick={() => pick(i)} />)}
         </div>
         <span className="ink-rod" aria-hidden /><span className="ink-rod ink-rod-end" aria-hidden />
         <IconButton label="往左看" icon={ChevronLeft} className="ink-arrow left-7" onClick={() => turn(-1)} />

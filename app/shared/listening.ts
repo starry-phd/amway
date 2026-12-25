@@ -31,8 +31,10 @@ export function pickNext<T extends Pick<Track, 'id' | 'access' | 'listen'>>(trac
   return fresh[Math.floor(random() * fresh.length)];
 }
 
-/** 現在就能聽，或自己用電池解鎖就能聽的。首頁推薦和召喚繁星都從這裡面挑（擁有者 2026-12-25 指定）。 */
-export const withinReach = ({ access }: { access: Track['access'] }) => access === 'play' || access === 'battery';
+/** 要用電池解鎖的；訪客是登入以後就能用電池解鎖的（有限制獎銜的，登入了也不一定能聽，不算）。 */
+export const needsBattery = ({ access, unlockCost, requiredRank }: Pick<Track, 'access' | 'unlockCost' | 'requiredRank'>) => access === 'battery' || access === 'login' && unlockCost > 0 && requiredRank === '無';
+/** 現在就能聽，或用電池解鎖就能聽的。首頁推薦和召喚繁星都從這裡面挑，會員和訪客一樣（擁有者 2026-12-25 指定）。 */
+export const withinReach = (track: Pick<Track, 'access' | 'unlockCost' | 'requiredRank'>) => track.access === 'play' || needsBattery(track);
 
 /** 名字多寫了英文名或地區（吳彩雲、吳彩雲Anita），也當作同一個人。 */
 const samePerson = (a: string[], b: string[]) => a.some(one => b.some(other => one.includes(other) || other.includes(one)));
@@ -40,7 +42,7 @@ const samePerson = (a: string[], b: string[]) => a.some(one => b.some(other => o
  * 首頁推薦哪幾場：能聽或用電池解鎖就能聽的、還沒聽過的，隨機挑；同一排裡，每個人只出現一次（擁有者 2026-12-25 指定，不照上架的先後）。
  * played 和 pickNext 的一樣。沒有照片的、私密的不推薦；不夠就少放幾場，不拿聽過的來補。
  */
-export function pickFeatured<T extends Pick<Track, 'id' | 'access' | 'listen' | 'speakers' | 'thumb' | 'isHidden'>>(tracks: T[], played: ReadonlySet<string>, most: number, random = Math.random): T[] {
+export function pickFeatured<T extends Pick<Track, 'id' | 'access' | 'unlockCost' | 'requiredRank' | 'listen' | 'speakers' | 'thumb' | 'isHidden'>>(tracks: T[], played: ReadonlySet<string>, most: number, random = Math.random): T[] {
   let left = tracks.filter(track => withinReach(track) && track.thumb && !track.isHidden && !hasHeard(track) && !played.has(track.id))
     .map(track => ({ track, names: track.speakers.map(plain).filter(Boolean) }));
   const list: T[] = [];

@@ -4,11 +4,10 @@ import { Link } from 'wouter';
 import { isHalfway } from '../../../shared/listening';
 import type { Track } from '../../../shared/types';
 import { to } from '../../core/links';
-import { lockLabel } from '../../features/shared/TrackCard';
 import { player } from '../../player/engine';
 import { Cover, IconButton, PlayingBars } from '../../ui';
 import { cue } from '../cue';
-import { PlayIcon, pressName, pressTrack, usePlaying } from '../kit/card';
+import { PlayIcon, pressName, pressTrack, priceTag, usePlaying } from '../kit/card';
 import { calm, lively } from '../kit/prefs';
 import type { SkinParts } from '../types';
 import { gemStyle } from '../kit/gems';
@@ -86,7 +85,7 @@ export function HomeRing({ tracks: list }: SkinParts['HomeLead']) {
         onClickCapture={event => { if (motion.current.drag?.moved) { event.preventDefault(); event.stopPropagation(); } }}>
         <span className="ring-floor" aria-hidden />
         <div ref={ring} className="ring" style={{ '--slots': slots } as React.CSSProperties}>
-          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={lockLabel(track)?.text || (isHalfway(track) ? '繼續聽' : '推薦')} onTurn={() => go(i)} />)}
+          {list.map((track, i) => <RingCard key={track.id} track={track} index={i} gap={gap} front={i === front} label={priceTag(track) || (isHalfway(track) ? '繼續聽' : '推薦')} onTurn={() => go(i)} />)}
         </div>
         <IconButton label="上一張" icon={ChevronLeft} className="ring-arrow left-1" onClick={() => turn(-1)} />
         <IconButton label="下一張" icon={ChevronRight} className="ring-arrow right-1" onClick={() => turn(1)} />
