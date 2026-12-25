@@ -344,7 +344,7 @@ export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
   const input = await readJson(request), {action} = input;
   const db = env.STARRY_ID_DB;
-  if (action && !['start', 'pause', 'once', 'retry'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
+  if (action && !['start', 'pause', 'once', 'retry', 'skip'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
   // start 與 pause 是第二階段的開關，pause 也會停止單次同步。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
   const name = input.name === undefined ? row.name : cleanName(input.name);
@@ -380,6 +380,10 @@ export async function changeSource(request, env, ctx, member, id) {
     await keepSettled(env, {userId: member.id, within: 600000});
     const now = await owned(env, member, id), settings = settingsOf(now.settings), once = await pickOnce(env, id, settings, connectedOf(settings, JSON.parse(now.state)), input.count);
     await db.prepare("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.once', json(?)), state = json_remove(state, '$.connectedAt', '$.stuck.upload') WHERE id = ?").bind(JSON.stringify(once), id).run();
+  }
+  if (action === 'skip') { // 試到放棄、雲端硬碟沒有、也沒傳過的，以後不再算進去。影片庫還看得到
+    await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'skipped', error = '下載不到，你選擇略過' WHERE sourceId = ?1 AND status IN ('waiting', 'failed') AND uploadedAt = 0
+      AND json_extract(done, '$.gdrive.id') IS NULL AND videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId = '' AND tries >= ?2)`).bind(id, TRIES).run());
   }
   if (action === 'retry') {
     // 單次同步失敗的，重試就是接著傳同一次。
