@@ -3,7 +3,7 @@ import { finalText } from '../ai/models';
 import type { Env } from '../core/env';
 
 /** Whisper 的中文常是簡體、沒有標點；中文錄音再請模型轉成台灣繁體並補標點。 */
-const MODEL = '@cf/openai/gpt-oss-20b';
+export const TRADITIONAL_MODEL = '@cf/openai/gpt-oss-20b';
 export const BATCH = 12;
 
 const count = (text: string, pattern: RegExp) => (text.match(pattern) || []).length;
@@ -25,7 +25,7 @@ const rules = (size: number) => `Convert only Chinese-language text within the J
 export async function toTraditional(env: Env, texts: string[]): Promise<string[]> {
   try {
     const messages = [{ role: 'system', content: rules(texts.length) }, { role: 'user', content: JSON.stringify(texts) }];
-    const reply = finalText(await runWorkersAi(env, MODEL, { messages, max_tokens: 4096, temperature: .1 }, messagesUsd(MODEL, messages, 4096)));
+    const reply = finalText(await runWorkersAi(env, TRADITIONAL_MODEL, { messages, max_tokens: 4096, temperature: .1 }, messagesUsd(TRADITIONAL_MODEL, messages, 4096)));
     const list = JSON.parse(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
     if (!Array.isArray(list) || list.length !== texts.length || list.some(item => typeof item !== 'string')) throw new Error('句數不符');
     return list.map((text: string, i: number) => text.trim() || texts[i]);
