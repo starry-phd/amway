@@ -655,6 +655,11 @@ body:has(.pending) { padding-bottom: 260px; }
 .member > summary::-webkit-details-marker { display: none; }
 .member > summary::after { content: "▾"; grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 22px; transition: transform .15s; }
 .member[open] > summary::after { transform: rotate(180deg); }
+.library-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 58px; padding: 11px 14px; color: inherit; text-decoration: none; }
+.library-row[hidden] { display: none; }
+.library-row strong { font-size: 19px; font-weight: 800; }
+.library-row span { grid-column: 1; color: var(--muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.library-row .i { grid-column: 2; grid-row: 1 / 3; width: 20px; height: 20px; stroke-width: 3; }
 .put-away summary { padding: 10px 4px; color: var(--muted); font-weight: 700; cursor: pointer; }
 .put-away ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .put-away li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 10px 14px; border-radius: 16px; background: var(--well); }
@@ -1032,7 +1037,8 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
   .sync-settings { gap: 13px; }
   .members { gap: 8px; }
   .member > summary { padding: 9px 12px; }
-  .member > summary strong { font-size: 17px; line-height: 1.35; }
+  .member > summary strong, .library-row strong { font-size: 17px; line-height: 1.35; }
+  .library-row { padding: 9px 12px; }
   .member article.sync { gap: 0; padding: 0 12px 8px; }
   .member article > .link { padding: 8px 0 4px; font-size: 14px; }
   /* 不要一層包一層的框，兩個階段只用一條線隔開 */
