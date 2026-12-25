@@ -293,6 +293,17 @@ export async function openDriveVideo(env, id) {
   }};
 }
 
+/** 小張的封面，大約 20 KB；Google 還沒做好縮圖時用原圖。 */
+export async function readDriveThumb(env, id) {
+  const {thumbnailLink = ''} = await call(env, `/${id}`, {fields: 'thumbnailLink'});
+  if (/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com\//.test(thumbnailLink)) {
+    const small = await fetch(thumbnailLink.replace(/=s\d+$/, '=s360'), {headers: await authorization(env)});
+    if (small.ok) return {image: small.body, mimeType: (small.headers.get('Content-Type') || '').split(';')[0]};
+    await small.body?.cancel();
+  }
+  return readDriveCover(env, id);
+}
+
 export async function readDriveCover(env, id) {
   const response = id && await content(env, id);
   if (!response) return null;

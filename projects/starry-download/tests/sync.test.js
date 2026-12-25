@@ -4,6 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {findRepeats} from '../worker/overview.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
@@ -1972,6 +1973,52 @@ test('one press sends what was picked and then stops, with the switch still off'
   await refused({}, 400, /已經打開/);
   await w.tick();
   assert.equal(titles().length, 6);
+});
+
+test('repeats are found across accounts even when the second one was cut and named differently', () => {
+  const day = 86400, base = 1700000000, video = (source, title, caption, duration, days) => ({source, title, caption, duration, publishedAt: base + days * day});
+  const long = '五月二十一日安利專場研討會亮相化妝品創新大會，專家分享皮膚細胞衰老的最新研究成果';
+  const videos = [
+    video('a', '不老投手', '一位投手的故事', 226, 0), video('b', '不老投手', '七十歲的他還在球場上投球，靠的是什麼', 228, 1), // 標題一樣，差 2 秒
+    video('a', '權威聚首', long, 90, 3), video('b', '一場研討會', `${long}，歡迎一起來看`, 93, 5), // 標題改寫，說明一樣
+    video('a', '权威聚首 共话', `${long}（二）`, 91, 60), // 隔太久，不算
+    video('b', '定製營養餐，健康一早到位！', '紅棗銀耳杏仁奶加上優質蛋白粉，補充一天的活力', 55, 100), video('b', '定製營養餐，健康一早到位！', '芒果雪梨蛋白飲加上綜合維生素，清爽開始新的一天', 56, 101), // 同帳號的系列，不是重複
+    video('b', '1招實現營養均衡', '這樣補充礦物質和維生素，經濟、方便又有效，全家人都適合', 156, 200), video('b', '一招實現營養均衡', '這樣補充礦物質和維生素，經濟、方便又有效，全家人都適合', 156, 620), // 同帳號重發
+    video('a', '萬事安利', '新年祝福', 464, 300), video('b', '萬事安利', '新年快樂', 265, 301), // 標題一樣，長度差很多
+    video('a', '微信視頻號影片', '', 67, 400), video('b', '微信視頻號影片', '', 68, 400), // 沒有標題的不能互相比
+  ];
+  const found = findRepeats(videos).map(({kind, members, gap}) => [kind, members, gap]).sort((x, y) => x[1][0] - y[1][0]);
+  assert.deepEqual(found, [['both', [0, 1], 2], ['both', [2, 3], 3], ['title', [5, 6], 1], ['again', [7, 8], 0], ['title', [9, 10], 199]]);
+  // 一支在另一個帳號只對到最像的那一支；三個帳號都有的在同一組。
+  const three = [video('a', '你是美好的答案', long, 88, 0), video('b', '你是美好的答案', long, 88, 1), video('b', '關於答案', `${long}完整版`, 90, 2), video('c', '你是美好的答案', long, 89, 3)];
+  assert.deepEqual(findRepeats(three).map(({kind, members}) => [kind, members]), [['both', [0, 1, 3]]]);
+  assert.deepEqual(findRepeats([]), []);
+});
+
+test('the overview compares every account and lists the repeats, without paying or changing anything', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.add(1, [], {title: '不老投手', seconds: 60}); w.add(2, [], {seconds: 90});
+  const id = await add({targets: ['youtube']});
+  await w.tick();
+  await start(id); await w.tick();
+  // 第二個帳號：一支是同樣的內容，多 2 秒。
+  const other = '22222222-3333-4444-5555-666666666666', copy = async (video, more) => {
+    const [row] = await w.rows(`SELECT * FROM downloadstarry_sync_videos WHERE videoId = '${video}'`), next = {...row, sourceId: other, done: '{}', ...more}, names = Object.keys(next);
+    await w.env.STARRY_ID_DB.prepare(`INSERT INTO downloadstarry_sync_videos (${names.join()}) VALUES (${names.map(() => '?').join()})`).bind(...Object.values(next)).run();
+  };
+  const [source] = await w.rows('SELECT * FROM downloadstarry_sync_sources'), next = {...source, id: other, channelId: 'sph-other', name: '另一個', createdAt: source.createdAt + 1}, columns = Object.keys(next);
+  await w.env.STARRY_ID_DB.prepare(`INSERT INTO downloadstarry_sync_sources (${columns.join()}) VALUES (${columns.map(() => '?').join()})`).bind(...Object.values(next)).run();
+  await copy(idOf(1), {videoId: '777', duration: 62});
+  const calls = w.calls.length, before = JSON.stringify(await w.rows('SELECT * FROM downloadstarry_sync_videos ORDER BY sourceId, videoId'));
+  const {accounts, groups, spare} = await w.api('GET', '/api/sync/overview');
+  assert.deepEqual(accounts.map(({name, videos, saved, shared, platforms}) => [name, videos, saved, shared, platforms]), [[source.name, 2, 2, 1, {youtube: 2}], ['另一個', 1, 0, 1, {}]]);
+  assert.deepEqual(groups.map(({kind, gap, videos}) => [kind, gap, videos.map(video => [video.account, video.id, Boolean(video.url), video.size > 0])]), [['both', 2, [[source.name, idOf(1), true, true], ['另一個', '777', false, false]]]]);
+  assert.equal(spare.videos, 1);
+  assert.deepEqual([w.calls.length, JSON.stringify(await w.rows('SELECT * FROM downloadstarry_sync_videos ORDER BY sourceId, videoId'))], [calls, before]);
+  // 封面縮圖：有存的才有。
+  assert.equal((await w.api('GET', `/api/sync/${other}/cover?id=777`)).code, 404);
+  const cover = await handle(new Request(`https://download.starry.phd/api/sync/${id}/cover?id=${idOf(1)}`, {headers: {Cookie: `downloadstarry_session=${SESSION}`}}), w.env, {waitUntil() {}});
+  assert.deepEqual([cover.status, cover.headers.get('Content-Type').startsWith('image/'), cover.headers.get('Cache-Control').includes('private')], [200, true, true]);
 });
 
 test('a cover that YouTube refused when the quota ran out is put on later, without uploading the video again', async () => {

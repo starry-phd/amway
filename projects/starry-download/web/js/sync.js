@@ -2,6 +2,7 @@
 import {enablePush, pushSupported} from './account.js';
 import {api} from './api.js';
 import {busy, button, h, item, keepFresh, tip, toast} from './dom.js';
+import {overviewRow} from './overview.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
 import {known, sourceCard, summaryOf} from './sync-card.js';
 
@@ -21,7 +22,7 @@ export async function adoptChannel(joined) {
 
 export function syncSection() {
   const body = h('div', {className: 'sync-body'}, h('p', {}, '讀取中…'));
-  const cards = h('div', {className: 'members'}), rows = new Map();
+  const cards = h('div', {className: 'members'}), rows = new Map(), overview = overviewRow();
   let shown = [], sources = [];
 
   const key = h('input', {type: 'password', required: true, autocomplete: 'off', placeholder: '貼上 TikHub 金鑰', 'aria-label': 'TikHub 金鑰'});
@@ -130,6 +131,7 @@ export function syncSection() {
   const show = ({connected, sources: all}) => {
     const data = {connected, sources: all.filter(({settings}) => !settings.hidden)};
     showPutAway(all.filter(({settings}) => settings.hidden));
+    overview.update(all);
     running = data.sources.some(source => source.running);
     setup.hidden = data.connected;
     service.hidden = !data.connected;
@@ -154,7 +156,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, cards, putAway, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, overview.node, cards, putAway, bell].filter(Boolean));
     if (data.connected) {
       const tell = (short, long) => { balance.textContent = short; funds.textContent = long; };
       api('/api/sync/key').then(({balance: left}) => left === null ? tell('已連接', '已連接') : left < PRICE ? tell('沒有餘額', '還沒儲值，要先到 TikHub 儲值才能使用') : tell(money(left), `餘額 ${money(left)}`), error => tell('有問題', error.message));

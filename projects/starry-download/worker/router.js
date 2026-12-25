@@ -17,7 +17,8 @@ import {changePins, readPins} from './pins.js';
 import {pushKey, subscribe} from './push.js';
 import {createReport, listReports, updateReport} from './reports.js';
 import {currentMember, login, loginCallback, logout, requireMember, requireOwner, requireOwnerLogin} from './session.js';
-import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, changeSourceRewrites, previewSource, readFigures, readTitles, watchVideo, readKey, readSource, readSourceFields, readSourceRepeats, readSourceRewrites, readSources, readSourceTags, removeKey, saveKey} from './sources.js';
+import {addSource, buyShares, changeLists, changeSource, changeSourcePrivacy, changeSourceRewrites, previewSource, readFigures, readTitles, watchVideo, readKey, readSource, readSourceFields, readSourceRepeats, readSourceRewrites, readSources, readSourceTags, removeKey, saveKey, showCover} from './sources.js';
+import {readOverview} from './overview.js';
 import {changeSort, readSort} from './sort.js';
 import {readUsage} from './usage.js';
 import {checkQuality} from './quality.js';
@@ -62,6 +63,7 @@ const API = {
   'POST /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return saveKey(request, env); },
   'GET /api/sync/usage': async (request, env) => { await requireOwner(request, env); return readUsage(env); },
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
+  'GET /api/sync/overview': async (request, env) => readOverview(env, await requireOwner(request, env)),
   'GET /api/sync/fields': async (request, env) => readFields(env, await requireOwner(request, env)),
   'POST /api/sync/fields': async (request, env) => saveMine(request, env, await requireOwner(request, env)),
   'GET /api/guard': async (request, env) => { await requireOwner(request, env); return readGuard(env); },
@@ -89,9 +91,9 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch|sort|rewrite))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch|cover|sort|rewrite))?$/) || [];
   const action = sourceId && {
-    'GET ': readSource.bind(null, env), 'GET sort': readSort.bind(null, env), 'POST sort': changeSort.bind(null, request, env), 'GET rewrite': readSourceRewrites.bind(null, request, env), 'POST rewrite': changeSourceRewrites.bind(null, request, env, ctx), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
+    'GET ': readSource.bind(null, env), 'GET sort': readSort.bind(null, env), 'POST sort': changeSort.bind(null, request, env), 'GET rewrite': readSourceRewrites.bind(null, request, env), 'POST rewrite': changeSourceRewrites.bind(null, request, env, ctx), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET cover': showCover.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
     'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'POST figures': readFigures.bind(null, request, env), 'POST shares': buyShares.bind(null, request, env), 'POST quality': checkQuality.bind(null, request, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);
