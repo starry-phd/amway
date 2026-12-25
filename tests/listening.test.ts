@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sign } from '../app/server/core/config';
 import { heardBetween } from '../app/server/modules/listening';
-import { resumePoint } from '../app/shared/listening';
+import { pickNext, resumePoint } from '../app/shared/listening';
 import { taiwanDay } from '../app/shared/time';
 import { testApp, token, type TestApp } from './support/app';
 
@@ -209,4 +209,14 @@ test('更新紀錄：任何人都能看，只有超級管理員能改', async ()
   assert.deepEqual((await app.call('GET', '/api/changelog')).data, { releases: [{ id: '4.0', ...body }] });
   await app.call('DELETE', '/api/changelog/4.0', { as: 'owner' });
   assert.deepEqual((await app.call('GET', '/api/changelog')).data, { releases: [] });
+});
+
+test('播完隨機播下一場：只挑聽得到、還沒聽過的，都聽過了就停', () => {
+  const track = (id: string, access = 'play', listen: object | null = null) => ({ id, access, listen: listen && { position: 0, progress: 0, completed: false, lastAt: 1, ...listen } }) as Parameters<typeof pickNext>[0][number];
+  const tracks = [track('locked', 'rank'), track('login', 'login'), track('done', 'play', { completed: true }), track('half', 'play', { position: 900, progress: 40 }), track('replayed', 'play', { progress: 60 }),
+    track('new-1'), track('touched', 'play', { position: 4 }), track('new-2')];
+  const picks = (played: string[]) => [...new Set(Array.from({ length: 50 }, (_, i) => pickNext(tracks, new Set(played), () => i / 50)?.id))];
+  assert.deepEqual(picks([]), ['new-1', 'touched', 'new-2'], '每一場都有機會；點錯幾秒不算聽過');
+  assert.deepEqual(picks(['new-1']), ['touched', 'new-2'], '這次播過的，紀錄還沒送出去也不重複');
+  assert.deepEqual(picks(['new-1', 'touched', 'new-2']), [undefined]);
 });

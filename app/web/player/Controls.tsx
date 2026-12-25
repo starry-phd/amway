@@ -63,7 +63,7 @@ export function Habits() {
         <Option active={sleep === 'end'} onClick={() => choose('end')}><span className="px-3">播完這場</span></Option>
         {sleep && <Option active={false} onClick={() => choose(null)}><span className="px-3">取消計時</span></Option>}
       </div>}
-      <Switch label="播完自動播下一場" checked={autoNext} onChange={setAutoNext} />
+      <Switch label="播完隨機播下一場" checked={autoNext} onChange={setAutoNext} />
     </div>
   );
 }
