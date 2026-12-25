@@ -4,7 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
-import {findRepeats} from '../worker/overview.js';
+import {chooseOne, findRepeats} from '../worker/overview.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
@@ -2015,10 +2015,61 @@ test('the overview compares every account and lists the repeats, without paying 
   assert.deepEqual(groups.map(({kind, gap, videos}) => [kind, gap, videos.map(video => [video.account, video.id, Boolean(video.url), video.size > 0])]), [['both', 2, [[source.name, idOf(1), true, true], ['另一個', '777', false, false]]]]);
   assert.equal(spare.videos, 1);
   assert.deepEqual([w.calls.length, JSON.stringify(await w.rows('SELECT * FROM downloadstarry_sync_videos ORDER BY sourceId, videoId'))], [calls, before]);
+  assert.deepEqual(groups[0].videos.map(({send, lists}) => [send, lists.length > 0]), [[true, true], [false, false]], '已經傳過的優先');
   // 封面縮圖：有存的才有。
   assert.equal((await w.api('GET', `/api/sync/${other}/cover?id=777`)).code, 404);
   const cover = await handle(new Request(`https://download.starry.phd/api/sync/${id}/cover?id=${idOf(1)}`, {headers: {Cookie: `downloadstarry_session=${SESSION}`}}), w.env, {waitUntil() {}});
   assert.deepEqual([cover.status, cover.headers.get('Content-Type').startsWith('image/'), cover.headers.get('Cache-Control').includes('private')], [200, true, true]);
+});
+
+test('of two repeats only the larger file is uploaded, and the owner can choose the other one', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  const long = '五月二十一日安利專場研討會亮相化妝品創新大會，專家分享皮膚細胞衰老的最新研究成果';
+  w.add(1, [], {title: '權威聚首', seconds: 60}); w.add(2, [], {seconds: 90}); w.add(3, [], {title: '權威聚首 共話皮膚', seconds: 62});
+  const id = await add({targets: ['youtube']}), key = videoId => ({source: id, id: videoId}), sent = () => w.uploads.youtube.map(({title}) => title);
+  await w.tick();
+  // 兩支內容一樣，第 3 支的檔案比較大。放在另一個帳號比較像實際情況，但規則相同，這裡用同帳號重發。
+  await w.rows(`UPDATE downloadstarry_sync_videos SET title = '權威聚首' WHERE videoId IN ('${idOf(1)}', '${idOf(3)}') RETURNING 1`);
+  await w.rows(`UPDATE downloadstarry_sync_files SET draft = json_set(draft, '$.title', '權威聚首', '$.caption', '${long}'), size = CASE WHEN videoId = '${idOf(3)}' THEN 900 ELSE 500 END WHERE videoId IN ('${idOf(1)}', '${idOf(3)}') RETURNING 1`);
+  const look = async () => { const {groups} = await w.api('GET', '/api/sync/overview'); return groups.map(({kind, choice, videos}) => [kind, choice, videos.filter(({send}) => send).map(video => video.id)]); };
+  assert.deepEqual(await look(), [['again', 'auto', [idOf(3)]]]);
+  let source = await read();
+  assert.deepEqual([source.count.waiting, source.excluded.twins], [2, 1]);
+  // 網頁自己算的數量要和伺服器相同。
+  const figures = await w.api('POST', `/api/sync/${id}/figures`, {settings: {}}), mine = tally(figures, source.settings, new Set(source.lists.filter(({enabled}) => enabled).map(({id: list}) => list)));
+  assert.deepEqual([mine.count.waiting, mine.excluded.twins], [2, 1]);
+  assert.equal((await videosOf(id)).counts.excluded, 1);
+
+  // 改傳另一支、都傳、恢復自動。
+  const change = (video, keep) => w.api('POST', '/api/sync/overview', {...key(video), keep});
+  await change(idOf(1), 'only');
+  assert.deepEqual(await look(), [['again', 'mine', [idOf(1)]]]);
+  await change(idOf(1), 'all');
+  assert.deepEqual([await look(), (await read()).count.waiting], [[['again', 'mine', [idOf(1), idOf(3)]]], 3]);
+  await change(idOf(3), 'auto');
+  assert.deepEqual(await look(), [['again', 'auto', [idOf(3)]]]);
+  assert.deepEqual([(await change(idOf(2), 'only')).code, (await change(idOf(1), 'x')).code, (await w.api('POST', '/api/sync/overview', {keep: 'only'})).code], [404, 400, 400]);
+
+  await start(id); await w.tick();
+  assert.equal(sent().length, 2);
+  assert.equal((await w.rows(`SELECT json_extract(done, '$.youtube.id') AS yt FROM downloadstarry_sync_videos WHERE videoId = '${idOf(1)}'`))[0].yt, null);
+  // 傳過以後，就算另一支比較大也不換。
+  await w.rows(`UPDATE downloadstarry_sync_files SET size = 2000 WHERE videoId = '${idOf(1)}' RETURNING 1`);
+  assert.deepEqual(await look(), [['again', 'auto', [idOf(3)]]]);
+  await w.tick();
+  assert.equal(sent().length, 2);
+});
+
+test('which repeat to upload: what is on a platform first, then the larger file, and nothing is decided when unsure', () => {
+  const video = (id, size, more = {}) => ({source: 's', id, size, fileId: size ? 'f' : '', lists: [], publishedAt: 1, status: 'waiting', done: '{"gdrive":{"id":"g"}}', ...more}), ids = (group, picks) => { const {choice, keep} = chooseOne({kind: 'both', match: 0.9, ...group}, picks); return [choice, keep.map(({id}) => id)]; };
+  const [small, large] = [video('a', 5), video('b', 9)], sent = video('a', 5, {done: '{"youtube":{"id":"y"}}'});
+  assert.deepEqual(ids({videos: [small, large]}), ['auto', ['b']]);
+  assert.deepEqual(ids({videos: [sent, large]}), ['auto', ['a']]);
+  assert.deepEqual(ids({videos: [video('a', 5, {status: 'working'}), large]}), ['auto', ['a']]);
+  assert.deepEqual(ids({videos: [video('a', 9, {lists: ['健康']}), large]}), ['auto', ['a']], '一樣大時，有分類的優先');
+  assert.deepEqual(ids({videos: [video('a', 0), large]}), ['auto', ['b']]);
+  for (const group of [{videos: [small, large], match: 0.7}, {videos: [small, large], kind: 'title'}, {videos: [video('a', 0), video('b', 0)]}]) assert.deepEqual(ids(group), ['all', ['a', 'b']]);
+  assert.deepEqual(ids({videos: [small, large], match: 0.7}, new Map([['s/a', {mode: 'only', at: 1}]])), ['mine', ['a']]);
 });
 
 test('a cover that YouTube refused when the quota ran out is put on later, without uploading the video again', async () => {
@@ -2172,7 +2223,7 @@ test('long videos and unwanted titles are left out, counts follow, and trying se
   const settings = {skipSeconds: 40, maxSeconds: 180, without: '直播、抽獎'}, before = await read();
   assert.deepEqual([before.count.total, before.count.seconds, before.lengths, before.lists.map(({total, all}) => [total, all])], [4, 970, [1, 1, 1, 1], [[3, 3], [1, 1], [1, 1]]]);
   let tried = await w.api('POST', `/api/sync/${id}/preview`, {settings});
-  assert.deepEqual([tried.settings.without, tried.count.total, tried.excluded, tried.lists.map(({total, all}) => [total, all])], ['直播 抽獎', 0, {unsorted: 0, short: 1, long: 2, words: 1, tags: 0, lists: 0, batches: 0}, [[0, 3], [0, 1], [0, 1]]]);
+  assert.deepEqual([tried.settings.without, tried.count.total, tried.excluded, tried.lists.map(({total, all}) => [total, all])], ['直播 抽獎', 0, {twins: 0, unsorted: 0, short: 1, long: 2, words: 1, tags: 0, lists: 0, batches: 0}, [[0, 3], [0, 1], [0, 1]]]);
   tried = await w.api('POST', `/api/sync/${id}/preview`, {settings: {batches: [{seconds: 100, most: 600}]}});
   assert.deepEqual([tried.count.total, tried.excluded.batches, tried.lists.map(({total}) => total)], [1, 3, [1, 1, 0]]);
   const without = await w.api('POST', `/api/sync/${id}/preview`, {changes: before.lists.map(list => ({id: list.id, enabled: false}))});

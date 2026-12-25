@@ -5,7 +5,7 @@
 export function tally({lists, videos}, settings, on) {
   const {skipSeconds, maxSeconds, batches, rest} = settings, last = batches.length, ticked = lists.map(id => on.has(id));
   const sum = {
-    count: {total: 0, done: 0, waiting: 0, failed: 0, seconds: 0}, excluded: {unsorted: 0, short: 0, long: 0, words: 0, tags: 0, lists: 0, batches: 0},
+    count: {total: 0, done: 0, waiting: 0, failed: 0, seconds: 0}, excluded: {twins: 0, unsorted: 0, short: 0, long: 0, words: 0, tags: 0, lists: 0, batches: 0},
     lists: lists.map(() => 0), sent: lists.map(() => 0), // 每個合集符合條件的有幾支、已經傳了幾支，不管現在有沒有勾
     batches: Array(last + 1).fill(0), lengths: [], picked: [], // lengths：除了長度以外都符合、還沒傳的影片，每支多長；picked：會傳的是第幾支，已經傳過的、失敗的不在裡面
   };
@@ -20,7 +20,7 @@ export function tally({lists, videos}, settings, on) {
       sum.count.total++;
       sum.count[['waiting', 'done', 'failed'][state]]++;
       if (!state) { sum.picked.push(index); sum.count.seconds += duration; }
-    } else sum.excluded[!places.length ? 'unsorted' : short ? 'short' : long ? 'long' : reason ? ['words', 'tags'][reason - 1] : listed ? 'batches' : 'lists']++;
+    } else sum.excluded[reason === 3 ? 'twins' : !places.length ? 'unsorted' : short ? 'short' : long ? 'long' : reason ? ['words', 'tags'][reason - 1] : listed ? 'batches' : 'lists']++;
   }
   return sum;
 }

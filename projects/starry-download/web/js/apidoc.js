@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-25
 最近更新：
+- 重複的影片自動只傳一支：已經傳過的優先，再來是檔案較大的。POST /api/sync/overview 可以改要傳哪一支。excluded 多了 twins（因為重複而不傳的），figures 的原因多了 3
 - 新增 GET /api/sync/overview：所有視頻號帳號並排比較，並找出重複的影片（兩個帳號都有、同帳號重發、檔案相同、標題一樣），以及封面縮圖 GET /api/sync/{id}/cover。都不收費
 - 【要改程式】settings.extras（每支影片固定加上的文字與標籤）改成所有平台共用一份：{"ending": 說明最後的一段文字, "tags": [標籤]}，不能再分平台設定。讀到的格式已經改了；送出時仍用舊的 {平台: {ending, tags}} 也收，但會套用到全部平台
 - 單次同步（{"action": "once"}）會補傳後來才選、才連接的平台：影片已經在其他平台的不重複傳，只傳還沒有的那個平台
@@ -234,8 +235,9 @@ POST   /api/sync             {"channelId", "pay": true, "name": 帳號名稱, �
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）
 GET    /api/sync/overview    → {accounts, groups, spare}，所有帳號（包含隱藏的）的總覽與重複影片，不收費。每次都會把全部影片讀一遍，請在使用者要看的時候才讀，不要定時讀
     accounts：[{id, name, hidden, videos, saved: 已存幾支, bytes, seconds, first, last: 最早與最新的發布時間（秒）, lists, unsorted, platforms: {平台: 已傳幾支}, shared: 別的帳號也有的}]
-    groups：[{kind, match: 標題和說明有多像 0～1, gap: 長度差幾秒, videos: [{source, account, id, title, publishedAt, duration, size, cover: 有沒有封面, url: 雲端硬碟, share, platforms: {平台: 網址}}]}]，新的在前。kind：both 不同帳號的同一支、again 同帳號重發、file 檔案完全相同（後面的沒有存）、title 標題一樣但長度差很多。file 以外都是推測，要自己打開比對
-    spare：{videos, bytes}，both 和 again 每組只留最大的一份時，可以少傳幾支、省多少空間
+    groups：[{kind, match: 標題和說明有多像 0～1, gap: 長度差幾秒, choice: auto 自動只傳一支｜mine 擁有者選的｜all 每一支都傳｜file 只存了一份, videos: [{source, account, id, title, publishedAt, duration, size, width, height, lists: [分類名稱], send: 要不要傳, cover: 有沒有封面, url: 雲端硬碟, share, platforms: {平台: 網址}}]}]，新的在前。kind：both 不同帳號的同一支、again 同帳號重發、file 檔案完全相同（後面的沒有存）、title 標題一樣但長度差很多。file 以外都是推測，要自己打開比對
+    spare：{videos, bytes}，因為重複而不傳的有幾支、多大。檔案都留在雲端硬碟
+POST   /api/sync/overview    {"source": 帳號 id, "id": 影片 id, "keep": only 只傳這支｜all 這一組都傳｜auto 恢復自動} → 和 GET 相同。馬上生效，請先讓擁有者確認。已經傳到平台上的不會刪除
 GET    /api/sync/{id}/cover?id=影片 id → 封面縮圖，沒有封面回 404。不收費
 GET    /api/sync/{id}        → 單一帳號，格式和上面的 sources 相同
 POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜retry｜hide｜show}、{"settings": {…}} 或 {"name": 帳號名稱}，會馬上生效，請先讓擁有者確認

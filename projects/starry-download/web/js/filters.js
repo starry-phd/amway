@@ -93,7 +93,7 @@ function batchDialog(id, title, batch, lists, preview, onsave) {
   h('div', {className: 'row ends'}, button('取消', () => node.close()), save)));
 }
 
-const REASONS = {unsorted: '還沒分類', short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
+const REASONS = {twins: '重複，改傳另一支', unsorted: '還沒分類', short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
 /** 這裡管的設定，改了就自動儲存。其他設定還是要按「確認修改」。 */
 const OWN = ['skipSeconds', 'maxSeconds', 'without', 'withoutTags', 'batches', 'rest'];
 const pick = (from, names) => Object.fromEntries(names.map(name => [name, from[name]]));

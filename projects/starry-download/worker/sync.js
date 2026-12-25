@@ -22,6 +22,7 @@ import {endOnce, picked, sending} from './once.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
+import {keepSettled} from './overview.js';
 import {compare, compareAll, shareLists} from './repeats.js';
 import {rewrite} from './rewrite.js';
 import {forms} from './simplified.js';
@@ -112,7 +113,9 @@ export const short = ({skipSeconds}) => `(v.duration > 0 AND v.duration <= ${Num
 export const long = ({maxSeconds}) => Number(maxSeconds) ? `(v.duration >= ${Number(maxSeconds)})` : '0';
 export const unwanted = ({without}) => `(${any(titled(without))})`;
 export const mistagged = ({withoutTags}) => `(${tagged(withoutTags)})`;
-const fits = settings => `NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)} AND NOT ${mistagged(settings)}`;
+/** 重複的影片裡不傳的那一支（worker/overview.js）。先把名單整份讀一次再比，名單只有幾百支；一支一支去查，每個查詢都會多讀幾千列。 */
+export const spare = "(v.sourceId || '/' || v.videoId IN (SELECT sourceId || '/' || videoId FROM downloadstarry_sync_spares))";
+const fits = settings => `NOT ${spare} AND NOT ${short(settings)} AND NOT ${long(settings)} AND NOT ${unwanted(settings)} AND NOT ${mistagged(settings)}`;
 /**
  * 一支影片屬於哪些合集。一定要指定索引與順序：資料庫自己選時，會為每一支影片把整個帳號的合集資料讀一遍，
  * 1,891 支影片查一次就讀 170 萬列，而 D1 是照讀到的列數收費的。
@@ -194,6 +197,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
     db.prepare("SELECT s.id, c.sourceId IS NOT NULL AS changing FROM downloadstarry_sync_sources s LEFT JOIN downloadstarry_sync_changes c ON c.sourceId = s.id AND c.doneAt = 0 WHERE json_extract(s.settings, '$.hidden') IS NOT 1 ORDER BY COALESCE(json_extract(s.state, '$.phase'), '') = '' AND json_extract(s.settings, '$.publish') IS NOT 1 AND (json_extract(s.settings, '$.once.at') IS NULL OR json_extract(s.settings, '$.once.over') IS NOT NULL) DESC, COALESCE(json_extract(s.state, '$.phase'), '') = '', s.createdAt"),
   ]));
   if (upload) await measureSaved(env).catch(error => console.error('saved videos not measured', error.message));
+  if (upload) await keepSettled(env).catch(error => console.error('repeats not settled', error.message));
   if (upload) await savePastes(env, ctx, deadline).catch(error => console.error('pasted videos not saved', error));
   // 帳號平分時間，後加入的才不會等到下載網址過期；有人提早做完，剩下的時間再分給還沒做完的。
   let round = results.filter(({id}) => !only || id === only), saving = true;
@@ -579,6 +583,7 @@ class Run {
   async publishAll() {
     if (this.state.connectedAt > Date.now() - HOUR && !await this.next()) return;
     await this.connect();
+    await keepSettled(this.env, {userId: this.row.userId, within: HOUR}); // 新的影片可能和已經傳過的重複
     const youtube = this.targets.includes('youtube');
     if (youtube) await this.matchYouTube();
     while (!this.late && !this.stuck('upload') && await this.refresh('publish') && (this.matched || !youtube)) {
