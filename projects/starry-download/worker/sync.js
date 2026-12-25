@@ -57,7 +57,7 @@ export const DEFAULTS = {
   backup: true, driveFolder: '', checkHours: 0, // 第一階段。每次檢查新影片都要付費，0 是不自動檢查
   publish: false, targets: ALL, youtubeChannel: '', odyseeChannel: '', privacy: 'unlisted', perDay: 30, order: 'new',
   skipSeconds: 40, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false, prefix: '', // maxSeconds 0 是不限；prefix 由 prefixOf 決定，不能自訂
-  fields: FACTORY, extras: NOTHING, fixed: UNFIXED, // 每個平台要放哪些欄位、固定加上什麼，以及固定欄位，見 web/js/fields.js
+  fields: FACTORY, extras: NOTHING, fixed: UNFIXED, // 每個平台要放哪些欄位、所有平台固定加上什麼，以及固定欄位，見 web/js/fields.js
   once: null, // 單次同步，見 once.js
   hidden: false, // 隱藏的帳號什麼都不做，紀錄全部留著
 };
@@ -78,7 +78,7 @@ export const prefixOf = name => `${name}-`;
 /** 一個平台的欄位對應濃縮成幾個字，記在上傳好的影片上：和現在的不同，就知道是用舊的設定傳的。 */
 export function formOf({fields, extras}, name) {
   let hash = 0x811c9dc5;
-  for (const character of JSON.stringify([fields[name], extras[name].ending, extras[name].tags])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+  for (const character of JSON.stringify([fields[name], extras.ending, extras.tags])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
   return hash.toString(36);
 }
 /** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就和帳號同名。 */
@@ -1015,7 +1015,7 @@ class Run {
 
   /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
   request(name, draft, lists = []) {
-    const {privacy, fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras[name]);
+    const {privacy, fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras);
     return {
       ...filled, publishedAt: published ? Date.parse(`${published.replace(' ', 'T')}+08:00`) / 1000 : 0, privacy, patience: 5 * MINUTE,
       // 不公開的影片進不了 Odysee 的清單，不必每一支都提醒。

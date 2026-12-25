@@ -67,13 +67,21 @@ export const cleanFields = (input, current) => Object.fromEntries(Object.keys(TA
 /** 原廠設定。 */
 export const FACTORY = cleanFields({}, Object.fromEntries(Object.keys(TARGETS).map(target => [target, FIELDS.filter(({on}) => on === true || on?.includes(target)).map(({id}) => id)])));
 
-/** 每個平台固定加上的內容：說明最後的一段文字，以及標籤。input 沒有寫的用 current。 */
+/**
+ * 每支影片固定加上的內容：說明最後的一段文字，以及標籤。所有平台強制共用同一份，之後新增的平台也一樣（擁有者 2026-12-25 指定）。
+ * input 沒有寫的用 current。舊的格式是每個平台各一份 {平台: {ending, tags}}，取第一個有填的。
+ */
+const together = (input, key) => {
+  if (!input || Object.hasOwn(input, 'ending') || Object.hasOwn(input, 'tags')) return input?.[key];
+  const each = Object.values(input).filter(part => part && typeof part === 'object').map(part => part[key]);
+  return each.find(value => String(value ?? '')) ?? each.find(value => value !== undefined);
+};
 const words = input => [...new Set((Array.isArray(input) ? input : String(input ?? '').split(/[\s,，、#＃]+/)).map(tag => String(tag).replace(/[<>#＃,，"\s]/g, '').slice(0, 30)).filter(Boolean))].slice(0, 15);
-export const cleanExtras = (input, current) => Object.fromEntries(Object.keys(TARGETS).map(target => {
-  const {ending, tags} = {...current[target], ...input?.[target]};
-  return [target, {ending: Array.from(String(ending ?? '').replace(/[<>]/g, '')).slice(0, 500).join('').trim(), tags: words(tags)}];
-}));
-export const NOTHING = cleanExtras({}, every({ending: '', tags: []}));
+export const cleanExtras = (input, current) => ({
+  ending: Array.from(String(together(input, 'ending') ?? current.ending).replace(/[<>]/g, '')).slice(0, 500).join('').trim(),
+  tags: words(together(input, 'tags') ?? current.tags),
+});
+export const NOTHING = {ending: '', tags: []};
 
 /**
  * 固定欄位：微信沒有的資料，由擁有者指定一次，每支影片都填一樣。target 是哪個平台的，blank 是不指定時上傳會填的內容，空白的欄位就是空白。
@@ -126,9 +134,9 @@ function shorten(text, room) {
 
 /**
  * 一支影片在一個平台上實際要填的內容。draft 是 {title, caption, tags, fields, recording_date}，fields 是 {中文欄位名稱: 值}；
- * picked 是這個平台要放的欄位，extra 是固定加上的內容。說明太長時只縮短說明文字，後面的資料不會被切掉；cut 表示有縮短。
+ * picked 是這個平台要放的欄位，最後一個是固定加上的內容。說明太長時只縮短說明文字，後面的資料不會被切掉；cut 表示有縮短。
  */
-export function fill(target, picked, {title, caption = '', tags = [], fields = {}, recording_date: day = ''}, {ending, tags: fixed} = NOTHING[target]) {
+export function fill(target, picked, {title, caption = '', tags = [], fields = {}, recording_date: day = ''}, {ending, tags: fixed} = NOTHING) {
   const has = id => picked.includes(id), published = has('published') && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(fields['原發布時間']) ? fields['原發布時間'] : '';
   // 固定的標籤放前面，平台有數量限制時才不會被擠掉。沒有標籤欄位的平台寫在說明，說明文字裡已經有的不重複。
   const text = has('caption') ? caption : '', all = [...new Set([...fixed, ...has('tags') ? tags : []])], own = isOwn(FIELDS.find(({id}) => id === 'tags'), target);
@@ -145,14 +153,14 @@ export function fill(target, picked, {title, caption = '', tags = [], fields = {
 /** 兩份設定差在哪裡，照平台列出來：[[哪一項, 原本, 改成], …]。 */
 export function difference(before, after) {
   const names = (ids, others) => FIELDS.filter(({id}) => ids.includes(id) && !others.includes(id)).map(({name}) => `「${name}」`).join('');
-  const tell = {ending: text => text || '沒有', tags: tags => tags.map(tag => `#${tag}`).join(' ') || '沒有'};
+  const [old, next] = [before.extras, after.extras].map(extras => cleanExtras(extras, NOTHING)), hashed = tags => tags.map(tag => `#${tag}`).join(' ') || '沒有';
   const targets = Object.entries(TARGETS).flatMap(([target, label]) => {
-    const [was, now] = [before.fields[target], after.fields[target]], [added, removed] = [names(now, was), names(was, now)], [old, next] = [before.extras[target], after.extras[target]];
-    return [
-      (added || removed) && [`${label} 要放的欄位`, `${was.length} 項`, `${now.length} 項：${[added && `加上${added}`, removed && `拿掉${removed}`].filter(Boolean).join('；')}`],
-      old.ending !== next.ending && [`${label} 的固定結尾`, tell.ending(old.ending), tell.ending(next.ending)],
-      String(old.tags) !== String(next.tags) && [`${label} 的固定標籤`, tell.tags(old.tags), tell.tags(next.tags)],
-    ].filter(Boolean);
+    const [was, now] = [before.fields[target], after.fields[target]], [added, removed] = [names(now, was), names(was, now)];
+    return added || removed ? [[`${label} 要放的欄位`, `${was.length} 項`, `${now.length} 項：${[added && `加上${added}`, removed && `拿掉${removed}`].filter(Boolean).join('；')}`]] : [];
   });
-  return [...targets, ...PINNABLE.flatMap(target => fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed), target).map(([name, from, to]) => [`${TARGETS[target]} 的${name}`, from, to]))];
+  const shared = [
+    old.ending !== next.ending && ['所有平台的固定結尾', old.ending || '沒有', next.ending || '沒有'],
+    String(old.tags) !== String(next.tags) && ['所有平台的固定標籤', hashed(old.tags), hashed(next.tags)],
+  ].filter(Boolean);
+  return [...targets, ...shared, ...PINNABLE.flatMap(target => fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed), target).map(([name, from, to]) => [`${TARGETS[target]} 的${name}`, from, to]))];
 }
