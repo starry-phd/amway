@@ -86,8 +86,9 @@ export function guide(origin, key) {
 
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
-更新日期：2026-12-24
+更新日期：2026-12-25
 最近更新：
+- 新增 Odysee 固定欄位：settings.fixed 多了 odyseeLanguage 語言、odyseeLicense 授權、odyseeDownload 下載按鈕、odyseeTips 小費和助推，GET /api/sync/fields 的 fixed 多了 platform。寫進已經上傳的影片：POST /api/sync/{id}/rewrite {"videos": "all", "platforms": ["odysee"], "info": false, "fixed": true}
 - 更新影片資訊改成馬上做，不等排程：POST /api/sync/{id}/rewrite 送出後就開始，再送 {"action": "go"} 會接著做，做完或約 20 秒後回傳 {progress}，left 是 0 就是都做完了
 - 新增 YouTube 固定欄位：settings.fixed，微信沒有的資料（影片語言、類別、付費宣傳…）指定一次，每支影片都填一樣。寫進已經上傳的影片：POST /api/sync/{id}/rewrite {"videos": "all", "platforms": ["youtube"], "info": false, "fixed": true}
 - 更新影片資訊可以一起放回播放清單：POST /api/sync/{id}/rewrite 多了 lists 與 info。/api/sync 的 lists 多了 playlistId：YouTube 播放清單的 id，空字串是還沒建立
@@ -216,7 +217,7 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
     jobId、coverJobId、privacy 與 /api/youtube 相同，同一個 jobId 可以同時傳到多個平台
     unlisted：有連結才看得到；private：乾淨世界存成草稿，Odysee 是私人。不支援 publishAt
     留言與按讚一律關閉，不能改：odysee 關留言與按讚，gjw 關留言（官方沒有按讚的開關）。YouTube 的 API 不能設定，要在 YouTube Studio 關
-    乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的
+    乾淨世界一定要有 coverJobId。Odysee 可以多帶 channelId 指定頻道，省略就用預設的；也可以帶 fixed：{odyseeLanguage, odyseeLicense, odyseeDownload, odyseeTips}，值同樣用 GET /api/sync/fields 查
     gdrive：不管 privacy 是什麼，都只有擁有者本人看得到。playlist 會變成同名的資料夾，檔名是「日期 標題」；可以多帶 folder（最上層的資料夾名稱，預設「繁星捕手」）
         與 key（影片在你那邊的編號，英數字；硬碟裡已經有同一個 key 就不重複上傳）。空間不夠時回傳 error
     回應是逐行 JSON：progress 同上，{"type":"stage","message"} 是處理中，最後一行 {"type":"done","platform","url","privacy","note","playlist","playlistNote"} 或 {"type":"error","error"}
@@ -243,6 +244,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
         order：同一批裡 new 從最新的開始，或 old
         perDay：每天最多傳幾支（1～80，0 是不限），預設 30。privacy：預設 unlisted
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
+        fixed：YouTube 和 Odysee 的固定欄位 {欄位 id: 值}，空字串是不指定，可以填的用 GET /api/sync/fields 查。改了只影響之後上傳的，已經上傳的用 /rewrite 寫進去
         每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, lower: 不是最高畫質的幾支, unsure: 微信沒有寫大小而無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
@@ -257,11 +259,11 @@ POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → 
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
 GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
 POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類；只能移出自己分的，微信本來就分好的不會動。送出前請先讓擁有者確認
-GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note, dated: true 是欄位對應改過了, elsewhere: true 是傳在別的 YouTube 頻道，不是現在設定的那個, unfixed: true 是指定的 YouTube 固定欄位還沒填上}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
+GET    /api/sync/{id}/rewrite → {progress: 和上面的 rewrite 相同, videos: 已經上傳的影片 [{id, title, publishedAt, duration, lists, platforms: {youtube: {url, state: old 欄位對應改過了，可以更新｜fresh 已最新｜waiting 更新中｜failed, at: 上次更新的時間, error, note, dated: true 是欄位對應改過了, elsewhere: true 是傳在別的 YouTube 頻道，不是現在設定的那個, unfixed: true 是指定的固定欄位還沒填上}, …}}]}。?progress=1 只回傳 progress，要一直問進度時請用這個，至少隔 15 秒
 POST   /api/sync/{id}/rewrite {"videos": ["影片 id"], "platforms": ["youtube", "gjw", "odysee"], "cover": true} 把已經上傳的影片換成最新的欄位對應：標題、說明、標籤、封面、日期。platforms 省略是傳過的都換，cover: false 是不換封面。
     "lists": true 是一起放進現在分類的播放清單：平台上沒有就建立（例如在 YouTube 刪掉了），已經在裡面的不重複放，不會移出別的清單。再加上 "info": false 就只放播放清單，標題等內容與封面都不動
-    "fixed" 是填 YouTube 固定欄位（settings.fixed 指定的那幾項），省略時和 info 相同；"info": false, "fixed": true 就只填這幾項，標題等內容都不動。"videos": "all" 是已經上傳的全部
-    影片不重新上傳，網址、觀看次數、誰看得到、播放清單都不變，也不收費。平台上自己改過的內容會被蓋掉，送出前請先讓擁有者確認。在背景一支一支改；YouTube 一天大約 90 支（不換封面約 180 支），和上傳共用額度，用完會自動接著改
+    "fixed" 是填固定欄位（settings.fixed 指定的那幾項，只有 YouTube 和 Odysee 有），省略時和 info 相同；"info": false, "fixed": true 就只填這幾項，標題等內容都不動，沒有指定的平台不會排。"videos": "all" 是已經上傳的全部
+    影片不重新上傳，網址、觀看次數、誰看得到、播放清單都不變，也不收費。平台上自己改過的內容會被蓋掉，送出前請先讓擁有者確認。在背景一支一支改；YouTube 一天大約 90 支（不換封面約 180 支），和上傳共用額度，用完會自動接著改。Odysee 每改一支會從帳號裡的 LBC 扣約 0.0007 LBC 手續費，不夠時會先暫停
     {"action": "stop"} 停止還沒改的，{"action": "retry"} 重試失敗的，{"action": "go"} 馬上接著改，做完或約 20 秒後回傳 {progress}；不送的話，其餘的由五分鐘一次的排程接手
 GET    /api/sync/{id}/watch?video=影片編號（titles 的編號，或用 ?id=影片 id） → 302，轉到雲端硬碟裡的那支影片；還沒存的回 404
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
@@ -276,7 +278,7 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片、還沒分類或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
-GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: YouTube 固定欄位 [{id, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}
+GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: 固定欄位 [{id, platform: youtube｜odysee, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {平台: {ending, tags}}, "fixed": {欄位 id: 值}} → {mine}，沒有送的照舊。存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
 GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費

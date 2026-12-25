@@ -16,7 +16,7 @@ export async function readMine(env, member) {
 export async function readFields(env, member) {
   return json({targets: TARGETS, groups: GROUPS, factory: {fields: FACTORY, extras: NOTHING, fixed: UNFIXED}, mine: await readMine(env, member), fields: FIELDS.map(field => ({
     id: field.id, name: field.name, group: field.group, places: Object.fromEntries(Object.keys(TARGETS).map(target => [target, placeOf(field, target)])), must: Object.keys(TARGETS).filter(target => must(field, target)),
-  })), fixed: FIXED.map(({id, name, options, blank}) => ({id, name, options, blank}))});
+  })), fixed: FIXED.map(({id, target, name, options, blank}) => ({id, platform: target, name, options, blank}))});
 }
 
 export async function saveMine(request, env, member) {

@@ -8,9 +8,9 @@ import {LOGOS} from './sync-card.js';
 const NAMES = Object.keys(TARGETS), ORIGINAL = {fields: FACTORY, extras: NOTHING, fixed: UNFIXED};
 const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', width: 22, height: 22});
 
-/** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，加上 YouTube 的固定欄位 fixed；art 是有放封面時要寫的字。 */
+/** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，加上這個帳號的固定欄位 fixed；art 是有放封面時要寫的字。 */
 export function outcome(target, {title, description, tags, cover, cut, published, recordingDate, containsSyntheticMedia, fixed = {}}, art = '放上去') {
-  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], ...(target === 'youtube' ? fixedLines(fixed) : []), containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ['說明', description]];
+  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ...fixedLines(fixed, target), ['說明', description]];
   return rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短'))));
 }
 

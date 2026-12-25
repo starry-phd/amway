@@ -745,7 +745,8 @@ body[data-picking] { padding-bottom: 220px; }
 .rewrite-page #rewrite { display: grid; gap: 14px; }
 .rewrite-page .live .row:not([hidden]) { display: flex; }
 a.fields-row { color: inherit; text-decoration: none; }
-.rewrite-page .box > .fields-row { margin-bottom: 8px; border-top: 0; }
+.rewrite-page .pins { margin-bottom: 8px; }
+.rewrite-page .pins .fields-row:first-child { border-top: 0; }
 a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; font-style: normal; font-variant-numeric: tabular-nums; }
 .sorting .why .bad { flex: 1 1 100%; order: 1; color: var(--coral-text); }
 .sorting .why .seen { display: flex; gap: 12px; margin-left: auto; }

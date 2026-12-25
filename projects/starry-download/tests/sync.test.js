@@ -174,10 +174,13 @@ function world() {
       const {method, params} = JSON.parse(init.body);
       if (url.pathname.endsWith('/asynqueries/')) { w.uploads.odysee.push(params); return Response.json({payload: {query_id: 'q1'}}); }
       w.rpc.push([method, params.channel_id]);
-      if (method === 'stream_list') return Response.json({result: {items: params.claim_id.filter(id => w.uploads.odysee[id.slice(2) - 1]).map(id => ({claim_id: id, value: {tags: w.uploads.odysee[id.slice(2) - 1].tags}}))}});
+      if (method === 'stream_list') return Response.json({result: {items: params.claim_id.filter(id => w.uploads.odysee[id.slice(2) - 1]).map(id => {
+        const {tags, languages, license, license_url} = w.uploads.odysee[id.slice(2) - 1];
+        return {claim_id: id, value: {tags, languages, ...(license && {license}), ...(license_url && {license_url})}};
+      })}});
       if (method === 'stream_update' && w.refuse.odysee) return Response.json({error: {message: w.refuse.odysee}});
-      if (method === 'stream_update' && params.title) w.renewed.push(['odysee', params]);
-      if (method === 'stream_update') { w.uploads.odysee[params.claim_id.slice(2) - 1].tags = params.tags; w.changes.push(['odysee', params.claim_id, params.tags, params.clear_tags]); }
+      if (method === 'stream_update' && (params.title || params.license || params.languages)) w.renewed.push(['odysee', params]);
+      if (method === 'stream_update') { for (const name of ['tags', 'languages', 'license', 'license_url']) if (name in params) w.uploads.odysee[params.claim_id.slice(2) - 1][name] = params[name]; w.changes.push(['odysee', params.claim_id, params.tags, params.clear_tags]); }
       return Response.json({result: {signature: 's', signing_ts: '1', items: []}});
     }
     if (['vodapi.cloudokyo.cloud', 'uploads-v4.test'].includes(url.hostname)) {
@@ -2421,12 +2424,12 @@ test('the owner fixes the YouTube fields WeChat has no data for once, and every 
   assert.equal((await renew(id, all)).code, 400); // 還沒有指定
 
   let {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {audio: 'zh-CN', category: 27, paid: 'maybe', other: 'x'}}});
-  assert.deepEqual(settings.fixed, {audio: 'zh-CN', language: '', category: '27', paid: '', license: '', embed: ''}); // 不認得的不收
+  assert.deepEqual(settings.fixed, {audio: 'zh-CN', language: '', category: '27', paid: '', license: '', embed: '', odyseeLanguage: '', odyseeLicense: '', odyseeDownload: '', odyseeTips: ''}); // 不認得的不收
   ({settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {paid: 'no'}}}));
   assert.deepEqual([settings.fixed.audio, settings.fixed.paid], ['zh-CN', 'no']); // 只送要改的
   assert.deepEqual(await states(), Array(2).fill('old,true,fresh'));
 
-  // 只填固定欄位：不讀雲端硬碟，標題、說明、封面都不送，Odysee 沒有這些欄位就不排。
+  // 只填固定欄位：不讀雲端硬碟，標題、說明、封面都不送，Odysee 沒有指定就不排。
   const {handle: open} = w.drive;
   w.drive.handle = (url, init) => /alt=media/.test(url) ? new Response('busy', {status: 503}) : open(url, init);
   assert.equal((await renew(id, {...all, platforms: ['odysee']})).code, 400);
@@ -2467,6 +2470,61 @@ test('the owner fixes the YouTube fields WeChat has no data for once, and every 
   assert.deepEqual(renewed('youtube').map(({title, fixed}) => [Boolean(title), fixed?.license]).sort(), [[false, 'creativeCommon'], [true, 'creativeCommon']]);
   page = await w.api('GET', `/api/sync/${id}/rewrite`);
   assert.match(page.videos[0].platforms.youtube.note, /播放清單|放進/);
+});
+
+test('Odysee has its own fixed fields: language, license, and the download and tip switches, without touching anything else', async () => {
+  Object.assign(w, {connected: ['youtube', 'gjw', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat', perDay: 2});
+  await start(id);
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  const all = {videos: 'all', platforms: ['youtube', 'odysee'], info: false, fixed: true}, one = () => w.uploads.odysee[1], before = structuredClone(one());
+  const states = async () => (await w.api('GET', `/api/sync/${id}/rewrite`)).videos.map(({platforms: {youtube, odysee}}) => [youtube.state, odysee.state, Boolean(odysee.unfixed)].join());
+  assert.deepEqual([before.languages, before.license], [['zh-Hant'], undefined]);
+  const {fixed: known} = await w.api('GET', '/api/sync/fields');
+  assert.deepEqual(known.filter(({platform}) => platform === 'odysee').map(({name}) => name), ['語言', '授權', '下載按鈕', '小費和助推']);
+
+  // 指定了 Odysee 的，只有 Odysee 要改；讀不到雲端硬碟也沒關係，標題、說明、發布日期、封面都不送。
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {odyseeLanguage: 'zh-Hans', odyseeLicense: 'by-nc', odyseeDownload: 'hide', odyseeTips: 'off'}}});
+  assert.deepEqual(await states(), Array(2).fill('fresh,old,true'));
+  const {handle: open} = w.drive;
+  w.drive.handle = (url, init) => /alt=media/.test(url) ? new Response('busy', {status: 503}) : open(url, init);
+  let page = await renew(id, all);
+  w.drive.handle = open;
+  assert.deepEqual([page.progress.total, page.progress.done], [2, 2]);
+  const [params] = renewed('odysee'), deed = {license: 'Creative Commons Attribution-NonCommercial 4.0 International', license_url: 'https://creativecommons.org/licenses/by-nc/4.0/legalcode'};
+  assert.deepEqual(Object.keys(params).sort(), ['blocking', 'claim_id', 'clear_languages', 'clear_tags', 'languages', 'license', 'license_url', 'tags']);
+  assert.deepEqual([params.languages, params.clear_languages, params.license, params.license_url], [['zh-Hans'], true, deed.license, deed.license_url]);
+  assert.deepEqual(one().tags, [...before.tags, 'c:disable-download', 'disable-support']); // 原本的標籤、不公開、關閉留言與按讚都還在
+  assert.deepEqual(await states(), Array(2).fill('fresh,fresh,false'));
+
+  // 之後更新標題等資訊，開關留著；之後上傳的一開始就填好。
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {odysee: {tags: ['新標籤']}}}});
+  await renew(id, {videos: [idOf(2)], platforms: ['odysee'], fixed: false});
+  assert.ok(['新標籤', 'c:unlisted', 'c:disable-comments', 'c:disable-reactions-video', 'c:disable-download', 'disable-support'].every(tag => one().tags.includes(tag)));
+  await start(id);
+  await w.rows("UPDATE downloadstarry_sync_sources SET settings = json_set(settings, '$.perDay', 0) RETURNING 1");
+  await w.tick();
+  const {tags, languages, license, license_url} = w.uploads.odysee.at(-1);
+  assert.deepEqual([languages, license, license_url, tags.slice(-3)], [['zh-Hans'], deed.license, deed.license_url, ['c:unlisted', 'c:disable-download', 'disable-support']]);
+  assert.equal((await states()).at(-1), 'fresh,fresh,false');
+
+  // 改回來：開關的標籤拿掉，授權的網址清掉。內容已經一樣的不再送，不浪費手續費。
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {odyseeLanguage: '', odyseeLicense: 'none', odyseeDownload: 'show', odyseeTips: 'on'}}});
+  w.renewed = [];
+  await renew(id, all);
+  assert.deepEqual([renewed('odysee').length, one().license, one().license_url, one().languages, one().tags.some(tag => /download|support/.test(tag))], [3, 'None', '', ['zh-Hans'], false]);
+  w.renewed = [];
+  page = await renew(id, all);
+  assert.deepEqual([page.progress.done, renewed('odysee').length], [3, 0]);
+
+  // 和播放清單一起選時，沒有指定的平台只放清單。LBC 不夠就先停，不算失敗。
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {odyseeLicense: 'copyright'}}});
+  w.refuse.odysee = 'Not enough funds to cover this transaction.';
+  page = await renew(id, {...all, lists: true});
+  assert.deepEqual([page.progress.platforms.youtube.done, page.progress.platforms.odysee.failed, page.progress.left > 0], [3, 0, true]);
+  assert.match(page.progress.pauses[0].reason, /LBC 餘額不足/);
 });
 
 test('the owner does not wait for the next cron run: rewriting starts at once and goes on until it is done', async () => {
