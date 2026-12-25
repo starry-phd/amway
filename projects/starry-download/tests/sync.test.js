@@ -95,7 +95,7 @@ function world() {
   };
   let made = 0;
   w.env = {
-    AUTH_PASSWORD: 'p'.repeat(30), POLL_MS: 1, STARRY_ID_DB: createD1(),
+    AUTH_PASSWORD: 'p'.repeat(30), POLL_MS: 1, HURRY_MS: 3000, STARRY_ID_DB: createD1(),
     DOWNLOADER: {getByName: () => ({fetch: request => w.container(request)})},
     YOUTUBE: {
       channels: async () => w.channels,
@@ -190,7 +190,9 @@ function world() {
   w.env.STARRY_ID_DB.exec('CREATE TABLE loose (videoId TEXT)');
   w.tick = options => tick(w.env, {waitUntil: () => {}}, options);
   w.rows = async sql => (await w.env.STARRY_ID_DB.prepare(sql).all()).results;
-  w.open = () => w.rows("UPDATE downloadstarry_sync_sources SET leaseUntil = 0, state = json_remove(state, '$.stuck') RETURNING id");
+  /** 別的執行正在處理這個帳號，要等 w.open()。wait 是擁有者按了以後最多等多久。 */
+  w.busy = (wait = 1) => { w.env.HURRY_MS = wait; return w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1'); };
+  w.open = () => { w.env.HURRY_MS = 3000; return w.rows("UPDATE downloadstarry_sync_sources SET leaseUntil = 0, state = json_remove(state, '$.stuck') RETURNING id"); };
   w.api = async (method, path, body) => {
     const pending = [];
     const response = await handle(new Request(`https://download.starry.phd${path}`, {method, headers: {Cookie: `downloadstarry_session=${SESSION}`}, body: body && JSON.stringify(body)}), w.env, {waitUntil: promise => pending.push(promise)});
@@ -2377,7 +2379,7 @@ test('uploaded videos get the newest field settings without being uploaded or pa
   for (const body of [{}, {videos: []}, {videos: ['x']}, {videos: [idOf(1)], platforms: ['facebook']}, {videos: [idOf(1)], platforms: []}, {action: 'x'}]) assert.equal((await renew(id, body)).code, 400);
   assert.equal(w.renewed.length, 0);
 
-  await w.rows("UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1"); // 排程還沒來：先看得到排隊中
+  await w.busy(); // 別的執行正在處理：先看得到排隊中
   let page = await renew(id, {videos: [idOf(1), idOf(3)]});
   assert.deepEqual([page.progress.total, page.progress.left, page.videos.map(({platforms}) => platforms.youtube.state)], [6, 6, ['waiting', 'old', 'waiting']]);
   await w.open();
@@ -2454,7 +2456,7 @@ test('the owner fixes the YouTube fields WeChat has no data for once, and every 
   assert.deepEqual(renewed('youtube').map(({title, containsSyntheticMedia, fixed}) => [Boolean(title), Boolean(containsSyntheticMedia), fixed?.license]), [[false, false, 'creativeCommon'], [true, false, undefined], [true, false, 'creativeCommon']]);
 
   // 還在排隊時又選了別的：兩次選的都做。
-  await w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1');
+  await w.busy();
   w.renewed = [];
   await renew(id, {...all, videos: [idOf(3)]});
   await renew(id, {videos: [idOf(3)], platforms: ['youtube'], info: false, lists: true});
@@ -2465,6 +2467,37 @@ test('the owner fixes the YouTube fields WeChat has no data for once, and every 
   assert.deepEqual(renewed('youtube').map(({title, fixed}) => [Boolean(title), fixed?.license]).sort(), [[false, 'creativeCommon'], [true, 'creativeCommon']]);
   page = await w.api('GET', `/api/sync/${id}/rewrite`);
   assert.match(page.videos[0].platforms.youtube.note, /播放清單|放進/);
+});
+
+test('the owner does not wait for the next cron run: rewriting starts at once and goes on until it is done', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add();
+  await start(id);
+  await w.tick();
+  const all = [1, 2, 3].map(idOf), paid = w.calls.length, go = () => w.api('POST', `/api/sync/${id}/rewrite`, {action: 'go'});
+  assert.equal((await go()).progress, null); // 沒有要改的
+  // 排程正在處理這個帳號：等它放手就接著做，一次做完。
+  await w.busy(3000);
+  const waiting = w.api('POST', `/api/sync/${id}/rewrite`, {videos: all});
+  setTimeout(() => w.open(), 60);
+  await waiting;
+  const {progress, videos} = await go();
+  assert.deepEqual([progress.done, progress.left, videos, renewed('youtube').length], [3, 0, undefined, 3]); // 只回傳進度，每一支只改一次
+  // 不讀清單，所以不付費；停止以後再叫它做也不會做。
+  await w.rows("UPDATE downloadstarry_sync_sources SET nextAt = 0 RETURNING 1");
+  await w.busy();
+  await w.api('POST', `/api/sync/${id}/rewrite`, {videos: all});
+  await w.api('POST', `/api/sync/${id}/rewrite`, {action: 'stop'});
+  await w.open();
+  await go();
+  assert.deepEqual([renewed('youtube').length, w.calls.length], [3, paid]);
+  // 欄位對應改過才算 dated；只差固定欄位時不算，網頁就只先勾那一項。
+  const state = async () => (await w.api('GET', `/api/sync/${id}/rewrite`)).videos[0].platforms.youtube;
+  await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {audio: 'zh-CN'}}});
+  assert.deepEqual([(await state()).dated, (await state()).unfixed], [undefined, true]);
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {youtube: {ending: '再見'}}}});
+  assert.equal((await state()).dated, true);
 });
 
 test('rewriting waits for the YouTube quota, goes on with the other platforms, and can be stopped or retried', async () => {
@@ -2590,7 +2623,7 @@ test('putting videos back into playlists waits for the quota and for a readable 
   assert.deepEqual([w.playlists.length, page.progress.left, page.progress.failed], [1, 0, 0]);
 
   // 排隊時又選了別的內容：兩次選的都做。
-  await w.rows('UPDATE downloadstarry_sync_sources SET leaseUntil = 9e15 RETURNING 1');
+  await w.busy();
   await renew(id, body);
   await renew(id, {videos: [idOf(1)], cover: false});
   assert.deepEqual((await w.rows('SELECT cover FROM downloadstarry_sync_rewrites')).map(({cover}) => cover), [2]);

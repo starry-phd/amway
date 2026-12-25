@@ -3,7 +3,7 @@ import {api} from './api.js';
 import {busy, button, dialog, h, icon, item, size, term, tip, toast} from './dom.js';
 import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
-import {fixedDialog, fixedRow} from './fixed-card.js';
+import {fixedDialog, fixedRow, keepGoing} from './fixed-card.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
 import {askOnce} from './once.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE} from './pay.js';
@@ -523,7 +523,11 @@ export function sourceCard(source, reload, redraw) {
   // 固定欄位有自己的確認視窗，可以同時寫進已經上傳的影片，所以不放進 draft。
   const pinned = fixedRow(() => {
     if (Object.keys(draft).length || listDraft.size) return toast('還有修改沒確認，請先按下面的「確認修改」或「取消」', 'bad');
-    return fixedDialog(source, async next => { if (next) update(next); await reload(); });
+    return fixedDialog(source, async (next, all) => {
+      if (next) update(next);
+      if (all) void keepGoing(source.id).then(reload);
+      await reload();
+    });
   });
   const options = item('平台與上傳設定', tip('平台與上傳設定', '同步到哪些平台、哪個頻道、誰看得到。', '每天的支數只算舊影片，新影片隨時會傳。', '留言和按讚一律關閉：Odysee 兩個都關，乾淨世界只能關留言。YouTube 不讓網站設定，要在 YouTube Studio 關。'), h('div', {className: 'sync-settings'},
     targets.node, pickers.map(({node}) => node), privacy.node,
