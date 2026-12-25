@@ -74,10 +74,10 @@ export function Slab({ track, menu = <TrackMenu track={track} />, eager }: SkinP
 }
 
 /** 照片戴著耳機。播放時耳機跟著打拍子，音符一個個冒出來。 */
-export function Artwork({ track, place }: SkinParts['Artwork']) {
+export function Artwork({ track }: SkinParts['Artwork']) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   return (
-    <div className={cx('cl-art', `cl-art-${place}`, playing && 'cl-singing')}>
+    <div className={cx('cl-art', playing && 'cl-singing')}>
       <span className="cl-art-frame"><Cover track={track} full eager /></span>
       <Clay shape="phones" className="cl-art-phones" />
       <span className="cl-notes" aria-hidden><i>♪</i><i>♫</i><i>♪</i></span>

@@ -89,11 +89,11 @@ export function PaperTag({ track, menu = <TrackMenu track={track} />, eager }: S
 }
 
 /** 錄音頁和播放中的大天燈：聽了多少，火光就從下往上亮到哪裡。 */
-export function LampArt({ track, place }: SkinParts['Artwork']) {
+export function LampArt({ track }: SkinParts['Artwork']) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const level = player.use(state => { const at = state.track?.id === track.id ? state.position : track.listen?.position || 0; return track.duration ? Math.round(at / track.duration * 50) * 2 : 0; });
   return (
-    <div className={cx('pa-art', `pa-art-${place}`, playing && 'pa-art-on')} style={{ '--level': `${level}%` } as React.CSSProperties}>
+    <div className={cx('pa-art', playing && 'pa-art-on')} style={{ '--level': `${level}%` } as React.CSSProperties}>
       <span className="pa-bob"><Lamp track={track} lit full eager /></span>
       <span className="pa-sparks" aria-hidden>{[0, 1, 2, 3, 4, 5, 6].map(i => <i key={i} style={{ '--i': i } as React.CSSProperties} />)}</span>
     </div>

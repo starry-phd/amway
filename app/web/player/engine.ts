@@ -18,7 +18,6 @@ export type PlayerState = {
   rate: number;
   /** 出錯的原因；讀取中則是「為什麼還沒好」（例如沒有網路）。 */
   error: string;
-  expanded: boolean;
   /** 睡眠計時：幾點停（毫秒），或播完這場就停。 */
   sleep: number | 'end' | null;
   /** 播完自動接著播下一場。 */
@@ -26,7 +25,7 @@ export type PlayerState = {
 };
 export { RATES };
 export const player = createStore<PlayerState>({
-  track: null, status: 'idle', position: 0, duration: 0, rate: saved.get('echo_rate', 1), error: '', expanded: false, sleep: null, autoNext: saved.get('echo_auto_next', true)
+  track: null, status: 'idle', position: 0, duration: 0, rate: saved.get('echo_rate', 1), error: '', sleep: null, autoNext: saved.get('echo_auto_next', true)
 });
 
 const audio = new Audio();
@@ -61,7 +60,7 @@ export const useLocalSource = (find: typeof localSource) => { localSource = find
 
 // ── 播放、暫停、換場 ────────────────────────────────────────────────────────
 
-/** 播放一場。at 指定從第幾秒開始；list 是上一首、下一首要照的順序，不給就用目前畫面上的清單。 */
+/** 播放一場。at 指定從第幾秒開始；list 是播完自動接著播的順序，不給就用目前畫面上的清單。 */
 export async function play(track: Track, at?: number, list?: Track[]) {
   const { track: current, status, position } = player.get();
   const same = current?.id === track.id;
@@ -159,7 +158,7 @@ function close() {
   audio.load();
   if (objectUrl) URL.revokeObjectURL(objectUrl);
   objectUrl = '';
-  player.set({ track: null, status: 'idle', position: 0, duration: 0, error: '', expanded: false, sleep: null });
+  player.set({ track: null, status: 'idle', position: 0, duration: 0, error: '', sleep: null });
   showOnLockScreen(null);
 }
 onMemberLeave(close);
@@ -171,11 +170,11 @@ export function offer(track: Track) {
   player.set({ track, status: 'idle', position: resumePoint(track), duration: track.duration, error: '' });
 }
 
-// ── 上一首、下一首 ──────────────────────────────────────────────────────────
+// ── 播完接著播 ──────────────────────────────────────────────────────────────
 
 let pageList: Track[] = [];
 let playlist: Track[] = [];
-/** 頁面把自己畫面上的順序交給播放器，上一首、下一首就照這個走。 */
+/** 頁面把自己畫面上的順序交給播放器，播完就照這個順序接著播。 */
 export function usePlaylist(tracks: Track[]) {
   useEffect(() => { pageList = tracks; }, [tracks]);
 }
@@ -186,13 +185,12 @@ function listFor(track: Track): Track[] {
   const series = track.series ? all.filter(item => item.series === track.series).sort((a, b) => a.seriesOrder.localeCompare(b.seriesOrder, 'zh-TW', { numeric: true })) : [];
   return has(series) ? series : all;
 }
-/** 清單裡前一場或後一場能聽的錄音。 */
-export function neighbour(step: 1 | -1): Track | null {
+/** 接著播清單裡後面第一場能聽的。 */
+function playNext() {
   const at = playlist.findIndex(item => item.id === player.get().track?.id);
-  for (let i = at + step; at >= 0 && i >= 0 && i < playlist.length; i += step) if (playlist[i].access === 'play') return playlist[i];
-  return null;
+  const next = at < 0 ? undefined : playlist.slice(at + 1).find(item => item.access === 'play');
+  if (next) void play(next, undefined, playlist);
 }
-export function playNeighbour(step: 1 | -1) { const next = neighbour(step); if (next) void play(next, undefined, playlist); }
 export function setAutoNext(autoNext: boolean) { saved.set('echo_auto_next', autoNext); player.set({ autoNext }); }
 
 // ── 位置、速度、睡眠計時 ────────────────────────────────────────────────────
@@ -212,7 +210,6 @@ export function setRate(rate: number) {
   saved.set('echo_rate', rate);
   player.set({ rate });
 }
-export const expand = (expanded: boolean) => player.set({ expanded });
 
 /** 幾分鐘後停、播完這場停，null 是取消。 */
 export const setSleep = (sleep: number | 'end' | null) => player.set({ sleep: typeof sleep === 'number' ? Date.now() + sleep * 60_000 : sleep });
@@ -299,12 +296,12 @@ on('ended', () => {
   player.set({ position: player.get().duration, status: 'paused' });
   tell(false);
   const { sleep, autoNext } = player.get();
-  if (sleep === 'end') player.set({ sleep: null }); else if (autoNext) playNeighbour(1);
+  if (sleep === 'end') player.set({ sleep: null }); else if (autoNext) playNext();
 });
 on('error', () => recover());
 for (const name of ['playing', 'pause', 'seeked', 'ratechange', 'durationchange', 'ended'] as const) on(name, () => syncLockScreen(audio));
 
-connectLockScreen({ play: resume, pause, seek, skip, next: () => playNeighbour(1), previous: () => playNeighbour(-1) });
+connectLockScreen({ play: resume, pause, seek, skip });
 
 addEventListener('online', () => { if (wanted && player.get().status === 'loading') reopen(); });
 addEventListener('pagehide', () => { tell(false); flushOnLeave(); });

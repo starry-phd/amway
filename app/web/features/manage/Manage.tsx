@@ -1,4 +1,4 @@
-import { AppWindow, BadgeCheck, BatteryCharging, ChartColumn, ChevronLeft, ChevronRight, FileText, Hash, LayoutDashboard, Lock, Network, ScrollText, Sparkles, Tags, Users, type LucideIcon } from 'lucide-react';
+import { AppWindow, BadgeCheck, BatteryCharging, ChartColumn, ChevronLeft, ChevronRight, FileText, Hash, LayoutDashboard, Lock, MessageCircleQuestion, Network, ScrollText, Sparkles, Tags, Users, type LucideIcon } from 'lucide-react';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, useParams } from 'wouter';
 import { to } from '../../core/links';
@@ -25,6 +25,7 @@ const SECTIONS: Section[] = [
   { id: 'categories', label: '分類', icon: Tags, view: Categories },
   { id: 'keywords', label: '關鍵字', icon: Hash, view: Keywords },
   { id: 'transcripts', label: '逐字稿', icon: FileText, view: lazy(() => import('../transcript/TranscriptAdmin')) },
+  { id: 'ask', label: '問 AI 次數與電池', icon: MessageCircleQuestion, view: lazy(() => import('../ai/admin/Limits')) },
   { id: 'ai', label: 'AI 問答與簡介', icon: Sparkles, view: lazy(() => import('../ai/AiAdmin')) },
   { id: 'apps', label: '其他 App', icon: AppWindow, view: lazy(() => import('../access/AppAccessAdmin')) },
   { id: 'reports', label: '資料中心', icon: ChartColumn, view: Reports },

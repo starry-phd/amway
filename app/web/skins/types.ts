@@ -12,7 +12,7 @@ export type SkinParts = {
   /** 清單上的一張錄音卡。 */
   TrackCard: { track: Track; menu?: ReactNode; eager?: boolean };
   /** 錄音頁與播放器裡的大張照片。 */
-  Artwork: { track: Track; place: 'page' | 'player' };
+  Artwork: { track: Track };
   /** 召喚繁星（抽卡）。規則與扣電池都在 features/lucky/summon.ts，這裡只管畫面。 */
   Lucky: { open: boolean; onClose: () => void };
   /** 獎銜的獎章。zoom：可以點開放大看。 */

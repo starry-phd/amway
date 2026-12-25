@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { answerCostUsd, canBeFree, DAILY_USD_MAX, FREE_LIMIT, FREE_MODEL, FREE_POINTS, QUESTION_MAX, routeFor, type QaAdminData, type QaConfig, type QaPolicy, type QaPreview, type QaRecord, type QaRules, type ModelWatch, type Route, type Today } from '../../../../shared/ai';
+import { answerCostUsd, canBeFree, DAILY_USD_MAX, FREE_LIMIT, FREE_MODEL, FREE_POINTS, QUESTION_MAX, routeFor, type QaAdminData, type QaConfig, type QaPreview, type QaRecord, type QaRules, type ModelWatch, type Route, type Today } from '../../../../shared/ai';
 import { clock, relativeTime } from '../../../../shared/time';
 import { api } from '../../../core/api';
+import { to } from '../../../core/links';
 import { queryClient, useTracks } from '../../../core/query';
-import { Button, Card, cx, ErrorNote, Field, Input, Select, Spinner, Switch, Textarea, Tip } from '../../../ui';
+import { Button, Card, ButtonLink, cx, ErrorNote, Field, Input, Select, Spinner, Switch, Textarea, Tip } from '../../../ui';
 import { confirm, toast } from '../../../ui/feedback';
 import { StickyBar } from '../../me/StickyBar';
 import { groupSpeakers } from '../../speakers/speakers';
@@ -15,18 +16,15 @@ const usd = (amount: number) => `US$${amount.toFixed(2)}`;
 /** 打開花錢時先填的一天上限（美元）。 */
 const FIRST_CAP = .5;
 /** 數字欄位打到一半可能是空的，所以編輯時都用文字。 */
-type Draft = Omit<QaConfig, 'dailyUsd' | 'globalDaily' | 'policies' | 'rules'> & { paying: boolean; dailyUsd: string; globalDaily: string; policies: Record<keyof QaPolicy, string>[]; rules: Omit<QaRules, 'emojiMin'> & { emojiMin: string } };
+type Draft = Omit<QaConfig, 'dailyUsd' | 'globalDaily' | 'rules'> & { paying: boolean; dailyUsd: string; globalDaily: string; rules: Omit<QaRules, 'emojiMin'> & { emojiMin: string } };
 const toDraft = (config: QaConfig): Draft => ({
-  ...config, paying: config.dailyUsd > 0, dailyUsd: String(config.dailyUsd || FIRST_CAP), globalDaily: String(config.globalDaily), rules: { ...config.rules, emojiMin: String(config.rules.emojiMin) },
-  policies: config.policies.map(({ daily, free, cost }) => ({ daily: String(daily), free: String(free), cost: String(cost) }))
+  ...config, paying: config.dailyUsd > 0, dailyUsd: String(config.dailyUsd || FIRST_CAP), globalDaily: String(config.globalDaily), rules: { ...config.rules, emojiMin: String(config.rules.emojiMin) }
 });
 const number = (text: string) => Number(text || NaN);
 const toConfig = ({ paying, ...draft }: Draft): QaConfig => ({
-  ...draft, dailyUsd: paying ? number(draft.dailyUsd) : 0, globalDaily: number(draft.globalDaily), rules: { ...draft.rules, emojiMin: number(draft.rules.emojiMin) },
-  policies: draft.policies.map(({ daily, free, cost }) => ({ daily: number(daily), free: number(free), cost: number(cost) }))
+  ...draft, dailyUsd: paying ? number(draft.dailyUsd) : 0, globalDaily: number(draft.globalDaily), rules: { ...draft.rules, emojiMin: number(draft.rules.emojiMin) }
 });
 
-const POLICY_FIELDS: [keyof QaPolicy, string, number][] = [['daily', '每天幾題', 1], ['free', '免費幾題', 1], ['cost', '之後幾顆', .1]];
 const DIRECTIONS: ['roleDirections' | 'styleDirections' | 'qualityDirections', string][] = [['roleDirections', '用什麼身分說話'], ['styleDirections', '語氣和風格'], ['qualityDirections', '格式和品質']];
 
 /** 用畫面上還沒儲存的設定試問一題，不會公開。 */
@@ -144,21 +142,10 @@ function Settings({ data }: { data: QaAdminData }) {
           <Field label="回答的模型" hint={data.models.find(model => model.id === answering)?.strength}>{props => <Select {...props} value={answering} onChange={event => set({ model: event.target.value })}>{data.models.map(model => <option key={model.id} value={model.id} disabled={!canBeFree(model.id) && !(data.openAiReady && draft.paying)}>{model.label}{!canBeFree(model.id) && '（要花錢）'}</option>)}</Select>}</Field>
           <Watch {...data.watch} />
           <Field label="全站每天最多幾題">{props => <Input {...props} type="number" inputMode="numeric" min={1} max={100} value={draft.globalDaily} onChange={event => set({ globalDaily: event.target.value })} />}</Field>
+          <ButtonLink variant="outline" href={to.manageAt('ask')}>各獎銜每天幾次、幾顆電池</ButtonLink>
         </div>
       </Card>
       <Spending draft={draft} today={data.today} set={set} />
-      <Card title="每個人的次數">
-        <ul className="grid grid-cols-1 gap-5">{data.tiers.map((tier, i) => (
-          <li key={tier} role="group" aria-label={tier}>
-            <p className="mb-1.5 font-semibold">{tier}</p>
-            <div className="grid grid-cols-3 gap-2">{POLICY_FIELDS.map(([key, label, step]) => (
-              <label key={key} className="grid gap-1 text-sm text-muted">{label}
-                <Input type="number" inputMode="decimal" min={0} step={step} className="text-base" value={draft.policies[i][key]} onChange={event => set({ policies: draft.policies.map((policy, at) => at === i ? { ...policy, [key]: event.target.value } : policy) })} />
-              </label>
-            ))}</div>
-          </li>
-        ))}</ul>
-      </Card>
       <Card title="怎麼回答">
         <div className="grid grid-cols-1 gap-4">
           {DIRECTIONS.map(([key, label]) => <Field key={key} label={label}>{props => <Textarea {...props} rows={4} maxLength={2400} value={draft.rules[key]} onChange={event => setRules({ [key]: event.target.value })} />}</Field>)}

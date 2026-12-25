@@ -14,6 +14,23 @@
 .ask-box textarea { display: block; width: 100%; min-height: 3.25rem; max-height: 14rem; padding: .6rem .75rem .2rem; resize: none; background: none; color: inherit; font-size: 1.125rem; line-height: 1.55; outline: none; }
 .ask-box textarea::placeholder { color: var(--muted); }
 
+/* 主打的「問 AI 講師」按鈕：一圈會走的光，和旁邊的播放一樣大 */
+.ask-call { border: 2px solid var(--star); color: var(--ink); background: color-mix(in oklab, var(--star) 14%, transparent); }
+.ask-call > svg { color: var(--star); }
+
+/* 首頁最上面的「問 AI 講師」 */
+.ask-bar { display: flex; align-items: center; gap: .85rem; min-height: 4.5rem; padding: .7rem 1rem; font-weight: 700; }
+.ask-bar .ask-faces { display: flex; flex: none; }
+.ask-bar .ask-faces > * { margin-left: -.9rem; border: 2px solid var(--surface); }
+.ask-bar .ask-faces > :first-child { margin-left: 0; }
+
+/* 框裡最上面的兩個大按鈕：問 AI 講師、寫心得 */
+.talk-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); gap: .3rem; padding: .25rem; border-radius: 1.2rem; background: var(--sunken); }
+.talk-modes button { display: flex; align-items: center; justify-content: center; gap: .4rem; min-width: 0; min-height: 2.75rem; border-radius: 1rem; color: var(--muted); font-weight: 700; white-space: nowrap; transition: background .2s, color .2s; }
+.talk-modes button[aria-pressed=true] { background: var(--brand); color: #fff; }
+.talk-modes svg { width: 1.25em; height: 1.25em; flex: none; }
+.talk-modes small { font-size: .85em; font-variant-numeric: tabular-nums; }
+
 .ask-said { width: fit-content; max-width: 100%; padding: .7rem 1.05rem; overflow-wrap: anywhere; white-space: pre-line; font-size: 1.125rem; line-height: 1.6; }
 .ask-said[data-who=member] { margin-left: auto; border-radius: 1.4rem 1.4rem .35rem 1.4rem; background: var(--brand); color: #fff; font-weight: 600; }
 .ask-said[data-who=ai] { border-radius: .35rem 1.4rem 1.4rem; background: var(--sunken); }
@@ -28,6 +45,7 @@ button.ask-said:hover { background: var(--tint); }
   .ask-side { display: none; }
   .ask-asked { padding-left: 0; }
   .ask-head { gap: .75rem; }
+  .talk-modes svg { display: none; }
   .ask-head .ask-face > :first-child { width: 2.75rem !important; height: 2.75rem; }
 }
 

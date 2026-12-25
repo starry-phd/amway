@@ -82,11 +82,11 @@ export function Ticket({ track, menu = <TrackMenu track={track} />, eager }: Ski
 
 /** 後台化妝鏡：四周一圈燈泡，聽了多少就亮幾顆，播放時燈會跑。 */
 const BULBS = Array.from({ length: 40 }, (_, i) => { const side = Math.floor(i / 10), k = (i % 10 + .5) * 18.4 + 8; return [[k, 8], [192, k], [200 - k, 192], [8, 200 - k]][side]; });
-export function Mirror({ track, place }: SkinParts['Artwork']) {
+export function Mirror({ track }: SkinParts['Artwork']) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const lit = player.use(state => { const at = state.track?.id === track.id ? state.position : track.listen?.position || 0; return track.duration ? Math.ceil(at / track.duration * 40) : 0; });
   return (
-    <div className={cx('th-mirror', `th-mirror-${place}`, playing && 'th-singing')}>
+    <div className={cx('th-mirror', playing && 'th-singing')}>
       <svg viewBox="0 0 200 200" aria-hidden><defs><Gilt id="th-mirror" /></defs><rect x="1" y="1" width="198" height="198" rx="12" fill="url(#th-mirror-v)" /><rect x="3" y="3" width="194" height="194" rx="10" fill="#4a0b14" /><rect x="14.500" y="14.500" width="171" height="171" rx="5" fill="none" stroke="url(#th-mirror-h)" strokeWidth="3" />{BULBS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.300" className={i < lit ? 'th-bulb th-lit' : 'th-bulb'} style={{ animationDelay: `${(i % 5) * -.18}s` }} />)}</svg>
       <Cover track={track} full eager />
     </div>

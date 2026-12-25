@@ -1,5 +1,5 @@
-import { BatteryCharging, Captions, Copy, Languages, LogIn, PencilLine, Search, type LucideIcon } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { BatteryCharging, Captions, ChevronDown, Copy, Languages, LogIn, PencilLine, Search, type LucideIcon } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { formatBatteries, toUnits } from '../../../shared/battery';
 import { sentenceAt, splitSentences, type Sentence, type TranscriptView } from '../../../shared/transcripts';
 import type { TrackDetail } from '../../../shared/types';
@@ -8,7 +8,7 @@ import { to } from '../../core/links';
 import { askLogin } from '../../core/login';
 import { useMe } from '../../core/query';
 import { play, player } from '../../player/engine';
-import { Button, ButtonLink, Card, cx, ErrorNote, ScrollRow, Tip } from '../../ui';
+import { Button, ButtonLink, Card, cx, ErrorNote, ScrollRow, Skeleton, Tip } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
 import { refreshBatteries } from '../battery/data';
 import { SearchBox } from '../shared/SearchBox';
@@ -46,7 +46,7 @@ function Reader({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
     catch { toast.error('這個瀏覽器不讓網頁複製，請換用 Chrome 或 Safari'); }
   };
   return (
-    <Card title="逐字稿">
+    <>
       <ScrollRow className="mb-3" row="gap-2">
         <Tool icon={Captions} onClick={() => setSheet('caption')}>大字幕</Tool>
         <Tool icon={Search} active={panel === 'search'} onClick={() => choose('search')}>搜尋</Tool>
@@ -61,7 +61,7 @@ function Reader({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
       <BigCaption track={track} sentences={sentences} active={active} open={sheet === 'caption'} onClose={() => setSheet(null)} />
       <TranslateSheet sentences={sentences} active={active} open={sheet === 'translate'} onClose={() => setSheet(null)} />
       <CorrectSheet track={track} segments={view.segments} sentence={fixing} reward={view.correctionReward} onClose={() => setFixing(null)} />
-    </Card>
+    </>
   );
 }
 
@@ -83,22 +83,40 @@ function Locked({ track, view }: { track: TrackDetail; view: Extract<TranscriptV
     } finally { setBusy(false); }
   };
   return (
-    <Card title="逐字稿">
+    <>
       <p className="mb-4 text-lg">整場共 {view.words.toLocaleString()} 字<Tip about="逐字稿">播放時字幕會跟著走，點任何一句就能從那裡聽，還能搜尋重點。</Tip></p>
       {view.state === 'login' ? <Button size="lg" block icon={LogIn} onClick={() => askLogin('登入後就能看這場的逐字稿。')}>登入看逐字稿</Button>
         : short ? <ButtonLink size="lg" block icon={BatteryCharging} href={to.battery}>還差 {formatBatteries(cost - me.batteries)} 顆，看怎麼拿到電池</ButtonLink>
         : <Button size="lg" block icon={BatteryCharging} busy={busy} onClick={unlock}>用 {formatBatteries(cost)} 顆電池解鎖</Button>}
-    </Card>
+    </>
   );
 }
 
-/** 逐字稿：同步字幕、點句子跳轉、搜尋、大字幕、修正錯字。聽得到錄音的人才看得到這一塊。 */
+/** 只有標題的一列，點了才展開。 */
+function Fold({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <section className="card">
+      <h2><button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-14 w-full items-center gap-3 rounded-[inherit] px-5 text-left text-lg font-bold"><Captions className="size-6 text-brand-ink" aria-hidden /><span className="flex-1">逐字稿</span><ChevronDown className={cx('size-6 text-muted transition', open && 'rotate-180')} aria-hidden /></button></h2>
+      {open && <div className="px-5 pb-5">{children}</div>}
+    </section>
+  );
+}
+
+/**
+ * 逐字稿：同步字幕、點句子跳轉、搜尋、大字幕、修正錯字。聽得到錄音的人才看得到這一塊。
+ * 預設是收起來的（擁有者 2026-12-25 指定），打開才去讀內容。
+ */
 export function TranscriptPanel({ track }: { track: TrackDetail }) {
-  const { data: view, error, refetch } = useTranscript(track.id, track.access === 'play');
-  if (track.access !== 'play') return null;
-  if (error && !view) return <Card title="逐字稿"><ErrorNote error={error} onRetry={refetch} /></Card>;
-  // 讀取中不先佔位置：有些錄音沒有逐字稿，框出現又消失會讓頁面跳動
-  if (!view || view.state === 'none') return null;
-  if (view.state === 'working') return <Card title="逐字稿"><p className="text-muted">正在製作這場的逐字稿，做好就會出現在這裡。</p></Card>;
-  return view.state === 'open' ? <Reader track={track} view={view} /> : <Locked track={track} view={view} />;
+  const [open, setOpen] = useState(false);
+  // 還沒有逐字稿的只問一聲是不是正在製作
+  const { data: view, error, refetch } = useTranscript(track.id, track.access === 'play' && (open || !track.hasTranscript));
+  if (track.access !== 'play' || !track.hasTranscript && (!view || view.state === 'none')) return null;
+  return (
+    <Fold open={open} onToggle={() => setOpen(!open)}>
+      {error && !view ? <ErrorNote error={error} onRetry={refetch} /> : !view ? <Skeleton className="h-40" />
+        : view.state === 'open' ? <Reader track={track} view={view} />
+        : view.state === 'login' || view.state === 'locked' ? <Locked track={track} view={view} />
+        : <p className="text-muted">{view.state === 'working' ? '正在製作這場的逐字稿，做好就會出現在這裡。' : '這場還沒有逐字稿。'}</p>}
+    </Fold>
+  );
 }

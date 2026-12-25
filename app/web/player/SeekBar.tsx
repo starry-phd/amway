@@ -1,12 +1,10 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { clock } from '../../shared/time';
-import { player, seek } from './engine';
 
 const STEPS: Record<string, number> = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, PageDown: -60, PageUp: 60, Home: -Infinity, End: Infinity };
 
 /** 播放進度。手指按著往左右拖就會移動，不必剛好按到圓點，輕碰也不會跳走；滑鼠則是點哪裡到哪裡。 */
-export function SeekBar() {
-  const { position, duration } = player.use(state => state);
+export function SeekBar({ position, duration, onSeek }: { position: number; duration: number; onSeek: (position: number) => void }) {
   const [draft, setDraft] = useState<number | null>(null);
   const drag = useRef<{ x: number; from: number } | null>(null);
   const shown = draft ?? position;
@@ -24,7 +22,7 @@ export function SeekBar() {
     if (drag.current) setDraft(clamp(drag.current.from + (event.clientX - drag.current.x) / event.currentTarget.clientWidth * duration));
   };
   const up = () => {
-    if (drag.current && draft !== null && Math.abs(draft - position) >= 1) seek(draft);
+    if (drag.current && draft !== null && Math.abs(draft - position) >= 1) onSeek(draft);
     drag.current = null;
     setDraft(null);
   };
@@ -33,7 +31,7 @@ export function SeekBar() {
     const step = STEPS[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    seek(clamp(position + step));
+    onSeek(clamp(position + step));
   };
 
   const percent = duration ? shown / duration * 100 : 0;

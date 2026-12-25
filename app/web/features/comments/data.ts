@@ -5,8 +5,8 @@ import { api, url } from '../../core/api';
 import { keys, patchTrack, queryClient, refreshSession, useMe } from '../../core/query';
 import { toast } from '../../ui/feedback';
 
-export const useComments = (trackId: string) => useQuery({
-  queryKey: keys.comments(trackId), staleTime: 30_000, queryFn: () => api.get<{ comments: Comment[] }>(url`/api/tracks/${trackId}/comments`).then(data => data.comments)
+export const useComments = (trackId: string, enabled = true) => useQuery({
+  queryKey: keys.comments(trackId), enabled, staleTime: 30_000, queryFn: () => api.get<{ comments: Comment[] }>(url`/api/tracks/${trackId}/comments`).then(data => data.comments)
 });
 /** 可以 @ 的會員，開始打 @ 才去讀。 */
 export function useMentions(enabled: boolean) {

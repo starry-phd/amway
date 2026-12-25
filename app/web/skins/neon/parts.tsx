@@ -99,11 +99,11 @@ export function SignCard({ track, menu = <TrackMenu track={track} />, eager }: S
 }
 
 /** 錄音頁與播放器的大照片：霓虹圈，粉紅色亮到哪裡就是聽到哪裡，播放時外圈跟著往外跳。 */
-export function NeonRing({ track, place }: SkinParts['Artwork']) {
+export function NeonRing({ track }: SkinParts['Artwork']) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const done = player.use(state => { const at = state.track?.id === track.id ? state.position : track.listen?.position || 0; return track.duration ? Math.round(Math.min(1, at / track.duration) * 200) / 200 : 0; });
   return (
-    <div className={cx('ne-ring', `ne-ring-${place}`, playing && 'ne-ring-on')}>
+    <div className={cx('ne-ring', playing && 'ne-ring-on')}>
       <span className="ne-waves" aria-hidden><i /><i /><i /></span>
       <Dial done={done} on={playing} /><Cover track={track} full eager />
       <svg viewBox="0 0 200 200" className="ne-charms" aria-hidden><Tube d={starLine(180, 28, 15)} color={NEON.gold} w={3.2} className="ne-buzz" /><Tube d="M17 178a6 5 0 1 1-1.5-5V152L34 147v22a6 5 0 1 1-1.5-5" color={NEON.green} w={3} /></svg>

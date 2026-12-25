@@ -1,4 +1,4 @@
-import { answerCostUsd, QA_OFF, QUESTION_MAX, readingChars, routes, WRITING, type QaAnswered, type QaBoard, type QaConfig, type QaPreview, type QaRules, type QaScope, type QaStatus } from '../../shared/ai';
+import { answerCostUsd, GUEST, QA_OFF, QUESTION_MAX, readingChars, routes, WRITING, type QaAnswered, type QaBoard, type QaConfig, type QaPreview, type QaRules, type QaScope, type QaStatus } from '../../shared/ai';
 import { toUnits } from '../../shared/battery';
 import { rankLevel, RANKS } from '../../shared/ranks';
 import { taiwanDay } from '../../shared/time';
@@ -18,11 +18,8 @@ import { boardEntries, conversation, failedQuestion, identityOf } from './questi
 import { giveBack, GLOBAL, take } from './quota';
 import { checkAnswer, questionMessages, repairMessages, tidyAnswer, withNote, type Exchange } from './rules';
 
-export const tierOf = (viewer: Viewer | null) => {
-  if (!viewer) return 0;
-  const level = rankLevel(viewer.rank);
-  return level === RANKS.length - 1 ? 4 : level >= RANKS.indexOf('白金') ? 3 : level >= RANKS.indexOf('15%') ? 2 : 1;
-};
+/** 次數表裡的哪一列。鑽石、皇冠、大使都算「鑽石級以上」。 */
+export const limitRow = (viewer: Viewer | null) => viewer ? RANKS[rankLevel(viewer.rank)] : GUEST;
 
 // ── 能不能問 ────────────────────────────────────────────────────────────────
 
@@ -35,26 +32,26 @@ async function limitsFor(context: Reader) {
   const [config, today, { results }] = await Promise.all([loadQaConfig(env), spentToday(env),
     env.DB.prepare('SELECT identity,used FROM qa_daily WHERE day=? AND identity IN (?,?)').bind(taiwanDay(), GLOBAL, identity).all()]);
   const used = new Map<string, number>(results.map((row: any) => [row.identity, row.used]));
-  return { config, today, unlimited: viewer?.role === 'owner', ...config.policies[tierOf(viewer)], mine: used.get(identity) || 0, everyone: used.get(GLOBAL) || 0 };
+  return { config, today, unlimited: viewer?.role === 'owner', ...config.limits[limitRow(viewer)], mine: used.get(identity) || 0, everyone: used.get(GLOBAL) || 0 };
 }
 
 async function statusFor(context: Reader, shelf: Shelf): Promise<QaStatus> {
   const { env, viewer } = context;
-  const { config, today, unlimited, daily, free, cost: price, mine, everyone } = await limitsFor(context);
+  const { config, today, unlimited, daily, cost: price, mine, everyone } = await limitsFor(context);
   const route = nextRoute(env, config, today);
-  const cost = unlimited || mine < free ? 0 : price;
+  const cost = unlimited || !viewer ? 0 : price; // 訪客沒有電池
   const reason = async () => {
     if (!config.enabled && !unlimited || !qaAvailable(env, config)) return QA_OFF;
     if (!shelf.talks.length) return !shelf.more ? '他的演講逐字稿完成後，就可以在這裡提問' : viewer ? '先解鎖他的任何一場演講，就可以問他問題' : '登入會員後，就可以問他問題';
     if (!route) return today.points === null ? UNKNOWN : SPENT_OUT;
     if (unlimited) return '';
     if (everyone >= config.globalDaily) return '今天全站的提問次數用完了，明天再來';
+    if (!daily) return viewer ? '你的獎銜目前不能提問' : '登入會員後，就可以問他問題';
     if (mine >= daily) return viewer ? `你今天的 ${daily} 次提問用完了，明天再來` : '今天的提問次數用完了，登入會員可以繼續問';
-    if (cost && !viewer) return '免費提問次數用完了，登入會員可以繼續問';
-    return cost && await balanceOf(env, viewer!.centralId) < toUnits(cost) ? `電池不夠，再問一題需要 ${cost} 顆` : '';
+    return cost && await balanceOf(env, viewer!.centralId) < toUnits(cost) ? `電池不夠，問一題需要 ${cost} 顆` : '';
   };
   const text = await reason();
-  return { open: !text, reason: text, unlimited, freeLeft: Math.max(0, free - mine), left: Math.max(0, daily - mine), cost, usd: unlimited && route && !route.free ? answerCostUsd(route.model) : 0 };
+  return { open: !text, reason: text, unlimited, left: Math.max(0, daily - mine), cost, usd: unlimited && route && !route.free ? answerCostUsd(route.model) : 0 };
 }
 
 export async function qaBoard(context: Reader, name: string, hereId: string): Promise<QaBoard> {
@@ -71,10 +68,10 @@ async function reserve({ env, viewer, request }: Reader, identity: string, day: 
   if (!viewer) await rateLimit(env, `qa-net:${(await sha256(request.headers.get('CF-Connecting-IP') || 'local')).slice(0, 24)}`, limits.daily * 2, 86400, '這個網路今天的訪客提問已達上限，登入會員可以繼續問');
   if (!await take(env, GLOBAL, day, limits.config.globalDaily)) throw new HttpError(429, '今天全站的提問次數用完了，明天再來', 'QA_LIMIT');
   const count = await take(env, identity, day, limits.daily);
-  const cost = count && count > limits.free ? limits.cost : 0;
-  if (count && cost === agreed && (viewer || !cost)) return cost;
+  const cost = viewer ? limits.cost : 0;
+  if (count && cost === agreed) return cost;
   await giveBack(env, day, GLOBAL, ...(count ? [identity] : []));
-  throw count ? new HttpError(409, cost ? `免費次數剛用完，這題需要 ${cost} 顆電池，請再按一次確認` : '這題不用電池，請再送出一次', 'PRICE_CHANGED')
+  throw count ? new HttpError(409, cost ? `一題改成 ${cost} 顆電池了，請再按一次確認` : '這題不用電池，請再送出一次', 'PRICE_CHANGED')
     : new HttpError(429, '今天的提問次數用完了，明天再來', 'QA_LIMIT');
 }
 

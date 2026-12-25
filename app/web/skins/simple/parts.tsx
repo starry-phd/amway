@@ -71,11 +71,11 @@ export function Plain({ track, menu = <TrackMenu track={track} />, eager }: Skin
 }
 
 /** 錄音頁和播放器裡的照片：外框就是進度，聽了多少，線就沿著照片走到哪裡。 */
-export function Framed({ track, place }: SkinParts['Artwork']) {
+export function Framed({ track }: SkinParts['Artwork']) {
   const playing = player.use(state => state.track?.id === track.id && state.status === 'playing');
   const level = player.use(state => { const at = state.track?.id === track.id ? state.position : track.listen?.position || 0; return track.duration ? Math.min(100, Math.round(at / track.duration * 200) / 2) : 0; });
   return (
-    <div className={cx('si-art', `si-art-${place}`, playing && 'si-art-on')}>
+    <div className={cx('si-art', playing && 'si-art-on')}>
       <span className="si-art-photo"><Cover track={track} full eager /></span>
       <svg viewBox="0 0 100 100" aria-hidden><path d={AROUND} /><path d={AROUND} pathLength="100" strokeDasharray={`${level} 200`} opacity={level ? 1 : 0} /></svg>
     </div>

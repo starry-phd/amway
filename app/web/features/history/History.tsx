@@ -93,7 +93,7 @@ const EMPTY: Record<Filter, [LucideIcon, string, string]> = {
   all: [Headphones, '還沒有收聽紀錄', '聽過的錄音會自動記在這裡，下次從上次停的地方接著聽。'],
   half: [Headphones, '沒有聽一半的錄音', '每一場都聽完了。'],
   done: [CircleCheck, '還沒有聽完的錄音', '真的聽滿八成、也播到結尾，就會算聽完。'],
-  saved: [FileAudio, '還沒有離線播放的錄音', '在錄音頁或播放畫面按「離線播放」，沒有網路也能聽。']
+  saved: [FileAudio, '還沒有離線播放的錄音', '在錄音頁按「離線播放」，沒有網路也能聽。']
 };
 
 function Listening() {
