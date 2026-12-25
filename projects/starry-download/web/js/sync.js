@@ -127,6 +127,10 @@ export function syncSection() {
     }));
   };
 
+  /** 各平台今天還能傳幾支，一分鐘最多讀一次。 */
+  let asked = 0;
+  const readQuota = () => { if (Date.now() - asked < 60000) return; asked = Date.now(); api('/api/quota').then(quota => { known.quota = quota; redraw(); }, () => {}); };
+
   let running = false;
   const show = ({connected, sources: all}) => {
     const data = {connected, sources: all.filter(({settings}) => !settings.hidden)};
@@ -157,6 +161,7 @@ export function syncSection() {
     const data = await api('/api/sync');
     show(data);
     if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, overview.node, cards, putAway, bell].filter(Boolean));
+    if (data.sources.length) readQuota();
     if (data.connected) {
       const tell = (short, long) => { balance.textContent = short; funds.textContent = long; };
       api('/api/sync/key').then(({balance: left}) => left === null ? tell('已連接', '已連接') : left < PRICE ? tell('沒有餘額', '還沒儲值，要先到 TikHub 儲值才能使用') : tell(money(left), `餘額 ${money(left)}`), error => tell('有問題', error.message));
@@ -164,7 +169,7 @@ export function syncSection() {
   };
   load().catch(error => body.replaceChildren(h('p', {}, error.message)));
   // 正在處理影片時更新得快一點；切回這個頁面時馬上更新。
-  keepFresh(() => running ? 15 : 60, () => { if (shown.length || !putAway.hidden) api('/api/sync').then(show, () => {}); }); // 暫時連不上就等下一次
+  keepFresh(() => running ? 15 : 60, () => { if (shown.length || !putAway.hidden) { api('/api/sync').then(show, () => {}); readQuota(); } }); // 暫時連不上就等下一次
 
   return h('section', {className: 'box', id: 'sync'}, body);
 }

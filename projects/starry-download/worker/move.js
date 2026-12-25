@@ -8,6 +8,7 @@ import {Platforms, YouTube} from './connections.js';
 import {withDb} from './db.js';
 import {driveAccount, googleAccess} from './google.js';
 import {alertOwner} from './guard.js';
+import {metered} from './quota.js';
 import {save} from './vault.js';
 import {myChannel} from './youtube-api.js';
 
@@ -34,7 +35,7 @@ const either = (env, own, former) => new Proxy({}, {get: (_, name) => name === '
 
 /** 同一個 env 一直回傳同一份，其他模組用 env 當鑰匙記住的東西才有效。 */
 export function withConnections(env) {
-  if (!wrapped.has(env)) wrapped.set(env, {...env, YOUTUBE: either(env, new YouTube(env), env.YOUTUBE), PLATFORMS: either(env, new Platforms(env), env.PLATFORMS)});
+  if (!wrapped.has(env)) wrapped.set(env, {...env, YOUTUBE: either(env, metered(env, new YouTube(env)), env.YOUTUBE), PLATFORMS: either(env, new Platforms(env), env.PLATFORMS)});
   return wrapped.get(env);
 }
 

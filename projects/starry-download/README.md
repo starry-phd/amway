@@ -187,7 +187,8 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 上傳到一半斷線時，YouTube 會先查頻道、Google 雲端硬碟會先找檔案，沒有出現才重傳；其他平台不能查，標成失敗，由使用者確認後按「重試」。
 - 遇到問題時：
   - YouTube 每天有兩種額度：上傳 100 支，以及其他功能共 10,000 點（換封面 50、放進一份清單 50、建立清單 50、改資訊 50）。一支約用 100 點，所以多半是點數先用完，一天約 80～95 支（2026-12-25 實測 84 支）。封面剛好碰到用完時記 `done.youtube.bare`，恢復後由 `dress` 補上，不重傳影片。
-  - YouTube 額度用完：新的影片停到太平洋時間午夜再傳；已經在 YouTube 上的影片照樣補傳到其他平台，備份也繼續。其他平台的額度、授權或餘額問題只暫停那一個平台，其餘照常，恢復後再補。
+  - 各平台各等各的：額度、授權或餘額有問題只暫停那一個平台，其餘照常傳，恢復後再補（2026-12-25 以前，YouTube 額度用完時新影片連其他平台也不傳）。YouTube 的額度停到太平洋時間午夜。
+  - 今天還能傳幾支（`/api/quota`，`worker/quota.js`）：YouTube 沒有提供查詢，每次呼叫由 `metered` 記進 `downloadstarry_quota`；Odysee 沒有每日上限，看 LBC 餘額。
   - TikHub 金鑰或餘額有問題：讀清單停 6 小時，或等使用者按「馬上再試」；兩個階段照常。
   - 單支影片失敗：最多試 3 次。連續 3 支失敗，那個階段就先停一陣子。影音服務正在重新啟動時只等 1 分鐘，不算影片失敗。
 - 短影片：`skipSeconds`（預設 40）以下的不上傳（雲端硬碟照存），0 是全部都傳。長度取自清單，清單沒有寫的在下載前量；改了設定會立刻重新計算，不必重讀清單。`maxSeconds` 以上的、標題有 `without` 任何一個字的、# 標籤符合 `withoutTags` 的也不上傳（「中國」是標籤裡有這些字，「#中國」是剛好這個標籤；標籤存在 `downloadstarry_sync_videos.tags`，篩選時不必多讀別的表）。網頁的數量在瀏覽器裡算：打開時用 `POST /api/sync/{id}/figures` 讀一次每支影片的長度、清單與狀態，拖拉時間軸（`length.js`）時由 `tally.js` 重算，不查資料庫。`tally.js` 的規則要和 `sync.js` 的 `included` 等一致，`tests/sync.test.js` 會逐一比對。時間軸下面固定三行標題，「看全部」列出每一支（`titles.js`），照上傳的順序；標題打開時用 `GET /api/sync/{id}/titles` 讀一次，之後只拿新增的。其他 App 可以用 `POST /api/sync/{id}/preview` 試算。

@@ -3,8 +3,20 @@
 const API = 'https://www.googleapis.com/youtube/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3';
 const bearer = (access, json) => ({Authorization: `Bearer ${access}`, ...(json && {'Content-Type': 'application/json; charset=UTF-8'})});
-const refusal = async response => ({ok: false, status: response.status, error: (await response.text()).slice(0, 500)});
-const get = (access, path, query) => fetch(`${API}/${path}?${new URLSearchParams(query)}`, {headers: bearer(access)});
+/** 還沒記進資料庫的額度（quota.js 會拿走）：讀取 1 點、寫入 50 點，被拒絕的 1 點；上傳另外算支數。full 是 YouTube 說用完了的那一種。 */
+const spent = {units: 0, uploads: 0, full: ''}, WRITE = 50;
+export const takeSpent = () => { const taken = {...spent}; Object.assign(spent, {units: 0, uploads: 0, full: ''}); return taken; };
+async function paid(request, units = WRITE) {
+  const response = await request;
+  spent.units += response.ok ? units : 1;
+  return response;
+}
+async function refusal(response, kind = 'units') {
+  const error = (await response.text()).slice(0, 500);
+  if (/quotaExceeded|dailyLimitExceeded/.test(error)) spent.full = kind;
+  return {ok: false, status: response.status, error};
+}
+const get = (access, path, query) => paid(fetch(`${API}/${path}?${new URLSearchParams(query)}`, {headers: bearer(access)}), 1);
 
 async function must(response, what) {
   if (!response.ok) throw new Error(`YouTube ${what} ${response.status} ${(await response.text()).slice(0, 300)}`);
@@ -36,7 +48,8 @@ export async function startUpload(access, {fileSize, mimeType, ...video}) {
   const response = await fetch(`${UPLOAD}/videos?${query}`, {
     method: 'POST', body: JSON.stringify(body), headers: {...bearer(access, true), 'X-Upload-Content-Length': String(fileSize), 'X-Upload-Content-Type': mimeType || 'video/mp4'},
   });
-  if (!response.ok) return refusal(response);
+  if (!response.ok) return refusal(response, 'uploads');
+  spent.uploads++;
   const uploadUrl = response.headers.get('Location');
   return uploadUrl ? {ok: true, uploadUrl} : {ok: false, status: 502, error: 'no upload url'};
 }
@@ -55,22 +68,22 @@ export async function listPlaylists(access) {
 }
 
 export async function insertPlaylist(access, title, privacy) {
-  const response = await fetch(`${API}/playlists?part=snippet,status`, {method: 'POST', headers: bearer(access, true), body: JSON.stringify({snippet: {title}, status: {privacyStatus: privacy}})});
+  const response = await paid(fetch(`${API}/playlists?part=snippet,status`, {method: 'POST', headers: bearer(access, true), body: JSON.stringify({snippet: {title}, status: {privacyStatus: privacy}})}));
   if (!response.ok) return refusal(response);
   const {id, snippet} = await response.json();
   return {ok: true, playlist: {id: String(id), title: String(snippet?.title || title), privacy}};
 }
 
 export async function setThumbnail(access, videoId, image, mimeType) {
-  const response = await fetch(`${UPLOAD}/thumbnails/set?${new URLSearchParams({videoId, uploadType: 'media'})}`, {method: 'POST', headers: {...bearer(access), 'Content-Type': mimeType}, body: image});
+  const response = await paid(fetch(`${UPLOAD}/thumbnails/set?${new URLSearchParams({videoId, uploadType: 'media'})}`, {method: 'POST', headers: {...bearer(access), 'Content-Type': mimeType}, body: image}));
   return response.ok ? {ok: true} : refusal(response);
 }
 
 /** first 為 true 時放到清單最前面；清單設定成自動排序時不能指定位置，改放到最後。 */
 export async function insertPlaylistItem(access, playlistId, videoId, first = false) {
-  const response = await fetch(`${API}/playlistItems?part=snippet`, {
+  const response = await paid(fetch(`${API}/playlistItems?part=snippet`, {
     method: 'POST', headers: bearer(access, true), body: JSON.stringify({snippet: {playlistId, resourceId: {kind: 'youtube#video', videoId}, ...(first && {position: 0})}}),
-  });
+  }));
   if (response.ok) return {ok: true};
   const refused = await refusal(response);
   return first && refused.status === 400 && /manualSortRequired|position/i.test(refused.error) ? insertPlaylistItem(access, playlistId, videoId) : refused;
@@ -88,7 +101,7 @@ export async function removePlaylistItem(access, playlistId, videoId) {
   const response = await get(access, 'playlistItems', {part: 'id', playlistId, videoId, maxResults: '50'});
   if (!response.ok) return response.status === 404 ? {ok: true} : refusal(response);
   for (const {id} of (await response.json()).items || []) {
-    const removed = await fetch(`${API}/playlistItems?${new URLSearchParams({id})}`, {method: 'DELETE', headers: bearer(access)});
+    const removed = await paid(fetch(`${API}/playlistItems?${new URLSearchParams({id})}`, {method: 'DELETE', headers: bearer(access)}));
     if (!removed.ok && removed.status !== 404) return refusal(removed);
     await removed.body?.cancel();
   }
@@ -130,10 +143,10 @@ export async function changePrivacy(access, videos) {
     }
     // 還有預約公開時間的影片也要改：時間一到它就會自己公開。
     if (status.privacyStatus !== privacy || status.publishAt) {
-      const update = await fetch(`${API}/videos?part=status`, {
+      const update = await paid(fetch(`${API}/videos?part=status`, {
         method: 'PUT', headers: bearer(access, true),
         body: JSON.stringify({id, status: {privacyStatus: privacy, ...keptStatus(status)}}),
-      });
+      }));
       if (!update.ok) {
         const stopped = await refusal(update);
         if (wide(stopped)) return {...result, stopped};
@@ -157,7 +170,7 @@ const differs = (next, now) => Object.entries(next).some(([name, value]) => !sam
  * 回傳 {ok: true, note}；refused 是這支影片不能改的原因；其他的拒絕（status, error）換一支也一樣，要等一下再試。
  */
 export async function rewriteVideo(access, id, {title, description = '', tags = [], recordingDate = '', containsSyntheticMedia = false, cover = null, fixed = {}}) {
-  const paid = fixedPaid(fixed), response = await get(access, 'videos', {part: ['snippet', 'status', 'recordingDetails', ...Object.keys(paid)].join(), id});
+  const promo = fixedPaid(fixed), response = await get(access, 'videos', {part: ['snippet', 'status', 'recordingDetails', ...Object.keys(promo)].join(), id});
   if (!response.ok) return refusal(response);
   const [video] = (await response.json()).items || [];
   if (!video) return {ok: false, refused: GONE};
@@ -175,9 +188,9 @@ export async function rewriteVideo(access, id, {title, description = '', tags = 
   }
   if (title !== undefined && recordingDate && String(recordingDetails.recordingDate || '').slice(0, 10) !== recordingDate) body.recordingDetails = {recordingDate: `${recordingDate}T00:00:00Z`};
   // 還沒有聲明過和「不含」讀起來可能一樣，所以指定「不含」時一律送出，才不會留空白。
-  if (paid.paidProductPlacementDetails && !(fixed.paid === 'yes' && video.paidProductPlacementDetails?.hasPaidProductPlacement)) Object.assign(body, paid);
+  if (promo.paidProductPlacementDetails && !(fixed.paid === 'yes' && video.paidProductPlacementDetails?.hasPaidProductPlacement)) Object.assign(body, promo);
   if (Object.keys(body).length) {
-    const update = await fetch(`${API}/videos?${new URLSearchParams({part: Object.keys(body).join()})}`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify({id, ...body})});
+    const update = await paid(fetch(`${API}/videos?${new URLSearchParams({part: Object.keys(body).join()})}`, {method: 'PUT', headers: bearer(access, true), body: JSON.stringify({id, ...body})}));
     if (!update.ok) {
       const refused = await refusal(update);
       return wide(refused) ? refused : {ok: false, refused: whyNot(refused)};

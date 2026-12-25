@@ -432,6 +432,7 @@ button.record-open:hover strong { text-decoration: underline; text-underline-off
 .lanes p { grid-column: 2 / -1; font-size: 14px; font-weight: 600; line-height: 1.45; }
 .lanes p a { color: var(--blue); font-weight: 800; }
 .flips li { grid-template-columns: 20px 4.4em minmax(0, 1fr) auto auto; }
+.lanes .quota { color: var(--muted); }
 .flips .switch { grid-row: 1; grid-column: 5; width: 44px; height: 26px; }
 .flips .switch i::after { width: 18px; height: 18px; }
 .flips .switch input:checked + i::after { transform: translateX(18px); }

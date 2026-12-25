@@ -74,6 +74,8 @@ const TABLES = [
     doneAt INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY (sourceId, videoId, platform)) WITHOUT ROWID`,
   // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
   `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
+  // YouTube 今天用掉多少額度（worker/quota.js）。day 是美國太平洋時間的日期，name 是 uploads（支數）或 units（點數）。
+  'CREATE TABLE IF NOT EXISTS downloadstarry_quota (day TEXT NOT NULL, name TEXT NOT NULL, used INTEGER NOT NULL, PRIMARY KEY (day, name)) WITHOUT ROWID',
   // 各平台的帳號連線（worker/vault.js），access 與 refresh 是加密後的權杖；logins 是登入到一半的狀態，10 分鐘後失效。
   `CREATE TABLE IF NOT EXISTS downloadstarry_connections (
     provider TEXT PRIMARY KEY, accountId TEXT NOT NULL DEFAULT '', accountName TEXT NOT NULL DEFAULT '', access TEXT NOT NULL DEFAULT '', refresh TEXT NOT NULL DEFAULT '',
