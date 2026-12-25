@@ -4,7 +4,7 @@ import {isVague, NOT_VAGUE} from './category.js';
 import {costBox, EACH} from './cost.js';
 import {busy, button, dialog, h, icon, tip, toast} from './dom.js';
 
-const plain = name => name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
+export const plain = name => name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
 export const count = number => number.toLocaleString();
 
 /** 自己建立的分類，可以改名和刪除；微信的不行。 */
@@ -131,4 +131,5 @@ export const confirmChanges = (title, changes, notes, yes, run, closed = [], cos
     notes.length > 0 && h('ul', {className: 'effects'}, notes.map(note => h('li', {}, note))), closed.length > 0 && asking, spent,
     h('div', {className: 'row ends'}, button('取消', () => node.close()), go));
   spend();
+  return node;
 };

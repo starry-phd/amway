@@ -281,9 +281,9 @@ const coverLane = ({backup: {done, covers}, now, settings}) => lane('cover', {do
 const recordLane = ({backup: {done, records}, now, settings}) => lane('json', {done: records, total: done}, {live: settings.backup && now?.kind === 'record'});
 
 /** 沒有分類的影片不會傳到影音平台（擁有者 2026-12-24 指定）：寫出還有幾支，按了直接去分類。都分好了就是 null。 */
-export function unsortedNote({id, indexed, excluded}) {
+export function unsortedNote({id, indexed, excluded}, whose = '') {
   if (!indexed || !excluded.unsorted) return null;
-  return h('p', {className: 'remind'}, h('span', {}, `待分類 ${excluded.unsorted.toLocaleString()} 支，分類後才會傳`), h('a', {className: 'btn small', href: `/sort?source=${id}`}, '去分類'));
+  return h('p', {className: 'remind'}, h('span', {}, `${whose && `${whose} `}待分類 ${excluded.unsorted.toLocaleString()} 支，分類後才會傳`), h('a', {className: 'btn small', href: `/sort?source=${id}`}, '去分類'));
 }
 
 /** 進度下面的一排按鈕。 */
