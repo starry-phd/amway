@@ -41,9 +41,9 @@ function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
       </div>
       <span className="si-line" aria-hidden><i style={{ width: `${done * 100}%` }} /></span>
       <div className="si-lead-keys">
-        {list.length > 1 && <button type="button" aria-label="上一場" onClick={() => go(-1)} className="si-key"><ChevronLeft className="size-8" strokeWidth={2.5} aria-hidden /></button>}
-        <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="si-key si-key-play"><PlayIcon on={on} loading={loading} size={30} />{on ? '暫停' : resumed ? '接著聽' : '播放'}</button>
-        {list.length > 1 && <button type="button" aria-label="下一場" onClick={() => go(1)} className="si-key"><ChevronRight className="size-8" strokeWidth={2.5} aria-hidden /></button>}
+        {list.length > 1 && <button type="button" aria-label="上一場" onClick={() => go(-1)} className="si-key"><ChevronLeft className="size-7" strokeWidth={2.5} aria-hidden /></button>}
+        <button type="button" onClick={press} aria-label={`${on ? '暫停' : '播放'}：${track.title}`} className="si-key si-key-play"><PlayIcon on={on} loading={loading} size={24} />{on ? '暫停' : resumed ? '接著聽' : '播放'}</button>
+        {list.length > 1 && <button type="button" aria-label="下一場" onClick={() => go(1)} className="si-key"><ChevronRight className="size-7" strokeWidth={2.5} aria-hidden /></button>}
       </div>
     </section>
   );
@@ -53,14 +53,14 @@ function Now({ list, resume }: { list: Track[]; resume: Set<string> }) {
 export function Plain({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), { on, loading } = card, show = useMemo(() => appear(`track-${track.id}`, 'si-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 190)} className="si-slot">
+    <article {...lazyPaint(track.id, 180)} className="si-slot">
       <div ref={show} className={cx('kc-card si-row', on && 'si-row-on')}>
         <span className="si-row-photo"><Cover track={track} eager={eager} />{card.playing && <span className="si-row-bars"><PlayingBars className="h-6" /></span>}</span>
         <div className="si-row-text"><CardTitle track={track} /><CardBy track={track} /></div>
         <div className="si-row-foot">
           <CardFacts track={track} />
           {card.lock ? <CardLock lock={card.lock} /> : (
-            <button type="button" aria-label={`${on ? '暫停' : '播放'}：${track.title}`} onClick={() => on ? toggle() : void play(track)} className="si-play"><PlayIcon on={on} loading={loading} size={22} />{on ? '暫停' : '播放'}</button>
+            <button type="button" aria-label={`${on ? '暫停' : '播放'}：${track.title}`} onClick={() => on ? toggle() : void play(track)} className="si-play"><PlayIcon on={on} loading={loading} size={18} />{on ? '暫停' : '播放'}</button>
           )}
         </div>
         {menu && <div className="kc-menu">{menu}</div>}

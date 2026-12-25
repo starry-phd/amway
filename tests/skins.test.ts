@@ -157,10 +157,10 @@ test('換成別款後，原本那款的樣式不會留下影響', () => {
   }
 });
 
-test('至尊簡約：字比別款大、只有一個重點色、每一種字都看得清楚', () => {
+test('至尊簡約：字和別款一樣大、只有一個重點色、每一種字都看得清楚', () => {
   const css = read('skins/simple/simple.css').replace(/\/\*[\s\S]*?\*\//g, ''), all = [css, read('skins/simple/summon/summon.css')].join();
-  assert.match(css, /font-size: min\(calc\(19px \* var\(--font-zoom, 1\)\)/, '擁有者 2026-12-24 指定大字體，也要跟著使用者選的字級');
-  assert.match(css, /--spacing: min\(\.25rem, 4\.75px\)/, '字放大時只放大字；框和間距跟著變大，「播放」會被擠到畫面外（擁有者 2026-12-24 回報）');
+  assert.doesNotMatch(css, /html\[data-skin=simple\][^{]*\{[^{}&]*font-size|& \.text-(?:sm|xs) \{/, '字的大小和其他款一樣，不另外放大（擁有者 2026-12-25 指定）');
+  assert.match(css, /--spacing: min\(\.25rem, 4px\)/, '字放大時只放大字；框和間距跟著變大，「播放」會被擠到畫面外（擁有者 2026-12-24 回報）');
   assert.match(css, /\.si-lead-photo \{[^}]*aspect-ratio: 1;/, '首頁的照片不裁切，臉才會完整');
   assert.doesNotMatch(css, /text-wrap: (?:balance|pretty|wrap)/, '要寫 text-wrap-style，不然會把「不換行」的字拆成兩行');
   assert.doesNotMatch(all, /url\(|radial-gradient|conic-gradient\(|backdrop-filter/, '不花俏：沒有背景圖和光暈');

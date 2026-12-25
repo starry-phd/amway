@@ -1,10 +1,10 @@
 /* 召喚：素色的底，一個圓。 */
 .si-summon { --show-bg: var(--page); --show-ask: var(--page); color: var(--ink); }
 .si-summon .show-close { color: var(--page); background: var(--ink); }
-.si-summon .show-hint { text-shadow: none; font-size: 1.5rem; font-weight: 800; }
-.si-summon .show-hint > small { margin-top: .2rem; font-size: 1.05rem; color: var(--muted); opacity: 1; }
+.si-summon .show-hint { text-shadow: none; font-weight: 800; }
+.si-summon .show-hint > small { margin-top: .2rem; color: var(--muted); opacity: 1; }
 .si-summon .show-answer { --lip: 0; border-top: 2px solid var(--line); background: var(--page); }
-.si-summon .show-answer h1 { font-size: 1.65rem; line-height: 1.35; }
+.si-summon .show-answer h1 { line-height: 1.35; }
 .si-scene { position: absolute; inset: 0; touch-action: manipulation; }
 .si-scene[data-phase=ask] { visibility: hidden; }
 .si-circle { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 46%); display: grid; justify-items: center; gap: .8rem; width: min(74vw, 46dvh, 22rem); margin-left: calc(min(74vw, 46dvh, 22rem) / -2); transform: translateY(-50%); text-align: center; }
@@ -21,8 +21,8 @@
 .si-found { animation: si-found .6s cubic-bezier(.2, 1.3, .4, 1) both; }
 @keyframes si-found { from { opacity: 0; scale: .82 } }
 .si-circle-name { --room: min(74vw, 46dvh, 22rem); display: grid; justify-items: center; gap: .2rem; width: 100%; animation: show-up .5s .1s both; }
-.si-circle-name > b { font-size: 1.9rem; font-weight: 800; line-height: 1.25; }
-.si-circle-name > small { display: flex; align-items: center; font-size: 1.1rem; color: var(--muted); }
+.si-circle-name > b { font-size: 1.6rem; font-weight: 800; line-height: 1.25; }
+.si-circle-name > small { display: flex; align-items: center; font-size: 1rem; color: var(--muted); }
 /* 召喚前的詢問：共用的樣式是給深色底用的，這裡改成白底黑字 */
 .si-summon .ask-cost { border: 2px solid var(--line); border-radius: 1em; background: none; }
 .si-summon .ask-cost b { color: var(--brand-ink); }

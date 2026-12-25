@@ -35,7 +35,7 @@ export const SKINS: readonly SkinInfo[] = [
     Preview: lazy(() => import('./paper/Preview')), load: () => import('./paper/index')
   },
   {
-    id: 'simple', name: '至尊簡約', slogan: '字大、顏色少、畫面單純，長輩也看得清楚。只有一條線會動，按鈕的聲音和動畫都還在。',
+    id: 'simple', name: '至尊簡約', slogan: '顏色少、畫面單純，一看就懂。只有一條線會動，按鈕的聲音和動畫都還在。',
     Preview: lazy(() => import('./simple/Preview')), load: () => import('./simple/index')
   }
 ];

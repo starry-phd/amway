@@ -1,6 +1,6 @@
 import './preview.css';
 
-/** 至尊簡約的小預覽：一條線慢慢繞成一圈，中間是播放，下面是很大的字。 */
+/** 至尊簡約的小預覽：一條線慢慢繞成一圈，中間是播放，下面一行字。 */
 export default function Preview() {
   return (
     <span className="sip">

@@ -3,7 +3,7 @@
 .sip circle { fill: none; stroke: #dfe1e5; stroke-width: 5; }
 .sip .sip-line { stroke: var(--sip-red); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 100 100; transform: rotate(-90deg); transform-origin: 50% 50%; animation: sip-line 7s cubic-bezier(.5, 0, .3, 1) infinite; }
 .sip path { fill: currentColor; stroke: currentColor; stroke-width: 6; stroke-linejoin: round; }
-.sip > b { font-size: min(23cqw, 18cqh); font-weight: 900; line-height: 1.15; letter-spacing: .02em; }
+.sip > b { font-size: min(17cqw, 13cqh); font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
 .sip > i { width: 24cqw; height: 1.7cqh; border-radius: 9px; background: var(--sip-red); }
 @keyframes sip-line { 0% { stroke-dashoffset: 100; } 70% { stroke-dashoffset: 0; opacity: 1; } 88% { stroke-dashoffset: 0; opacity: 1; } 96%, 100% { stroke-dashoffset: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sip .sip-line { animation: none; stroke-dashoffset: 35; } }
