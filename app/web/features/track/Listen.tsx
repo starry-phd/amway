@@ -22,7 +22,8 @@ export function Listen({ track, children }: { track: TrackDetail; children?: Rea
     : start ? `從 ${clock(start)} 繼續聽` : track.listen?.completed ? '再聽一次' : '開始播放';
   return (
     <div ref={box} className="grid grid-cols-1 gap-3">
-      <div className="flex flex-wrap gap-2 [&>*]:flex-[1_1_9.5rem]"><Button size="lg" icon={status === 'playing' ? Pause : status === 'error' ? RotateCcw : Play} busy={status === 'loading'} className="break-keep px-4! text-xl [&_svg]:fill-current"
+      {/* 兩個按鈕的字各一行放得下就並排，放不下就各佔一排 */}
+      <div className="flex flex-wrap gap-2 [&>*]:flex-[1_1_max-content]"><Button size="lg" icon={status === 'playing' ? Pause : status === 'error' ? RotateCcw : Play} busy={status === 'loading'} className="gap-2! break-keep px-3! text-xl [&_svg]:fill-current"
         onClick={() => current ? toggle() : void play(track)}>{label}</Button>{children}</div>
       {current && state.error && <p role="status" className={status === 'error' ? 'text-center text-bad' : 'text-center text-muted'}>{state.error}</p>}
       <SeekBar position={position} duration={duration} onSeek={at => current ? seek(at) : void play(track, at)} />

@@ -20,7 +20,7 @@ export function AskButton({ track, onClick }: { track: TrackDetail; onClick: () 
   const speaker = useAskable(track.speakers, track).names[0] || '';
   const { data } = useBoard({ speaker, trackId: track.id }, Boolean(speaker));
   if (!speaker || data?.status.reason === QA_OFF && !data.entries.length) return null;
-  return <Button size="lg" variant="outline" icon={Sparkles} className="ask-call break-keep px-4! text-xl" onClick={onClick}>問 AI 講師</Button>;
+  return <Button size="lg" variant="outline" icon={Sparkles} className="ask-call gap-2! break-keep px-3! text-xl" onClick={onClick}>問 AI 講師</Button>;
 }
 
 /** 框上面的標題：左邊頭像，右邊兩行字。 */
