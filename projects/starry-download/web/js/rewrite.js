@@ -87,7 +87,7 @@ function confirmRewrite(source, chosenVideos, run) {
     result.hidden = !sample || !open.length || yes.disabled;
     if (!result.hidden) result.replaceChildren(...[
       lists.checked && h('div', {}, h('dt', {}, '播放清單'), h('dd', {}, placeOf(shown, here))),
-      ...info.checked ? outcome(shown, {...fill(shown, fields[shown], sample, extras[shown]), ...(filled.includes(shown) && {fixed})}, cover.checked ? '換成雲端硬碟裡的' : '不換') : filled.includes(shown) ? pins[shown].map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text))) : [],
+      ...info.checked ? outcome(shown, {...fill(shown, fields[shown], sample, extras), ...(filled.includes(shown) && {fixed})}, cover.checked ? '換成雲端硬碟裡的' : '不換') : filled.includes(shown) ? pins[shown].map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text))) : [],
     ].filter(Boolean));
   }
   const load = async next => {

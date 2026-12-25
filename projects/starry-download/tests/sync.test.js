@@ -4,7 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
-import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING} from '../web/js/fields.js';
+import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
@@ -1650,19 +1650,19 @@ test('each platform gets the fields that were chosen, in its own fields when it 
   w.add(1);
   const id = await add({perDay: 0, targets: ['youtube', 'gjw', 'odysee'], odyseeChannel: 'main'});
   await w.tick();
-  const {factory, fields} = await w.api('GET', '/api/sync/fields'), extras = {youtube: {ending: '歡迎訂閱 <b>', tags: '#安利 健康'}, gjw: {tags: ['安利']}}, chosen = {youtube: ['caption', 'tags', 'cover', 'number'], gjw: ['published'], odysee: ['tags', 'published']};
+  const {factory, fields} = await w.api('GET', '/api/sync/fields'), extras = {ending: '歡迎訂閱 <b>', tags: '#安利 健康'}, chosen = {youtube: ['caption', 'tags', 'cover', 'number'], gjw: ['published'], odysee: ['tags', 'published']};
   assert.deepEqual([factory.fields, fields.length, fields.find(field => field.id === 'published').places], [FACTORY, FIELDS.length, {youtube: '拍攝日期＋說明', gjw: '說明', odysee: '發布日期'}]);
   const {sample, mine, have} = await w.api('GET', `/api/sync/${id}/fields`);
   assert.deepEqual([sample.id, sample.title, sample.fields.原作者, mine, have.來源, have.背景音樂], [idOf(1), '《影片1》', '安利', null, 1, undefined]);
   const {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fields: chosen, extras}, action: 'start'});
-  assert.deepEqual(settings.extras, {youtube: {ending: '歡迎訂閱 b', tags: ['安利', '健康']}, gjw: {ending: '', tags: ['安利']}, odysee: {ending: '', tags: []}});
+  assert.deepEqual(settings.extras, {ending: '歡迎訂閱 b', tags: ['安利', '健康']}, '所有平台共用一份');
   assert.deepEqual(settings.fields, {youtube: ['title', 'caption', 'tags', 'cover', 'published', 'number'], gjw: ['title', 'cover', 'published'], odysee: ['title', 'tags', 'published']}, '一定要放的會補上');
   await w.tick();
   const [youtube, gjw, odysee] = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name][0]);
   assert.match(youtube.description, /\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n影片編號：1469/);
   assert.deepEqual([youtube.recordingDate, youtube.tags], ['2026-08-02', ['安利', '健康']], '固定的標籤放前面，不重複');
-  assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['【原始資料】\n原發布時間：2026-08-02 07:00:01\n標籤：#安利', true]);
-  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['', at(1), ['健康', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted'], undefined]);
+  assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n標籤：#安利 #健康', true]);
+  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['歡迎訂閱 b', at(1), ['安利', '健康', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted'], undefined]);
 });
 
 test('YouTube is told when WeChat says a video is made with AI', async () => {
@@ -1681,8 +1681,8 @@ test('YouTube is told when WeChat says a video is made with AI', async () => {
 
 test('the choice of fields can be kept as the default, which new accounts start with', async () => {
   const mine = {youtube: ['caption'], gjw: ['caption', 'music'], odysee: []};
-  const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {odysee: {ending: '再見'}}});
-  assert.deepEqual(saved.mine.extras.odysee, {ending: '再見', tags: []});
+  const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {ending: '再見'}});
+  assert.deepEqual(saved.mine.extras, {ending: '再見', tags: []});
   assert.deepEqual(saved.mine.fields, {youtube: ['title', 'caption', 'published'], gjw: ['title', 'caption', 'cover', 'music'], odysee: ['title']});
   // 只存固定欄位時，其他的照舊。
   const {mine: kept} = await w.api('POST', '/api/sync/fields', {fixed: {audio: 'zh-CN'}});
@@ -1703,13 +1703,27 @@ test('the text for a platform fits, and never loses the time it was published', 
   const long = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)});
   assert.ok(long.cut && Buffer.byteLength(long.description) <= 5000 && long.description.endsWith('原發布時間：2026-08-01 07:00:01'));
   assert.equal(fill('youtube', FACTORY.youtube, {...draft, fields: {原發布時間: '昨天'}}).recordingDate, '', '改壞的日期不送');
-  const now = {fields: FACTORY, extras: NOTHING}, extras = cleanExtras({youtube: {ending: '歡迎訂閱', tags: 'a #b'}}, NOTHING);
+  const now = {fields: FACTORY, extras: NOTHING}, extras = cleanExtras({ending: '歡迎訂閱', tags: 'a #b'}, NOTHING);
   assert.deepEqual(difference(now, {fields: {...FACTORY, gjw: [...FACTORY.gjw.filter(name => name !== 'bitrate'), 'music']}, extras}), [
-    ['YouTube 的固定結尾', '沒有', '歡迎訂閱'], ['YouTube 的固定標籤', '沒有', '#a #b'], ['乾淨世界 要放的欄位', '10 項', '10 項：加上「背景音樂」；拿掉「位元率」']]);
+    ['乾淨世界 要放的欄位', '10 項', '10 項：加上「背景音樂」；拿掉「位元率」'], ['所有平台的固定結尾', '沒有', '歡迎訂閱'], ['所有平台的固定標籤', '沒有', '#a #b']]);
   assert.deepEqual(difference(now, now), []);
-  const tail = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)}, extras.youtube).description;
+  const tail = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)}, extras).description;
   assert.ok(Buffer.byteLength(tail) <= 5000 && tail.includes('\n\n歡迎訂閱\n\n【原始資料】\n'), '結尾不會被切掉');
   assert.equal(new Set(FIELDS.map(({name}) => name)).size, FIELDS.length);
+});
+
+test('what is added to every video is the same on every platform, new ones included, also when it was saved for each platform', () => {
+  const draft = {title: '標題', caption: '說明', tags: [], fields: {}}, extras = cleanExtras({ending: '歡迎訂閱', tags: ['安麗']}, NOTHING);
+  for (const target of Object.keys(TARGETS)) {
+    const {description, tags} = fill(target, FACTORY[target], draft, extras);
+    assert.ok(description.includes('歡迎訂閱') && (tags.includes('安麗') || description.includes('#安麗')), target);
+  }
+  // 以前每個平台各存一份：取第一個有填的；只送一個平台的，也是全部平台一起改。
+  assert.deepEqual(cleanExtras({youtube: {ending: '', tags: []}, gjw: {ending: '甲', tags: []}, odysee: {ending: '乙', tags: ['丙']}}, NOTHING), {ending: '甲', tags: ['丙']});
+  assert.deepEqual(cleanExtras({odysee: {tags: ['丁']}}, extras), {ending: '歡迎訂閱', tags: ['丁']});
+  assert.deepEqual(cleanExtras({youtube: {ending: ''}}, extras), {ending: '', tags: ['安麗']});
+  assert.deepEqual([cleanExtras(undefined, extras), cleanExtras({}, extras), cleanExtras({tags: []}, extras)], [extras, extras, {ending: '歡迎訂閱', tags: []}]);
+  assert.deepEqual(difference({fields: FACTORY, extras: {youtube: extras, gjw: extras, odysee: extras}}, {fields: FACTORY, extras}), [], '合併成一份不算改過');
 });
 
 test('the fields of a video come from WeChat and from the file that was saved', () => {
@@ -2401,6 +2415,7 @@ test('uploaded videos get the newest field settings without being uploaded or pa
   for (let number = 1; number <= 3; number++) w.add(number, [], {tags: ['健康']});
   const id = await add({targets: ['youtube', 'gjw', 'odysee'], odyseeChannel: 'wechat'});
   assert.equal((await renew(id, {videos: [idOf(1)]})).code, 400); // 還沒有上傳過
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {ending: '歡迎訂閱', tags: ['安利']}}});
   await start(id);
   await w.tick();
   await w.api('POST', `/api/sync/${id}`, {action: 'pause'}); // 第二階段關著也能更新
@@ -2408,8 +2423,8 @@ test('uploaded videos get the newest field settings without being uploaded or pa
   assert.deepEqual(await states(), Array(3).fill('fresh,fresh,fresh'));
   assert.equal((await read()).rewrite, null);
 
-  const {fields, extras} = (await read()).settings, calls = w.calls.length, sent = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name].length);
-  await w.api('POST', `/api/sync/${id}`, {settings: {fields: {...fields, youtube: ['title', 'caption', 'cover', 'published']}, extras: {...extras, youtube: {ending: '歡迎訂閱', tags: ['安利']}}}});
+  const {fields} = (await read()).settings, calls = w.calls.length, sent = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name].length);
+  await w.api('POST', `/api/sync/${id}`, {settings: {fields: {...fields, youtube: ['title', 'caption', 'cover', 'published']}}});
   assert.deepEqual(await states(), Array(3).fill('old,fresh,fresh'));
   for (const body of [{}, {videos: []}, {videos: ['x']}, {videos: [idOf(1)], platforms: ['facebook']}, {videos: [idOf(1)], platforms: []}, {action: 'x'}]) assert.equal((await renew(id, body)).code, 400);
   assert.equal(w.renewed.length, 0);
@@ -2532,7 +2547,7 @@ test('Odysee has its own fixed fields: language, license, and the download and t
   assert.deepEqual(await states(), Array(2).fill('fresh,fresh,false'));
 
   // 之後更新標題等資訊，開關留著；之後上傳的一開始就填好。
-  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {odysee: {tags: ['新標籤']}}}});
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {tags: ['新標籤']}}});
   await renew(id, {videos: [idOf(2)], platforms: ['odysee'], fixed: false});
   assert.ok(['新標籤', 'c:unlisted', 'c:disable-comments', 'c:disable-reactions-video', 'c:disable-download', 'disable-support'].every(tag => one().tags.includes(tag)));
   await start(id);
@@ -2586,7 +2601,7 @@ test('the owner does not wait for the next cron run: rewriting starts at once an
   const state = async () => (await w.api('GET', `/api/sync/${id}/rewrite`)).videos[0].platforms.youtube;
   await w.api('POST', `/api/sync/${id}`, {settings: {fixed: {audio: 'zh-CN'}}});
   assert.deepEqual([(await state()).dated, (await state()).unfixed], [undefined, true]);
-  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {youtube: {ending: '再見'}}}});
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {ending: '再見'}}});
   assert.equal((await state()).dated, true);
 });
 
