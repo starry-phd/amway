@@ -1469,6 +1469,14 @@ test('failed backups never hold back the uploads, and are given up after three t
   };
   await w.tick();
   let source = await read();
+  // 網址還新的時候不放棄，每小時再試；網址舊了才算次數。
+  for (let round = 0; round < 6; round++) {
+    await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.stuck') RETURNING 1");
+    await w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 RETURNING 1');
+    await w.tick();
+  }
+  assert.equal((await read()).backup.lost, 0);
+  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = linkAt - 86400000 RETURNING 1');
   assert.deepEqual([source.platforms.youtube.done, source.backup.done, source.problems.upload, source.count.failed], [1, 1, null, 0]);
   assert.match(source.problems.backup.reason, /連續 3 支.*解不開/);
   for (let round = 0; round < 12; round++) {
@@ -1485,6 +1493,23 @@ test('failed backups never hold back the uploads, and are given up after three t
   await w.api('POST', `/api/sync/${id}`, {action: 'resume'});
   await w.tick();
   assert.deepEqual([(await read()).backup.done, (await read()).backup.lost], [8, 0]);
+});
+
+test('videos that can no longer be downloaded are given up at once, and the owner can skip them', async () => {
+  w.connected = ['gdrive'];
+  for (let number = 1; number <= 4; number++) w.add(number);
+  const id = await add({sorted: false, perDay: 0}), {container} = w;
+  w.container = async request => new URL(request.url).pathname === '/api/info' && !(await request.clone().text()).includes('/251/4/') ? Response.json({error: '這支影片的下載網址已經過期，請重新抓取一次'}, {status: 422}) : container(request);
+  await w.tick();
+  assert.deepEqual([(await read()).backup.done, (await read()).backup.lost], [1, 0], '網址還新，可能只是連線中斷');
+  await w.rows('UPDATE downloadstarry_sync_links SET linkAt = linkAt - 86400000 RETURNING 1');
+  await w.rows('UPDATE downloadstarry_sync_files SET savedAt = 1 RETURNING 1');
+  await w.tick();
+  assert.deepEqual([(await read()).backup.total, (await read()).backup.lost], [4, 3], '網址舊了就不再試');
+  await w.api('POST', `/api/sync/${id}`, {action: 'skip'});
+  const {backup} = await read(), {videos} = await w.api('GET', `/api/sync/${id}/videos?state=excluded`);
+  assert.deepEqual([backup.total, backup.done, backup.left, backup.lost], [1, 1, 0, 0]);
+  assert.deepEqual([videos.length, videos[0].error], [3, '下載不到，你選擇略過']);
 });
 
 test('a restarting download service is not the fault of any video', async () => {

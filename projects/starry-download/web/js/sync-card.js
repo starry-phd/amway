@@ -109,7 +109,7 @@ function driveState(source) {
   if (now?.kind === 'backup') return [source.indexed || resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];
   if (!source.indexed) return [resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', '幾分鐘內接著做。', 'work'];
   if (backup.left) return ['正在存到雲端硬碟', '幾分鐘內接著做。', 'work'];
-  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '微信的下載網址過期了，或影片有問題。其他都存好了。', 'bad'];
+  if (backup.done < backup.total) return [`有 ${backup.total - backup.done} 支沒有存到`, '試了很多次都下載不到，多半是微信的下載網址過期了。再試也沒有用的話，可以略過。其他都存好了。', 'bad'];
   return ['全部都存好了', '', 'done'];
 }
 
@@ -494,7 +494,12 @@ export function sourceCard(source, reload, redraw) {
     driveLanes.replaceChildren(driveLane(source), ...source.backup.done ? [qualityLane(source), coverLane(source), recordLane(source)] : []);
     tools.replaceChildren(...driveTools(source, () => (reviews.get(source.id)?.busy ? drawLanes() : reload().catch(drawLanes))));
   };
-  const drivePanel = panel(driveAgain, driveRetry), driveLanes = h('ul', {className: 'lanes', 'aria-label': '雲端硬碟的進度'}), tools = h('div', {className: 'acts'});
+  const driveSkip = button('略過', () => {
+    const {lost} = source.backup;
+    confirmCost({title: `略過 ${lost.toLocaleString()} 支`, notes: ['這幾支以後不再下載，也不會傳到平台，紅色提醒會消失。', '其他影片不受影響。', '到影片庫選「不同步」還看得到是哪幾支。'], yes: '確認略過',
+      run: async () => { await post({action: 'skip'}); await reload(); toast(`略過了 ${lost.toLocaleString()} 支`); }});
+  });
+  const drivePanel = panel(driveAgain, driveRetry, driveSkip), driveLanes = h('ul', {className: 'lanes', 'aria-label': '雲端硬碟的進度'}), tools = h('div', {className: 'acts'});
   const setChecks = async hours => {
     const more = hours && (!source.settings.checkHours || hours < source.settings.checkHours);
     often.blur();
@@ -639,7 +644,7 @@ export function sourceCard(source, reload, redraw) {
     const {settings, backup, count: {failed}, problems, pauses} = source, wanted = {...settings, ...draft}, on = settings.publish, held = name => pauses.some(({platform}) => platform === name);
     drive.input.checked = settings.backup;
     driveAgain.hidden = !settings.backup || !(problems.backup || held('gdrive') || (problems.read && !source.indexed));
-    driveRetry.hidden = !settings.backup || !backup.lost;
+    driveRetry.hidden = driveSkip.hidden = !settings.backup || !backup.lost;
     driveRetry.textContent = `重試存不了的 ${backup.lost} 支`;
     drivePanel.show(driveState(source));
     drawLanes();

@@ -65,6 +65,18 @@ export async function measureSaved(env) {
 }
 
 /** 試了 TRIES 次還是存不了就放棄這一支。 */
-export const missBackup = (env, sourceId, videoId) => withDb(env, db => db.prepare(`
-  INSERT INTO downloadstarry_sync_files (sourceId, videoId, tries, savedAt) VALUES (?, ?, 1, ?) ON CONFLICT(sourceId, videoId) DO UPDATE SET tries = tries + 1, savedAt = excluded.savedAt
-`).bind(sourceId, videoId, Date.now()).run());
+/** 下載網址多久以內還可能有效：2026-12-25 實測 13 小時內都還能下載，21 小時的已經失效。 */
+const ALIVE = 20 * 3600000;
+/**
+ * 這一次沒存到。網址還新的時候，連線中斷和過期分不出來（11 支因此太早放棄，等到重試時網址真的過期了），所以每小時再試，不算到放棄；
+ * 網址舊了又說過期，就是真的過期，不必再試。error.low 是拿到較低的畫質，照樣一次一次算。
+ */
+export const missBackup = (env, sourceId, videoId, error = {}) => {
+  console.warn('video not saved', videoId, error.message || '');
+  const next = `CASE WHEN ?4 THEN COALESCE(f.tries, 0) + 1 WHEN l.linkAt > ?3 - ${ALIVE} THEN MAX(COALESCE(f.tries, 0), ${TRIES - 2}) WHEN ?5 THEN ${TRIES} ELSE COALESCE(f.tries, 0) + 1 END`;
+  return withDb(env, db => db.prepare(`
+    INSERT INTO downloadstarry_sync_files (sourceId, videoId, tries, savedAt)
+    SELECT ?1, ?2, ${next}, ?3 FROM (SELECT 1) LEFT JOIN downloadstarry_sync_files f ON f.sourceId = ?1 AND f.videoId = ?2 LEFT JOIN downloadstarry_sync_links l ON l.sourceId = ?1 AND l.videoId = ?2 WHERE true
+    ON CONFLICT(sourceId, videoId) DO UPDATE SET tries = excluded.tries, savedAt = excluded.savedAt
+  `).bind(sourceId, videoId, Date.now(), Number(Boolean(error.low)), Number(Boolean(error.gone))).run());
+};

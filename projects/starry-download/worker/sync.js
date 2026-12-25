@@ -290,7 +290,7 @@ async function savePastes(env, ctx, deadline) {
       await saveBackup(env, sourceId, videoId, {fileId: result.id, cover: source.cover, draft, size: source.video.size});
     } catch (error) {
       if (!error.expected) console.error('pasted video not saved', videoId, error);
-      if (!error.restarting) await missBackup(env, sourceId, videoId);
+      if (!error.restarting) await missBackup(env, sourceId, videoId, error);
     }
   }
 }
@@ -872,11 +872,11 @@ class Run {
         } catch (error) {
           if (error.restarting) return this.stop('backup', rest, error.message);
           if (error instanceof SourceError) { // 傳到一半影音服務重新啟動。算試過一次，免得真的有問題的影片一直重來，但不算連續失敗
-            await missBackup(this.env, this.id, video.videoId);
+            await missBackup(this.env, this.id, video.videoId, error);
             return this.stop('backup', rest, '影音服務重新啟動，一分鐘後自動接著存');
           }
           if (!error.expected) console.error('backup failed', video.videoId, error);
-          await missBackup(this.env, this.id, video.videoId);
+          await missBackup(this.env, this.id, video.videoId, error);
           if (error.gone || error.low) continue; // 網址過期、畫質較低是那支影片自己的問題，不必停下來
           fails += 1;
           if (fails >= TRIES) this.stop('backup', 30 * MINUTE, `連續 ${TRIES} 支影片失敗，先停下來等一下：${error.expected ? error.message : '儲存時發生問題'}`);
