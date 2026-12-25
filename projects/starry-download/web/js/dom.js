@@ -163,3 +163,6 @@ export function size(bytes) {
   if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
   return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+/** YouTube 頻道的完整名稱：帳號代碼＋頻道名稱，例如「@amwaywechat・Amway」。頻道可能同名，代碼不會重複。 */
+export const channelText = ({name, handle}) => handle ? `${handle}・${name}` : name;

@@ -7,7 +7,7 @@ import {clientId, DriveDisabled, driveAccount, enableUrl, exchange, googleAccess
 import {odyseeCall} from './platforms.js';
 import {currentMember} from './session.js';
 import {RemoteError} from './tus.js';
-import {finishLogin, forget, read, rename, save, youtubeRows} from './vault.js';
+import {finishLogin, forget, keepHandle, read, rename, save, youtubeRows} from './vault.js';
 import {channelLabel} from './youtube.js';
 import * as api from './youtube-api.js';
 
@@ -40,22 +40,22 @@ export class YouTube {
     return {connected: true, channelName: account.name, playlists: playlists || [], complete: Boolean(playlists)};
   }
 
-  /** 主要頻道排第一，編號是空字串。名稱向 YouTube 問最新的（每個頻道 1 單位額度），擁有者在 YouTube 改名後，打開頁面就會跟著換。 */
+  /** 主要頻道排第一，編號是空字串。名稱與帳號代碼（handle）向 YouTube 問最新的（每個頻道 1 單位額度），擁有者在 YouTube 改名後，打開頁面就會跟著換。 */
   async channels() {
-    return Promise.all((await youtubeRows(this.env)).map(async ({provider, accountId, accountName}) => {
-      const access = await googleAccess(this.env, provider).catch(() => ''), name = access && await this.#nameNow(provider, access, accountId, accountName);
-      return {id: provider === MAIN ? '' : accountId, name: name || accountName, connected: Boolean(access)};
+    return Promise.all((await youtubeRows(this.env)).map(async ({provider, accountId, accountName, handle}) => {
+      const access = await googleAccess(this.env, provider).catch(() => ''), now = access && await this.#nameNow(provider, access, accountId, {name: accountName, handle});
+      return {id: provider === MAIN ? '' : accountId, name: accountName, handle, ...now, connected: Boolean(access)};
     }));
   }
 
-  /** 問不到（例如額度用完）就沿用原本的名稱，不算連線失敗。 */
+  /** 問不到（例如額度用完）就沿用原本的，不算連線失敗。 */
   async #nameNow(provider, access, id, before) {
     const channel = await api.myChannel(access).catch(error => { console.error('YouTube channel name unavailable', error); return null; });
-    const name = channel?.id === id && String(channel.snippet?.title || '');
-    if (!name || name === before) return before;
-    const label = title => channelLabel(provider === MAIN ? '' : id, title);
-    await rename(this.env, provider, name, label(before), label(name));
-    return name;
+    if (channel?.id !== id) return before;
+    const name = String(channel.snippet?.title || before.name), handle = String(channel.snippet?.customUrl || ''), label = title => channelLabel(provider === MAIN ? '' : id, title);
+    if (name !== before.name) await rename(this.env, provider, name, label(before.name), label(name));
+    if (handle !== before.handle) await keepHandle(this.env, id, handle);
+    return {name, handle};
   }
 
   /** 登入網址，10 分鐘內有效。選到已經連接的頻道就是重新連接。 */
