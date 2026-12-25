@@ -82,7 +82,7 @@ export async function listTracks(env: Env, viewer: Viewer | null, actor: string,
   return results.filter((row: any) => isListed(accessOf(row), viewer)).map((row: any) => toTrack(row, viewer));
 }
 
-type Reader = Pick<Context, 'env' | 'request' | 'viewer' | 'reader'>;
+export type Reader = Pick<Context, 'env' | 'request' | 'viewer' | 'reader'>;
 export type OpenTrack = { row: any; proof: TrackProof; access: TrackAccess };
 
 /**

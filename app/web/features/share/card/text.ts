@@ -29,3 +29,34 @@ export function wrap(text: string, width: number, measure: (text: string) => num
 
 /** 超過行數就截斷並加上刪節號。 */
 export const clamp = (lines: string[], max: number) => lines.length <= max ? lines : [...lines.slice(0, max - 1), `${[...lines[max - 1]].slice(0, -1).join('')}…`];
+
+/** 照詞語切開，標點跟著前一個詞。瀏覽器不會斷詞時，就一個字一個字切。 */
+function units(text: string): string[] {
+  const words = 'Segmenter' in Intl ? [...new Intl.Segmenter('zh-Hant', { granularity: 'word' }).segment(text)].map(({ segment }) => segment) : [...text];
+  return words.reduce<string[]>((all, word) => {
+    if (all.length && (NOT_FIRST.test(word) || NOT_LAST.test(all.at(-1)!) || /[A-Za-z0-9]$/.test(all.at(-1)!) && /^[A-Za-z0-9]/.test(word))) all[all.length - 1] += word; else all.push(word);
+    return all;
+  }, []);
+}
+/** 標題和短句的排版：行數最少，不把一個詞拆成兩行，每一行差不多長，能在標點後面換行最好。 */
+export function phrase(text: string, width: number, measure: (text: string) => number): string[] {
+  const all = units(text.replace(/\s+/g, ' ').trim()), wide = new Map<string, number>();
+  const long = (from: number, to: number) => { const key = `${from}-${to}`; if (!wide.has(key)) wide.set(key, measure(all.slice(from, to).join('').trim())); return wide.get(key)!; };
+  type Best = { cost: number; cuts: number[] } | null;
+  const split = (from: number, lines: number): Best => {
+    if (lines === 1) return long(from, all.length) <= width ? { cost: ((width - long(from, all.length)) / width) ** 2, cuts: [] } : null;
+    let best: Best = null;
+    for (let to = from + 1; to < all.length && long(from, to) <= width; to += 1) {
+      const rest = split(to, lines - 1);
+      if (!rest) continue;
+      const cost = rest.cost + ((width - long(from, to)) / width) ** 2 - (/[，。、！？：；—…]$/.test(all[to - 1].trim()) ? .32 : 0);
+      if (!best || cost < best.cost) best = { cost, cuts: [to, ...rest.cuts] };
+    }
+    return best;
+  };
+  for (let lines = 1; lines <= 4; lines += 1) {
+    const best = split(0, lines);
+    if (best) return [0, ...best.cuts].map((from, i) => all.slice(from, best.cuts[i] ?? all.length).join('').trim());
+  }
+  return wrap(text, width, measure);
+}

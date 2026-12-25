@@ -28,6 +28,11 @@ test('每一款介面都登記完整，資料夾和代碼一致', () => {
   for (const { id, name, slogan } of SKINS) {
     assert.ok(name && slogan, id);
     assert.ok(existsSync(new URL(`skins/${id}/index.ts`, WEB)) && existsSync(new URL(`skins/${id}/Preview.tsx`, WEB)), id);
+    // 每一款都有自己設計的錄音圖卡，而且用到才下載
+    assert.match(read(`skins/${id}/index.ts`), /\n  poster: \(\) => import\('\.\/poster'\),/, id);
+    const poster = read(`skins/${id}/poster.ts`);
+    for (const fact of ['title', 'speaker', 'summary', 'sharer', 'note', 'link', 'warm']) assert.match(poster, new RegExp(`\\b${fact}\\b`), `${id} 的圖卡少了 ${fact}`);
+    assert.doesNotMatch(poster, /\.filter = /, 'iPhone 的畫布不能用 filter');
   }
   const folders = readdirSync(new URL('skins/', WEB), { withFileTypes: true }).filter(item => item.isDirectory() && item.name !== 'kit').map(item => item.name);
   assert.deepEqual(folders.sort(), [...ids].sort(), '有資料夾沒有登記');

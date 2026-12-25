@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { wholeSentences, writeNextBiography } from '../app/server/ai/biography';
+import { markSummaryDirty, writeNextSummary } from '../app/server/ai/summary';
 import { evidence, fit, guess, readMarks, relevance, type Passage, type Reading } from '../app/server/ai/library';
 import { finalText, QA_MODELS } from '../app/server/ai/models';
 import { closeStuckQuestions, compose, limitRow } from '../app/server/ai/qa';
@@ -586,6 +587,64 @@ test('講師介紹：背景產生、只用公開錄音、來源沒變就不再�
   assert.equal((await bioOf(app)).data.state, 'ready');
   assert.equal(wholeSentences('一。二。三三三', 5), '一。二。');
   assert.equal(wholeSentences('沒有句號', 100), '');
+});
+
+const LONG = '他從一張名單開始，說起怎麼把關心化成每天的行動，也分享低潮時陪他走下去的那個人。聽完你會知道，改變不必等到準備好，從今天打一通電話就可以。';
+const summaryOf = async (app: TestApp, id = 'talk', as = 'silver') => (await app.call('GET', `/api/tracks/${id}/summary`, { as })).data.summary;
+
+test('圖卡摘要：只用免費額度、留一半給問 AI、一天有上限；聽不到、私密、隱藏的都不給', async () => {
+  const { app, calls } = await setup({ replies: [LONG + '沒寫完的句子'] });
+  await migrate(app.env);
+  const row = () => app.db.rows("SELECT status,summary,tries FROM track_summaries WHERE trackId='talk'")[0];
+  app.db.sqlite.exec("DELETE FROM track_summaries");
+  await markSummaryDirty(app.env, 'talk');
+  app.central.sqlite.exec('DELETE FROM starryguard_state');
+  await writeNextSummary(app.env);
+  guard(app, 5000);
+  await writeNextSummary(app.env);
+  assert.deepEqual([calls.length, row().status], [0, 'pending'], '查不到用量、或用超過一半，就等明天');
+  guard(app, 100);
+  app.db.insert('qa_daily', { identity: '__summaries__', day: taiwanDay(), used: 40 });
+  await writeNextSummary(app.env);
+  assert.equal(calls.length, 0, '一天最多 40 場');
+  app.db.sqlite.exec("UPDATE qa_daily SET used=0 WHERE identity='__summaries__'");
+  assert.equal(await summaryOf(app), '', '還沒整理好就空著');
+  await writeNextSummary(app.env);
+  assert.deepEqual(row(), { status: 'ready', summary: LONG, tries: 0 });
+  assert.equal(calls[0].model, '@cf/zai-org/glm-4.7-flash');
+  assert.ok(app.db.rows('SELECT SUM(points) AS n FROM ai_spend')[0].n > 0, '用掉的額度要記帳');
+  assert.equal(await summaryOf(app), LONG);
+  await writeNextSummary(app.env);
+  assert.equal(calls.length, 1, '寫好了就不再呼叫');
+  // 自己寫了短的介紹，用自己的
+  app.db.sqlite.exec("UPDATE tracks SET description='太短的介紹。' WHERE id='talk'");
+  assert.equal(await summaryOf(app), LONG, '幾個字的介紹不算摘要');
+  const own = '我自己寫的介紹，'.repeat(6) + '寫完了。';
+  app.db.sqlite.exec(`UPDATE tracks SET description='${own}' WHERE id='talk'`);
+  assert.equal(await summaryOf(app), own);
+  app.db.sqlite.exec("UPDATE tracks SET description='',requiredRank='鑽石級以上' WHERE id='talk'");
+  assert.equal(await summaryOf(app), '', '聽不到的人拿不到');
+  app.db.sqlite.exec("UPDATE tracks SET requiredRank='無',isPrivateVip=1 WHERE id='talk'");
+  assert.equal(await summaryOf(app, 'talk', 'owner'), '', '私密錄音的圖片傳開就等於公開了');
+  await markSummaryDirty(app.env, 'talk');
+  await writeNextSummary(app.env);
+  assert.deepEqual([calls.length, row().status, row().summary], [1, 'pending', LONG], '私密的不整理');
+});
+
+test('圖卡摘要：失敗最多試三次；做到一半中斷會放回去', async () => {
+  const { app, calls } = await setup({ replies: [new Error('忙碌'), '太短。', new Error('忙碌'), LONG] });
+  await migrate(app.env);
+  app.db.sqlite.exec('DELETE FROM track_summaries');
+  await markSummaryDirty(app.env, 'talk');
+  guard(app, 0);
+  const row = () => app.db.rows("SELECT status,tries FROM track_summaries WHERE trackId='talk'")[0];
+  await writeNextSummary(app.env);
+  assert.deepEqual(row(), { status: 'pending', tries: 1 });
+  for (let i = 0; i < 4; i += 1) await writeNextSummary(app.env);
+  assert.deepEqual([row(), calls.length], [{ status: 'failed', tries: 3 }, 3]);
+  app.db.sqlite.exec("UPDATE track_summaries SET status='processing',tries=1,updatedAt=1");
+  await writeNextSummary(app.env);
+  assert.deepEqual([row(), calls.length], [{ status: 'ready', tries: 0 }, 4]);
 });
 
 test('講師介紹：卡住會復原一次，再卡住就標失敗；管理員重寫要先同意', async () => {

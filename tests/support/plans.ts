@@ -10,7 +10,7 @@ import { after } from 'node:test';
 
 /** 資料量跟著會員活動一直增加的表。tracks、users、categories 這種最多幾百列的不在內。 */
 const GROWING = new Set(`listens listen_days comments comment_likes track_likes track_favorites track_ratings share_events auth_sessions member_notifications admin_logs rate_limits
-  sticker_lucky_draws sticker_unlocks sticker_comment_rewards qa_claims qa_daily transcript_index transcript_correction_events transcript_corrections playback_memories
+  sticker_lucky_draws sticker_unlocks sticker_comment_rewards qa_claims qa_daily transcript_index track_summaries transcript_correction_events transcript_corrections playback_memories
   battery_transactions battery_hundredth_transactions starry_notifications profile_audit_logs starry_app_auth_codes external_app_auth_codes app_access_tokens`.split(/\s+/));
 
 /** 只有少數幾種值的欄位；索引只用到這一欄，等於整張表都讀。 */

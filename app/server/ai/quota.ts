@@ -11,7 +11,7 @@ export const giveBack = (env: Env, day: string, ...identities: string[]) =>
   env.DB.prepare('UPDATE qa_daily SET used=MAX(0,used-1) WHERE day=? AND identity IN (SELECT value FROM json_each(?))').bind(day, JSON.stringify(identities)).run();
 
 /** 背景會付費的工作每天最多幾次，額滿就等明天；程式出錯一直重做時，費用也不會失控。 */
-const DAILY_JOBS = { __transcripts__: 50, __biographies__: 20 };
+const DAILY_JOBS = { __transcripts__: 50, __biographies__: 20, __summaries__: 40 };
 type Job = keyof typeof DAILY_JOBS;
 export const jobAllowed = async (env: Env, job: Job): Promise<boolean> =>
   Number(await env.DB.prepare('SELECT used FROM qa_daily WHERE identity=? AND day=?').bind(job, taiwanDay()).first('used') || 0) < DAILY_JOBS[job];

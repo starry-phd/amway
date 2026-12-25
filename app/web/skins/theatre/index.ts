@@ -32,6 +32,7 @@ function hangSwags() {
 
 export default {
   parts: { Frame, HomeLead: Stage, TrackCard: Ticket, Artwork: Mirror, Lucky: Summon, RankBadge: Badge, Podium: Awards, CrownArt, BatteryArt: Goblet },
+  poster: () => import('./poster'),
   dark: true,
   paint: { dark: '#17060a', light: '#f6ecd8' },
   mount: mountSkin({ react(name, detail) { react(name, detail); celebrate(name, detail.level); }, stage: house, prepare: prepareSummon, extra: [hangSwags] }),

@@ -34,6 +34,7 @@ simple/         至尊簡約（給喜歡單純畫面的人）
    ```ts
    export default {
      parts: { Frame, HomeLead, TrackCard, Artwork, Lucky, RankBadge, Podium, CrownArt, BatteryArt }, // 九個都要做，少一個型別檢查就不會過
+     poster: () => import('./poster'),             // 錄音圖卡，見下面
      dark: false,                                  // 沒自己選過深淺色的人，先用淺色
      paint: { light: '#fff8ec', dark: '#1d1710' }, // 載入前的底色
      mount() { /* 掛背景、接聲音 */ return () => { /* 全部收掉 */ }; },
@@ -58,8 +59,18 @@ simple/         至尊簡約（給喜歡單純畫面的人）
 | `hall.tsx` | 獎章館的擺設 | `createHall` |
 | `summon/Show.tsx` | 召喚繁星的玩法，用到才下載 | `useShow`、`ShowRoom`、`lazySummon` |
 | `sounds.ts` | 所有聲音，都是程式合成的 | `reactor`、`tone`、`wind`、`sample` |
+| `poster.ts` | 錄音圖卡：分享出去的那張圖，用這一款的風格設計一張海報 | `features/share/card/poster.ts` |
 
 召喚的玩法不管多花俏，都要「點一下也能完成」、鍵盤也能操作，等太久會自動往下走。
+
+### 錄音圖卡
+
+每一款各設計一張海報，不是同一張換顏色（擁有者 2026-12-25 指定：配合目前的介面、要精緻高級）。`poster()` 由上往下排，內容多就拉長；`fit()`、`put()` 量字和換行，標題不會把一個詞拆成兩行。畫的時候要顧到：
+
+- 四種內容都要好看：有摘要、沒有摘要（還沒整理好）、標題和名字很長、心得圖卡。
+- 裝飾不可以蓋到講師的臉，也不可以壓在字上。
+- 不用 `filter`（iPhone 的畫布沒有）；QR code 的底一定是淺色。
+- 自己另外印的字寫在 `words`，字型才會先載好。
 
 要改預設，改 `registry.ts` 的 `DEFAULT_SKIN`，再把 `public/boot.js` 裡第一次來的底色一起換掉（測試會檢查兩邊一致）。
 
