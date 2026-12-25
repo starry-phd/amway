@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -29,11 +30,22 @@ def _peek(url: str) -> tuple[int, bool]:
         return int(total) if total.isdigit() else 0, b'ftyp' in response.read(64)
 
 
-def reachable(url: str) -> bool:
+def refusal(url: str) -> str:
+    """微信為什麼不給這個檔案：'' 是給得出來，否則是 HTTP 代碼與微信自己的錯誤代碼。不含網址，裡面有授權。很久沒人看的影片微信準備得慢，所以多等一下。"""
+    def codes(headers) -> str:
+        return ''.join(f' {name}={value}' for name, value in headers.items() if re.search(r'err|ret', name, re.I) and re.fullmatch(r'[\w.-]{1,40}', value))
     try:
-        return _peek(url)[0] > 0
-    except (OSError, ValueError):
-        return False
+        with urlopen(Request(url, headers={**HEADERS, 'Range': 'bytes=0-63'}), timeout=40) as response:
+            size = (response.headers.get('Content-Range') or '').rpartition('/')[2] or response.headers.get('Content-Length') or ''
+            return '' if size.isdigit() and int(size) and response.read(1) else f'HTTP {response.status} 沒有內容{codes(response.headers)}'
+    except HTTPError as error:
+        return f'HTTP {error.code}{codes(error.headers)}'
+    except (OSError, ValueError) as error:
+        return type(error).__name__
+
+
+def reachable(url: str) -> bool:
+    return not refusal(url)
 
 
 def _probe(source: str, *, remote: bool = True) -> dict | None:

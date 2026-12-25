@@ -77,11 +77,19 @@ def resolve(url: str) -> dict:
     missed: dict[str, str] = {}
     versions = wechat_quality.measure(_candidates(item), unlock, missed)
     fitting = [version for version in versions if version['size'] <= MAX_BYTES] or versions
+    if not fitting and item['time']:
+        why = wechat_quality.refusal(item['url'])
+        if why.startswith('HTTP'):
+            raise wechat.WeChatError(f'這支影片的下載網址已經過期，或微信不提供這支影片（{why}）')
+        if why:
+            raise wechat.WeChatError(f'暫時連不上微信的影片，請稍後再試（{why}）')
+        # 微信準備好了，剛才只是太慢：再量一次。
+        missed.clear()
+        versions = wechat_quality.measure(_candidates(item), unlock, missed)
+        fitting = [version for version in versions if version['size'] <= MAX_BYTES] or versions
+        if not fitting:
+            raise wechat.WeChatError(f"這支影片解不開，請重新抓取一次（{'、'.join(f'{name} {why}' for name, why in missed.items()) or '量不到畫質'}）")
     if not fitting:
-        if item['time'] and not wechat_quality.reachable(item['url']):
-            raise wechat.WeChatError('這支影片的下載網址已經過期，請重新抓取一次')
-        if item['time']:
-            raise wechat.WeChatError('這支影片解不開，請重新抓取一次')
         if not wechat_quality.reachable(item['url']):
             raise wechat.WeChatError('這份視頻號資料已經過期，請在電腦版微信重新打開影片，再到 res-downloader 按一次「复制数据」')
         raise wechat.WeChatError('這份資料解不開。請確認按的是「复制数据」，不是「复制链接」')

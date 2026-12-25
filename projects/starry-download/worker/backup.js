@@ -65,14 +65,14 @@ export async function measureSaved(env) {
 }
 
 /** 試了 TRIES 次還是存不了就放棄這一支。 */
-/** 下載網址多久以內還可能有效：2026-12-25 實測 13 小時內都還能下載，21 小時的已經失效。 */
+/** 下載網址多久以內一直試：微信標示有效 48 小時（urlValidDuration），20 小時試了 20 次還不行，再試也沒有用。 */
 const ALIVE = 20 * 3600000;
 /**
- * 這一次沒存到。網址還新的時候，連線中斷和過期分不出來（11 支因此太早放棄，等到重試時網址真的過期了），所以每小時再試，不算到放棄；
+ * 這一次沒存到。網址還新的時候，連線中斷和過期分不出來，所以每小時再試，不算到放棄；
  * 網址舊了又說過期，就是真的過期，不必再試。error.low 是拿到較低的畫質，照樣一次一次算。
  */
 export const missBackup = (env, sourceId, videoId, error = {}) => {
-  console.warn('video not saved', videoId, error.message || '');
+  console.warn('video not saved', videoId, error.detail || error.message || '');
   const next = `CASE WHEN ?4 THEN COALESCE(f.tries, 0) + 1 WHEN l.linkAt > ?3 - ${ALIVE} THEN MAX(COALESCE(f.tries, 0), ${TRIES - 2}) WHEN ?5 THEN ${TRIES} ELSE COALESCE(f.tries, 0) + 1 END`;
   return withDb(env, db => db.prepare(`
     INSERT INTO downloadstarry_sync_files (sourceId, videoId, tries, savedAt)
