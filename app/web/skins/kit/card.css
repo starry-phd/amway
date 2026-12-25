@@ -5,7 +5,9 @@
 .kc-play:active { scale: .86; }
 .kc-play-icon { position: relative; display: grid; place-items: center; }
 .kc-lock { display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 1.9rem; padding-inline: .4rem; font-size: .84rem; font-weight: 600; line-height: 1.2; }
-.kc-title { font-size: 1.12rem; font-weight: 700; line-height: 1.38; }
+/* --menu：右上角「⋮」要讓出多寬。字級 1 倍時標題最多兩行，字放大就完整寫出來，不用「…」。 */
+.kc-title { padding-right: var(--menu, 0); font-size: 1.12rem; font-weight: 700; line-height: 1.38; }
+.kc-title > a { -webkit-line-clamp: calc(2 + (var(--font-zoom, 1) - 1) * 30); }
 .kc-by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; color: var(--brand-ink); font-weight: 500; }
 .kc-by > small { font-size: .85rem; color: var(--muted); }
 .kc-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; font-size: .9rem; color: var(--muted); }
@@ -16,3 +18,24 @@
 .kc-acts [aria-pressed=true] svg { color: var(--brand); animation: kc-press .34s cubic-bezier(.5, 0, .9, .6) both; }
 .kc-menu { position: absolute; right: .25rem; top: .25rem; z-index: 10; }
 @keyframes kc-press { from { scale: 2.4; opacity: 0 } }
+
+/* ── 窄手機把字放大 ──
+   320px 寬的手機、字級 1 倍時，清單有 18rem 寬；比 17.6rem 還窄，一定是字放大了，所以字級 1 倍的樣子不會變。
+   這時放大的只有字：照片、按鈕、圖示、間距退回原本的大小。左欄（--side）從上到下是照片、播放（--ball），右欄全部給字，標題只有第一行讓位給「⋮」。 */
+.kc-slot { container-type: inline-size; }
+@container (max-width: 17.6rem) {
+  .kc-slot .kc-card { --side: 27cqi; --ball: min(2.9rem, 54px); }
+  .kc-slot .kc-play { width: var(--ball); height: var(--ball); }
+  .kc-slot .kc-title { padding-right: 0; overflow-wrap: anywhere; }
+  .kc-slot .kc-title > a { display: block; overflow: visible; -webkit-line-clamp: none; }
+  .kc-slot .kc-card:has(.kc-menu) .kc-title::before { content: ""; float: right; width: 32px; height: 1.6rem; }
+  .kc-slot .kc-menu > .ui-icon-btn { width: 44px; height: 44px; }
+  .kc-slot .kc-by { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+  .kc-slot .kc-facts > * { white-space: nowrap; }
+  .kc-slot .kc-facts svg { width: 18px; height: 18px; }
+  .kc-slot .kc-lock { flex-direction: column; gap: 2px; padding-block: 5px; text-align: center; text-wrap: balance; }
+  .kc-slot .kc-lock svg { width: 16px; height: 16px; }
+  .kc-slot .kc-acts { flex-wrap: wrap; }
+  .kc-slot .kc-acts > * { gap: 5px; min-width: 44px; padding-inline: 4px; }
+  .kc-slot .kc-acts svg { flex: none; width: 20px; height: 20px; }
+}

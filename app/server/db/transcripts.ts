@@ -14,5 +14,12 @@ export const transcripts: Migration[] = [
     'CREATE INDEX IF NOT EXISTS transcript_correction_events_recent ON transcript_correction_events(createdAt)',
     'CREATE INDEX IF NOT EXISTS transcript_corrections_user ON transcript_corrections(userId)',
     'CREATE INDEX IF NOT EXISTS transcript_unlocks_track ON transcript_unlocks(trackId)'
-  ] }
+  ] },
+  // 問 AI 有自己的留言板：記下問的是哪一位講師，問題和心得分開
+  { id: 'transcripts-003-ask', sql: [
+    "ALTER TABLE qa_claims ADD COLUMN speaker TEXT NOT NULL DEFAULT ''",
+    "UPDATE comments SET authorBadge='AI_QUESTION' WHERE id IN (SELECT commentId FROM qa_claims)"
+  ] },
+  // AI 的花費帳：每五分鐘一列，見 ai/budget.ts
+  { id: 'transcripts-004-spend', sql: ['CREATE TABLE IF NOT EXISTS ai_spend(slot INTEGER PRIMARY KEY,points REAL NOT NULL DEFAULT 0,micros INTEGER NOT NULL DEFAULT 0)'] }
 ];

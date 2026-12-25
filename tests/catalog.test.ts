@@ -215,7 +215,7 @@ test('召喚加碼：當天聽完才發、不加倍、只發一次、有每日�
 
 const sample = (change: Partial<Track>): Track => ({
   id: 'x', title: '', speakers: [], speakerRank: '', cover: '/c', thumb: '/t', categories: [], keywords: [], series: '', seriesOrder: '', speechDate: '', uploadDate: '', duration: 1200, requiredRank: '無', isVip: false, isHidden: false,
-  guestVisible: false, unlockCost: 0, commentReward: 0, access: 'play', canEdit: false, rating: 0, ratingCount: 0, myRating: 0, likes: 0, liked: false, favorited: false, comments: 0, plays: 0, listen: null, ...change
+  guestVisible: false, unlockCost: 0, commentReward: 0, access: 'play', canEdit: false, rating: 0, ratingCount: 0, myRating: 0, likes: 0, liked: false, favorited: false, comments: 0, plays: 0, hasTranscript: false, listen: null, ...change
 });
 const LIST = [
   sample({ id: 'a', title: '成功 之路 Step One', speakers: ['彭建屏', '洪美香'], speakerRank: '皇冠', keywords: ['夢想', '100% 投入'], series: '寰宇台中', plays: 3, likes: 2 }),

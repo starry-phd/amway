@@ -56,7 +56,7 @@ const tint = (id: string) => { let sum = 0; for (const letter of id) sum = sum *
 export function Slab({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'cl-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 178)} className="cl-slot" style={{ '--c': tint(track.id) } as React.CSSProperties}>
+    <article {...lazyPaint(track.id, 178)} className="kc-slot cl-slot" style={{ '--c': tint(track.id) } as React.CSSProperties}>
       <div ref={show} className={cx('kc-card cl-slab', card.on && 'cl-dance')}>
         <div className="cl-dent">
           <span className="cl-dent-photo"><Cover track={track} eager={eager} />{card.playing && <span className="cl-bars"><PlayingBars className="h-5" /></span>}</span>

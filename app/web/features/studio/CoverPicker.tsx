@@ -127,12 +127,12 @@ export function CoverPicker({ cover, fresh, speakers, onPick, onFresh }: { cover
   };
   const shown = fresh?.image || cover;
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       <div className="relative w-28 shrink-0 sm:w-32">
         <Cover track={{ cover: shown, thumb: shown, speakers }} className={cx('rounded-2xl', !shown && 'opacity-60')} />
         {shown && <IconButton label="拿掉封面" icon={X} onClick={() => onPick(null)} className="absolute -right-3 -top-3 border border-line bg-surface shadow-card" />}
       </div>
-      <div className="grid justify-items-start gap-2">
+      <div className="grid flex-[1_1_7.75rem] justify-items-start gap-2">
         <Button variant="soft" icon={Images} onClick={() => setGallery(true)}>從圖庫選</Button>
         <Button variant="outline" icon={ImagePlus} onClick={() => input.current?.click()}>上傳新圖片</Button>
       </div>

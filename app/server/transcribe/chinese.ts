@@ -1,3 +1,4 @@
+import { messagesUsd, runWorkersAi } from '../ai/budget';
 import { finalText } from '../ai/models';
 import type { Env } from '../core/env';
 
@@ -23,7 +24,8 @@ const rules = (size: number) => `Convert only Chinese-language text within the J
 /** 整理一批句子。模型回傳的格式不對就保留原句：標點沒補上沒關係，不能讓辨識好的內容整場作廢。 */
 export async function toTraditional(env: Env, texts: string[]): Promise<string[]> {
   try {
-    const reply = finalText(await env.AI.run(MODEL, { messages: [{ role: 'system', content: rules(texts.length) }, { role: 'user', content: JSON.stringify(texts) }], max_tokens: 4096, temperature: .1 }));
+    const messages = [{ role: 'system', content: rules(texts.length) }, { role: 'user', content: JSON.stringify(texts) }];
+    const reply = finalText(await runWorkersAi(env, MODEL, { messages, max_tokens: 4096, temperature: .1 }, messagesUsd(MODEL, messages, 4096)));
     const list = JSON.parse(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
     if (!Array.isArray(list) || list.length !== texts.length || list.some(item => typeof item !== 'string')) throw new Error('句數不符');
     return list.map((text: string, i: number) => text.trim() || texts[i]);

@@ -80,7 +80,7 @@ const Dial = ({ done, on }: { done: number; on: boolean }) => (
 export function SignCard({ track, menu = <TrackMenu track={track} />, eager }: SkinParts['TrackCard']) {
   const card = useCard(track), show = useMemo(() => appear(`track-${track.id}`, 'ne-in'), [track.id]);
   return (
-    <article {...lazyPaint(track.id, 170)} className="ne-slot">
+    <article {...lazyPaint(track.id, 170)} className="kc-slot ne-slot">
       <div ref={show} className={cx('kc-card ne-box', card.on && 'ne-live')}>
         <div className="ne-photo">
           <Cover track={track} eager={eager} />

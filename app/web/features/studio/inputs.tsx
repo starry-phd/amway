@@ -62,10 +62,13 @@ export function DateInput({ value, onChange }: { value: string; onChange: (value
     </Select>
   );
   return (
-    <div className="grid grid-cols-[1.3fr_1fr_1fr] gap-2" role="group" aria-label="演講日期">
-      {part('年', year, numbers(THIS_YEAR, THIS_YEAR - oldest + 1, -1), false, next => set([next, month, day]))}
-      {part('月', month, numbers(1, 12), !year, next => set([year, next, day]))}
-      {part('日', day, numbers(1, new Date(Date.UTC(Number(year) || 2024, Number(month) || 1, 0)).getUTCDate()), !month, next => set([year, month, next]))}
+    <div className="@container">
+      {/* 窄手機把字放大時「年」自己一行，不然選好的數字會看不到 */}
+      <div className="grid grid-cols-[1.3fr_1fr_1fr] gap-2 @max-[15.5rem]:grid-cols-2 @max-[15.5rem]:[&>:first-child]:col-span-2" role="group" aria-label="演講日期">
+        {part('年', year, numbers(THIS_YEAR, THIS_YEAR - oldest + 1, -1), false, next => set([next, month, day]))}
+        {part('月', month, numbers(1, 12), !year, next => set([year, next, day]))}
+        {part('日', day, numbers(1, new Date(Date.UTC(Number(year) || 2024, Number(month) || 1, 0)).getUTCDate()), !month, next => set([year, month, next]))}
+      </div>
     </div>
   );
 }

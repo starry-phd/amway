@@ -132,12 +132,18 @@ html[data-skin=clay] [data-drag] > .cl-photo { transition: none; }
 html[data-skin=clay] .cl-dent > .kc-play { position: absolute; right: -.5rem; bottom: -.55rem; width: 3.3rem; height: 3.3rem; }
 html[data-skin=clay] .cl-dent > .kc-lock { margin: -.5rem -.15rem 0; position: relative; color: #43203f; border: 1px solid transparent; border-image: var(--cl-pill) 80 fill / 2rem; border-radius: 99px; background: color-mix(in oklab, var(--c) 72%, #fff); box-shadow: 0 .25rem .3rem -.05rem var(--edge); }
 .cl-words { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.cl-words > .kc-title { padding-right: 1.9rem; font-size: 1.2rem; }
+.cl-words > .kc-title { --menu: 1.9rem; font-size: 1.2rem; }
 .cl-words > .kc-acts { margin: auto 0 -.35rem -.25rem; }
 .cl-words > .cl-tube { height: .55rem; margin: .2rem .3rem .1rem 0; background: color-mix(in oklab, var(--ink) 18%, var(--surface)); }
 .cl-words > .cl-tube > i { background: linear-gradient(rgb(255 255 255 / .45), transparent 50%, rgb(74 26 74 / .2)), var(--brand); }
 .cl-dance .cl-dent { animation: cl-thump 1.04s ease-in-out infinite; }
 html[data-skin=clay]:not([data-playing]) .cl-dance .cl-dent { animation: none; }
+@container (max-width: 17.6rem) {
+  .cl-slab { grid-template-columns: var(--side) minmax(0, 1fr); gap: 11px; padding: 14px 12px 12px; }
+  .cl-dent { align-self: start; }
+  html[data-skin=clay] .cl-dent > .kc-play { position: relative; right: auto; bottom: auto; width: var(--ball); height: var(--ball); margin: 9px auto 0; }
+  html[data-skin=clay] .cl-dent > .kc-lock { margin: -5px 0 0; border-radius: 1.4rem; }
+}
 .cl-in { animation: cl-land .62s var(--wait, 0s) cubic-bezier(.3, 0, .3, 1) both; transform-origin: 50% 100%; }
 @keyframes cl-land { 0% { opacity: 0; transform: translateY(-3.5rem) scale(.96, 1.05) } 45% { opacity: 1; transform: scale(1.03, .86) } 72% { transform: scale(.985, 1.03) } }
 html[data-skin=clay] .track-grid > .animate-pulse { height: 10.5rem; border-radius: 1.9rem; background: color-mix(in oklab, var(--surface) 70%, transparent); }

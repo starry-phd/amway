@@ -3,6 +3,8 @@ import type { Segment } from '../../shared/transcripts';
 export const WHISPER_MODEL = '@cf/openai/whisper-large-v3-turbo';
 /** 一次辨識幾秒。錄音先由 ffmpeg 容器切成完整的 MP3，不直接切檔案位元。 */
 export const CHUNK_SECONDS = 180;
+/** 每一分鐘錄音的官方價格（美元）。 */
+export const WHISPER_USD = .00051;
 
 type Speech = { start: number; end: number; text: string };
 
