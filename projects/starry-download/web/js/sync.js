@@ -120,6 +120,15 @@ export function syncSection() {
   // 到 Odysee 開好新頻道再切回來，就看得到新的頻道。
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readChannels().catch(() => {}); });
 
+  // 加入時貼的那支影片，點了可以在微信確認有沒有加錯帳號。用視頻號 ID 加入的沒有連結。
+  const origins = h('details', {className: 'put-away origins', hidden: true}, h('summary', {}, '每個視頻號的來源影片', tip('每個視頻號的來源影片', '加入時貼的影片連結，點了可以確認是不是對的視頻號。', '只是打開微信的網頁，不收費。')), h('ul', {}));
+  const showOrigins = list => {
+    origins.hidden = !list.length;
+    origins.lastChild.replaceChildren(...list.map(({name, channelId}) => {
+      const linked = /^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9]+$/.test(channelId);
+      return h('li', {}, h('strong', {}, name), h('span', {}, linked ? channelId.replace('https://', '') : `用視頻號 ID 加入：${channelId}`), linked && h('a', {className: 'btn small', href: channelId, target: '_blank', rel: 'noopener', 'aria-label': `打開「${name}」的來源影片`}, '打開'));
+    }));
+  };
   const putAway = h('details', {className: 'put-away', hidden: true}, h('summary', {}), h('ul', {}));
   const showPutAway = list => {
     putAway.hidden = !list.length;
@@ -138,6 +147,7 @@ export function syncSection() {
     const data = {connected, sources: all.filter(({settings}) => !settings.hidden)};
     showPutAway(all.filter(({settings}) => settings.hidden));
     overview.update(all);
+    showOrigins(all);
     library.hidden = !data.sources.length;
     stock.textContent = `${data.sources.reduce((sum, {backup}) => sum + backup.total, 0).toLocaleString()} 支影片・搜尋、改分類`;
     running = data.sources.some(source => source.running);
@@ -164,7 +174,7 @@ export function syncSection() {
   const load = async () => {
     const data = await api('/api/sync');
     show(data);
-    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, library, overview.node, cards, putAway, bell].filter(Boolean));
+    if (!body.contains(cards)) body.replaceChildren(...[h('div', {className: 'pair'}, adder, service), setup, warning, library, overview.node, cards, origins, putAway, bell].filter(Boolean));
     if (data.sources.length) showQuota();
     if (data.connected) {
       const tell = (short, long) => { balance.textContent = short; funds.textContent = long; };
