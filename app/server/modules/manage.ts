@@ -22,7 +22,7 @@ const text = (max: number) => z.string().transform(value => value.replace(/\s+/g
 const categoryName = text(20).pipe(z.string().min(1, '請輸入分類名稱'));
 const ids = z.array(z.string().max(100)).min(1, '請先選擇會員').max(1000);
 const change = z.object({
-  role: z.enum(['member', 'auditor']), canUpload: z.boolean(), blocked: z.boolean(), rank,
+  role: z.enum(['member', 'auditor']), canUpload: z.boolean(), canEditTranscripts: z.boolean(), blocked: z.boolean(), rank,
   profile: z.object({
     name: text(50).pipe(z.string().min(1, '請填寫姓名')), amwayId: z.string().trim().regex(/^\d{0,20}$/, '直銷商編號只能是數字'), phone: text(30),
     residence: z.union([z.enum(RESIDENCES), z.literal('')], '請從選單選擇居住地'), center,

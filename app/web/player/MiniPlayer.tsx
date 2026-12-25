@@ -7,6 +7,7 @@ import { to } from '../core/links';
 import { useMe, useTracks } from '../core/query';
 import { skin } from '../skins/runtime';
 import { Cover, cx, IconButton } from '../ui';
+import { Sliding } from '../ui/Sliding';
 import { useHiddenSpeakers } from '../features/shared/hidden';
 import { controls } from './Controls';
 import { offer, player, skip, stop, toggle } from './engine';
@@ -60,7 +61,7 @@ export function MiniPlayer() {
   const tucked = here || away && status !== 'error'; // 出錯時要看得到原因；錄音頁自己會寫
   const small = here ? !stage.seen && status !== 'idle' : tucked; // 還沒開始播的，錄音頁上不必提醒
   const Icon = status === 'error' ? RotateCcw : status === 'playing' ? Pause : Play;
-  const line = error || (status === 'idle' ? `上次聽到 ${clock(position)}，接著聽` : `${clock(position)}／${clock(duration)}　${track.speakers.join('、')}`);
+  const line = error || (status === 'idle' ? `接著聽 ${clock(position)}` : `${clock(position)}／${clock(duration)}　${track.speakers.join('、')}`);
   const done = { transform: `scaleX(${duration ? position / duration : 0})` };
   const orb = (size: string, icon: string) => (
     <button type="button" onClick={toggle} aria-label={busy || status === 'playing' ? '暫停' : '播放'} className={cx('play-orb grid shrink-0 place-items-center rounded-full bg-brand text-white transition active:scale-90', size)}>
@@ -70,11 +71,11 @@ export function MiniPlayer() {
   return (
     <aside aria-label={status === 'idle' ? '繼續收聽' : '播放中'} style={dock} className="mini pointer-events-none fixed inset-x-0 bottom-0 z-30">
       <div inert={tucked} className={cx('mini-full px-3', tucked && 'mini-away')}>
-        <div ref={bar} className="mini-player pointer-events-auto relative mx-auto flex max-w-2xl animate-rise items-center gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-float">
+        <div ref={bar} className="mini-player pointer-events-auto relative mx-auto flex max-w-2xl animate-rise items-center gap-2 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-float">
           <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 origin-left bg-brand" style={done} />
           <Link href={to.track(track.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`打開錄音：${track.title}`}>
             <Cover track={track} className="size-12! rounded-xl" />
-            <span className="min-w-0"><b className="block truncate">{track.title}</b><span className="block truncate text-sm text-muted tabular-nums">{line}</span></span>
+            <span className="min-w-0 flex-1"><b className="block"><Sliding>{track.title}</Sliding></b><span className="block truncate text-sm text-muted tabular-nums">{line}</span></span>
           </Link>
           <span className="hidden sm:flex"><IconButton label="倒退 10 秒" icon={RotateCcw} onClick={() => skip(-10)} /><IconButton label="前進 10 秒" icon={RotateCw} onClick={() => skip(10)} /></span>
           {orb('size-12', 'size-6')}

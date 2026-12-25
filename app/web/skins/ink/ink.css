@@ -76,6 +76,7 @@ html[data-skin=ink] {
   & .ui-sheet::after { right: 0; animation-name: ink-rod-right; }
   & .ui-sheet > header { border-color: color-mix(in oklab, var(--pen) 26%, transparent); }
   & .ui-sheet > header > h2 { font-size: 1.4rem; }
+  & .ui-sheet > footer > .ui-btn::before { inset-inline: -2px; }
   & dialog::backdrop { background: rgb(28 22 14 / .5); }
   &.dark dialog::backdrop { background: rgb(4 7 16 / .68); }
 

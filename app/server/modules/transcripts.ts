@@ -1,13 +1,11 @@
 import { z } from 'zod';
 import { canEditTrack } from '../../shared/access';
-import { toUnits } from '../../shared/battery';
 import { LANGUAGES, transcribeCostUsd, type LanguageHint, type TranscriptAdminData, type TranscriptFull, type TranscriptHit, type TranscriptRow, type TranscriptView } from '../../shared/transcripts';
 import { route, type Context, type Module } from '../core/api';
 import type { Env } from '../core/env';
 import { rateLimit } from '../core/guest';
 import { HttpError, forbidden, notFound } from '../core/http';
-import { record } from '../core/ledger';
-import { accessOf, openPlayable, openTrack, trackLabel } from '../core/tracks';
+import { accessOf, openPlayable, openTrack } from '../core/tracks';
 import type { Viewer } from '../core/viewer';
 import { consent, requireAi, requireConsent } from '../ai/models';
 import { logAdmin } from '../manage/log';
@@ -16,44 +14,22 @@ import { listCorrections, reviewCorrection, submitCorrection } from '../transcri
 import { queueTranscripts, startNextTranscript } from '../transcribe/schedule';
 import { loadTranscript, loadTranscripts, savePrices, transcriptPrices } from '../transcribe/store';
 
-// ── 會員 ────────────────────────────────────────────────────────────────────
-
-async function isUnlocked(env: Env, viewer: Viewer, trackId: string, cost: number): Promise<boolean> {
-  return viewer.role === 'owner' || cost <= 0 || Boolean(await env.DB.prepare('SELECT 1 FROM transcript_unlocks WHERE userId=? AND trackId=?').bind(viewer.centralId, trackId).first());
-}
+// ── 一起修改逐字稿的人：超級管理員，和他指定的會員（擁有者 2026-12-25 指定） ──────────
 
 /** 只看有沒有存過稿，不看目前狀態：重新轉錄期間，大家看到的是上一份。 */
-async function view(context: Context<Viewer | null, any>, trackId: string): Promise<TranscriptView> {
-  const { env, viewer } = context;
+async function view(context: Context<Viewer, any>, trackId: string): Promise<TranscriptView> {
+  const { env } = context;
   await openPlayable(context, trackId);
-  const [index, prices] = await Promise.all([env.DB.prepare('SELECT status,r2Key,wordCount FROM transcript_index WHERE trackId=?').bind(trackId).first(), transcriptPrices(env)]);
+  const [index, prices] = await Promise.all([env.DB.prepare('SELECT status,r2Key FROM transcript_index WHERE trackId=?').bind(trackId).first(), transcriptPrices(env)]);
   if (!index?.r2Key) return index && !['waiting', 'failed'].includes(index.status) ? { state: 'working' } : { state: 'none' };
-  if (!viewer || !await isUnlocked(env, viewer, trackId, prices.unlockCost)) return { state: viewer ? 'locked' : 'login', unlockCost: prices.unlockCost, words: index.wordCount };
   const transcript = await loadTranscript(env, trackId);
   return transcript ? { state: 'open', segments: transcript.segments, renewing: index.status !== 'ready', correctionReward: prices.correctionReward } : { state: 'none' };
-}
-
-async function unlock(context: Context<Viewer, any>, trackId: string, agreed: number) {
-  const { env, viewer } = context;
-  const { row } = await openPlayable(context, trackId);
-  const { unlockCost } = await transcriptPrices(env);
-  if (await isUnlocked(env, viewer, trackId, unlockCost)) return;
-  if (!await env.DB.prepare("SELECT 1 FROM transcript_index WHERE trackId=? AND COALESCE(r2Key,'')<>''").bind(trackId).first()) throw new HttpError(409, '這場的逐字稿還沒完成');
-  if (unlockCost !== agreed) throw new HttpError(409, `解鎖費用剛調整為 ${unlockCost} 顆，請再確認一次`, 'PRICE_CHANGED');
-  const paid = await record(env, {
-    account: viewer.centralId, units: -toUnits(unlockCost), type: 'transcript_unlock_cost', key: `transcript-unlock:${viewer.centralId}:${trackId}`,
-    description: '解鎖逐字稿', sourceId: trackId, trackId, actor: viewer.centralId, label: trackLabel(row)
-  });
-  if (paid.status === 'insufficient') throw new HttpError(402, '電池不夠，去聽演講、寫心得可以拿到電池', 'INSUFFICIENT');
-  // duplicate 表示上次扣了款但沒寫完，這次補上就好
-  await env.DB.prepare('INSERT OR IGNORE INTO transcript_unlocks(userId,trackId,costUnits,transactionId,createdAt) VALUES(?,?,?,?,?)').bind(viewer.centralId, trackId, Math.abs(paid.units), paid.id, Date.now()).run();
 }
 
 async function correct(context: Context<Viewer, { before: string; text: string }>) {
   const { env, viewer, params, body } = context;
   await openPlayable(context, params.id);
-  if (!await isUnlocked(env, viewer, params.id, (await transcriptPrices(env)).unlockCost)) throw new HttpError(402, '請先解鎖這場的逐字稿', 'LOCKED');
-  await rateLimit(env, `transcript-correction:${viewer.id}`, 30, 600, '修正得太快了，請休息幾分鐘再繼續');
+  await rateLimit(env, `transcript-correction:${viewer.id}`, 200, 600, '修正得太快了，請休息幾分鐘再繼續');
   return submitCorrection(env, viewer, params.id, params.segment, body.before, body.text);
 }
 
@@ -105,12 +81,8 @@ const price = (max: number) => z.number('請填數字').min(0, '不能小於 0')
 export const transcripts: Module = {
   name: 'transcripts',
   routes: [
-    route('GET', '/api/transcripts/:id', 'public', {}, context => view(context, context.params.id)),
-    route('POST', '/api/transcripts/:id/unlock', 'member', { body: z.object({ cost: z.number() }) }, async context => {
-      await unlock(context, context.params.id, context.body.cost);
-      return view(context, context.params.id);
-    }),
-    route('PUT', '/api/transcripts/:id/segments/:segment', 'member', { body: z.object({ before: z.string().max(5000), text }) }, correct),
+    route('GET', '/api/transcripts/:id', 'transcriber', {}, context => view(context, context.params.id)),
+    route('PUT', '/api/transcripts/:id/segments/:segment', 'transcriber', { body: z.object({ before: z.string().max(5000), text }) }, correct),
     /** 上傳者可以先說明錄音是什麼語言，辨識會比較準。 */
     route('GET', '/api/transcripts/:id/language', 'uploader', {}, async context => {
       await editableTrack(context);
@@ -126,9 +98,9 @@ export const transcripts: Module = {
     route('GET', '/api/manage/transcripts/corrections', 'owner', { query: z.object({ view: z.enum(['pending', 'done']).default('pending') }) }, async ({ env, query }) => ({ corrections: await listCorrections(env, query.view) })),
     route('POST', '/api/manage/transcripts/corrections/:id', 'owner', { body: z.discriminatedUnion('action', [z.object({ action: z.enum(['accept', 'revoke']) }), z.object({ action: z.literal('supplement'), text })]) },
       ({ env, viewer, params, body }) => reviewCorrection(env, viewer, params.id, body.action, body.action === 'supplement' ? body.text : '')),
-    route('PUT', '/api/manage/transcripts/prices', 'owner', { body: z.object({ unlockCost: price(100), correctionReward: price(10) }) }, async ({ env, viewer, body }) => {
+    route('PUT', '/api/manage/transcripts/prices', 'owner', { body: z.object({ correctionReward: price(10) }) }, async ({ env, viewer, body }) => {
       await savePrices(env, body, viewer.id);
-      await logAdmin(env, viewer, '修改逐字稿的電池', `解鎖 ${body.unlockCost} 顆、修正獎勵 ${body.correctionReward} 顆`);
+      await logAdmin(env, viewer, '修改逐字稿的電池', `修正獎勵 ${body.correctionReward} 顆`);
     }),
     route('GET', '/api/manage/transcripts/cleanup', 'owner', {}, ({ env }) => cleanupSettings(env)),
     route('PUT', '/api/manage/transcripts/cleanup', 'owner', { body: z.object({ version: z.number().int(), rules: cleanupRules }) }, async ({ env, viewer, body }) => {

@@ -3,13 +3,12 @@
 export type Segment = { id: string; start: number; end: number; text: string };
 
 /**
- * 會員看到的逐字稿。none 還沒有稿、working 製作中、login 要先登入、locked 要先解鎖、open 可以看。
+ * 錄音頁上的逐字稿，只給超級管理員和他指定的會員。none 還沒有稿、working 製作中、open 可以看。
  * renewing：正在重新轉錄，目前給的是上一份稿。
  */
 export type TranscriptView =
   | { state: 'none' }
   | { state: 'working' }
-  | { state: 'login' | 'locked'; unlockCost: number; words: number }
   | { state: 'open'; segments: Segment[]; renewing: boolean; correctionReward: number };
 
 /** 畫面上的一句話。一個段落可能切成好幾句，from、to 是它在段落文字裡的位置。 */
@@ -106,7 +105,7 @@ export type TranscriptRow = {
   trackId: string; title: string; speaker: string; status: TranscriptStatus; error: string; updatedAt: number;
   segments: number; words: number; duration: number; language: LanguageHint; hasDraft: boolean;
 };
-export type TranscriptPrices = { unlockCost: number; correctionReward: number };
+export type TranscriptPrices = { correctionReward: number };
 export type TranscriptAdminData = { rows: TranscriptRow[]; prices: TranscriptPrices; pendingCorrections: number; available: boolean };
 export type TranscriptFull = { segments: Segment[]; original: Segment[] };
 export type TranscriptHit = { trackId: string; title: string; speaker: string; start: number; text: string };

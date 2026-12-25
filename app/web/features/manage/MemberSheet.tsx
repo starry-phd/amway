@@ -14,6 +14,7 @@ import { confirm, toast } from '../../ui/feedback';
 import { spent, useLearning } from '../history/learning';
 import { NumerologyGrid } from '../me/NumerologyGrid';
 import { TypedConfirm } from '../studio/TypedConfirm';
+import { confirmTranscriber } from '../transcript/admin/Partners';
 import { memberSaved, refreshManage, useMember } from './data';
 
 const Part = ({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) => <section className="grid grid-cols-1 gap-3 border-t border-line pt-4"><header className="flex min-h-11 items-center gap-3"><h3 className="flex-1 text-lg font-bold">{title}</h3>{action}</header>{children}</section>;
@@ -96,6 +97,7 @@ function Access({ member, mine, save }: { member: MemberDetail; mine: boolean; s
         </Field>
       </div>
       {role !== 'owner' && <Switch label="可以上傳錄音" checked={member.canUpload} onChange={canUpload => void save({ canUpload }, canUpload ? '可以上傳了' : '關閉上傳了')} />}
+      {role !== 'owner' && <Switch label="可以看和修改逐字稿" checked={member.canEditTranscripts} onChange={async on => { if (await confirmTranscriber(person.name, on)) await save({ canEditTranscripts: on }, on ? '開放了，也通知他了' : '關閉了'); }} />}
     </Part>
   );
 }

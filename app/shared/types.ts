@@ -26,6 +26,8 @@ export type Me = Person & {
   unread: number;
   /** 這個帳號在哪些蘋果裝置上用過桌面的 App。 */
   homeApps: HomeApp[];
+  /** 看得到逐字稿、可以一起修改：超級管理員，和他指定的會員。 */
+  canEditTranscripts: boolean;
 };
 
 export type LinkItem = { name: string; url: string };
@@ -64,7 +66,7 @@ export type Track = {
   favorited: boolean;
   comments: number;
   plays: number;
-  /** 有逐字稿：看得到文字，也能問 AI。 */
+  /** 有逐字稿：可以問 AI；文字只有超級管理員和指定的會員看得到。 */
   hasTranscript: boolean;
   /** 我聽到哪裡；沒聽過是 null。 */
   listen: Listen | null;
