@@ -9,6 +9,7 @@ import { currentGuest } from '../core/guest';
 import { forbidden, notFound } from '../core/http';
 import { people, unknownPerson } from '../core/members';
 import { coverUrls, openPlayable, parseJson } from '../core/tracks';
+import { moveListens } from '../members/listens';
 import { settleRewards } from '../rewards';
 
 const seconds = z.number('播放位置不正確').finite().min(0).max(7 * 86400);
@@ -91,19 +92,7 @@ async function settle(env: Env, viewer: Parameters<typeof settleRewards>[1], tra
 const claim = route('POST', '/api/listening/claim', 'member', { body: z.object({}) }, async ({ env, request, viewer }) => {
   const guest = await currentGuest(request, env);
   if (!guest) return { merged: 0, reward: 0 };
-  const [merged] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO listens(trackId,listener,position,duration,heard,progress,opens,firstAt,lastAt,furthest)
-      SELECT trackId,?2,position,duration,heard,progress,opens,firstAt,lastAt,furthest FROM listens WHERE listener=?1
-      ON CONFLICT(trackId,listener) DO UPDATE SET
-        position=CASE WHEN excluded.lastAt>lastAt THEN excluded.position ELSE position END,
-        progress=CASE WHEN completedAt IS NOT NULL THEN 100 WHEN excluded.lastAt>lastAt THEN excluded.progress ELSE progress END,
-        heard=heard+excluded.heard,opens=opens+excluded.opens,firstAt=MIN(firstAt,excluded.firstAt),lastAt=MAX(lastAt,excluded.lastAt),furthest=MAX(furthest,excluded.furthest)
-      RETURNING trackId`).bind(guest, viewer.id),
-    env.DB.prepare(`INSERT INTO listen_days(listener,day,seconds) SELECT ?2,day,seconds FROM listen_days WHERE listener=?1
-      ON CONFLICT(listener,day) DO UPDATE SET seconds=seconds+excluded.seconds`).bind(guest, viewer.id),
-    env.DB.prepare('DELETE FROM listens WHERE listener=?').bind(guest),
-    env.DB.prepare('DELETE FROM listen_days WHERE listener=?').bind(guest)
-  ]);
+  const [merged] = await env.DB.batch(moveListens(env, guest, viewer.id, false));
   const completed = merged.results.length ? await complete(env, viewer.id, Date.now(), merged.results.map((row: any) => row.trackId)) : [];
   return { merged: merged.results.length, reward: completed.length ? await settle(env, viewer, completed) : 0 };
 });

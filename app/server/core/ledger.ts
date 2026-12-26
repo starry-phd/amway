@@ -44,6 +44,30 @@ const openAccount = (db: any, account: string) => db.prepare(`INSERT INTO batter
   SELECT ?1,?2,?3,?3+COALESCE((SELECT SUM(deltaUnits) FROM battery_transactions WHERE userId=?2),0),'initial','starry-id',?2,'會員初始電池','system',?4,?5
   WHERE NOT EXISTS(SELECT 1 FROM battery_transactions WHERE uniqueKey=?4) ON CONFLICT(uniqueKey) DO NOTHING`).bind(`battery-${crypto.randomUUID()}`, account, INITIAL_UNITS, `global:initial:${account}`, Date.now());
 
+/** 一個人只能拿一次的電池，合併帳號時不能變成兩份。 */
+const ONCE = "('initial','profile_reward','rank_approval_reward')";
+type Owner = { id: string; centralId: string };
+/** 明細的鑰匙裡有會員代碼，跟著換成留下的帳號；這樣同一場錄音、同一則心得，合併後也不會再發一次。 */
+const RENAMED = 'REPLACE(REPLACE(uniqueKey,?1,?2),?3,?4)';
+
+/** 合併帳號會多出幾單位：不含只能拿一次的，也不含兩邊都有的。花掉的比賺的多就是負的。 */
+export const mergeable = async (env: Env, from: Owner, into: Owner): Promise<number> =>
+  Number(await env.STARRY_ID_DB.prepare(`SELECT COALESCE(SUM(deltaUnits),0) AS units FROM battery_transactions b WHERE userId=?3 AND type NOT IN ${ONCE}
+    AND NOT EXISTS(SELECT 1 FROM battery_transactions o WHERE o.uniqueKey=${RENAMED.replace('uniqueKey', 'b.uniqueKey')})`).bind(from.id, into.id, from.centralId, into.centralId).first('units'));
+
+/** 把電池明細搬到另一個帳號，和其他合併步驟放在同一個交易裡。units 是 mergeable() 的結果。 */
+export function moveBatteries(env: Env, from: Owner, into: Owner, units: number) {
+  const db = env.STARRY_ID_DB, now = Date.now();
+  return [
+    db.prepare(`UPDATE OR IGNORE battery_transactions SET uniqueKey=${RENAMED},userId=?4 WHERE userId=?3 AND type NOT IN ${ONCE}`).bind(from.id, into.id, from.centralId, into.centralId),
+    // 那個帳號把新會員送的也花掉了：差額補平，留下的帳號不會因為合併變少
+    ...(units < 0 ? [db.prepare(`INSERT INTO battery_transactions(id,userId,deltaUnits,balanceAfterUnits,type,sourceApp,description,actorUserId,uniqueKey,createdAt) VALUES(?,?,?,0,'account_merge',?,'合併帳號，補平花掉的電池',?,?,?) ON CONFLICT(uniqueKey) DO NOTHING`)
+      .bind(`battery-${crypto.randomUUID()}`, into.centralId, -units, APP_ID, into.centralId, `${APP_ID}:account-merge:${from.centralId}`, now)] : []),
+    db.prepare(`UPDATE battery_transactions SET balanceAfterUnits=r.total FROM (SELECT id,SUM(deltaUnits) OVER (ORDER BY createdAt,id) AS total FROM battery_transactions WHERE userId=?) r WHERE battery_transactions.id=r.id`).bind(into.centralId),
+    refresh(db, from.centralId), refresh(db, into.centralId)
+  ];
+}
+
 /** 一次記多筆時，後面的必須等第一筆成功才會記（例如「我扣 5 顆」成功，對方才會加 5 顆）。 */
 export async function record(env: Env, ...entries: LedgerEntry[]): Promise<LedgerResult> {
   const db = env.STARRY_ID_DB;

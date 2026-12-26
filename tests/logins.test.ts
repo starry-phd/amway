@@ -1,3 +1,5 @@
+import { settleRewards } from '../app/server/rewards';
+import { viewerOf } from '../app/server/modules/session';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, { beforeEach } from 'node:test';
@@ -82,7 +84,7 @@ test('一個寰宇編號只能連到一位會員，不會改連；一位會員�
   await app.member({ id: 'amy' });
   await app.member({ id: 'bob' });
   assert.equal(await go(app, 'amy', { sub: 'h-1' }, true), 'linked:hglobal');
-  assert.match((await go(app, 'bob', { sub: 'h-1' }, true))!, /已經連到另一位會員/);
+  assert.match((await go(app, 'bob', { sub: 'h-1' }, true))!, /兩個帳號都有正式資料/);
   assert.match((await go(app, 'amy', { sub: 'h-9' }, true))!, /已經連結了另一個寰宇帳號/);
   assert.equal(await go(app, 'amy', { sub: 'h-1' }, true), 'linked:hglobal', '同一個人重複連結沒關係');
   assert.deepEqual(links(app), [['h-1', 'amy']]);
@@ -211,7 +213,7 @@ test('LINE、Apple：新會員、取消、重複連結、假憑證、連不上',
     assert.equal(await run('phone', null), '已經取消，沒有登入');
     assert.ok((await run('amy', null, true))!.endsWith(cancelled));
     assert.equal(await run('amy', { sub: 'U3' }, true), `linked:${way}`);
-    assert.match((await run('bob', { sub: 'U3' }, true))!, /已經連到另一位會員/);
+    assert.match((await run('bob', { sub: 'U3' }, true))!, /兩個帳號都有正式資料/);
     assert.match((await run('amy', { sub: 'U4' }, true))!, /已經連結了另一個/);
     assert.equal((await me(app, 'bob')).id, 'bob', '還是登入著');
     for (const bad of [{ claims: { nonce: 'x' } }, { claims: { aud: 'other' } }, { claims: { iss: 'https://evil.example' } }, { claims: { exp: 1000 } }, { claims: {}, forged: true }]) {
@@ -238,13 +240,128 @@ test('連結 Google：是別人的、Email 是別人的、和原本登記的不�
   const link = async (as: string, sub: string, email: string) => app.call('POST', '/api/session/google', { as, body: { credential: await google({ sub, email }) } });
   assert.equal((await link('guest', 'g-1', 'amy@example.com')).status, 401);
   assert.equal(await go(app, 'new', { sub: 'U1', name: '林小寰' }, false, undefined, 'line'), 'new');
-  assert.match((await link('new', 'g-1', 'amy@example.com')).data.error, /已經連到另一位會員/, '不會因為 Email 一樣就合併');
   assert.match((await link('amy', 'g-1', 'else@example.com')).data.error, /登記的是另一個 Email/);
   assert.equal((await link('amy', 'g-1', 'amy@example.com')).status, 200);
   assert.match((await link('amy', 'g-2', 'amy@example.com')).data.error, /已經連結了另一個 Google 帳號/);
-  assert.match((await link('new', 'g-1', 'new@example.com')).data.error, /已經連到另一位會員/);
+  assert.match((await link('new', 'g-1', 'new@example.com')).data.error, /與原本綁定的不同/);
+  assert.match((await link('bob', 'g-1', 'amy@example.com')).data.error, /兩個帳號都有正式資料/);
   assert.equal((await link('new', 'g-3', 'new@example.com')).status, 200);
   assert.deepEqual([(await me(app, 'new')).email, (await me(app, 'new')).logins], ['new@example.com', ['google', 'line']]);
+});
+
+const offer = async (app: TestApp, as: string) => (await app.call('GET', '/api/session/merge', { as })).data.offer;
+const merge = (app: TestApp, as: string) => app.call('POST', '/api/session/merge', { as });
+
+test('分別用寰宇和 LINE 登入變成兩個帳號：連結時問要不要合併，按了才合併，紀錄全部留著', async () => {
+  const app = await ready();
+  app.track({ id: 't-1' }); app.track({ id: 't-2' });
+  await go(app, 'h', { sub: 'h-1', name: '寰宇的我' });
+  const older = (await me(app, 'h')).id;
+  app.central.rows('UPDATE users SET createdAt=1 WHERE id=?', older);
+  await go(app, 'l', { sub: 'U1', name: 'LINE 的我' }, false, undefined, 'line');
+  const newer = (await me(app, 'l')).id;
+  const listen = (trackId: string, listener: string, row: object) => app.db.insert('listens', { trackId, listener, position: 10, duration: 100, heard: 10, progress: 10, opens: 1, firstAt: 5, lastAt: 5, ...row });
+  listen('t-1', older, { heard: 20, lastAt: 9 }); listen('t-1', newer, { heard: 30, completedAt: 7 }); listen('t-2', newer, {});
+  for (const id of [older, newer]) { app.db.insert('listen_days', { listener: id, day: '2026-12-26', seconds: 60 }); app.db.insert('track_likes', { trackId: 't-1', actor: id, createdAt: 1 }); app.db.insert('qa_daily', { identity: `member:${id}`, day: '2026-12-26', used: 1 }); }
+  app.db.insert('track_favorites', { trackId: 't-2', userId: newer, createdAt: 1 });
+  app.db.insert('comments', { id: 'c-1', trackId: 't-1', authorName: '我', authorId: newer, content: '好', createdAt: 1 });
+  app.central.insert('battery_transactions', { id: 'b-1', userId: newer, deltaUnits: 45, balanceAfterUnits: 105, type: 'comment_reward', description: '心得', uniqueKey: `echostars:comment-reward:${newer}:t-1`, trackId: 't-1', createdAt: Date.now() });
+  app.db.insert('sticker_comment_rewards', { commentId: 'c-1', userId: newer, trackId: 't-1', rewardUnits: 45, kind: 'comment_reward', createdAt: 1 });
+  app.central.rows('UPDATE battery_accounts SET balanceUnits=105 WHERE userId=?', newer);
+  app.central.rows("UPDATE profiles SET residence='臺中' WHERE userId=?", newer);
+
+  assert.equal(await offer(app, 'h'), null);
+  assert.equal(await go(app, 'h', { sub: 'U1' }, true, undefined, 'line'), 'merge');
+  const asked = await offer(app, 'h');
+  assert.deepEqual([asked.way, asked.keep.name, asked.keep.logins, asked.gone.name, asked.gone.batteries, asked.gone.listens, asked.moving], ['line', '寰宇的我', ['hglobal'], 'LINE 的我', 10.5, 2, 4.5]);
+  assert.equal(app.db.rows('SELECT id FROM users').length, 2, '還沒按同意，什麼都不動');
+  assert.equal((await merge(app, 'h')).status, 200);
+
+  for (const as of ['h', 'l']) assert.equal((await me(app, as)).id, older, '兩邊都還登入著，而且是同一個人');
+  const mine = await me(app, 'h');
+  assert.deepEqual([mine.logins, mine.name, mine.batteries], [['line', 'hglobal'], '寰宇的我', 10.5], '新會員送的 6 顆只算一次');
+  assert.deepEqual(app.db.rows('SELECT trackId,listener,heard,progress,completedAt,opens FROM listens ORDER BY trackId'), [
+    { trackId: 't-1', listener: older, heard: 50, progress: 100, completedAt: 7, opens: 2 }, { trackId: 't-2', listener: older, heard: 10, progress: 10, completedAt: null, opens: 1 }]);
+  assert.deepEqual(app.db.rows('SELECT listener,seconds FROM listen_days'), [{ listener: older, seconds: 120 }]);
+  assert.deepEqual(app.db.rows('SELECT actor FROM track_likes'), [{ actor: older }]);
+  assert.deepEqual(app.db.rows('SELECT identity,used FROM qa_daily'), [{ identity: `member:${older}`, used: 2 }]);
+  assert.equal(app.db.rows('SELECT authorId FROM comments')[0].authorId, older);
+  assert.equal(app.db.rows('SELECT userId FROM track_favorites')[0].userId, older);
+  assert.equal(app.central.rows('SELECT residence FROM profiles WHERE userId=?', older)[0].residence, '臺中');
+  assert.deepEqual(app.central.rows('SELECT status FROM users WHERE id=?', newer), [{ status: 'merged' }]);
+  assert.equal(await go(app, 'new-phone', { sub: 'U1' }, false, undefined, 'line'), 'ok');
+  assert.equal((await me(app, 'new-phone')).id, older);
+  assert.equal((await merge(app, 'h')).status, 409, '只能合併一次');
+  assert.equal(await settleRewards(app.env, (await viewerOf(app.env, older))), 0, '另一個帳號領過的心得獎勵，合併後不會再發一次');
+  assert.deepEqual(app.central.rows('SELECT uniqueKey,balanceAfterUnits AS left FROM battery_transactions WHERE userId=? ORDER BY createdAt,id', older), [{ uniqueKey: `global:initial:${older}`, left: 60 }, { uniqueKey: `echostars:comment-reward:${older}:t-1`, left: 105 }]);
+  for (const { table, column } of [['auth_sessions', 'userId'], ['member_notifications', 'userId'], ['sticker_unlocks', 'userId']].map(([table, column]) => ({ table, column }))) assert.equal(app.db.rows(`SELECT 1 FROM ${table} WHERE ${column}=?`, newer).length, 0);
+});
+
+test('另一個帳號花得比賺得多：留下的帳號電池不會變少', async () => {
+  const app = await ready();
+  await go(app, 'h', { sub: 'h-1' }); await go(app, 'l', { sub: 'U1' }, false, undefined, 'line');
+  const [keep, gone] = [(await me(app, 'h')).id, (await me(app, 'l')).id];
+  app.central.rows('UPDATE users SET createdAt=1 WHERE id=?', keep);
+  app.central.insert('battery_transactions', { id: 'b-1', userId: gone, deltaUnits: -50, balanceAfterUnits: 10, type: 'track_unlock_cost', description: '解鎖', uniqueKey: `echostars:track-unlock:${gone}:t-1`, createdAt: Date.now() });
+  assert.equal(await go(app, 'h', { sub: 'U1' }, true, undefined, 'line'), 'merge');
+  assert.equal((await offer(app, 'h')).moving, 0);
+  assert.equal((await merge(app, 'h')).status, 200);
+  assert.deepEqual([(await me(app, 'h')).id, (await me(app, 'h')).batteries], [keep, 6]);
+});
+
+test('正式的帳號一定留著：從新帳號連結 Google 或原本的寰宇，都併進原本的，電池、獎銜不變', async () => {
+  const app = await ready();
+  await app.member({ id: 'boss', role: '超級管理員', rank: '鑽石', batteries: 50 });
+  const credential = await google({ sub: 'g-1', email: 'boss@example.com' });
+  await app.call('POST', '/api/session', { as: 'pc', body: { credential } });
+  await go(app, 'phone', { sub: 'h-1', name: '新的' });
+  const { data, status } = await app.call('POST', '/api/session/google', { as: 'phone', body: { credential } });
+  assert.deepEqual([status, data.merge], [200, true]);
+  assert.deepEqual([(await offer(app, 'phone')).keep.name, (await offer(app, 'phone')).moving], ['boss', 0]);
+  assert.equal((await merge(app, 'phone')).status, 200);
+  const mine = await me(app, 'phone');
+  assert.deepEqual([mine.id, mine.role, mine.rank, mine.batteries, mine.logins, mine.email], ['boss', 'owner', '鑽石', 50, ['google', 'hglobal'], 'boss@example.com']);
+  await go(app, 'pad', { sub: 'U1' }, false, undefined, 'line');
+  assert.equal(await go(app, 'boss', { sub: 'U1' }, true, undefined, 'line'), 'merge');
+  assert.equal((await merge(app, 'boss')).status, 200);
+  assert.deepEqual([(await me(app, 'pad')).id, (await me(app, 'pad')).logins], ['boss', ['google', 'line', 'hglobal']]);
+});
+
+test('合併：先不要就不動；別人拿不到；過期、停用、同一種連了兩個都擋下；中途斷線可以重來', async () => {
+  const app = await ready();
+  await go(app, 'h', { sub: 'h-1' });
+  await go(app, 'l', { sub: 'U1' }, false, undefined, 'line');
+  const ask = () => go(app, 'h', { sub: 'U1' }, true, undefined, 'line');
+  assert.equal((await app.call('GET', '/api/session/merge', { as: 'nobody' })).status, 401);
+  assert.equal(await ask(), 'merge');
+  assert.equal((await app.call('DELETE', '/api/session/merge', { as: 'h' })).status, 200);
+  assert.deepEqual([await offer(app, 'h'), (await merge(app, 'h')).status], [null, 409]);
+  // 問到一半登出、換另一個人登入：不可以合併到那個人
+  assert.equal(await ask(), 'merge');
+  await app.call('DELETE', '/api/session', { as: 'h' });
+  await go(app, 'h', { sub: 'h-2' });
+  assert.deepEqual([await offer(app, 'h'), (await merge(app, 'h')).status], [null, 409]);
+  await go(app, 'h', { sub: 'h-1' });
+  assert.equal(await ask(), 'merge');
+  app.db.rows('UPDATE auth_sessions SET expiresAt=1 WHERE expiresAt<?', Date.now() + 3600_000);
+  assert.equal((await merge(app, 'h')).status, 409, '過期');
+  // 中央資料庫斷線：兩個帳號都還在，再按一次就完成
+  assert.equal(await ask(), 'merge');
+  const real = app.central.batch.bind(app.central), { error } = console; console.error = () => {};
+  app.central.batch = async (statements: any[]) => { if (statements.some(({ sql }) => sql.includes("status='merged'"))) throw new Error('network'); return real(statements); };
+  try { assert.equal((await merge(app, 'h')).status, 500); } finally { app.central.batch = real; console.error = error; }
+  assert.equal(await go(app, 'h', { sub: 'h-1' }), 'ok');
+  assert.equal(await ask(), 'merge');
+  assert.equal((await merge(app, 'h')).status, 200);
+  assert.deepEqual((await me(app, 'h')).logins, ['line', 'hglobal']);
+  assert.equal((await me(app, 'h')).batteries, 6);
+  // 另一個帳號也連了不同的 LINE
+  await go(app, 'x', { sub: 'h-2' });
+  assert.equal(await go(app, 'x', { sub: 'U2' }, true, undefined, 'line'), 'linked:line');
+  assert.match((await go(app, 'x', { sub: 'U1' }, true, undefined, 'line'))!, /不同的 LINE 帳號/);
+  app.db.rows('UPDATE users SET isBlocked=1 WHERE id=?', (await me(app, 'h')).id);
+  await go(app, 'y', { sub: 'a-1' }, false, undefined, 'apple');
+  assert.match((await go(app, 'y', { sub: 'U1' }, true, undefined, 'line'))!, /停用/);
 });
 
 test('iPhone 連結 Google 會整頁跳轉：回來時連到原本登入的人；沒有要連結就照常登入', async () => {

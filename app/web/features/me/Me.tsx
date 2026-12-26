@@ -7,7 +7,7 @@ import { WAYS, WAY_NAMES, type Way } from '../../../shared/logins';
 import { formatBatteries } from '../../../shared/battery';
 import { api } from '../../core/api';
 import { to } from '../../core/links';
-import { GoogleButton, HGLOBAL_NOTE, askLogin, logout, useWay } from '../../core/login';
+import { GoogleButton, HGLOBAL_NOTE, MergeHere, askLogin, logout, useWay } from '../../core/login';
 import { refreshAll, useSession } from '../../core/query';
 import { install } from '../../install/dialog';
 import { Appearance } from '../../shell/Appearance';
@@ -77,7 +77,8 @@ function LoginWays({ mine, open }: { mine: Way[]; open: Way[] }) {
   const { busy, go } = useWay(true);
   const [google, setGoogle] = useState(false);
   return (
-    <Card title="登入方式" hint="連結以後，用哪一種登入都是同一個帳號，收聽紀錄、收藏和電池都一樣。請在這裡按「連結」，不要登出後直接用新的方式登入，那樣會變成另一個新帳號。">
+    <Card title="登入方式" hint="連結以後，用哪一種登入都是同一個帳號，收聽紀錄、收藏和電池都一樣。如果那個登入方式已經是你的另一個帳號，會問你要不要合併成一個。">
+      <MergeHere />
       <ul className="grid divide-y divide-line">
         {WAYS.filter(way => mine.includes(way) || open.includes(way)).map(way => <li key={way} className="py-2.5 first:pt-0 last:pb-0">
           <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
@@ -86,7 +87,7 @@ function LoginWays({ mine, open }: { mine: Way[]; open: Way[] }) {
             {mine.includes(way) ? <span className="flex items-center gap-1.5 font-semibold text-good"><BadgeCheck className="size-5" aria-hidden />已連結</span>
               : <Button size="sm" variant="outline" aria-label={`連結 ${WAY_NAMES[way]}`} aria-expanded={way === 'google' ? google : undefined} disabled={Boolean(busy)} busy={busy === way} onClick={() => way === 'google' ? setGoogle(!google) : void go(way)}>連結</Button>}
           </div>
-          {way === 'google' && google && !mine.includes(way) && <div className="pt-2"><GoogleButton link /></div>}
+          {way === 'google' && google && !mine.includes(way) && <div className="pt-2"><GoogleButton link onDone={() => setGoogle(false)} /></div>}
           {way === 'hglobal' && !mine.includes(way) && <p className="mt-1 text-sm text-muted">{HGLOBAL_NOTE}</p>}
         </li>)}
       </ul>

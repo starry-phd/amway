@@ -56,7 +56,8 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 
 Google、LINE、Apple、寰宇帳號（擁有者 2026-12-26 指定），一位會員可以全部連結，用哪一種登入都是同一個帳號、同一份紀錄。各家的網址、規定差別在 `app/server/core/oidc.ts` 的 `PROVIDERS`，對應會員的規則在 `app/server/modules/logins.ts`；名稱與順序在 `app/shared/logins.ts`。
 
-- 認人只看對方給的固定編號，存在中央 `identities`（provider＋編號是主鍵）。一個編號只屬於一位會員，一位會員每一種只能有一個；不用名字、信箱合併，原本的會員登入後到「我的 → 登入方式」連結。已經連到別人的一律拒絕。
+- 認人只看對方給的固定編號，存在中央 `identities`（provider＋編號是主鍵）。一個編號只屬於一位會員，一位會員每一種只能有一個；不用名字、信箱合併，原本的會員登入後到「我的 → 登入方式」連結。已經是另一個帳號的，問他要不要合併（下一點）。
+- 合併（`app/server/members/merge.ts`）：登入著 A、又剛用 B 的方式登入過，才問；同意後紀錄、收藏、心得、電池、登入方式全部搬到留下的帳號，另一個在中央標成 `merged`。只有「單純」的帳號可以併掉（沒有 Email、不是管理員、獎銜沒審核、沒用過別的繁星 App、沒有共同經營者），正式的一定留著；兩個都正式、或兩邊各連了同一種的不同編號，請管理員處理。新會員、填資料、獎銜送的電池一個人只算一次。新增存會員資料的表時，欄位名稱用 `MEMBER_COLUMNS` 裡的，合併和刪除會員才會自動帶到。
 - 不存對方的憑證；授權碼不寫進紀錄（`wrangler.toml` 的 `redact_query_string`）。
 - 中央 `users.primaryEmail` 必填又不能重複，LINE、Apple、寰宇不給信箱，所以放代用值 `<編號>@<方式>.invalid`；之後連結 Google 就換成真的 Email。要顯示或給別的程式用的信箱一律經過 `realEmail()`，不可以寄信過去。
 - 寰宇照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰）。
