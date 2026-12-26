@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import type { Me, SessionInfo, SiteSettings } from '../../shared/types';
 import { toBatteries } from '../../shared/battery';
+import { HGLOBAL_LINKED } from '../../shared/hglobal';
 import { route, type Module } from '../core/api';
 import { GOOGLE_CLIENT_IDS, type Env } from '../core/env';
 import { HttpError, isUniqueError, readCookie, sha256 } from '../core/http';
@@ -148,7 +149,7 @@ async function toMe(env: Env, viewer: Viewer): Promise<Me> {
     balanceOf(env, viewer.centralId),
     env.DB.prepare('SELECT COUNT(*) AS n FROM member_notifications WHERE userId=? AND readAt IS NULL').bind(viewer.id).first('n'),
     missingProfile(env, viewer.centralId),
-    env.STARRY_ID_DB.prepare("SELECT 1 AS yes FROM identities WHERE userId=? AND provider='hglobal'").bind(viewer.centralId).first('yes')
+    env.STARRY_ID_DB.prepare(HGLOBAL_LINKED).bind(viewer.centralId).first('yes')
   ]);
   return {
     id: viewer.id, name: viewer.name, avatar: viewer.avatar, rank: viewer.rank, email: viewer.email, role: viewer.role, canUpload: viewer.canUpload,

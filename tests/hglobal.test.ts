@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test, { beforeEach } from 'node:test';
+import { HGLOBAL_LINKED } from '../app/shared/hglobal';
 import { testApp, type TestApp } from './support/app';
 import { fakeGoogle } from './support/google';
 import { fakeHglobal, type HglobalPerson } from './support/hglobal';
@@ -140,6 +141,12 @@ test('停用的會員不能換一種方式登入；做到一半斷線，下次�
   const both = await Promise.all(['a', 'b'].map(as => go(app, as, { sub: 'h-3', name: '急急急' })));
   assert.ok(both.every(text => text === 'new' || text === 'ok'), both.join());
   assert.equal(app.db.rows("SELECT id FROM users WHERE email='h-3@hglobal.invalid'").length, 1);
+});
+
+test('查有沒有連結只讀這位會員的那幾列，不會讀所有寰宇會員', async () => {
+  const app = await testApp();
+  const [step] = app.central.sqlite.prepare(`EXPLAIN QUERY PLAN ${HGLOBAL_LINKED}`).all() as any[];
+  assert.match(step.detail, /identities_user \(userId=\?\)/);
 });
 
 test('紀錄裡不留網址後面的參數（登入碼）', () => {

@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 import { z } from 'zod';
-import { HGLOBAL_NAME, hglobalEmail } from '../../shared/hglobal';
+import { HGLOBAL_LINKED, HGLOBAL_NAME, hglobalEmail } from '../../shared/hglobal';
 import { route, type Module } from '../core/api';
 import { SITE, type Env } from '../core/env';
 import { HttpError, base64Url, randomToken, readCookie } from '../core/http';
@@ -82,7 +82,7 @@ const ownerOf = (env: Env, subject: string): Promise<string | null> =>
 /** 把編號記到這位會員。同時有兩個請求也不會錯：編號已經有主人，或會員已經有別的編號，就不寫入。 */
 async function claim(env: Env, subject: string, centralId: string): Promise<boolean> {
   await env.STARRY_ID_DB.prepare(`INSERT INTO identities(provider,providerSubject,userId,providerEmail,emailVerified,createdAt,lastSeenAt)
-    SELECT 'hglobal',?1,?2,NULL,0,?3,?3 WHERE NOT EXISTS(SELECT 1 FROM identities WHERE userId=?2 AND provider='hglobal') ON CONFLICT DO NOTHING`).bind(subject, centralId, Date.now()).run();
+    SELECT 'hglobal',?2,?1,NULL,0,?3,?3 WHERE NOT EXISTS(${HGLOBAL_LINKED}) ON CONFLICT DO NOTHING`).bind(centralId, subject, Date.now()).run();
   return await ownerOf(env, subject) === centralId;
 }
 
