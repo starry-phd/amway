@@ -1,6 +1,7 @@
 /**
  * 「會用掉」：任何會用到 YouTube 額度或 Odysee LBC 的動作，按下去先列出要用多少、還剩多少，確認了才做（擁有者 2026-12-25 指定）。
- * 新增會動到平台的按鈕時，確認視窗裡一律放 costBox()。
+ * 按了確認以後，一律再跳一次 agreeToSpend()：上傳次數、點數、LBC 各會用掉多少、還剩多少，再按一次才真的做（擁有者 2026-12-26 指定）。
+ * 新增會動到平台的按鈕時：只有說明的用 confirmCost()；視窗裡還要選東西的放 costBox()，送出前自己呼叫 agreeToSpend()。
  */
 import {api} from './api.js';
 import {busy, button, dialog, h} from './dom.js';
@@ -13,9 +14,9 @@ export const EACH = {
 const DAY = {uploads: 99, points: 10000}; // YouTube 一天大約能用多少
 
 let asked = null, until = 0;
-/** 各平台今天還剩多少（/api/quota），一分鐘最多讀一次。讀不到是 null。 */
-export function readQuota() {
-  if (Date.now() >= until) {
+/** 各平台今天還剩多少（/api/quota），一分鐘最多讀一次，fresh 是現在就重讀。讀不到是 null。 */
+export function readQuota(fresh = false) {
+  if (fresh || Date.now() >= until) {
     until = Date.now() + 60000;
     asked = api('/api/quota').catch(() => { until = 0; return null; });
   }
@@ -55,9 +56,38 @@ export function costBox(cost) {
   return h('section', {className: 'costs'}, h('h3', {}, '會用掉'), h('ul', {}, youtube > 0 && tube, odysee > 0 && coins));
 }
 
-/** 只要確認一次的動作：說明、會用掉多少，按了才做。 */
+const HOW = {uploads: ['youtube', 'YouTube 上傳次數', number => `${count(number)} 次`], points: ['youtube', 'YouTube 點數', number => `${count(number)} 點`], coins: ['odysee', 'Odysee 的幣', number => lbc(number)]};
+/** 三種額度各一列：會用掉、還剩、用完後剩。不會用到的也寫出來。 */
+export async function spendTable({youtube = 0, uploads = 0, odysee = 0}) {
+  const quota = await readQuota(true), tube = quota?.youtube, rest = name => Math.max(0, tube[name].limit - tube[name].used);
+  const left = {uploads: tube ? rest('uploads') : null, points: tube ? rest('units') : null, coins: quota?.odysee.balance ?? null}, use = {uploads, points: youtube, coins: odysee};
+  const days = tube && Math.max(1, Math.ceil(Math.max((youtube - left.points) / DAY.points, (uploads - left.uploads) / DAY.uploads)));
+  const figure = (label, text) => h('span', {}, label, h('b', {}, text));
+  return h('ul', {className: 'spend'}, Object.entries(HOW).map(([name, [platform, label, write]]) => {
+    const used = use[name], has = left[name], short = has !== null && used > has, remains = number => name === 'coins' ? `${number.toFixed(2)} LBC` : write(number);
+    return h('li', {dataset: {...(!used && {idle: ''}), ...(short && {short: ''})}}, h('img', {src: `/platforms/${platform}.svg`, alt: '', width: 20, height: 20}), h('strong', {}, label),
+      h('div', {}, figure(used && name !== 'uploads' ? '會用掉（約）' : '會用掉', used ? write(used) : '不會用到'), figure(name === 'coins' ? '還剩' : '今天還剩', has === null ? '查不到' : remains(has)), used > 0 && has !== null && figure('用完後剩', remains(Math.max(0, has - used)))),
+      short && h('p', {}, name === 'coins' ? '不夠，要先補 LBC，不然會傳到一半停下來。' : `今天不夠，剩下的會自動接著做，大約還要 ${count(days)} 天。`));
+  }));
+}
+
+/** 最後一次確認：會用掉多少額度、還剩多少。回傳要不要做；不會用到額度的不問，直接回傳 true。 */
+export async function agreeToSpend(cost) {
+  if (!cost?.youtube && !cost?.uploads && !cost?.odysee) return true;
+  const table = await spendTable(cost);
+  return new Promise(resolve => {
+    let agreed = false;
+    const node = dialog('確定要用掉這些額度？', table, h('div', {className: 'row ends'}, button('取消', () => node.close()), button('確定使用', () => { agreed = true; node.close(); }, 'btn sun')));
+    node.addEventListener('close', () => resolve(agreed));
+  });
+}
+
+/** 同步開著時，之後找到的新影片會自動上傳：寫出每支會用多少。 */
+export const eachUpload = ({publish, targets}) => publish && targets.some(name => EACH[name]) && `第 2 階段開著，新影片存好會自動上傳，每支約用掉 ${[targets.includes('youtube') && `YouTube 上傳 1 次、${EACH.youtube.upload} 點`, targets.includes('odysee') && lbc(EACH.odysee.upload)].filter(Boolean).join('，以及 ')}。`;
+
+/** 只有說明、不必選東西的動作：說明、會用掉多少；按了再跳一次 agreeToSpend()，再按一次才做。 */
 export function confirmCost({title, notes = [], cost, yes: label = '確認', run}) {
-  const yes = button(label, () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
+  const yes = button(label, () => busy(yes, async () => { if (await agreeToSpend(cost)) { await run(); node.close(); } }), 'btn sun');
   const node = dialog(title, notes.filter(Boolean).length > 0 && h('ul', {className: 'effects'}, notes.filter(Boolean).map(note => h('li', {}, note))), costBox(cost), h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   return node;
 }

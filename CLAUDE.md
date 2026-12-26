@@ -24,7 +24,7 @@
 - **不可以讓 Cloudflare 在擁有者不知情時產生額外費用。** D1 照「讀到的列數」收費（每月含 250 億列）。會對每一支影片重複執行的子查詢，一定要用到含 `videoId` 的索引（見 `worker/sync.js` 的 `MEMBERS`）；2026-12-23 就因為一條查詢沒用到索引、頁面又每 5 秒查一次，一天讀了 85 億列。`tests/d1.js` 會檢查每一條查詢，而且部署前會自動執行，不可以為了通過而關掉它。新的查詢上線前，先在正式資料庫看 `rows_read`；頁面自動更新一律用 `web/js/dom.js` 的 `keepFresh()`。
 - **用量保全**（`projects/starry-guard`）每 5 分鐘檢查整個 Cloudflare 帳號的用量，異常就通知擁有者並暫停繁星捕手。它是最後一道防線，不能取代上線前的檢查；不可以關掉它、放寬門檻或拿掉繁星捕手的 `requireRunning()`、`mayRun()`，除非擁有者同意。新增會用到新計費項目的服務時，要一併加進 `projects/starry-guard/worker/usage.js` 的 `ITEMS`。
 
-- **會用到 YouTube 額度或 Odysee LBC 的動作，按下去一律先列出會用掉多少、還剩多少，確認了才做**（擁有者 2026-12-25 指定），沒有例外：上傳、打開平台、重試、改分類、改名、更新影片資訊、改瀏覽權限都一樣，以後新增的按鈕與平台也一樣。用 `projects/starry-download/web/js/cost.js` 的 `costBox()` 或 `confirmCost()`。
+- **會用到 YouTube 額度或 Odysee LBC 的動作，按下去一律先列出會用掉多少、還剩多少，確認了才做**（擁有者 2026-12-25 指定），沒有例外：上傳、打開平台、重試、改分類、改名、更新影片資訊、改瀏覽權限都一樣，以後新增的按鈕與平台也一樣。用 `projects/starry-download/web/js/cost.js` 的 `costBox()` 或 `confirmCost()`。**按了確認以後一律再跳一次視窗**（擁有者 2026-12-26 指定），列出 YouTube 上傳次數、YouTube 點數、Odysee 的幣各會用掉多少、還剩多少，再按一次才真的做：同一個檔案的 `agreeToSpend()`，`confirmCost()` 已經內建。
 
 ## 分類與播放清單
 

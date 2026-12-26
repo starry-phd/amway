@@ -197,7 +197,7 @@ function sorter(sources, wanted) {
       if (stale) await load(view); else reset();
     }, closed, chosen => {
       const total = sending + closed.filter(([id]) => chosen.has(id)).reduce((sum, [, , more]) => sum + more, 0);
-      return publish && uploadCost(Object.fromEntries(targets.map(name => [name, total])));
+      return sumCosts({youtube: videos.filter(({youtube}) => youtube).length * EACH.youtube.list, odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}, publish && uploadCost(Object.fromEntries(targets.map(name => [name, total]))));
     });
   }
   /** 放好的改放到別的分類。 */
@@ -213,7 +213,7 @@ function sorter(sources, wanted) {
     const groupsOf = map => lists().filter(({id}) => map.has(id)).map(one => [one, map.get(one.id)]), [into, from] = [groupsOf(add), groupsOf(remove)];
     if (!into.length && !from.length) { drafts = []; return; }
     for (const video of videos) places.set(video.id, answer);
-    const notes = effects(videos), closed = closedIn(into);
+    const notes = effects(videos), closed = closedIn(into), open = opened(), sending = videos.filter(video => ready(video) && open(placesOf(video)) && !open(video.lists)).length, {publish, targets} = source.settings;
     places.clear();
     confirmChanges(`改放 ${count(videos.length)} 支影片`, [
       ...from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]),
@@ -221,7 +221,10 @@ function sorter(sources, wanted) {
     ], [...notes, ...into.map(([one]) => aside(one, source.name)).filter(Boolean)], '確認改放', async chosen => {
       await send({add: addOf(into, chosen).map(change => ({...change, move: true}))}, `${count(videos.length)} 支改放好了`);
       await load(view);
-    }, closed, () => sumCosts({youtube: videos.filter(({youtube}) => youtube).length * EACH.youtube.move, odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}));
+    }, closed, chosen => {
+      const total = sending + closed.filter(([id]) => chosen.has(id)).reduce((sum, [, , more]) => sum + more, 0);
+      return sumCosts({youtube: videos.filter(({youtube}) => youtube).length * EACH.youtube.move, odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}, publish && uploadCost(Object.fromEntries(targets.map(name => [name, total]))));
+    });
   }
   /** 移出分類。選了某一個分類時，只從那個分類移出來。 */
   function takeOut() {

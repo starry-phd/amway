@@ -2,7 +2,7 @@
 import {enablePush, pushSupported} from './account.js';
 import {plain} from './placing.js';
 import {api} from './api.js';
-import {readQuota} from './cost.js';
+import {agreeToSpend, readQuota, uploadCost} from './cost.js';
 import {busy, button, h, icon, item, keepFresh, tip, toast} from './dom.js';
 import {overviewRow} from './overview.js';
 import {agree, firstRead, money, paid, PRICE} from './pay.js';
@@ -135,8 +135,11 @@ export function syncSection() {
   const showPutAway = list => {
     putAway.hidden = !list.length;
     putAway.firstChild.textContent = `已隱藏的帳號（${list.length}）`;
-    putAway.lastChild.replaceChildren(...list.map(({id, name, backup}) => {
-      const back = button('恢復顯示', () => busy(back, async () => { await api(`/api/sync/${id}`, {action: 'show'}); toast(`「${name}」恢復了`); await load(); }), 'btn small');
+    putAway.lastChild.replaceChildren(...list.map(({id, name, backup, settings, platforms}) => {
+      const back = button('恢復顯示', () => {
+        const left = settings.publish ? Object.fromEntries(Object.entries(platforms).map(([one, {total, done, failed}]) => [one, total - done - failed])) : {};
+        return busy(back, async () => { if (!await agreeToSpend(uploadCost(left))) return; await api(`/api/sync/${id}`, {action: 'show'}); toast(`「${name}」恢復了`); await load(); });
+      }, 'btn small');
       return h('li', {}, h('strong', {}, name), h('span', {}, `已存 ${backup.done.toLocaleString()} 支・全部暫停`), back);
     }));
   };

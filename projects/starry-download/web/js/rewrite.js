@@ -9,7 +9,7 @@ import {$, busy, button, clock, day, dialog, h, icon, keepFresh, sign, term, tip
 import {outcome} from './fields-card.js';
 import {fill, needsShelf, shelved} from './fields.js';
 import {PLATFORMS} from './filters.js';
-import {confirmCost, costBox, EACH} from './cost.js';
+import {agreeToSpend, confirmCost, costBox, EACH} from './cost.js';
 import {fixedDialog, fixedLines, fixedRows, keepGoing} from './fixed-card.js';
 import {lane, LOGOS} from './sync-card.js';
 
@@ -45,7 +45,8 @@ function confirmRewrite(source, chosenVideos, run) {
   const effects = h('ul', {className: 'effects'}), spent = h('div', {}), tabs = h('div', {className: 'tabs', role: 'tablist'}), title = h('strong'), result = h('dl', {className: 'outcome'});
   let shown = names[0], index = 0, sample = null, playlists = null; // YouTube 頻道上現在有的播放清單，null 是還沒讀到
   const other = button('看下一支', () => busy(other, () => load(index + 1)), 'btn small');
-  const yes = button('', () => busy(yes, async () => { await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned().length > 0}); node.close(); }), 'btn sun');
+  let cost = null;
+  const yes = button('', () => busy(yes, async () => { if (!await agreeToSpend(cost)) return; await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned().length > 0}); node.close(); }), 'btn sun');
 
   /** 這個分類在 YouTube 上的清單。被刪掉的會用現在的帳號名稱重建，見 worker/sync.js 的 fileYouTube。 */
   function onYouTube(list, video) {
@@ -80,7 +81,8 @@ function confirmRewrite(source, chosenVideos, run) {
       `影片不重新上傳。網址、觀看次數、誰看得到${info.checked ? '' : '、標題、說明、封面'}${lists.checked ? '' : '、播放清單'}都不變。`,
       `${odysee ? '不會另外收錢' : '不花錢'}，關掉網頁也會繼續。`,
     ].filter(Boolean).map(line => h('li', {}, line)));
-    spent.replaceChildren(costBox({youtube: points, odysee: odysee * EACH.odysee.update}) || '');
+    cost = {youtube: points, odysee: odysee * EACH.odysee.update};
+    spent.replaceChildren(costBox(cost) || '');
     if (!open.includes(shown)) shown = open[0] || shown;
     tabs.replaceChildren(...open.map(name => h('button', {type: 'button', role: 'tab', 'aria-selected': String(name === shown), onclick: () => { shown = name; draw(); }}, logo(name), PLATFORMS[name])));
     title.textContent = here.title;

@@ -1,7 +1,7 @@
 /** 放進分類用的視窗，整理分類和影片庫共用：選一個分類（也可以新增、改名、刪除），以及送出前列出「原本 → 改成」。 */
 import {api} from './api.js';
 import {isVague, NOT_VAGUE} from './category.js';
-import {costBox, EACH} from './cost.js';
+import {agreeToSpend, costBox, EACH} from './cost.js';
 import {busy, button, dialog, h, icon, tip, toast} from './dom.js';
 
 export const plain = name => name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '').toLowerCase();
@@ -29,9 +29,11 @@ export function shelvesOf(lists, others, account) {
 /** 改名。list 是 {id, name}；after 收到改好以後的全部分類。 */
 export async function renameShelf(source, list, after) {
   const {list: {odysee, made}} = await api(`/api/sync/${source}/sort?list=${list.id}`);
+  const cost = {youtube: made ? EACH.youtube.rename : 0, odysee: odysee * EACH.odysee.update};
   const name = h('input', {type: 'text', maxLength: 30, value: list.name, 'aria-label': '新的名稱', oninput: () => { yes.disabled = !plain(name.value) || name.value.trim() === list.name; }});
   const yes = button('確認修改', () => busy(yes, async () => {
     if (isVague(name.value)) throw new Error(NOT_VAGUE);
+    if (!await agreeToSpend(cost)) return;
     const {lists, note} = await api(`/api/sync/${source}/sort`, {rename: {list: list.id, name: name.value}});
     node.close();
     toast(note || '名稱改好了', note ? 'bad' : '');
@@ -40,7 +42,7 @@ export async function renameShelf(source, list, after) {
   yes.disabled = true;
   const node = dialog('改分類的名稱', h('form', {className: 'asking', onsubmit: event => { event.preventDefault(); if (!yes.disabled) yes.click(); }}, h('label', {className: 'field'}, h('span', {}, `「${list.name}」改成`), name)),
     h('ul', {className: 'effects'}, ['雲端硬碟的資料夾會一起改名。', made && 'YouTube 的播放清單會一起改名。', odysee > 0 && `已經在 Odysee 的 ${count(odysee)} 支，標題最前面會一起換。`].filter(Boolean).map(note => h('li', {}, note))),
-    costBox({youtube: made ? EACH.youtube.rename : 0, odysee: odysee * EACH.odysee.update}), h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
+    costBox(cost), h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   name.select();
 }
 
@@ -122,7 +124,7 @@ export const confirmChanges = (title, changes, notes, yes, run, closed = [], cos
       return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), more !== null && h('b', {}, `多傳 ${count(more)} 支`)));
     })));
   const spent = h('div', {}), spend = () => spent.replaceChildren(costBox(cost(send)) || '');
-  const go = button(yes, () => busy(go, async () => { await run(send); node.close(); }), 'btn sun');
+  const go = button(yes, () => busy(go, async () => { if (await agreeToSpend(cost(send))) { await run(send); node.close(); } }), 'btn sun');
   const node = dialog(title,
     h('ul', {className: 'moves'}, changes.map(([label, from, to, titles]) => {
       const line = [h('strong', {}, label), h('span', {}, `${count(from)} → ${count(to)} 支`)];

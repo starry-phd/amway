@@ -43,7 +43,7 @@ export function guardSection() {
 
   const pausedBox = () => {
     const button = h('button', {className: 'btn sun', type: 'button', onclick: () => {
-      if (confirm('恢復繁星捕手？\n\n恢復後會繼續使用資料庫。如果用量又異常，會再自動暫停並通知你。')) void change(button, {resume: true}, '已恢復');
+      if (confirm('恢復繁星捕手？\n\n恢復後會繼續使用資料庫；開著同步的帳號會接著上傳，會用到 YouTube 額度和 Odysee 的幣。如果用量又異常，會再自動暫停並通知你。')) void change(button, {resume: true}, '已恢復');
     }}, '恢復繁星捕手');
     return h('div', {className: 'warn halted', role: 'alert'}, h('strong', {}, '繁星捕手已自動暫停'), h('p', {}, `${state.paused.reason}。`), button);
   };

@@ -11,6 +11,8 @@ import {readRecord} from './record.js';
 export const TRIES = 3;
 /** tries 記成這個數字：微信不提供這支影片。網址還新就明確拒絕兩次，再試或付費拿新的網址都一樣（2026-12-25 付費查了 11 支，全部還是被拒絕）。 */
 export const REFUSED = 100;
+/** 微信只給較低的畫質，擁有者看過以後選擇留著、不再提醒的，tries 記成這個數字。 */
+export const KEPT = 50;
 const NO = /-5103189/; // 微信拒絕下載時的錯誤代碼
 
 /** 擁有者自己從硬碟刪掉的：不再自動存一次，等他重貼連結或按重試。 */

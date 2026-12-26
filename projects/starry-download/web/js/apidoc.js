@@ -265,7 +265,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
         fixed：YouTube 和 Odysee 的固定欄位 {欄位 id: 值}，空字串是不指定，可以填的用 GET /api/sync/fields 查。改了只影響之後上傳的，已經上傳的用 /rewrite 寫進去
         extras：每支影片固定加上的 {ending: 說明最後的一段文字, tags: [標籤]}，所有平台都一樣，只送要改的就好
         每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
-    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, refused: 其中微信不提供的幾支（重試、付費都拿不到，只能 skip）, lower: 不是最高畫質的幾支, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
+    第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, refused: 其中微信不提供的幾支（重試、付費都拿不到，只能 skip）, lower: 不是最高畫質的幾支, kept: 不是最高畫質、但已經略過不再提醒的幾支（不算在 lower 裡）, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
     listing：第一次讀清單時讀到哪裡 {read, total, until: 先暫停，存到幾支才接著讀（0 是沒有暫停）}，讀完是 null。running：背景正在執行；now：{kind: upload｜backup｜tidy（整理檔案）, title, platforms: {youtube: working｜done｜failed}} 或 null
@@ -296,13 +296,14 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest｜largest｜smallest。seconds 是符合的影片總長度
     size：雲端硬碟裡實際檔案的大小（bytes），還沒存是 null；?minMB=、?maxMB= 依這個大小篩選，至少 minMB、不到 maxMB。bytes 是符合的影片總大小
     share：微信視頻號連結，null 是還沒取得，要用 POST /api/sync/{id}/shares 付費取得，空字串是微信不給
-    better：微信列出的最高畫質檔案有多大（bytes），只有存到的比它小時才有，否則是 null；?low=1 只列出這些
+    better：微信列出的最高畫質檔案有多大（bytes），只有存到的比它小時才有，否則是 null；?low=1 只列出這些；kept 是已經略過、不再提醒
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片、還沒分類或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
 GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: 固定欄位 [{id, platform: youtube｜odysee, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {ending, tags}, "fixed": {欄位 id: 值}} → {mine}，沒有送的照舊。存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
+POST   /api/sync/{id}        {"action": "keepLower", "videos": [影片 id，最多 100 個], "on": true}：試了 3 次微信都只給較低畫質的，留著現在的檔案、不再提醒；on: false 恢復提醒。還會自動重抓的不能略過
 GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
 GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, size, width, height, folder, url, share, first: {…}}]}（size、width、height：存好的是雲端硬碟裡的實際檔案，沒有存的是微信列出、可以下載的最高畫質，不知道是 0），最多 500 組，讀取不收費
     same：true 是檔案完全相同，沒有再存也不會再上傳（url 有值時，是這個功能之前就存了兩份）；false 是說明和長度相同但檔案不同，照樣會存
