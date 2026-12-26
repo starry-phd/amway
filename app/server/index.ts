@@ -6,7 +6,8 @@ import { migrate } from './db/migrate';
 import { modules } from './modules';
 import { ecosystem } from './ecosystem';
 import { googleReturn, ticketReturn } from './modules/session';
-import { RETURN_PATH, hglobalReturn } from './modules/hglobal';
+import { WAYS } from '../shared/logins';
+import { loginReturn } from './modules/logins';
 import { sharePage } from './modules/share';
 import { gate, page, secure } from './pages';
 
@@ -21,7 +22,8 @@ async function handle(request: Request, env: Env, background: Background): Promi
   if (path.startsWith('/api/')) { await migrate(env); return api.fetch(request, env, background as any); }
   if (path === '/' && request.method === 'POST') { await migrate(env); return googleReturn(request, env); }
   if (path === '/auth/callback') { await migrate(env); return ticketReturn(env, url); }
-  if (path === RETURN_PATH && request.method === 'GET') { await migrate(env); return hglobalReturn(request, env, url); }
+  const way = WAYS.find(way => path === `/auth/${way}`);
+  if (way && (request.method === 'GET' || way === 'apple' && request.method === 'POST')) { await migrate(env); return loginReturn(request, env, url, way); }
   return gate(request, url) || await sharePage(request, env, url) || page(request, env, url);
 }
 

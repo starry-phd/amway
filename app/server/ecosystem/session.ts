@@ -1,4 +1,4 @@
-import { realEmail } from '../../shared/hglobal';
+import { realEmail } from '../../shared/logins';
 import { DAY } from '../../shared/time';
 import type { Env } from '../core/env';
 import { HttpError, randomToken, readCookie, sha256 } from '../core/http';

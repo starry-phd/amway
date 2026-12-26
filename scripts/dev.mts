@@ -20,6 +20,7 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.j
 
 const app = await testApp();
 app.env.STARRY_ID_GOOGLE_CLIENT_ID = 'local-preview';
+for (const [key, value] of Object.entries(process.env)) if (/^(LINE_CHANNEL|APPLE)_/.test(key)) app.env[key] = value;
 app.env.ASSETS = { fetch: async (request: Request) => {
   const path = decodeURIComponent(new URL(request.url).pathname);
   let file = join(DIST, path);

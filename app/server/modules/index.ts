@@ -1,6 +1,6 @@
 import type { Module } from '../core/api';
 import { session } from './session';
-import { hglobal } from './hglobal';
+import { logins } from './logins';
 import { tracks } from './tracks';
 import { access } from './access';
 import { catalog } from './catalog';
@@ -18,4 +18,4 @@ import { manage } from './manage';
 import { changelog } from './changelog';
 
 /** 新功能在這裡登記；沒登記的 API 不存在。 */
-export const modules: Module[] = [session, hglobal, tracks, access, catalog, discussion, share, listening, transcripts, ai, members, team, battery, rankings, studio, manage, changelog];
+export const modules: Module[] = [session, logins, tracks, access, catalog, discussion, share, listening, transcripts, ai, members, team, battery, rankings, studio, manage, changelog];

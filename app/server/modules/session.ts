@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import type { Me, SessionInfo, SiteSettings } from '../../shared/types';
 import { toBatteries } from '../../shared/battery';
-import { HGLOBAL_LINKED } from '../../shared/hglobal';
+import { WAYS } from '../../shared/logins';
 import { route, type Module } from '../core/api';
 import { GOOGLE_CLIENT_IDS, type Env } from '../core/env';
 import { HttpError, isUniqueError, readCookie, sha256 } from '../core/http';
@@ -10,6 +10,7 @@ import { centralIdFor } from '../core/members';
 import { balanceOf } from '../core/ledger';
 import { missingProfile } from '../core/profile';
 import { getSettings } from '../core/settings';
+import { openWays } from '../core/oidc';
 import { createSession, endSession, viewerFrom, type Viewer } from '../core/viewer';
 
 export type GoogleIdentity = { subject: string; email: string; name: string; picture: string };
@@ -26,9 +27,12 @@ export async function verifyGoogle(credential: string): Promise<GoogleIdentity> 
   return { subject: payload.sub, email, name: String(payload.name || email.split('@')[0]), picture: String(payload.picture || '') };
 }
 
+/** 這個 Google 帳號或 Email 是哪位會員的。googleSubject<>'' 不能省：索引有這個條件，少寫會把所有會員讀一遍。 */
+export const GOOGLE_OWNERS = "SELECT * FROM users WHERE (googleSubject=?1 AND googleSubject<>'') OR LOWER(TRIM(email))=?2 LIMIT 3";
+
 /** Google 驗證通過後，找到（或建立）對應的會員。同一個 Email 不會悄悄換綁到別的 Google 帳號。 */
 export async function memberFor(env: Env, identity: GoogleIdentity): Promise<{ user: any; isNew: boolean }> {
-  const find = async () => (await env.DB.prepare('SELECT * FROM users WHERE googleSubject=? OR LOWER(TRIM(email))=? LIMIT 3').bind(identity.subject, identity.email).all()).results;
+  const find = async () => (await env.DB.prepare(GOOGLE_OWNERS).bind(identity.subject, identity.email).all()).results;
   const matches = await find();
   if (matches.length > 1) throw new HttpError(409, '會員綁定資料衝突，請聯絡管理員', 'IDENTITY_CONFLICT');
   const now = new Date().toISOString();
@@ -60,7 +64,7 @@ export async function checkAccess(env: Env, centralId: string) {
   if (denied) throw new HttpError(403, '您尚未開通繁星回聲，請聯絡管理員', 'APP_DENIED');
 }
 
-async function rememberIdentity(env: Env, centralId: string, identity: GoogleIdentity) {
+export async function rememberIdentity(env: Env, centralId: string, identity: GoogleIdentity) {
   const now = Date.now();
   const db = env.STARRY_ID_DB;
   const owner = await db.prepare("SELECT userId FROM identities WHERE provider='google' AND providerSubject=?").bind(identity.subject).first('userId');
@@ -75,7 +79,7 @@ async function rememberIdentity(env: Env, centralId: string, identity: GoogleIde
   ]);
 }
 
-async function signIn(env: Env, credential: string, headers: Headers) {
+export async function signIn(env: Env, credential: string, headers: Headers) {
   const identity = await verifyGoogle(credential);
   const { user, isNew } = await memberFor(env, identity);
   const centralId = await centralIdFor(env, user);
@@ -136,6 +140,14 @@ export async function googleReturn(request: Request, env: Env): Promise<Response
     const form = await request.formData();
     const token = String(form.get('g_csrf_token') || '');
     if (!token || token !== decodeURIComponent(readCookie(request, 'g_csrf_token'))) return go('登入逾時，請再試一次');
+    if (readCookie(request, GOOGLE_LINK)) {
+      // 這個請求從 Google 來，看不到是誰登入著；先轉回自己的網址再連結
+      const credential = String(form.get('credential') || '');
+      headers.append('Set-Cookie', oneTimeCookie(GOOGLE_LINK, '', 0, 'None'));
+      headers.append('Set-Cookie', oneTimeCookie(GOOGLE_PENDING, /^[\w.-]{20,3500}$/.test(credential) ? credential : '', 60));
+      headers.set('Location', '/auth/google');
+      return new Response(null, { status: 303, headers });
+    }
     const { isNew } = await signIn(env, String(form.get('credential') || ''), headers);
     return go(isNew ? 'new' : 'ok');
   } catch (error) {
@@ -144,17 +156,21 @@ export async function googleReturn(request: Request, env: Env): Promise<Response
   }
 }
 
+/** iPhone 要連結 Google 時的記號，和暫放一下的憑證。 */
+export const GOOGLE_LINK = '__Host-echo_link', GOOGLE_PENDING = '__Host-echo_google';
+export const oneTimeCookie = (name: string, value: string, seconds: number, sameSite: 'Lax' | 'None' = 'Lax') => `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=${sameSite}`;
+
 async function toMe(env: Env, viewer: Viewer): Promise<Me> {
-  const [units, unread, missing, linked] = await Promise.all([
+  const [units, unread, missing, { results: identities }] = await Promise.all([
     balanceOf(env, viewer.centralId),
     env.DB.prepare('SELECT COUNT(*) AS n FROM member_notifications WHERE userId=? AND readAt IS NULL').bind(viewer.id).first('n'),
     missingProfile(env, viewer.centralId),
-    env.STARRY_ID_DB.prepare(HGLOBAL_LINKED).bind(viewer.centralId).first('yes')
+    env.STARRY_ID_DB.prepare('SELECT provider FROM identities WHERE userId=?').bind(viewer.centralId).all()
   ]);
   return {
     id: viewer.id, name: viewer.name, avatar: viewer.avatar, rank: viewer.rank, email: viewer.email, role: viewer.role, canUpload: viewer.canUpload,
     claimedRank: viewer.claimedRank, rankStatus: viewer.rankApproved ? 'approved' : 'pending', missingProfile: missing, batteries: toBatteries(units), unread: Number(unread || 0),
-    homeApps: viewer.homeApps, canEditTranscripts: viewer.canEditTranscripts, hglobalLinked: Boolean(linked)
+    homeApps: viewer.homeApps, canEditTranscripts: viewer.canEditTranscripts, logins: WAYS.filter(way => identities.some((row: any) => row.provider === way))
   };
 }
 
@@ -171,7 +187,7 @@ export const session: Module = {
   routes: [
     route('GET', '/api/session', 'public', {}, async ({ env, viewer }): Promise<SessionInfo> => {
       const [me, settings] = await Promise.all([viewer ? toMe(env, viewer) : null, siteSettings(env)]);
-      return { me, settings, googleClientId: env.STARRY_ID_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_IDS[0] };
+      return { me, settings, googleClientId: env.STARRY_ID_GOOGLE_CLIENT_ID || GOOGLE_CLIENT_IDS[0], loginWays: openWays(env) };
     }),
     route('POST', '/api/session', 'public', { body: z.object({ credential: z.string().min(20).max(8000) }) }, async ({ env, body, headers }) => {
       const { viewer, isNew } = await signIn(env, body.credential, headers);

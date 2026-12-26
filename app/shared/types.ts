@@ -1,3 +1,4 @@
+import type { Way } from './logins';
 /** 伺服器與網頁之間往來的資料。伺服器只送這裡列出的欄位，不會夾帶別人的 Email、電話或裝置代碼。 */
 import type { Role, TrackAccess } from './access';
 
@@ -28,8 +29,8 @@ export type Me = Person & {
   homeApps: HomeApp[];
   /** 看得到逐字稿、可以一起修改：超級管理員，和他指定的會員。 */
   canEditTranscripts: boolean;
-  /** 已經連結寰宇帳號，可以用它登入。 */
-  hglobalLinked: boolean;
+  /** 已經連結的登入方式。 */
+  logins: Way[];
 };
 
 export type LinkItem = { name: string; url: string };
@@ -97,5 +98,5 @@ export type SiteSettings = {
   hintSeconds: number;
 };
 
-export type SessionInfo = { me: Me | null; settings: SiteSettings; googleClientId: string };
+export type SessionInfo = { me: Me | null; settings: SiteSettings; googleClientId: string; /** 目前開放的登入方式 */ loginWays: Way[] };
 export type ApiError = { error: string; code?: string };

@@ -1,18 +1,20 @@
-import { BadgeCheck, BadgeInfo, BatteryCharging, Bookmark, BookOpen, Boxes, ChevronRight, Crown, Download, History, Hourglass, IdCard, Link2, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { BadgeCheck, BadgeInfo, BatteryCharging, Bookmark, BookOpen, Boxes, ChevronRight, Crown, Download, History, Hourglass, IdCard, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
+import { useState, type MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
 import { ROLE_NAMES } from '../../../shared/options';
+import { WAYS, WAY_NAMES, type Way } from '../../../shared/logins';
 import { formatBatteries } from '../../../shared/battery';
 import { api } from '../../core/api';
 import { to } from '../../core/links';
-import { HGLOBAL_NOTE, askLogin, logout, useHglobal } from '../../core/login';
+import { GoogleButton, HGLOBAL_NOTE, askLogin, logout, useWay } from '../../core/login';
 import { refreshAll, useSession } from '../../core/query';
 import { install } from '../../install/dialog';
 import { Appearance } from '../../shell/Appearance';
 import { useSkinName } from '../../skins/runtime';
 import { Avatar, Button, ButtonLink, Card, Page, Spinner } from '../../ui';
 import { confirm, toast } from '../../ui/feedback';
+import { WayLogo } from '../../ui/logos';
 import { useAuthor } from '../credit/open';
 import { LearningSummary } from '../history/LearningSummary';
 import { NumerologyGrid } from './NumerologyGrid';
@@ -53,7 +55,7 @@ export default function Me() {
         <Card title="顏色與字級"><Appearance /></Card>
         {me && <LearningSummary />}
         {me && profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
-        {me && <HglobalLink linked={me.hglobalLinked} />}
+        {me && <LoginWays mine={me.logins} open={session.data!.loginWays} />}
         {me && <div className="flex flex-wrap gap-2">
           <Button variant="outline" icon={LogOut} className="flex-1 whitespace-nowrap" onClick={() => void logout().catch(toast.error)}>登出</Button>
           <Button variant="ghost" icon={MonitorSmartphone} className="flex-1 whitespace-nowrap" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>
@@ -70,16 +72,25 @@ export default function Me() {
   );
 }
 
-/** 原本就有帳號的人，在這裡把寰宇帳號連到自己的帳號。 */
-function HglobalLink({ linked }: { linked: boolean }) {
-  const { busy, go } = useHglobal(true);
+/** 一位會員可以連結每一種登入方式，之後用哪一種登入都是同一個帳號、同一份紀錄。Google 的按鈕直接在這裡打開，不另外開視窗。 */
+function LoginWays({ mine, open }: { mine: Way[]; open: Way[] }) {
+  const { busy, go } = useWay(true);
+  const [google, setGoogle] = useState(false);
   return (
-    <section aria-label="寰宇帳號" className="card p-4">
-      {linked ? <p className="flex items-center gap-3 font-semibold"><BadgeCheck className="size-6 shrink-0 text-good" aria-hidden />已連結寰宇帳號</p> : <div className="grid gap-1.5 text-center">
-        <Button block variant="outline" icon={Link2} busy={busy} onClick={() => void go()}>連結寰宇帳號</Button>
-        <p className="text-sm text-muted">{HGLOBAL_NOTE}</p>
-      </div>}
-    </section>
+    <Card title="登入方式" hint="連結以後，用哪一種登入都是同一個帳號，收聽紀錄、收藏和電池都一樣。請在這裡按「連結」，不要登出後直接用新的方式登入，那樣會變成另一個新帳號。">
+      <ul className="grid divide-y divide-line">
+        {WAYS.filter(way => mine.includes(way) || open.includes(way)).map(way => <li key={way} className="py-2.5 first:pt-0 last:pb-0">
+          <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+            <WayLogo way={way} className="size-6 shrink-0 text-brand-ink" />
+            <span className="flex-[1_0_auto] font-semibold">{WAY_NAMES[way]}</span>
+            {mine.includes(way) ? <span className="flex items-center gap-1.5 font-semibold text-good"><BadgeCheck className="size-5" aria-hidden />已連結</span>
+              : <Button size="sm" variant="outline" aria-label={`連結 ${WAY_NAMES[way]}`} aria-expanded={way === 'google' ? google : undefined} disabled={Boolean(busy)} busy={busy === way} onClick={() => way === 'google' ? setGoogle(!google) : void go(way)}>連結</Button>}
+          </div>
+          {way === 'google' && google && !mine.includes(way) && <div className="pt-2"><GoogleButton link /></div>}
+          {way === 'hglobal' && !mine.includes(way) && <p className="mt-1 text-sm text-muted">{HGLOBAL_NOTE}</p>}
+        </li>)}
+      </ul>
+    </Card>
   );
 }
 
