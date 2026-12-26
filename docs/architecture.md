@@ -52,13 +52,20 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 - 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
 - `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build`
 
-## 用寰宇帳號登入
+## 四種登入方式
 
-`app/server/modules/hglobal.ts`，照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰、轉回 `https://echo.starry.phd/auth/hglobal`）。
+Google、LINE、Apple、寰宇帳號（擁有者 2026-12-26 指定），一位會員可以全部連結，用哪一種登入都是同一個帳號、同一份紀錄。各家的網址、規定差別在 `app/server/core/oidc.ts` 的 `PROVIDERS`，對應會員的規則在 `app/server/modules/logins.ts`；名稱與順序在 `app/shared/logins.ts`。
 
-- 認人只看 `sub`，存在中央 `identities`（`provider='hglobal'`）。一個編號只屬於一位會員，一位會員只能有一個編號；不用名字、信箱合併，原本的會員登入後到「我的」連結。
-- 只存編號、名字、大頭照，不存會員中心的憑證；授權碼不寫進紀錄（`wrangler.toml` 的 `redact_query_string`）。
-- 中央 `users.primaryEmail` 必填又不能重複，寰宇不給信箱，所以放代用值 `<sub>@hglobal.invalid`。要顯示或給別的程式用的信箱一律經過 `app/shared/hglobal.ts` 的 `realEmail()`，不可以寄信過去。
+- 認人只看對方給的固定編號，存在中央 `identities`（provider＋編號是主鍵）。一個編號只屬於一位會員，一位會員每一種只能有一個；不用名字、信箱合併，原本的會員登入後到「我的 → 登入方式」連結。已經連到別人的一律拒絕。
+- 不存對方的憑證；授權碼不寫進紀錄（`wrangler.toml` 的 `redact_query_string`）。
+- 中央 `users.primaryEmail` 必填又不能重複，LINE、Apple、寰宇不給信箱，所以放代用值 `<編號>@<方式>.invalid`；之後連結 Google 就換成真的 Email。要顯示或給別的程式用的信箱一律經過 `realEmail()`，不可以寄信過去。
+- 寰宇照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰）。
+
+| 方式 | 對方後台登記的轉回網址 | Cloudflare 的 Secret（沒放齊就不出現） |
+| --- | --- | --- |
+| LINE | `https://echo.starry.phd/auth/line` | `LINE_CHANNEL_ID`、`LINE_CHANNEL_SECRET` |
+| Apple | `https://echo.starry.phd/auth/apple` | `APPLE_CLIENT_ID`（Services ID）、`APPLE_TEAM_ID`、`APPLE_KEY_ID`、`APPLE_PRIVATE_KEY`（.p8 內容） |
+| 寰宇 | `https://echo.starry.phd/auth/hglobal` | 不用 |
 
 ## 和其他繁星 App 的約定
 

@@ -27,8 +27,8 @@ check('清單沒有 Email、檔案位置', !/@[\w-]+\.\w+/.test(text) && !text.i
 const session = await (await get('/api/session')).json().catch(() => ({}));
 check('訪客狀態正常', session.me === null && Boolean(session.googleClientId));
 
-const back = await get('/auth/hglobal?code=x&state=x');
-check('寰宇帳號登入：來路不明的網址登入不了', back.status === 303 && !/echostars_session/.test(back.headers.get('set-cookie') || ''), back.status);
+const backs = await Promise.all(['google', 'line', 'apple', 'hglobal'].map(way => get(`/auth/${way}?code=x&state=x`)));
+check('四種登入方式：來路不明的網址登入不了', backs.every(back => back.status === 303 && !/echostars_session/.test(back.headers.get('set-cookie') || '')), backs.map(back => back.status).join());
 
 const free = tracks.find(track => track.access === 'play');
 if (free) {

@@ -10,6 +10,13 @@ export type Env = {
   AUDIO_SEGMENTER?: any;
   OPENAI_API_KEY?: string;
   STARRY_ID_GOOGLE_CLIENT_ID?: string;
+  /** LINE、Apple 登入的金鑰（Cloudflare 的 Secret）。沒放齊的，那種登入方式不會出現。 */
+  LINE_CHANNEL_ID?: string;
+  LINE_CHANNEL_SECRET?: string;
+  APPLE_CLIENT_ID?: string;
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
   STARRY_ID_ALLOWED_APPS?: string;
   STARRY_ID_SELF_ENROLL_APPS?: string;
 };

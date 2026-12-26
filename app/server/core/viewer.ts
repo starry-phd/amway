@@ -3,7 +3,7 @@ import { HOME_APPS, type HomeApp } from '../../shared/types';
 import type { Env } from './env';
 import { randomToken, readCookie, sha256 } from './http';
 import { DAY } from '../../shared/time';
-import { realEmail } from '../../shared/hglobal';
+import { realEmail } from '../../shared/logins';
 import { avatarColumn, avatarUrl, centralIdFor } from './members';
 
 export type Viewer = AccessViewer & {

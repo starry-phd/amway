@@ -11,7 +11,7 @@ import { roleOf, type Viewer } from '../core/viewer';
 import { audit } from '../members/audit';
 import { logAdmin } from './log';
 import { setRank } from './ranks';
-import { realEmail } from '../../shared/hglobal';
+import { realEmail } from '../../shared/logins';
 import { tablesWith } from './tables';
 
 // ── 名單 ────────────────────────────────────────────────────────────────────
