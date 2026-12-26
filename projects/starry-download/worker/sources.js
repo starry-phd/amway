@@ -1,7 +1,7 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {cleanExtras, cleanFields, cleanFixed} from '../web/js/fields.js';
 import {KEPT, REFUSED, TRIES} from './backup.js';
-import {LIMIT as REFETCH, refetch} from './refetch.js';
+import {LIMIT as REFETCH, refetch, refetchLower} from './refetch.js';
 import {withDb} from './db.js';
 import {readDriveThumb, renameFolder} from './drive.js';
 import {readMine, readSample} from './fields.js';
@@ -345,7 +345,7 @@ export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
   const input = await readJson(request), {action} = input;
   const db = env.STARRY_ID_DB;
-  if (action && !['start', 'pause', 'once', 'retry', 'skip', 'refetch', 'keepLower'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
+  if (action && !['start', 'pause', 'once', 'retry', 'skip', 'refetch', 'refetchLower', 'keepLower'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
   // start 與 pause 是第二階段的開關，pause 也會停止單次同步。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
   const name = input.name === undefined ? row.name : cleanName(input.name);
@@ -391,6 +391,14 @@ export async function changeSource(request, env, ctx, member, id) {
     bought = await refetch(env, payer(env, await tikhubKey(env), 'refetch', id), id, count).catch(explain);
     kick(env, ctx, id);
   }
+  if (action === 'refetchLower') {
+    const {videos} = input;
+    if (!Array.isArray(videos) || !videos.length || videos.length > REFETCH || new Set(videos).size !== videos.length || !videos.every(video => /^\d{1,32}$/.test(video))) throw new HttpError(400, `videos 要填 1～${REFETCH} 支影片的 id，不可以重複`);
+    requireConsent(input, `重新取得 ${videos.length} 支影片的下載網址，最多 US$${(videos.length * PRICE).toFixed(2)}。`);
+    if (!settingsOf(row.settings).backup) throw new HttpError(400, '請先打開「存到 Google 雲端硬碟」');
+    bought = await refetchLower(env, payer(env, await tikhubKey(env), 'refetch', id), id, videos).catch(explain);
+    kick(env, ctx, id);
+  }
   if (action === 'skip') { // 試到放棄、雲端硬碟沒有、也沒傳過的，以後不再算進去。影片庫還看得到
     await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'skipped', error = '下載不到，你選擇略過' WHERE sourceId = ?1 AND status IN ('waiting', 'failed') AND uploadedAt = 0
       AND json_extract(done, '$.gdrive.id') IS NULL AND videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId = '' AND tries >= ?2)`).bind(id, TRIES).run());
@@ -399,7 +407,7 @@ export async function changeSource(request, env, ctx, member, id) {
     const {videos, on = true} = input;
     if (!Array.isArray(videos) || !videos.length || videos.length > 100 || !videos.every(video => /^\d{1,32}$/.test(video))) throw new HttpError(400, 'videos 要填 1～100 支影片的 id');
     if (typeof on !== 'boolean') throw new HttpError(400, 'on 只能是 true 或 false');
-    await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_files SET tries = ?3 WHERE sourceId = ?1 AND videoId IN (SELECT value FROM json_each(?2)) AND fileId != '' AND ${on ? `tries BETWEEN ${TRIES} AND ${KEPT}` : `tries = ${KEPT}`}`)
+    await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_files SET tries = ?3 WHERE sourceId = ?1 AND videoId IN (SELECT value FROM json_each(?2)) AND fileId != '' AND ${on ? `tries >= ${TRIES}` : `tries = ${KEPT}`}`)
       .bind(id, JSON.stringify(videos), on ? KEPT : TRIES).run());
   }
   if (action === 'retry') {

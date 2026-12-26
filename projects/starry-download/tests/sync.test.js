@@ -2240,6 +2240,32 @@ test('a lower version is refused and tried again, and only kept after three trie
   assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({kept}) => kept), [true]);
   await keep({on: false});
   assert.deepEqual(await numbers(), [1, 1, 0, 0]);
+  // 付費重抓：沒有同意不查，每支只付一次；拿到更高的才換掉，沒有就留著。
+  const {tikhub} = w, asked = [], buy = body => w.api('POST', `/api/sync/${id}`, {action: 'refetchLower', videos: [idOf(1)], ...body});
+  w.tikhub = (path, body) => { if (!body?.object_id) return tikhub(path, body); asked.push(body.object_id); return new Response(`{"code":200,"data":{"objectResponses":[{"object":${w.object(w.videos[0])}}]}}`); };
+  assert.deepEqual([(await buy()).code, (await buy({pay: true, videos: []})).code, (await buy({pay: true, videos: [idOf(1), idOf(1)]})).code, asked.length], ['PAYMENT', 400, 400, 0]);
+  w.tikhub = () => new Response('{}', {status: 402});
+  assert.match((await buy({pay: true})).error, /餘額不足/);
+  w.tikhub = (path, body) => { asked.push(body.object_id); return new Response(`{"code":200,"data":{"objectResponses":[{"object":${w.object(w.videos[0])}}]}}`); };
+  const answers = await Promise.all([buy({pay: true}), buy({pay: true})]);
+  assert.deepEqual([asked.length, answers.map(({code}) => code).sort()], [1, [200, 409]], '餘額不足沒有扣款，之後可以再按；同時按兩次只付一次');
+  assert.doesNotMatch(JSON.stringify(answers), /encfilekey|token=/);
+  for (let round = 0; round < 4; round++) await again();
+  assert.deepEqual([await numbers(), w.drive.videos().map(({bytes}) => bytes.length), (await buy({pay: true})).code, asked.length], [[1, 1, 0, 0], [40], 409, 1], '微信還是只給較低的：留著，不能再付第二次');
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({asked}) => asked), [true]);
+  await w.rows("UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.gdrive.asked')");
+  assert.equal((await buy({pay: true})).code, 200);
+  w.sizes = [100];
+  await again();
+  assert.deepEqual([await numbers(), w.drive.videos().map(({bytes}) => bytes.length)], [[1, 0, 0, 0], [100]], '拿到更高的：換掉同一個檔案');
+  w.tikhub = tikhub;
+  // 微信把轉檔的大小寫得比原檔還大，存到的就是原檔：不算較低。
+  await w.rows('UPDATE downloadstarry_sync_files SET size = 40, tries = 3');
+  assert.equal((await numbers())[1], 1);
+  await w.rows("UPDATE downloadstarry_sync_raw SET data = json_set(data, '$.objectDesc.media[0].fileSize', 40)");
+  assert.equal((await numbers())[1], 0);
+  await w.rows("UPDATE downloadstarry_sync_raw SET data = json_remove(data, '$.objectDesc.media[0].fileSize')");
+
   await w.rows('UPDATE downloadstarry_sync_files SET tries = 1');
   await keep();
   assert.deepEqual(await numbers(), [1, 1, 0, 1], '還會自動重抓的不能略過');

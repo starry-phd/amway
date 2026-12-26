@@ -7,6 +7,7 @@ time 與 author 由 TikHub（worker/tikhub.js）提供，手動貼上的資料�
 from __future__ import annotations
 
 import base64
+import logging
 import re
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from . import wechat, wechat_quality
 from .wechat_fields import SAVED, describe
 
+log = logging.getLogger('catcher.capture')
 # 單一檔案上限；原始版本超過時改用放得下的最高畫質。
 MAX_BYTES = 512 * 1024 * 1024
 # 給 Worker 的開頭：要包含加密的 128 KB，而且是 256 KB 的倍數，Google 雲端硬碟才收。
@@ -101,6 +103,8 @@ def resolve(url: str) -> dict:
     if item['time'] and any(why not in REFUSED for name, why in missed.items() if name != '預設'):
         raise wechat.WeChatError('暫時讀不到最高畫質，請稍後再試')
     best = fitting[0]
+    if missed:  # 查得到微信為什麼不給較高的版本；不含網址，裡面有授權
+        log.info('took %s %d bytes; missed %s', best['name'], best['size'], ', '.join(f'{name} {why}' for name, why in missed.items()))
     title = item['title'] or '微信視頻號影片'
     return {
         'id': f'capture{time.time_ns()}', 'title': title, 'channel': item['author'] or '微信視頻號', 'timestamp': item['time'], 'thumbnail': item['cover'],

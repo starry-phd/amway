@@ -303,6 +303,7 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
 GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: 固定欄位 [{id, platform: youtube｜odysee, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {ending, tags}, "fixed": {欄位 id: 值}} → {mine}，沒有送的照舊。存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費
+POST   /api/sync/{id}        {"action": "refetchLower", "videos": [影片 id，最多 50 個], "pay": true}：存到的不是最高畫質的，付費換一組新的下載網址再試，每支 US$0.01、只能一次（videos 的 asked 是 true 就是付過了）。不保證拿得到更高的；拿到才換掉檔案。回傳多一個 refetched：{found, missing}
 POST   /api/sync/{id}        {"action": "keepLower", "videos": [影片 id，最多 100 個], "on": true}：試了 3 次微信都只給較低畫質的，留著現在的檔案、不再提醒；on: false 恢復提醒。還會自動重抓的不能略過
 GET    /api/sync/{id}/tags   → {tags: [{name, total}], videos}，用過的 # 標籤，由多到少最多 12 個；?q= 只找含有這些字的，videos 是符合的影片數。讀取不收費
 GET    /api/sync/{id}/repeats → {repeats: [{same, source, account, id, title, publishedAt, duration, size, width, height, folder, url, share, first: {…}}]}（size、width、height：存好的是雲端硬碟裡的實際檔案，沒有存的是微信列出、可以下載的最高畫質，不知道是 0），最多 500 組，讀取不收費

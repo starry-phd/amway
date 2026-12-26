@@ -162,18 +162,18 @@ export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 /** 已經傳完：連接中的平台（connected）全部都有了。只差放進播放清單的也算，不會再上傳一次。 */
 export const sent = connected => `(v.status = 'done'${connected.length ? ` OR v.status = 'waiting' AND ${connected.map(name => `COALESCE(json_extract(v.done, '$.${name}.id'), json_extract(v.done, '$.${name}.before')) IS NOT NULL`).join(' AND ')}` : ''})`;
 
-/** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
-const smaller = `f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY}`;
-export const lower = `(${smaller} AND f.tries != ${KEPT})`;
-/** 較低的畫質，擁有者選擇留著、不再提醒。 */
-export const kept = `(${smaller} AND f.tries = ${KEPT})`;
+/** 存到的檔案和作者上傳的原檔一樣大（差不到 0.1%）：就是原檔，不可能有更高的（2026-12-25 核對的 42 支都是）。用影片編號的索引，條件寫在最後，只有需要的那幾支才查。 */
+const whole = `EXISTS (SELECT 1 FROM downloadstarry_sync_raw r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId
+  AND json_extract(r.data, '$.objectDesc.media[0].fileSize') > 0 AND f.size >= json_extract(r.data, '$.objectDesc.media[0].fileSize') * 0.999)`;
 
-/**
- * 無法核對是不是最高畫質：微信沒有列出各種畫質（多半是 2021 年以前的影片），存到的也不是作者上傳的原檔。
- * 大小和原檔幾乎相同（差不到 0.1%）就是原檔，不可能有更高的（2026-12-25 核對的 42 支都是）。只對沒有列出的查原始資料，用影片編號的索引。
- */
-export const unsure = `(f.fileId != '' AND v.best = 0 AND NOT EXISTS (SELECT 1 FROM downloadstarry_sync_raw r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId
-  AND json_extract(r.data, '$.objectDesc.media[0].fileSize') > 0 AND f.size >= json_extract(r.data, '$.objectDesc.media[0].fileSize') * 0.999))`;
+/** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。微信偶爾把轉檔的大小寫得比原檔還大，存到原檔的不算。 */
+const smaller = `f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY}`;
+export const lower = `(${smaller} AND f.tries != ${KEPT} AND NOT ${whole})`;
+/** 較低的畫質，擁有者選擇留著、不再提醒。 */
+export const kept = `(${smaller} AND f.tries = ${KEPT} AND NOT ${whole})`;
+
+/** 無法核對是不是最高畫質：微信沒有列出各種畫質（多半是 2021 年以前的影片），存到的也不是作者上傳的原檔。 */
+export const unsure = `(f.fileId != '' AND v.best = 0 AND NOT ${whole})`;
 
 /** 第一階段還沒存、或存到的不是最高畫質，而且下載網址還在的影片，不篩選；試太多次的不算。 */
 export const unsaved = `FROM downloadstarry_sync_videos v

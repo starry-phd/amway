@@ -873,7 +873,8 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
 .spend [data-short] span:nth-child(2) b { color: var(--coral-text); }
 .lowers .check { align-items: flex-start; min-height: 0; }
 .lowers .check input { flex: none; width: 21px; height: 21px; margin: 2px 0 0; }
-.lower-foot { position: sticky; bottom: -20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -20px -20px; padding: 10px 20px 14px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }
+.lower-foot .pay-again { flex: 1 1 100%; }
+.lower-foot { flex-wrap: wrap; position: sticky; bottom: -20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -20px -20px; padding: 10px 20px 14px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }
 .lower-foot[hidden] { display: none; }
 .dialog form.new-list { display: flex; gap: 8px; }
 .new-list input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 13px; background: var(--card); }
