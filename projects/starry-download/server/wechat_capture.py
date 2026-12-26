@@ -9,6 +9,8 @@ from __future__ import annotations
 import base64
 import re
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
 from . import wechat, wechat_quality
@@ -16,6 +18,8 @@ from .wechat_fields import SAVED, describe
 
 # 單一檔案上限；原始版本超過時改用放得下的最高畫質。
 MAX_BYTES = 512 * 1024 * 1024
+# 給 Worker 的開頭：要包含加密的 128 KB，而且是 256 KB 的倍數，Google 雲端硬碟才收。
+OPENING_BYTES = 256 * 1024
 # 微信明確不給的版本，再試也沒有用。其他的錯誤（忙線、逾時）都要再試。
 REFUSED = ('HTTP 400', 'HTTP 403', 'HTTP 404', 'HTTP 410')
 
@@ -111,5 +115,23 @@ def resolve(url: str) -> dict:
         ] + wechat_quality.notes(best) + ([{'key': 'versions.missed', 'label': '量不到的畫質', 'value': '、'.join(f'{name}（{why}）' for name, why in missed.items()), 'youtube': SAVED, 'basic': False}] if missed else []),
         '_resolution': wechat_quality.label(best), 'duration': round(best['duration']) or None,
         'ext': 'mp4', 'url': best['url'], 'http_headers': dict(wechat_quality.HEADERS), 'extractor': 'wechat', 'webpage_url': item['url'],
-        '_wechat_decode_key': item['key'], '_wechat_encrypted_bytes': None,
+        '_wechat_decode_key': item['key'], '_wechat_encrypted_bytes': None, '_size': best['size'],
     }
+
+
+def opening(info: dict) -> dict:
+    """讓 Worker 自己向微信讀這支影片（見 worker/direct.js）：選好的版本、大小，以及解開的開頭。微信只加密開頭這一段，後面可以直接讀。
+
+    回傳的網址帶有授權，只給 Worker 內部使用。
+    """
+    size = info.get('_size') or 0
+    if not size:
+        raise wechat.WeChatError('量不到這支影片的大小')
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / 'head'
+        path.write_bytes(wechat_quality._read(info['url'], 0, min(size, OPENING_BYTES) - 1))
+        wechat.decrypt_file(path, info['_wechat_decode_key'])
+        head = path.read_bytes()
+    if len(head) != min(size, OPENING_BYTES) or b'ftyp' not in head[:64]:
+        raise wechat.WeChatError('這支影片的開頭解不開')
+    return {'url': info['url'], 'headers': info['http_headers'], 'size': size, 'head': base64.b64encode(head).decode()}

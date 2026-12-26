@@ -11,7 +11,7 @@ from threading import Event, Thread
 from flask import Flask, abort, jsonify, request, send_file
 
 from .jobs import JobError, JobStore, QueueFull
-from .media import Fetcher, playlist, probe
+from .media import Fetcher, direct, playlist, probe
 from .platforms import ORIGINAL_ONLY, platform_for
 from .titles import clean_title
 
@@ -80,6 +80,11 @@ def create_app(token: str, *, max_bytes: int = 512 * MB, store: JobStore | None 
         if not isinstance(texts, list) or len(texts) > 500:
             abort(400, '資料格式不正確')
         return jsonify(texts=[clean_title(str(text)[:200]) for text in texts])
+
+    @app.post('/api/direct')
+    def direct_source():
+        """回應帶有微信的授權網址。只給 Worker 內部使用，沒有對外開放。"""
+        return jsonify(direct(payload()['url']))
 
     @app.post('/api/jobs')
     def start_job():

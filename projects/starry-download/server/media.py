@@ -234,6 +234,18 @@ def probe(url: str) -> dict:
     return {**result, 'youtube': None if result['media'] == 'image' else youtube_draft.draft(result, _source_link(url, result['platform']))}
 
 
+def direct(url: str) -> dict:
+    """微信影片的下載資料，讓 Worker 直接向微信讀，不必經過容器。"""
+    if platform_for(url) != 'WeChat' or drive_copy.parse(url) or wechat.share_id(url):
+        raise JobError('這個網址不能直接讀取')
+    try:
+        return wechat_capture.opening(_recall(url) or wechat_capture.resolve(url))
+    except wechat.WeChatError as exc:
+        raise JobError(str(exc)) from None
+    except (OSError, ValueError) as exc:
+        raise JobError(f'暫時讀不到這支影片（{type(exc).__name__}）') from None
+
+
 def _probe(url: str) -> dict:
     platform = platform_for(url)
     if not platform:
