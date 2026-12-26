@@ -118,7 +118,7 @@ export function toVideo(item, known = {}) {
   const duration = Math.round(Number(media.videoPlayLen ?? media.duration ?? media.spec?.[0]?.durationMs / 1000)) || 0; // 秒；0 是不知道
   return {
     id: String(item.id ?? ''), nonce: String(item.objectNonceId ?? ''), name, title: name || description.replace(/\s+/g, ' ').trim().slice(0, 300), tags: hashtags(description), publishedAt,
-    isVideo: !type || type === 4, duration, best: bestSize(media.spec), raw: archive(item),
+    isVideo: !type || type === 4, duration, best: Math.min(bestSize(media.spec), Number(media.fileSize) || Infinity), raw: archive(item),
     link: url && `${url}#${new URLSearchParams([...Object.entries({
       key: media.decodeKey ?? '', ...(name && {name}), title: description.slice(0, 1500), time: String(publishedAt || ''), author: item.contact?.nickname || item.nickname || known.author || '',
       formats: (media.spec || []).map(spec => spec.fileFormat).filter(Boolean).join(','),

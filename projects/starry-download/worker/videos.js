@@ -80,7 +80,7 @@ export async function readVideos(request, env, member, id) {
   const counts = Object.fromEntries(STATES.map(name => [name, groups.find(group => group.state === name)?.total || 0]));
   return json({
     videos: results.slice(0, SIZE).map(video => ({
-      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, size: video.size || null, better: video.better, ...(video.better && {refetch: Boolean(video.again), kept: Boolean(video.kept)}), state: video.state, status: video.status, error: video.error,
+      id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, size: video.size || null, better: video.better, ...(video.better && {refetch: Boolean(video.again), kept: Boolean(video.kept), asked: Boolean(JSON.parse(video.done).gdrive?.asked)}), state: video.state, status: video.status, error: video.error,
       platforms: platformsOf(video.done, [...drive, ...['excluded', 'unsorted'].includes(video.state) ? [] : settings.targets]), lists: JSON.parse(video.lists), links: linksOf(video.done), share: video.share ?? null, ...(raw && {raw: JSON.parse(video.raw || 'null')}),
     })),
     counts: {all: Object.values(counts).reduce((sum, value) => sum + value, 0), ...counts}, seconds: sum('seconds'), bytes: sum('bytes'), page, more: results.length > SIZE,

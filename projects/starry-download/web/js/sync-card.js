@@ -192,15 +192,32 @@ async function showLower(source, redraw) {
     redraw();
   };
   const skip = button('', () => { const ids = [...ticked]; confirmCost({title: `略過 ${ids.length} 支`, notes: ['留著現在的檔案，不再提醒，也不再重抓。', '照樣可以同步到影音平台。', '之後可以在這個視窗按「恢復提醒」。'], yes: '確認略過', run: async () => { await post(ids, true); toast(`略過了 ${ids.length} 支，不再提醒`); }}); }, 'btn sun');
-  const foot = h('div', {className: 'lower-foot'}, allRow, skip);
+  const payable = () => able().filter(({id, asked}) => ticked.has(id) && !asked).slice(0, REFETCH);
+  const again = button('', () => busy(again, async () => {
+    const ids = payable().map(({id}) => id), price = ids.length * PRICE;
+    const answer = await agree({title: `重抓 ${ids.length} 支`, low: price, high: price, yes: '重抓', notes: [
+      `向 TikHub 重新查這 ${ids.length} 支的下載網址，每支 US$${PRICE}，這是最多會花的錢。`, '不保證拿得到更高的：微信還是不給的話，錢不會退。', '拿到更高的才換掉雲端硬碟裡的檔案，沒有就留著現在的。', '每支只能付費重抓一次。']});
+    if (answer !== 'pay') return;
+    const {refetched: {found, missing}} = await api(`/api/sync/${source.id}`, {action: 'refetchLower', videos: ids, pay: true});
+    toast(missing ? `查到 ${found} 支，${missing} 支查不到` : `查到 ${found} 支，正在下載`, missing ? 'bad' : '');
+    ticked.clear();
+    const fresh = (await api(`/api/sync/${source.id}/videos?low=1`)).videos;
+    videos.splice(0, videos.length, ...fresh);
+    draw();
+    redraw();
+  }), 'btn small pay-again');
+  const foot = h('div', {className: 'lower-foot'}, allRow, skip, again);
   const draw = () => {
     const free = able(), here = free.filter(({id}) => ticked.has(id)).length;
     foot.hidden = !free.length;
     allText.textContent = `全選 ${free.length} 支`;
     all.checked = here > 0 && here === free.length;
     all.indeterminate = here > 0 && here < free.length;
+    const buying = payable().length;
+    again.hidden = !buying;
+    again.replaceChildren(...[paid(`重抓 ${buying} 支`)].flat());
     skip.disabled = !here;
-    skip.textContent = here ? `略過 ${here} 支` : '勾選要略過的';
+    skip.textContent = here ? `略過 ${here} 支` : '先勾選影片';
     list.replaceChildren(...[...videos].sort((one, two) => Number(one.kept) - Number(two.kept)).map(row));
   };
   const row = video => {
@@ -209,7 +226,7 @@ async function showLower(source, redraw) {
     const undo = video.kept && button('恢復提醒', () => busy(undo, () => post([video.id], false)), 'btn small');
     return h('li', {}, h('div', {}, tick ? h('label', {className: 'check'}, tick, h('strong', {}, title)) : h('strong', {}, title), h('span', {}, `${at(Date.parse(video.publishedAt) / 1000)} 發布・長 ${clock(video.duration || 0)}`),
       h('b', {}, `目前存到 ${size(video.size)}，微信最高 ${size(video.better)}`),
-      h('span', {}, video.kept ? '你已經略過，不再提醒。' : video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : '試了 3 次，微信都只給這個版本，先保留。'),
+      h('span', {}, video.kept ? '你已經略過，不再提醒。' : video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : video.asked ? '付費重抓過了，微信還是只給這個版本。' : '試了 3 次，微信都只給這個版本，先保留。'),
       h('p', {}, open('雲端硬碟', video.platforms.gdrive?.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy, undo)));
   };
   draw();
