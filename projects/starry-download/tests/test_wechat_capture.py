@@ -1,4 +1,5 @@
 """res-downloader「複製資料」：以真的加密影片檔與本機伺服器走完整個流程。"""
+import base64
 import re
 import subprocess
 import threading
@@ -137,6 +138,23 @@ def test_highest_version_is_downloaded_and_decrypted(cdn, tmp_path):
         threading.Event().wait(0.1)
     assert job.snapshot()['status'] == 'finished', job.snapshot()
     assert job.path.read_bytes() == files[''][0]
+
+
+def test_worker_can_read_the_best_version_itself(cdn, monkeypatch):
+    base, files = cdn
+    plain, locked = files['']
+    link = f'{base}#key={KEY}&formats=xWT111,xWT112'
+    media.probe(link)
+    monkeypatch.setattr(wechat_capture, 'resolve', lambda _: pytest.fail('剛解析過，不必再量一次'))
+    found = media.direct(link)
+    head = base64.b64decode(found['head'])
+    assert (found['size'], len(head), found['headers']['Referer']) == (len(plain), min(len(plain), 256 * 1024), 'https://channels.weixin.qq.com/')
+    assert head + locked[len(head):] == plain, '開頭解開後接上其餘內容，和容器下載的一模一樣'
+    media._resolved.clear()
+    broken = {'url': found['url'], 'http_headers': found['headers'], '_size': found['size']}
+    for key in ('12345', ''):
+        with pytest.raises(wechat.WeChatError):
+            wechat_capture.opening({**broken, '_wechat_decode_key': key})
 
 
 def test_expired_or_incomplete_data_is_explained(cdn):

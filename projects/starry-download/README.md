@@ -131,6 +131,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
 |---|---|
 | `worker/tikhub.js` | 讀取帳號的合集與影片。微信沒有對外提供清單，所以用付費服務 [TikHub](https://docs.tikhub.io)，每次 0.01 美元；規格在 https://api.tikhub.io/openapi.json 。金鑰由繁星共振加密保存（`platform_tokens` 的 `tikhub`）。 |
 | `worker/sync.js` | 排程每 5 分鐘執行一次 `tick`：讀清單，同時把已經讀到的存到雲端硬碟（第一階段）；整份讀完後先上傳（第二階段），剩下的時間繼續存。三件事各自出錯各自暫停（`state.stuck`）。 |
+| `worker/direct.js` | 存到雲端硬碟時直接從微信轉送，不經過容器：容器傳出每期只附 500 GB，超過每 GB US$0.05；Worker 轉送不收流量費。容器只負責挑最高畫質、量大小與解開加密的開頭。不成功就改由容器下載。 |
 | `worker/backup.js` | 雲端硬碟裡的備份：影片、封面，以及上傳要用的標題與說明（`downloadstarry_sync_files`）。 |
 | `worker/copies.js` | 貼連結時使用雲端硬碟裡的檔案，並把付費抓過的影片排進去存。 |
 | `worker/sources.js` | 設定頁用的 `/api/sync`。 |

@@ -139,6 +139,12 @@ def test_expired_and_abandoned_jobs_are_cleaned(client, monkeypatch, store):
         store.check(job)
 
 
+def test_direct_reading_is_only_for_wechat(client):
+    for url in (URL, 'https://weixin.qq.com/sph/ABC', 'https://www.googleapis.com/drive/v3/files/a?alt=media#token=t'):
+        response = client.post('/api/direct', json={'url': url})
+        assert response.status_code >= 400 and 'url' not in response.get_json()
+
+
 def test_collection_names_become_traditional(client):
     assert client.post('/api/convert', json={'texts': ['纽崔莱', '健康说', '事业机会', '2025美好生活盛典']}).get_json() == {'texts': ['紐崔萊', '健康說', '事業機會', '2025美好生活盛典']}
     assert client.post('/api/convert', json={'texts': 'x'}).status_code == 400

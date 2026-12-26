@@ -4,6 +4,7 @@ import {sha256} from '../worker/http.js';
 import {handle} from '../worker/router.js';
 import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
+import {openDirect} from '../worker/direct.js';
 import {chooseOne, findRepeats} from '../worker/overview.js';
 import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, shelved, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
@@ -83,6 +84,7 @@ function world() {
       if (w.broken?.(title)) return Response.json({error: '這份視頻號資料已經過期'}, {status: 422});
       return Response.json({title: about.get('title'), duration: w.videos.find(video => video.title === title).measured ?? null, thumbnail: 'https://c', youtube: {title: about.get('name') || `《${title}》`, ...(about.get('name') && {guessed_title: `《${title}》`}), caption: '說明', notes: `【原始資料】\n原發布時間：${stamp(Number(about.get('time')))}`, tags: hashtags(about.get('title')).map(traditional), recording_date: '2026-08-01'}});
     }
+    if (url.pathname === '/api/direct') return w.direct?.(body.url) || Response.json({error: '不能直接讀'}, {status: 422});
     if (url.pathname === '/api/jobs') {
       w.jobs.push(body.kind);
       await w.onJob?.();
@@ -1113,6 +1115,71 @@ test('covers saved in one big folder are moved next to their videos and named af
   const before = w.drive.calls.length;
   await w.tick();
   assert.equal(w.drive.calls.length, before); // 整理好以後不再每一輪都查
+});
+
+test('videos go straight from WeChat to Google Drive, and through the container only when that fails', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  const total = 600007, whole = Buffer.alloc(total, 'starry'), head = 256 * 1024, asked = [], cut = [1000], plain = w.fetch, errors = [], {error} = console;
+  w.direct = url => {
+    assert.match(url, /#.*key=/);
+    return Response.json({url: `https://finder.video.qq.com/best?token=SECRET&n=${url.match(/251\/(\d+)/)[1]}`, headers: {Referer: 'https://channels.weixin.qq.com/'}, size: total, head: whole.subarray(0, head).toString('base64')});
+  };
+  let answer = (from, to) => {
+    const body = whole.subarray(from, to + 1), kept = to > from ? cut.shift() : 0;
+    return new Response(kept ? new ReadableStream({start(stream) { stream.enqueue(body.subarray(0, kept)); stream.error(new TypeError('reset')); }}) : body, {status: 206, headers: {'Content-Range': `bytes ${from}-${to}/${total}`}});
+  };
+  w.fetch = globalThis.fetch = async (url, init = {}) => {
+    if (new URL(url).hostname !== 'finder.video.qq.com') return plain(url, init);
+    assert.equal(init.headers.Referer, 'https://channels.weixin.qq.com/');
+    const [, from, to] = init.headers.Range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+    asked.push(from);
+    return answer(from, to);
+  };
+  console.error = (...words) => errors.push(words.join(' '));
+  try {
+    w.add(1);
+    const id = await add({perDay: 1});
+    await w.tick();
+    // 中途斷線一次，接著傳；內容和原檔一模一樣，影片沒有經過容器。
+    assert.ok(w.drive.videos()[0].bytes.equals(whole));
+    assert.deepEqual([w.jobs, asked.every(from => from >= head)], [['youtube-cover'], true]);
+    assert.equal((await w.rows('SELECT size FROM downloadstarry_sync_files'))[0].size, total);
+
+    // 分好幾段讀也一樣；開頭不可以和後面一起讀。
+    const video = await openDirect(w.env, 'https://finder.video.qq.com/251/1/a?b=1#key=1'), parts = [[0, 10], [10, head], [head, head + 20], [500000, total]];
+    for (const [from, to] of parts) assert.ok(Buffer.from(await new Response(await video.read(from, to)).arrayBuffer()).equals(whole.subarray(from, to)), `${from}-${to}`);
+    await assert.rejects(video.read(head - 5, head + 9), /on its own/);
+
+    // 微信不肯直接給、大小對不上，或容器還沒準備好：照舊由容器下載。
+    const refused = [() => { answer = () => new Response('no', {status: 403}); }, () => { answer = (from, to) => new Response('x', {status: 206, headers: {'Content-Range': `bytes ${from}-${to}/9`}}); }, () => { w.direct = null; }];
+    for (const [index, change] of refused.entries()) {
+      change();
+      w.add(index + 2);
+      await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+      await w.tick();
+      assert.deepEqual([w.jobs.filter(kind => kind === 'video').length, w.drive.videos().length, w.drive.videos().at(-1).bytes.length], [index + 1, index + 2, 40]);
+    }
+    assert.ok(errors.length && !errors.some(line => line.includes('SECRET')), '授權網址不可以寫進紀錄');
+  } finally { console.error = error; }
+});
+
+test('a direct transfer that keeps breaking is handed to the container at once', async () => {
+  w.connected = ['youtube', 'gdrive'];
+  const plain = w.fetch, {error} = console;
+  let reads = 0;
+  w.direct = () => Response.json({url: 'https://finder.video.qq.com/best', headers: {}, size: 40, head: Buffer.alloc(8).toString('base64')});
+  globalThis.fetch = async (url, init = {}) => {
+    if (new URL(url).hostname !== 'finder.video.qq.com') return plain(url, init);
+    return reads++ ? new Response('busy', {status: 503}) : new Response('x', {status: 206, headers: {'Content-Range': 'bytes 8-8/40'}});
+  };
+  console.error = () => {};
+  try {
+    w.add(1);
+    await add({perDay: 1});
+    await w.tick();
+    assert.deepEqual([w.drive.videos().length, w.jobs.filter(kind => kind === 'video').length, reads > 1], [1, 1, true]);
+    assert.deepEqual(await w.rows('SELECT size, tries FROM downloadstarry_sync_files'), [{size: 40, tries: 0}]);
+  } finally { console.error = error; }
 });
 
 test('a video saved without its cover is not saved twice, and a deleted one is left alone', async () => {

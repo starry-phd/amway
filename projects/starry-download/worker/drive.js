@@ -192,7 +192,7 @@ async function send(env, video, file, onProgress, id = '') {
     return JSON.parse(text);
   };
   for (let failures = 0; ;) {
-    const from = offset, end = Math.min(from + CHUNK, video.size);
+    const from = offset, end = Math.min(from < video.first ? video.first : from + CHUNK, video.size); // first 見 direct.js
     try {
       let sent = 0;
       const body = countedBody(await video.read(from, end), end - from, onProgress && (bytes => { sent += bytes; onProgress(from + sent); }));

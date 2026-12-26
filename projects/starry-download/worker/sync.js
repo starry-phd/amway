@@ -26,6 +26,7 @@ import {keepSettled} from './overview.js';
 import {compare, compareAll, shareLists} from './repeats.js';
 import {rewrite} from './rewrite.js';
 import {forms} from './simplified.js';
+import {openDirect} from './direct.js';
 import {openVideo, readCover, SourceError} from './stream.js';
 import * as tikhub from './tikhub.js';
 import {payer, reconcile} from './usage.js';
@@ -896,7 +897,14 @@ class Run {
   async backUpOne(video) {
     const found = await this.readLink(video), done = JSON.parse(video.done);
     await this.show({kind: 'backup', title: found.draft.title || video.title});
-    await this.store(video, found.draft, await this.downloadBest(video, found, video.missed, Boolean(done.gdrive?.id) && !video.size), done);
+    const coverOnly = Boolean(done.gdrive?.id) && !video.size, source = await this.downloadBest(video, found, video.missed, {coverOnly, direct: !video.missed});
+    try {
+      await this.store(video, found.draft, source, done);
+    } catch (error) {
+      if (!source.video?.direct || !(error instanceof SourceError)) throw error;
+      // 直接從微信傳到一半讀不到了：同一支馬上改由容器下載，不算失敗。
+      await this.store(video, found.draft, await this.downloadBest(video, found, video.missed), done);
+    }
   }
 
   /** 把下載好的影片與封面存進雲端硬碟，並記下上傳到其他平台時要用的資料。空間、授權或額度的問題會暫停第一階段，不算這支影片失敗。 */
@@ -1031,16 +1039,19 @@ class Run {
 
   isLow({best}, file) { return Boolean(file) && file.size < best * NEARLY; }
   /** 下載後核對是不是微信列出的最高畫質。不是就當作失敗，晚點再試；tries 是試過幾次，最後一次才收下較低的。 */
-  async downloadBest(video, found, tries, coverOnly = false) {
-    const source = await this.download(found, coverOnly);
+  async downloadBest(video, found, tries, options) {
+    const source = await this.download(found, options);
     if (this.isLow(video, source.video) && tries < TRIES - 1) throw failure('微信暫時只給較低的畫質，稍後會自動再試', {low: true});
     return source;
   }
 
-  /** 從微信下載到容器，再由各平台分段讀取。coverOnly 是硬碟裡已經有影片，只差封面。 */
-  async download({link, thumbnail}, coverOnly = false) {
-    let video = null;
-    if (!coverOnly) {
+  /**
+   * 從微信下載到容器，再由各平台分段讀取。coverOnly 是硬碟裡已經有影片，只差封面。
+   * direct 是直接從微信轉送、不經過容器，省下容器傳出的流量費；失敗過的影片一律由容器下載。
+   */
+  async download({link, thumbnail}, {coverOnly = false, direct = false} = {}) {
+    let video = direct && !coverOnly ? await openDirect(this.env, link) : null;
+    if (!coverOnly && !video) {
       const job = await this.job({url: link, kind: 'video', wait_minutes: 3});
       if (job.status !== 'finished') throw failure(job.error || '下載失敗', {restarting: job.restarting});
       video = await openVideo(this.env, job.id);
