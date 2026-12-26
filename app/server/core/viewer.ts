@@ -3,6 +3,7 @@ import { HOME_APPS, type HomeApp } from '../../shared/types';
 import type { Env } from './env';
 import { randomToken, readCookie, sha256 } from './http';
 import { DAY } from '../../shared/time';
+import { realEmail } from '../../shared/hglobal';
 import { avatarColumn, avatarUrl, centralIdFor } from './members';
 
 export type Viewer = AccessViewer & {
@@ -75,7 +76,7 @@ export async function viewerFrom(env: Env, user: any, sessionHash = ''): Promise
   const rankApproved = Boolean(profile.rankApproved);
   return {
     id: user.id, centralId, sessionHash, role, rankApproved,
-    email: String(user.email || ''),
+    email: realEmail(user.email),
     name: profile.name || user.name || '會員',
     avatar: avatarUrl(user.id, profile.avatar, profile.updatedAt),
     rank: rankApproved ? profile.approvedRank || profile.rank || '無' : '無',

@@ -1,4 +1,4 @@
-import { BadgeCheck, BadgeInfo, BatteryCharging, Bookmark, BookOpen, Boxes, ChevronRight, Crown, Download, History, Hourglass, IdCard, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, BadgeInfo, BatteryCharging, Bookmark, BookOpen, Boxes, ChevronRight, Crown, Download, History, Hourglass, IdCard, Link2, LogIn, LogOut, MessageCircleQuestion, Mic, MonitorSmartphone, Pencil, ScrollText, Settings, UploadCloud, UsersRound, type LucideIcon } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link } from 'wouter';
 import type { Me as Member } from '../../../shared/types';
@@ -6,7 +6,7 @@ import { ROLE_NAMES } from '../../../shared/options';
 import { formatBatteries } from '../../../shared/battery';
 import { api } from '../../core/api';
 import { to } from '../../core/links';
-import { askLogin, logout } from '../../core/login';
+import { HGLOBAL_NOTE, askLogin, logout, useHglobal } from '../../core/login';
 import { refreshAll, useSession } from '../../core/query';
 import { install } from '../../install/dialog';
 import { Appearance } from '../../shell/Appearance';
@@ -53,6 +53,7 @@ export default function Me() {
         <Card title="顏色與字級"><Appearance /></Card>
         {me && <LearningSummary />}
         {me && profile?.values.birthday && <Card title="生日命數"><NumerologyGrid birthday={profile.values.birthday} /></Card>}
+        {me && <HglobalLink linked={me.hglobalLinked} />}
         {me && <div className="flex flex-wrap gap-2">
           <Button variant="outline" icon={LogOut} className="flex-1 whitespace-nowrap" onClick={() => void logout().catch(toast.error)}>登出</Button>
           <Button variant="ghost" icon={MonitorSmartphone} className="flex-1 whitespace-nowrap" onClick={() => void logoutEverywhere()}>登出所有裝置</Button>
@@ -69,8 +70,21 @@ export default function Me() {
   );
 }
 
+/** 原本就有帳號的人，在這裡把寰宇帳號連到自己的帳號。 */
+function HglobalLink({ linked }: { linked: boolean }) {
+  const { busy, go } = useHglobal(true);
+  return (
+    <section aria-label="寰宇帳號" className="card p-4">
+      {linked ? <p className="flex items-center gap-3 font-semibold"><BadgeCheck className="size-6 shrink-0 text-good" aria-hidden />已連結寰宇帳號</p> : <div className="grid gap-1.5 text-center">
+        <Button block variant="outline" icon={Link2} busy={busy} onClick={() => void go()}>連結寰宇帳號</Button>
+        <p className="text-sm text-muted">{HGLOBAL_NOTE}</p>
+      </div>}
+    </section>
+  );
+}
+
 async function logoutEverywhere() {
-  if (!await confirm({ title: '登出所有裝置？', confirm: '全部登出', body: '手機、平板、電腦都會登出，要重新用 Google 登入。' })) return;
+  if (!await confirm({ title: '登出所有裝置？', confirm: '全部登出', body: '手機、平板、電腦都會登出，要重新登入。' })) return;
   try {
     await api.delete('/api/session/all');
     await refreshAll();

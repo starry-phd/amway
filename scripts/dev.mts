@@ -141,7 +141,7 @@ createServer(async (incoming, outgoing) => {
   const headers: Record<string, string | string[]> = {};
   response.headers.forEach((value, key) => { if (key !== 'strict-transport-security') headers[key] = value; });
   // 本機是 http，拿掉 Secure 才存得了 Cookie
-  headers['set-cookie'] = response.headers.getSetCookie().map(line => line.replace(/; Secure/i, ''));
+  headers['set-cookie'] = response.headers.getSetCookie().map(line => line.startsWith('__Host-') ? line : line.replace(/; Secure/i, ''));
   outgoing.writeHead(response.status, headers);
   outgoing.end(Buffer.from(await response.arrayBuffer()));
 }).listen(PORT, () => console.log(`http://localhost:${PORT}/?as=silver`));

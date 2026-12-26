@@ -1,3 +1,4 @@
+import { realEmail } from '../../shared/hglobal';
 import { DAY } from '../../shared/time';
 import type { Env } from '../core/env';
 import { HttpError, randomToken, readCookie, sha256 } from '../core/http';
@@ -21,7 +22,7 @@ export async function centralMember(env: Env, userId: string): Promise<CentralMe
   const row = await env.STARRY_ID_DB.prepare(`SELECT u.id,u.primaryEmail,p.name,COALESCE(NULLIF(p.avatar,''),p.googleAvatar,'') AS avatar,p.rank,p.approvedRank,p.rankApproved
     FROM users u LEFT JOIN profiles p ON p.userId=u.id WHERE u.id=? AND u.status='active'`).bind(userId).first();
   return row && {
-    id: row.id, email: row.primaryEmail || '', name: row.name || String(row.primaryEmail || '').split('@')[0] || '繁星會員',
+    id: row.id, email: realEmail(row.primaryEmail), name: row.name || realEmail(row.primaryEmail).split('@')[0] || '繁星會員',
     avatar: row.avatar, rank: row.approvedRank || row.rank || '3%', rankApproved: Boolean(row.rankApproved)
   };
 }

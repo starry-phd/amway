@@ -22,6 +22,8 @@ previews = { }
 # 執行紀錄：出事時才查得到是誰、在什麼時候做了什麼。
 [observability]
 enabled = true
+# 登入回來的網址帶著一次性的登入碼，紀錄裡不留網址後面的參數。
+redact_query_string = true
 
 # 型別、測試（含 D1 查詢計畫檢查）和打包都過了才會部署。
 [build]
