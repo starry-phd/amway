@@ -80,8 +80,11 @@ class_name = "TranscriptWorkflow"
 class_name = "AudioSegmenterContainer"
 scheduling_policy = "durable_object"
 
+# 直接用已經放在 Cloudflare 的映像檔：寫 dockerfile 的話，每次部署都要重新打包上傳 ffmpeg，常常逾時，整個網站就上不了線。
+# 改了 container/audio-segmenter 時照那裡的 README 換新的；sources 是內容的指紋，沒換測試不會過（tests/container.test.ts）。
+# sources: a464b0890b8d9d1b
 [containers.images.base]
-dockerfile = "./container/audio-segmenter/Dockerfile"
+image = "registry.cloudflare.com/9ff1b4c261141730ac2fe0683f730062/amway-echostars-audiosegmentercontainer-base@sha256:63b08793d8d6d4e411ce3a8d784f02e1d725b9f976b9e44efb4ed56ca4d67402"
 
 [[durable_objects.bindings]]
 name = "AUDIO_SEGMENTER"
