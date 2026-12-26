@@ -9,7 +9,7 @@ import { APPS } from '../ecosystem/index';
 const TITLES: Record<string, string> = {
   initial: '會員初始電池', profile_reward: '填完基本資料', rank_approval_reward: '獎銜審核獎勵', lucky_complete_reward: '聽完召喚到的錄音',
   rating_reward: '評價錄音', like_reward: '按讚錄音', keyword_reward: '新增關鍵字', comment_reward: '聽完後分享心得', reply_reward: '回覆他人心得',
-  comment_like_reward: '按讚他人心得', comment_reward_reversal: '刪除心得，收回獎勵', track_unlock_cost: '解鎖錄音', vip_upload_cost: '建立私密錄音',
+  comment_like_reward: '按讚他人心得', comment_reward_reversal: '刪除心得，收回獎勵', track_unlock_cost: '解鎖錄音', account_merge: '合併帳號', vip_upload_cost: '建立私密錄音',
   lucky_cost: '召喚繁星', manual_grant: '收到電池', manual_grant_debit: '送出電池', balance_correction: '系統修正',
   transcript_correction_reward: '修正逐字稿', transcript_correction_reward_reversal: '收回逐字稿獎勵', transcript_unlock_cost: '解鎖逐字稿', transcript_unlock_refund: '逐字稿退回電池',
   transcript_translation_cost: '翻譯逐字稿', ai_speaker_qa_cost: 'AI 講師問答', starry_meteor_reward: '隕石遊戲獎勵'

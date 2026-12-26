@@ -1,17 +1,19 @@
 import { z } from 'zod';
-import { NAMELESS, realEmail, standInEmail, type Way } from '../../shared/logins';
+import { NAMELESS, WAYS, realEmail, standInEmail, type MergeOffer, type Way } from '../../shared/logins';
 import { route, type Module } from '../core/api';
 import type { Env } from '../core/env';
-import { HttpError, isUniqueError, readCookie } from '../core/http';
+import { HttpError, isUniqueError, randomToken, readCookie, sha256 } from '../core/http';
 import { centralIdFor } from '../core/members';
 import { PROVIDERS, begin, expired, identify, isRedirectWay, label, unavailable, type Attempt, type Identity, type RedirectWay } from '../core/oidc';
 import { createSession, loadViewer, type Viewer } from '../core/viewer';
-import { GOOGLE_LINK, GOOGLE_OWNERS, GOOGLE_PENDING, checkAccess, oneTimeCookie, rememberIdentity, signIn as signInGoogle, verifyGoogle, viewerOf } from './session';
+import { mergeMembers, planMerge } from '../members/merge';
+import { GOOGLE_LINK, GOOGLE_OWNERS, GOOGLE_PENDING, checkAccess, memberFor, oneTimeCookie, rememberIdentity, signIn as signInGoogle, verifyGoogle, viewerOf } from './session';
 
 /**
  * 四種登入方式怎麼對應到會員，規則都一樣：
  * - 認人只看對方給的固定編號，記在中央會員資料庫的 identities，主鍵保證一個編號只屬於一位會員。
  * - 絕不用名字或信箱合併帳號；原本就有帳號的人，登入後自己到「我的」連結。
+ * - 要連結的編號已經是另一個帳號的：這時兩個帳號他都剛登入過，證明是同一個人，就問他要不要合併，他按了才合併。
  * - 登入成功就用回聲自己的登入狀態，不存對方的任何憑證，所以對方連不上也不會有人被登出。
  */
 const COOKIE = '__Host-echo_login';
@@ -41,6 +43,33 @@ const taken = (way: Way) => new HttpError(409, `這個${label(way)}${way === 'hg
 const another = (way: Way) => new HttpError(409, `你的帳號已經連結了另一個${label(way)}${way === 'hglobal' ? '' : '帳號'}，不能再連第二個`, 'IDENTITY_CONFLICT');
 async function claimFor(env: Env, way: Way, subject: string, viewer: Viewer) {
   if (!await claim(env, way, subject, viewer.centralId)) throw await ownerOf(env, way, subject) ? taken(way) : another(way);
+}
+
+// ── 合併兩個帳號 ─────────────────────────────────────────────────────────────
+
+const MERGE = '__Host-echo_merge', MERGE_SECONDS = 600;
+/** 記住「他剛才也登入了另一個帳號」：代碼雜湊後存進登入狀態，十分鐘內有效，而且只認現在登入的這個人。 */
+async function offerMerge(env: Env, viewer: Viewer, other: string, way: Way, headers: Headers): Promise<'merge'> {
+  await checkAccess(env, other);
+  const owner = await viewerOf(env, other); // 停用的會員在這裡擋下
+  await planMerge(env, viewer, owner); // 不能合併的，現在就說清楚
+  const token = randomToken(), now = Date.now();
+  await env.DB.prepare('INSERT INTO auth_sessions(tokenHash,userId,expiresAt,createdAt) VALUES(?,?,?,?)').bind(await sha256(token), owner.id, now + MERGE_SECONDS * 1000, now).run();
+  headers.append('Set-Cookie', oneTimeCookie(MERGE, `${token}.${way}.${viewer.id}`, MERGE_SECONDS));
+  return 'merge';
+}
+
+async function pendingMerge(request: Request, env: Env, viewer: Viewer) {
+  const [token, way, forWhom] = readCookie(request, MERGE).split('.'), kind = WAYS.find(item => item === way);
+  if (!token || !kind || forWhom !== viewer.id) return null;
+  const hash = await sha256(token);
+  const row = await env.DB.prepare('SELECT u.centralId FROM auth_sessions s JOIN users u ON u.id=s.userId WHERE s.tokenHash=? AND s.expiresAt>?').bind(hash, Date.now()).first();
+  return row?.centralId ? { hash, way: kind, owner: await viewerOf(env, row.centralId) } : null;
+}
+
+async function endMerge(env: Env, hash: string | undefined, headers: Headers) {
+  if (hash) await env.DB.prepare('DELETE FROM auth_sessions WHERE tokenHash=?').bind(hash).run();
+  headers.append('Set-Cookie', oneTimeCookie(MERGE, '', 0));
 }
 
 /** 名字只補「還沒有名字」的；大頭照只換沒有設定過、或本來就是同一家的，自己上傳的不動。 */
@@ -78,9 +107,9 @@ async function signIn(env: Env, way: RedirectWay, identity: Identity, headers: H
 
 /**
  * 把 Google 連到現在的帳號。Google 登入會同時核對 Email，所以沒有信箱的會員在這裡補上真的 Email；
- * 這個 Email 或 Google 帳號已經是別人的就拒絕，不會合併。
+ * 用這個 Google 本來就會登入另一個帳號的，問要不要合併；對不起來的就拒絕。
  */
-async function linkGoogle(env: Env, viewer: Viewer, credential: string) {
+async function linkGoogle(env: Env, viewer: Viewer, credential: string, headers: Headers): Promise<'merge' | 'linked'> {
   const identity = await verifyGoogle(credential), { subject, email } = identity;
   const user = await env.DB.prepare('SELECT email,googleSubject FROM users WHERE id=?').bind(viewer.id).first();
   if (user.googleSubject && user.googleSubject !== subject) throw another('google');
@@ -88,6 +117,12 @@ async function linkGoogle(env: Env, viewer: Viewer, credential: string) {
     env.DB.prepare(GOOGLE_OWNERS).bind(subject, email).all(),
     env.STARRY_ID_DB.prepare('SELECT 1 AS yes FROM users WHERE LOWER(TRIM(primaryEmail))=?1 AND id<>?2').bind(email, viewer.centralId).first()
   ]);
+  if (local.results.length === 1 && local.results[0].id !== viewer.id) {
+    // 照平常用 Google 登入的規則確認是那個帳號（會擋掉停用的、綁了別的 Google 的）
+    const { user: owner } = await memberFor(env, identity), other = await centralIdFor(env, owner);
+    await rememberIdentity(env, other, identity);
+    return offerMerge(env, viewer, other, 'google', headers);
+  }
   if (central || local.results.some((row: any) => row.id !== viewer.id)) throw taken('google');
   const own = realEmail(user.email).trim().toLowerCase();
   if (own && own !== email) throw new HttpError(409, '你的帳號登記的是另一個 Email，請選那個 Email 的 Google 帳號', 'IDENTITY_CONFLICT');
@@ -97,6 +132,7 @@ async function linkGoogle(env: Env, viewer: Viewer, credential: string) {
     await env.DB.prepare('UPDATE users SET email=?,googleSubject=? WHERE id=?').bind(email, subject, viewer.id).run();
   } catch (error) { throw isUniqueError(error) ? taken('google') : error; }
   await rememberIdentity(env, viewer.centralId, identity);
+  return 'linked';
 }
 
 const go = (headers: Headers, result: string) => { headers.set('Location', `/?login=${encodeURIComponent(result)}`); return new Response(null, { status: 303, headers }); };
@@ -129,6 +165,8 @@ export async function loginReturn(request: Request, env: Env, url: URL, way: Way
     if (!attempt.link) return go(headers, await signIn(env, way, identity, headers) ? 'new' : 'ok');
     const viewer = await loadViewer(request, env, new Headers());
     if (viewer?.id !== attempt.link) throw new HttpError(401, '請先用原本的方式登入，再連結', 'LOGIN_REQUIRED');
+    const owner = await ownerOf(env, way, identity.subject);
+    if (owner && owner !== viewer.centralId) return go(headers, await offerMerge(env, viewer, owner, way, headers));
     await claimFor(env, way, identity.subject, viewer);
     await refresh(env, way, viewer.centralId, identity);
     return go(headers, `linked:${way}`);
@@ -143,15 +181,26 @@ async function googleReturnLink(request: Request, env: Env, headers: Headers): P
     if (!credential) throw expired();
     const viewer = await loadViewer(request, env, new Headers());
     if (!viewer) return go(headers, (await signInGoogle(env, credential, headers)).isNew ? 'new' : 'ok');
-    await linkGoogle(env, viewer, credential);
-    return go(headers, 'linked:google');
+    return go(headers, await linkGoogle(env, viewer, credential, headers) === 'merge' ? 'merge' : 'linked:google');
   } catch (error) { return go(headers, explain('google', error)); }
 }
 
 export const logins: Module = {
   name: 'logins',
   routes: [
-    route('POST', '/api/session/google', 'member', { body: z.object({ credential: z.string().min(20).max(8000) }) }, async ({ env, viewer, body }) => linkGoogle(env, viewer, body.credential)),
+    route('POST', '/api/session/google', 'member', { body: z.object({ credential: z.string().min(20).max(8000) }) }, async ({ env, viewer, body, headers }) => ({ merge: await linkGoogle(env, viewer, body.credential, headers) === 'merge' })),
+    // 連結時發現那是自己的另一個帳號：看內容、合併、先不要
+    route('GET', '/api/session/merge', 'member', {}, async ({ env, viewer, request }): Promise<{ offer: MergeOffer | null }> => {
+      const pending = await pendingMerge(request, env, viewer);
+      return { offer: pending && { way: pending.way, ...(await planMerge(env, viewer, pending.owner)).offer } };
+    }),
+    route('POST', '/api/session/merge', 'member', {}, async ({ env, viewer, request, headers }) => {
+      const pending = await pendingMerge(request, env, viewer);
+      if (!pending) throw new HttpError(409, '等太久了，請再按一次連結', 'LOGIN_REQUIRED');
+      await mergeMembers(env, await planMerge(env, viewer, pending.owner));
+      await endMerge(env, pending.hash, headers);
+    }),
+    route('DELETE', '/api/session/merge', 'member', {}, async ({ env, viewer, request, headers }) => endMerge(env, (await pendingMerge(request, env, viewer))?.hash, headers)),
     // iPhone 的 Google 登入會整頁跳走，先記下「這次是要連結」
     route('POST', '/api/session/google/start', 'member', {}, async ({ headers }) => { headers.append('Set-Cookie', oneTimeCookie(GOOGLE_LINK, '1', 600, 'None')); }),
     // 拿到要前往的網址；link 是登入中的會員要連結自己的帳號

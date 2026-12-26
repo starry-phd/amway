@@ -161,7 +161,7 @@ export async function changeMembers(env: Env, viewer: Viewer, ids: string[], { c
 // ── 刪除 ────────────────────────────────────────────────────────────────────
 
 /** 記著會員代碼的欄位名稱；有這些欄位的資料表都要清。 */
-const MEMBER_COLUMNS = ['userId', 'memberId', 'listener', 'actor', 'ownerId'];
+export const MEMBER_COLUMNS = ['userId', 'memberId', 'listener', 'actor', 'ownerId'];
 /** 這幾張表的內容是大家共用的，只改成匿名或換人管理。 */
 const SHARED_TABLES = ['transcript_corrections', 'transcript_correction_events', 'audio_uploads'];
 const GONE = '已離開的會員';
