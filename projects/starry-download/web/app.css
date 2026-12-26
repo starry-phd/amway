@@ -862,6 +862,19 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
 .costs strong { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .costs span { grid-column: 2; color: var(--muted); font-size: 13px; font-weight: 600; }
 .costs [data-short] span { color: var(--coral-text); }
+.spend { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.spend li { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 6px 9px; padding: 11px 13px; border-radius: 13px; background: var(--well); }
+.spend strong { font-size: 15px; font-weight: 900; }
+.spend div { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.spend span { display: grid; align-content: start; color: var(--muted); font-size: 13px; font-weight: 600; }
+.spend b { color: var(--ink); font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.spend p { grid-column: 1 / -1; color: var(--coral-text); font-size: 14px; font-weight: 700; }
+.spend [data-short] { box-shadow: inset 0 0 0 2px var(--coral); }
+.spend [data-short] span:nth-child(2) b { color: var(--coral-text); }
+.lowers .check { align-items: flex-start; min-height: 0; }
+.lowers .check input { flex: none; width: 21px; height: 21px; margin: 2px 0 0; }
+.lower-foot { position: sticky; bottom: -20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -20px -20px; padding: 10px 20px 14px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }
+.lower-foot[hidden] { display: none; }
 .dialog form.new-list { display: flex; gap: 8px; }
 .new-list input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 13px; background: var(--card); }
 .picker > .row.ends, .moves ~ .row.ends { position: sticky; bottom: -20px; margin: 14px -20px -20px; padding: 12px 20px; background: var(--card); box-shadow: 0 -2px 0 var(--line); }
@@ -1027,6 +1040,7 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
   .dialog .ends { margin-top: 12px; }
   .effects { gap: 5px; }
   .wide > footer { bottom: -14px; margin: 10px -14px -14px; padding: 9px 14px; }
+  .lower-foot { bottom: -14px; margin: 0 -14px -14px; padding: 9px 14px; }
   .mapping .heads { top: -14px; }
 
   .settings { padding: 8px 10px 28px; }

@@ -1,6 +1,6 @@
 /** 「微信帳號」頁的管理功能。實際的同步在 sync.js，由排程執行。 */
 import {cleanExtras, cleanFields, cleanFixed} from '../web/js/fields.js';
-import {REFUSED, TRIES} from './backup.js';
+import {KEPT, REFUSED, TRIES} from './backup.js';
 import {LIMIT as REFETCH, refetch} from './refetch.js';
 import {withDb} from './db.js';
 import {readDriveThumb, renameFolder} from './drive.js';
@@ -12,7 +12,7 @@ import {HttpError, json, readJson} from './http.js';
 import {describeOnce, pickOnce, sending} from './once.js';
 import {odyseeChannels} from './platforms.js';
 import {changePrivacy, describePrivacy, requireSettled} from './privacy.js';
-import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, spare, tick, toTraditional, unsaved, unsure, unsorted, unwanted, wakeVideos} from './sync.js';
+import {AHEAD, ALL, batchOf, CHECK_LIMIT, chosen, DEFAULTS, eligible, homeOf, hurry, included, kept, listTitle, long, lower, MEMBERS, mistagged, nextCheck, prefixOf, relink, SAVED, sent, settingsOf, short, spare, tick, toTraditional, unsaved, unsure, unsorted, unwanted, wakeVideos} from './sync.js';
 import {simplify, traditional} from './simplified.js';
 import * as tikhub from './tikhub.js';
 import {cleanChannel} from './youtube.js';
@@ -164,7 +164,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     `).bind(now - 3600000, now, row.id),
     db.prepare(`SELECT COUNT(*) AS rest ${unsaved}`).bind(row.id),
     db.prepare(`
-      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ${REFUSED}) AS refused, SUM(${lower}) AS lower, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers, SUM(${unsure}) AS unsure,
+      SELECT COUNT(*) AS total, SUM(COALESCE(f.fileId, '') != '') AS done, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ?) AS lost, SUM(COALESCE(f.fileId, '') = '' AND f.tries >= ${REFUSED}) AS refused, SUM(${lower}) AS lower, SUM(${kept}) AS kept, SUM(COALESCE(f.fileId, '') != '' AND (f.dataId != '' OR f.recordedAt > 0)) AS records, SUM(COALESCE(f.fileId, '') != '' AND f.coverId != '') AS covers, SUM(${unsure}) AS unsure,
         SUM(CASE WHEN COALESCE(f.fileId, '') = '' THEN v.duration ELSE 0 END) AS seconds
       FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId WHERE v.sourceId = ? AND v.status != 'skipped'
     `).bind(TRIES, row.id),
@@ -185,7 +185,7 @@ async function describe(env, row, settings = settingsOf(row.settings), now = Dat
     running, now: running && state.now || null, problems: Object.fromEntries(['read', 'backup', 'upload'].map(stage => [stage, problem(stage)])),
     pauses: Object.entries(state.pauses || {}).filter(([, pause]) => pause.until > now).map(([platform, pause]) => ({platform, ...pause})),
     // 第一階段
-    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, refused: saved.refused || 0, lower: saved.lower, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
+    backup: {total: saved.total, done: saved.done, left: number.rest, lost: saved.lost, refused: saved.refused || 0, lower: saved.lower, kept: saved.kept, unsure: saved.unsure, covers: saved.covers, records: saved.records, hourly: number.hourly, bytes: saved.seconds * BYTES_PER_SECOND},
     repeats: Object.fromEntries(['same', 'alike'].map(name => [name, Number(repeats.results[0][name]) || 0])), // 檔案完全相同而沒有再存的、疑似重複但還是存了的
     folder: state.folder ? {name: homeOf(settings), url: `https://drive.google.com/drive/folders/${state.folder.id}`} : null,
     // 第二階段。once 是單次同步的進度，沒有就是 null
@@ -345,7 +345,7 @@ export async function changeSource(request, env, ctx, member, id) {
   const row = await owned(env, member, id);
   const input = await readJson(request), {action} = input;
   const db = env.STARRY_ID_DB;
-  if (action && !['start', 'pause', 'once', 'retry', 'skip', 'refetch'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
+  if (action && !['start', 'pause', 'once', 'retry', 'skip', 'refetch', 'keepLower'].includes(action) && !Object.hasOwn(ACTIONS, action)) throw new HttpError(400, '不支援的操作');
   // start 與 pause 是第二階段的開關，pause 也會停止單次同步。
   const wanted = {...input.settings, ...(['start', 'pause'].includes(action) && {publish: action === 'start'})};
   const name = input.name === undefined ? row.name : cleanName(input.name);
@@ -394,6 +394,13 @@ export async function changeSource(request, env, ctx, member, id) {
   if (action === 'skip') { // 試到放棄、雲端硬碟沒有、也沒傳過的，以後不再算進去。影片庫還看得到
     await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_videos SET status = 'skipped', error = '下載不到，你選擇略過' WHERE sourceId = ?1 AND status IN ('waiting', 'failed') AND uploadedAt = 0
       AND json_extract(done, '$.gdrive.id') IS NULL AND videoId IN (SELECT videoId FROM downloadstarry_sync_files WHERE sourceId = ?1 AND fileId = '' AND tries >= ?2)`).bind(id, TRIES).run());
+  }
+  if (action === 'keepLower') { // 試到最後微信都只給較低的，擁有者看過以後選擇留著
+    const {videos, on = true} = input;
+    if (!Array.isArray(videos) || !videos.length || videos.length > 100 || !videos.every(video => /^\d{1,32}$/.test(video))) throw new HttpError(400, 'videos 要填 1～100 支影片的 id');
+    if (typeof on !== 'boolean') throw new HttpError(400, 'on 只能是 true 或 false');
+    await withDb(env, () => db.prepare(`UPDATE downloadstarry_sync_files SET tries = ?3 WHERE sourceId = ?1 AND videoId IN (SELECT value FROM json_each(?2)) AND fileId != '' AND ${on ? `tries BETWEEN ${TRIES} AND ${KEPT}` : `tries = ${KEPT}`}`)
+      .bind(id, JSON.stringify(videos), on ? KEPT : TRIES).run());
   }
   if (action === 'retry') {
     // 單次同步失敗的，重試就是接著傳同一次。

@@ -3,7 +3,7 @@
  * 確認時可以一起寫進已經上傳的影片：只改指定的這幾項，標題、說明、標籤都不動，見 worker/rewrite.js。
  */
 import {api} from './api.js';
-import {costBox, EACH} from './cost.js';
+import {agreeToSpend, costBox, EACH} from './cost.js';
 import {busy, button, dialog, h, icon, item, term, tip, toast} from './dom.js';
 import {FIXED, fixedChanges, fixedText, PINNABLE, TARGETS} from './fields.js';
 
@@ -50,7 +50,9 @@ const ABOUT = {
 function confirmFixed(platform, source, fixed, {back, saved}) {
   const changes = fixedChanges(source.settings.fixed, fixed, platform), lines = fixedLines(fixed, platform), sent = lines.length ? source.privacy.uploaded[platform] || 0 : 0, path = `/api/sync/${source.id}`, label = TARGETS[platform];
   const apply = h('input', {type: 'checkbox', checked: sent > 0, disabled: !changes.length, onchange: () => draw()}), effects = h('ul', {className: 'effects'}), spent = h('div', {});
+  const cost = () => sent > 0 && apply.checked ? Object.fromEntries(Object.entries(ABOUT[platform].each).map(([name, each]) => [name, each * sent])) : null;
   const yes = button('', () => busy(yes, async () => {
+    if (!await agreeToSpend(cost())) return;
     const next = changes.length ? await api(path, {settings: {fixed}}) : null, all = sent > 0 && apply.checked;
     if (all) await api(`${path}/rewrite`, {videos: 'all', platforms: [platform], info: false, fixed: true});
     node.close();
@@ -68,7 +70,7 @@ function confirmFixed(platform, source, fixed, {back, saved}) {
       changes.some(([, , to]) => to === '不指定') && '改成「不指定」的，已經上傳的影片維持原樣。',
       `${all && platform === 'odysee' ? '不會另外收錢' : '不花錢'}${all ? '，關掉網頁也會繼續' : ''}。`,
     ].filter(Boolean).map(line => h('li', {}, line)));
-    spent.replaceChildren(all && costBox(Object.fromEntries(Object.entries(ABOUT[platform].each).map(([name, each]) => [name, each * sent]))) || '');
+    spent.replaceChildren(costBox(cost()) || '');
   }
   const row = (name, ...text) => h('li', {}, h('b', {}, name), h('span', {}, text));
   const node = dialog(changes.length ? `確認 ${label} 固定欄位` : '寫進已經上傳的影片',

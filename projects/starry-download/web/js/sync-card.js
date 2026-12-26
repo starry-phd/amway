@@ -5,7 +5,7 @@ import {fieldDialog, fieldsRow} from './fields-card.js';
 import {difference} from './fields.js';
 import {fixedDialog, fixedRows, keepGoing} from './fixed-card.js';
 import {daysFor, filterBox, limits, PLATFORMS, sentence} from './filters.js';
-import {confirmCost, costBox, EACH, uploadCost} from './cost.js';
+import {agreeToSpend, confirmCost, costBox, eachUpload, EACH, moreToSend, spendTable, sumCosts, uploadCost} from './cost.js';
 import {askOnce} from './once.js';
 import {dropShelf, isOwn, renameShelf} from './placing.js';
 import {agree, CHECK_LIMIT, money, monthly, paid, PRICE, REFETCH} from './pay.js';
@@ -179,21 +179,45 @@ const MOST_SHARES = 50; // 按一次最多取得幾支的連結
 const open = (label, href) => href && h('a', {className: 'btn small', href, target: '_blank', rel: 'noopener'}, label);
 
 /** 存到的不是最高畫質的影片：現在多大、微信最高多大、會不會再試，並附上雲端硬碟和視頻號的連結。 */
-async function showLower(source) {
-  const {videos, more} = await api(`/api/sync/${source.id}/videos?low=1`), list = h('ul', {className: 'repeats'});
-  const draw = () => list.replaceChildren(...videos.map(video => {
+async function showLower(source, redraw) {
+  const {videos, more} = await api(`/api/sync/${source.id}/videos?low=1`), list = h('ul', {className: 'repeats lowers'}), ticked = new Set();
+  // 還會自動重抓的不能略過，否則就拿不到最高畫質了。
+  const able = () => videos.filter(({refetch, kept}) => !refetch && !kept);
+  const all = h('input', {type: 'checkbox', onchange: () => { for (const {id} of able()) if (all.checked) ticked.add(id); else ticked.delete(id); draw(); }}), allText = h('span'), allRow = h('label', {className: 'check all'}, all, allText);
+  const post = async (ids, on) => {
+    await api(`/api/sync/${source.id}`, {action: 'keepLower', videos: ids, on});
+    for (const video of videos) if (ids.includes(video.id)) video.kept = on;
+    for (const id of ids) ticked.delete(id);
+    draw();
+    redraw();
+  };
+  const skip = button('', () => { const ids = [...ticked]; confirmCost({title: `略過 ${ids.length} 支`, notes: ['留著現在的檔案，不再提醒，也不再重抓。', '照樣可以同步到影音平台。', '之後可以在這個視窗按「恢復提醒」。'], yes: '確認略過', run: async () => { await post(ids, true); toast(`略過了 ${ids.length} 支，不再提醒`); }}); }, 'btn sun');
+  const foot = h('div', {className: 'lower-foot'}, allRow, skip);
+  const draw = () => {
+    const free = able(), here = free.filter(({id}) => ticked.has(id)).length;
+    foot.hidden = !free.length;
+    allText.textContent = `全選 ${free.length} 支`;
+    all.checked = here > 0 && here === free.length;
+    all.indeterminate = here > 0 && here < free.length;
+    skip.disabled = !here;
+    skip.textContent = here ? `略過 ${here} 支` : '勾選要略過的';
+    list.replaceChildren(...[...videos].sort((one, two) => Number(one.kept) - Number(two.kept)).map(row));
+  };
+  const row = video => {
     const buy = button(paid('視頻號連結'), () => busy(buy, () => buyShares([{source: source.id, id: video.id}], (_, links) => { video.share = links[video.id]; draw(); })), 'btn small');
-    return h('li', {}, h('div', {}, h('strong', {}, video.title || '未命名影片'), h('span', {}, `${at(Date.parse(video.publishedAt) / 1000)} 發布・長 ${clock(video.duration || 0)}`),
+    const title = video.title || '未命名影片', tick = !video.refetch && !video.kept && h('input', {type: 'checkbox', checked: ticked.has(video.id), 'aria-label': `勾選「${title}」`, onchange: event => { if (event.target.checked) ticked.add(video.id); else ticked.delete(video.id); draw(); }});
+    const undo = video.kept && button('恢復提醒', () => busy(undo, () => post([video.id], false)), 'btn small');
+    return h('li', {}, h('div', {}, tick ? h('label', {className: 'check'}, tick, h('strong', {}, title)) : h('strong', {}, title), h('span', {}, `${at(Date.parse(video.publishedAt) / 1000)} 發布・長 ${clock(video.duration || 0)}`),
       h('b', {}, `目前存到 ${size(video.size)}，微信最高 ${size(video.better)}`),
-      h('span', {}, video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : '試了 3 次，微信都只給這個版本，先保留。'),
-      h('p', {}, open('雲端硬碟', video.platforms.gdrive?.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy)));
-  }));
+      h('span', {}, video.kept ? '你已經略過，不再提醒。' : video.refetch ? '會自動重抓，抓到就換掉雲端硬碟裡的同一個檔案，不用付費。' : '試了 3 次，微信都只給這個版本，先保留。'),
+      h('p', {}, open('雲端硬碟', video.platforms.gdrive?.url), open('視頻號', video.share), video.share === '' && '微信沒有提供這支的連結', video.share === null && buy, undo)));
+  };
   draw();
-  dialog('不是最高畫質的影片', h('div', {}, videos.length ? list : h('p', {}, '現在每一支都是最高畫質。'), more && h('p', {}, '只列出最新的 100 支。')));
+  dialog('不是最高畫質的影片', h('div', {}, videos.length ? list : h('p', {}, '現在每一支都是最高畫質。'), more && h('p', {}, '一次只列出 100 支。'), foot));
 }
 
-function lowerButton(source) {
-  const node = button(`不是最高畫質 ${source.backup.lower} 支`, () => busy(node, () => showLower(source)), 'btn small');
+function lowerButton(source, redraw) {
+  const node = button(`不是最高畫質 ${source.backup.lower} 支`, () => busy(node, () => showLower(source, redraw)), 'btn small');
   return source.backup.lower > 0 && node;
 }
 
@@ -271,10 +295,10 @@ async function review(source, redraw) {
 
 /** 存到的檔案有幾支和微信列出的最高版本一樣。 */
 function qualityLane(source) {
-  const {done, lower, unsure} = source.backup, seen = reviews.get(source.id);
+  const {done, lower, kept, unsure} = source.backup, seen = reviews.get(source.id);
   if (seen?.busy) return lane('quality', {done: Math.min(seen.checked, done), total: done}, {live: true, note: `正在逐支核對，請先不要關掉這一頁${seen.lower ? `。目前 ${seen.lower} 支不是最高` : ''}`});
-  const note = [seen && `剛才檢查了 ${seen.checked.toLocaleString()} 支`, unsure > 0 && `${unsure} 支沒有資料可以核對`, seen?.missing > 0 && `${seen.missing} 支在雲端硬碟找不到`];
-  return lane('quality', {done: done - lower - unsure, total: done}, {note: note.filter(Boolean).join('・')});
+  const note = [seen && `剛才檢查了 ${seen.checked.toLocaleString()} 支`, kept > 0 && `另外 ${kept} 支較低的已略過`, unsure > 0 && `${unsure} 支沒有資料可以核對`, seen?.missing > 0 && `${seen.missing} 支在雲端硬碟找不到`];
+  return lane('quality', {done: done - lower - unsure - kept, total: done - kept}, {note: note.filter(Boolean).join('・')});
 }
 
 const coverLane = ({backup: {done, covers}, now, settings}) => lane('cover', {done: covers, total: done}, {live: settings.backup && now?.kind === 'backup'});
@@ -292,7 +316,7 @@ function driveTools(source, redraw) {
   const {folder, backup} = source, link = (label, href, more = {}) => h('a', {className: 'btn small', href, ...more}, label);
   const again = button('檢查畫質', () => review(source, redraw).catch(error => toast(error.message, 'bad')), 'btn small');
   again.disabled = Boolean(reviews.get(source.id)?.busy);
-  return [link('影片庫', `/videos?source=${source.id}`), link('整理分類', `/sort?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source), repeatsButton(source)].filter(Boolean);
+  return [link('影片庫', `/videos?source=${source.id}`), link('整理分類', `/sort?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source, redraw), repeatsButton(source)].filter(Boolean);
 }
 
 /** 第一階段的說明。 */
@@ -320,14 +344,14 @@ const closedLane = (name, uploaded) => h('li', {dataset: {platform: name, off: '
 function confirmPlatform(name, on, source, left, run) {
   const {settings: {publish}, platforms, pauses} = source;
   const pause = pauses.find(({platform}) => platform === name), gap = missing(name, source.settings), rest = platforms[name] && platforms[name].total - platforms[name].done;
-  const yes = button('確認修改', () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
+  const cost = on ? uploadCost({[name]: left || 0}) : null, yes = button('確認修改', () => busy(yes, async () => { if (await agreeToSpend(cost)) { await run(); node.close(); } }), 'btn sun');
   const node = dialog(`${on ? '打開' : '關閉'} ${PLATFORMS[name]}`,
     h('ul', {className: 'moves'}, h('li', {}, h('div', {}, h('strong', {}, PLATFORMS[name]), h('span', {}, on ? '關閉 → 打開' : '打開 → 關閉')))),
     h('ul', {className: 'effects'}, (on ? [
       left ? `會補傳 ${left.toLocaleString()} 支。已經傳過的不會重傳。` : '符合條件的都傳過了，之後的新影片會傳。',
       gap ? [`${PLATFORMS[name]} `, ...gap, '，處理好才會開始傳。'] : pause ? `${pause.reason}（${when(pause.until)} 繼續）` : publish && left > 0 && '確認後幾分鐘內開始。',
       !publish && '第 2 階段的開關打開以後才會開始傳。',
-    ] : [rest > 0 ? `還有 ${rest.toLocaleString()} 支沒傳，先不傳。` : '之後的新影片不會傳到這裡。', '已經傳好的都會留著，再打開就接著傳。', '其他平台照樣傳。']).filter(Boolean).map(line => h('li', {}, line))), on && costBox(uploadCost({[name]: left})),
+    ] : [rest > 0 ? `還有 ${rest.toLocaleString()} 支沒傳，先不傳。` : '之後的新影片不會傳到這裡。', '已經傳好的都會留著，再打開就接著傳。', '其他平台照樣傳。']).filter(Boolean).map(line => h('li', {}, line))), costBox(cost),
     h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
 }
 
@@ -348,14 +372,14 @@ const perPlatform = counts => Object.entries(counts).filter(([, total]) => total
 function confirmPublish(source, run) {
   const {settings, platforms, lists, count: {total, waiting, done: over}} = source, ticked = lists.filter(({enabled}) => enabled).length;
   const left = Object.fromEntries(Object.entries(platforms).map(([name, {done}]) => [name, total - done]));
-  const yes = button('開始同步', () => busy(yes, async () => { await run(); node.close(); }), 'btn sun');
+  const cost = uploadCost(left), yes = button('開始同步', () => busy(yes, async () => { if (await agreeToSpend(cost)) { await run(); node.close(); } }), 'btn sun');
   const node = dialog('開始同步到影音平台', h('ul', {className: 'effects'},
     h('li', {}, `會傳：${settings.batches.length ? settings.batches.map(batch => sentence(batch, lists)).join('，再傳 ') + (settings.rest ? '，最後傳剩下的' : '') : '全部影片'}${limits(settings) && `（${limits(settings)}）`}${ticked < lists.length ? `，只傳勾選的 ${ticked} 個播放清單` : ''}，共 ${waiting.toLocaleString()} 支${over ? `，已經傳過的 ${over.toLocaleString()} 支不會再傳` : ''}。`),
     source.excluded.unsorted > 0 && h('li', {}, `還沒分類的 ${source.excluded.unsorted.toLocaleString()} 支不會傳，分類後才會自動接著傳。`),
     h('li', {}, `還沒傳的：${perPlatform(left) || '沒有'}。`),
     h('li', {}, `影片會是「${PRIVACY[settings.privacy]}」。`),
     h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, 0, settings.targets)} 天傳完。`),
-    h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')), costBox(uploadCost(left)),
+    h('li', {}, '從雲端硬碟讀影片，不花錢。隨時可以關掉。')), costBox(cost),
   h('div', {className: 'row ends'}, button('先不要', () => node.close()), yes));
 }
 
@@ -367,12 +391,13 @@ const HIDES_PER_DAY = 200;
 function confirmTwice(title, effects, question, yes, run, cost) {
   const cancel = () => h('button', {className: 'btn', type: 'button', onclick: event => event.target.closest('dialog').close()}, '取消');
   const first = dialog(title, h('ul', {className: 'effects'}, effects.filter(Boolean).map(effect => h('li', {}, effect))), costBox(cost),
-    h('div', {className: 'row ends'}, cancel(), h('button', {className: 'btn coral', type: 'button', onclick: () => {
+    h('div', {className: 'row ends'}, cancel(), h('button', {className: 'btn coral', type: 'button', onclick: event => busy(event.currentTarget, async () => {
+      const table = await spendTable(cost); // 先查還剩多少，和最後確認寫在同一個視窗
       first.close();
       const sure = h('button', {className: 'btn coral', type: 'button', onclick: () => busy(sure, async () => { await run(); second.close(); })}, yes);
-      const back = cancel(), second = dialog('最後確認', h('p', {}, question), h('div', {className: 'row ends'}, sure, back));
+      const back = cancel(), second = dialog('最後確認', h('p', {}, question), table, h('div', {className: 'row ends'}, sure, back));
       back.focus();
-    }}, '繼續')));
+    })}, '繼續')));
 }
 
 /** 取代移除：收起來、全部暫停，紀錄都留著，隨時可以恢復。 */
@@ -400,9 +425,9 @@ function confirmHide(source, run) {
 }
 
 /** 自動檢查要付費，所以每次開啟或檢查得更頻繁都先問。 */
-const agreeToChecks = hours => agree({
+const agreeToChecks = (hours, settings) => agree({
   title: '自動檢查新影片', every: '每個月', low: monthly(hours)[0], high: monthly(hours)[1], yes: '打開',
-  notes: [`${CHECKS[hours] || `每 ${hours} 小時`}向 TikHub 查一次有沒有新影片，一次 ${money(PRICE)}。有新影片時要多查幾次，每次檢查最多 ${money(PRICE * CHECK_LIMIT)}。`, '找到新影片就自動存到雲端硬碟，下載不花錢。', '隨時可以關掉。'],
+  notes: [`${CHECKS[hours] || `每 ${hours} 小時`}向 TikHub 查一次有沒有新影片，一次 ${money(PRICE)}。有新影片時要多查幾次，每次檢查最多 ${money(PRICE * CHECK_LIMIT)}。`, '找到新影片就自動存到雲端硬碟，下載不花錢。', eachUpload(settings), '隨時可以關掉。'].filter(Boolean),
 });
 
 // ---------- 還沒確認的修改 ----------
@@ -465,6 +490,9 @@ export function sourceCard(source, reload, redraw) {
   const drop = () => { draft = {}; listDraft = new Map(); update(source); };
   const bar = confirmBar(async () => {
     const {name, ...settings} = draft, renamed = name !== undefined, changes = [...listDraft].map(([id, change]) => ({id, ...change}));
+    // 補選 Odysee 頻道以後，之前沒傳的會自動補傳。
+    const {odysee} = source.platforms, joined = settings.odyseeChannel && !source.settings.odyseeChannel && source.settings.publish && odysee ? odysee.total - odysee.done : 0;
+    if (Object.keys(settings).length && !await agreeToSpend(sumCosts(uploadCost(await moreToSend(source, [], settings)), uploadCost({odysee: joined})))) return;
     if (Object.keys(draft).length) await post({settings, ...(renamed && {name})});
     draft = {};
     if (changes.length) { const next = await api(`${path}/lists`, {changes}); listDraft = new Map(); update(next); }
@@ -485,10 +513,11 @@ export function sourceCard(source, reload, redraw) {
   // 第一階段
   const drive = toggle('存到 Google 雲端硬碟', async on => {
     const {checkHours} = source.settings;
-    if (on && checkHours ? await agreeToChecks(checkHours) !== 'pay' : !confirm(on ? '打開「存到 Google 雲端硬碟」？影片會自動存進去，不花錢。' : '關閉「存到 Google 雲端硬碟」？還沒存的和之後的新影片都不會自動存，已經存好的會保留。')) return update(source);
+    if (on && checkHours ? await agreeToChecks(checkHours, source.settings) !== 'pay' : !confirm(on ? '打開「存到 Google 雲端硬碟」？影片會自動存進去，不花錢。' : '關閉「存到 Google 雲端硬碟」？還沒存的和之後的新影片都不會自動存，已經存好的會保留。')) return update(source);
     return flip({settings: {backup: on}, ...(on && checkHours && {pay: true})});
   });
-  const driveAgain = button('馬上再試', event => act(event, {action: 'resume'}, '幾分鐘內就會開始'));
+  // 平台也在休息時，按了會連上傳一起接著做，要先寫出會用掉多少。
+  const driveAgain = button('馬上再試', event => publishing(source) && (source.problems.upload || source.pauses.some(({platform}) => platform !== 'gdrive')) ? publishAgain.click() : act(event, {action: 'resume'}, '幾分鐘內就會開始'));
   // 重試會連同上傳失敗的一起重試，那些要先寫出會用掉多少。
   const driveRetry = button('', event => Object.values(source.platforms).some(({failed}) => failed) ? retry.click() : act(event, {action: 'retry'}, '幾分鐘內就會開始'));
   const drawLanes = () => {
@@ -502,7 +531,7 @@ export function sourceCard(source, reload, redraw) {
   });
   const driveBuy = button('', event => busy(event.currentTarget, async () => {
     const count = Math.min(REFETCH, source.backup.lost - source.backup.refused);
-    const answer = await agree({title: `重新取得 ${count} 支`, low: count * PRICE, high: count * PRICE, yes: '重新取得', notes: [`向 TikHub 重新查這 ${count} 支的下載網址，每支 US$${PRICE}，這是最多會花的錢。`, '查到就馬上下載最高畫質，存到雲端硬碟，以後不必再付費。', '作者已經刪掉的影片，付費也拿不到。']});
+    const answer = await agree({title: `重新取得 ${count} 支`, low: count * PRICE, high: count * PRICE, yes: '重新取得', notes: [`向 TikHub 重新查這 ${count} 支的下載網址，每支 US$${PRICE}，這是最多會花的錢。`, '查到就馬上下載最高畫質，存到雲端硬碟，以後不必再付費。', '作者已經刪掉的影片，付費也拿不到。', eachUpload(source.settings)].filter(Boolean)});
     if (answer !== 'pay') return;
     const {refetched: {found, missing}, ...next} = await api(path, {action: 'refetch', count, pay: true});
     update(next);
@@ -513,13 +542,13 @@ export function sourceCard(source, reload, redraw) {
   const setChecks = async hours => {
     const more = hours && (!source.settings.checkHours || hours < source.settings.checkHours);
     often.blur();
-    if (more ? await agreeToChecks(hours) !== 'pay' : !confirm(hours ? `改成${CHECKS[hours]}檢查一次？` : '關閉自動檢查？對方發布新影片時就不會自動存。')) return update(source);
+    if (more ? await agreeToChecks(hours, source.settings) !== 'pay' : !confirm(hours ? `改成${CHECKS[hours]}檢查一次？` : '關閉自動檢查？對方發布新影片時就不會自動存。')) return update(source);
     try { await post({settings: {checkHours: hours}, pay: true}); toast(hours ? '自動檢查已打開' : '自動檢查已關閉'); } catch (error) { update(source); toast(error.message, 'bad'); }
   };
   const often = h('select', {'aria-label': '多久檢查一次新影片', onchange: () => setChecks(Number(often.value))});
   const checkNote = h('span'), checkOn = button(paid('打開自動檢查'), event => busy(event.currentTarget, () => setChecks(24)), 'btn small sun');
   const checkNow = button(paid('現在檢查'), event => busy(event.currentTarget, async () => {
-    const answer = await agree({title: '檢查新影片', low: PRICE, high: PRICE * CHECK_LIMIT, yes: '現在檢查', notes: ['向 TikHub 查有沒有新影片，每查一次 US$0.01。沒有新影片時只查一兩次。', '找到的新影片會存到雲端硬碟，下載不花錢。']});
+    const answer = await agree({title: '檢查新影片', low: PRICE, high: PRICE * CHECK_LIMIT, yes: '現在檢查', notes: ['向 TikHub 查有沒有新影片，每查一次 US$0.01。沒有新影片時只查一兩次。', '找到的新影片會存到雲端硬碟，下載不花錢。', eachUpload(source.settings)].filter(Boolean)});
     if (answer !== 'pay') return;
     await post({action: 'check', pay: true});
     toast('幾分鐘內就會開始');

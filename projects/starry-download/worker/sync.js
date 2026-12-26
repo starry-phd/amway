@@ -13,7 +13,7 @@
  */
 import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, needsShelf, NOTHING, shelved, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
-import {forgetBackup, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES} from './backup.js';
+import {forgetBackup, KEPT, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
@@ -163,7 +163,10 @@ export const eligible = settings => `(${fits(settings)}${batched(settings)})`;
 export const sent = connected => `(v.status = 'done'${connected.length ? ` OR v.status = 'waiting' AND ${connected.map(name => `COALESCE(json_extract(v.done, '$.${name}.id'), json_extract(v.done, '$.${name}.before')) IS NOT NULL`).join(' AND ')}` : ''})`;
 
 /** 存到的檔案比微信列出的最高畫質小：拿到的是較低的版本。同一個版本的大小幾乎完全相同，留一點誤差。 */
-export const lower = `(f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY})`;
+const smaller = `f.fileId != '' AND f.size > 0 AND f.size < v.best * ${NEARLY}`;
+export const lower = `(${smaller} AND f.tries != ${KEPT})`;
+/** 較低的畫質，擁有者選擇留著、不再提醒。 */
+export const kept = `(${smaller} AND f.tries = ${KEPT})`;
 
 /**
  * 無法核對是不是最高畫質：微信沒有列出各種畫質（多半是 2021 年以前的影片），存到的也不是作者上傳的原檔。

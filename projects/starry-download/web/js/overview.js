@@ -1,6 +1,6 @@
 /** 「總覽與重複影片」：放在所有視頻號上面的一列，點開才讀。所有帳號並排比較；重複的影片自動只傳檔案較大的那支，擁有者可以改。 */
 import {api} from './api.js';
-import {costBox, sumCosts, uploadCost} from './cost.js';
+import {agreeToSpend, costBox, sumCosts, uploadCost} from './cost.js';
 import {busy, button, clock, day, dialog, h, icon, sign, size, term, tip, toast} from './dom.js';
 import {PLATFORMS} from './filters.js';
 import {paid} from './pay.js';
@@ -49,7 +49,7 @@ export function overviewRow() {
   const change = (group, video, keep) => {
     const say = send => send ? '會傳' : '不傳', next = one => keep === 'all' || one === video;
     const gone = keep === 'only' ? group.videos.filter(one => one !== video && uploaded(one).length) : [];
-    const yes = button('確認修改', () => busy(yes, async () => { take(await api('/api/sync/overview', {source: video.source, id: video.id, keep})); node.close(); toast('改好了'); }), 'btn sun');
+    const yes = button('確認修改', () => busy(yes, async () => { if (!await agreeToSpend(cost)) return; take(await api('/api/sync/overview', {source: video.source, id: video.id, keep})); node.close(); toast('改好了'); }), 'btn sun');
     // 同步開著的帳號，改成會傳的那幾支馬上就會開始傳。
     const more = keep === 'auto' ? [] : group.videos.filter(one => !one.send && next(one) && one.lists.length && !uploaded(one).length).map(one => settings.get(one.source)).filter(one => one?.publish);
     const cost = sumCosts(...more.map(({targets}) => uploadCost(Object.fromEntries(targets.map(name => [name, 1])))));

@@ -921,7 +921,7 @@ test('stage one saves everything to Google Drive, stage two only starts by hand 
   await w.api('POST', `/api/sync/${id}/lists`, {changes: [{id: source.lists[0].id, enabled: false}]});
   await w.tick();
   source = await read();
-  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, refused: 0, lower: 0, unsure: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 0]);
+  assert.deepEqual([w.uploads.youtube.length, source.backup, source.count.waiting], [0, {total: 5, done: 5, left: 0, lost: 0, refused: 0, lower: 0, kept: 0, unsure: 0, covers: 5, records: 5, hourly: 30, bytes: 0}, 0]);
   assert.equal(source.folder.name, '微信安利君');
   assert.equal(source.folder.url, `https://drive.google.com/drive/folders/${w.drive.files.find(({name}) => name === '微信安利君').id}`);
   assert.equal(w.drive.files.filter(file => file.appProperties?.cover).length, 5);
@@ -2228,7 +2228,22 @@ test('a lower version is refused and tried again, and only kept after three trie
   const jobs = w.jobs.length;
   await again();
   assert.equal(w.jobs.length, jobs, '不會一直重試');
-  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({size, better, refetch}) => [size, better, refetch]), [[40, 100, false]]);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({size, better, refetch, kept}) => [size, better, refetch, kept]), [[40, 100, false, false]]);
+
+  // 看過以後略過：不再提醒、不再重抓，檢查畫質也不會叫回來；可以恢復。
+  const keep = more => w.api('POST', `/api/sync/${id}`, {action: 'keepLower', videos: [idOf(1)], ...more}), numbers = async () => { const {backup: {done, lower, kept, left}} = await w.api('GET', `/api/sync/${id}`); return [done, lower, kept, left]; };
+  assert.equal((await keep()).code, 200);
+  assert.deepEqual(await numbers(), [1, 0, 1, 0]);
+  await w.api('POST', `/api/sync/${id}/quality`, {after: ''});
+  await again();
+  assert.deepEqual([await numbers(), w.jobs.length], [[1, 0, 1, 0], jobs]);
+  assert.deepEqual((await w.api('GET', `/api/sync/${id}/videos?low=1`)).videos.map(({kept}) => kept), [true]);
+  await keep({on: false});
+  assert.deepEqual(await numbers(), [1, 1, 0, 0]);
+  await w.rows('UPDATE downloadstarry_sync_files SET tries = 1');
+  await keep();
+  assert.deepEqual(await numbers(), [1, 1, 0, 1], '還會自動重抓的不能略過');
+  for (const bad of [{videos: []}, {videos: ["1' OR 1"]}, {videos: 'x'}, {on: 1}]) assert.equal((await keep(bad)).code, 400);
 });
 
 test('the best size is the one of the highest resolution, whatever the codec', () => {

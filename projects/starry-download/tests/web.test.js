@@ -61,3 +61,12 @@ test('the documented API example is valid code', () => {
   assert.doesNotThrow(() => new Function(example('https://download.starry.phd', 'k')));
   assert.ok(guide('https://download.starry.phd', 'k').includes(example('https://download.starry.phd', 'k')));
 });
+
+test('every window that lists a cost asks once more before using quota', () => {
+  // 擁有者 2026-12-26 指定：按了確認以後，再跳一次視窗寫出上傳次數、點數、LBC 各會用掉多少、還剩多少。
+  for (const file of readdirSync(new URL('../web/js/', import.meta.url)).filter(name => name.endsWith('.js') && name !== 'cost.js')) {
+    const code = read(`web/js/${file}`).replace(/^import .*$/gm, ''), times = pattern => (code.match(pattern) || []).length;
+    assert.ok(times(/\b(?:agreeToSpend|spendTable)\(/g) >= times(/\bcostBox\(/g), `${file}：有 costBox() 的視窗，送出前要呼叫 agreeToSpend()`);
+  }
+  assert.match(read('web/js/cost.js'), /if \(await agreeToSpend\(cost\)\) \{ await run\(\)[^]+costBox\(cost\), h\('div'/, 'confirmCost()：第一個視窗就要列出，按了再確認一次');
+});

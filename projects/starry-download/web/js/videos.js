@@ -56,7 +56,7 @@ function row(video, source, choice, whose = '') {
         return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, logo) : logo);
       }))),
     reasons.length > 0 && h('p', {className: results.some(([, item]) => item.error) || video.error ? 'reason bad' : 'reason'}, reasons.join('；'), video.state === 'waiting' || video.state === 'partial' ? '（會自動再試）' : ''),
-    video.better && h('p', {className: 'reason'}, `不是最高畫質：微信有 ${size(video.better)}，目前存到 ${size(video.size)}`));
+    video.better && !video.kept && h('p', {className: 'reason'}, `不是最高畫質：微信有 ${size(video.better)}，目前存到 ${size(video.size)}`));
 }
 
 function library(sources, wanted) {
