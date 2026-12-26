@@ -52,6 +52,14 @@ scripts/dev.mts        本機預覽（假會員、記憶體資料庫）
 - 用 `testApp()` 塞資料、`app.call('POST', '/api/…', { as: 'silver', body })` 打真的 API，驗證行為，不比對原始碼文字。
 - `node --import tsx --test tests/<檔名>.test.ts`、`npx tsc --noEmit`、`npx vite build`
 
+## 用寰宇帳號登入
+
+`app/server/modules/hglobal.ts`，照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰、轉回 `https://echo.starry.phd/auth/hglobal`）。
+
+- 認人只看 `sub`，存在中央 `identities`（`provider='hglobal'`）。一個編號只屬於一位會員，一位會員只能有一個編號；不用名字、信箱合併，原本的會員登入後到「我的」連結。
+- 只存編號、名字、大頭照，不存會員中心的憑證；授權碼不寫進紀錄（`wrangler.toml` 的 `redact_query_string`）。
+- 中央 `users.primaryEmail` 必填又不能重複，寰宇不給信箱，所以放代用值 `<sub>@hglobal.invalid`。要顯示或給別的程式用的信箱一律經過 `app/shared/hglobal.ts` 的 `realEmail()`，不可以寄信過去。
+
 ## 和其他繁星 App 的約定
 
 `app/server/ecosystem/` 掛在 `id.starry.phd` 的部分路徑（Cloudflare 路由指定，其餘路徑是另一個專案），別的專案會直接呼叫，改之前要一起改對方：

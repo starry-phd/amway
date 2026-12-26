@@ -28,6 +28,8 @@ export type Me = Person & {
   homeApps: HomeApp[];
   /** 看得到逐字稿、可以一起修改：超級管理員，和他指定的會員。 */
   canEditTranscripts: boolean;
+  /** 已經連結寰宇帳號，可以用它登入。 */
+  hglobalLinked: boolean;
 };
 
 export type LinkItem = { name: string; url: string };

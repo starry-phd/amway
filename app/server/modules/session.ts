@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import type { Me, SessionInfo, SiteSettings } from '../../shared/types';
 import { toBatteries } from '../../shared/battery';
+import { HGLOBAL_LINKED } from '../../shared/hglobal';
 import { route, type Module } from '../core/api';
 import { GOOGLE_CLIENT_IDS, type Env } from '../core/env';
 import { HttpError, isUniqueError, readCookie, sha256 } from '../core/http';
@@ -53,13 +54,18 @@ export async function memberFor(env: Env, identity: GoogleIdentity): Promise<{ u
   return { user: await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first(), isNew: true };
 }
 
+/** 管理員關閉了這個人的繁星回聲，就不能登入。 */
+export async function checkAccess(env: Env, centralId: string) {
+  const denied = await env.STARRY_ID_DB.prepare("SELECT 1 AS no FROM starry_app_access_decisions WHERE userId=? AND appId='echostars' AND decision='deny'").bind(centralId).first();
+  if (denied) throw new HttpError(403, '您尚未開通繁星回聲，請聯絡管理員', 'APP_DENIED');
+}
+
 async function rememberIdentity(env: Env, centralId: string, identity: GoogleIdentity) {
   const now = Date.now();
   const db = env.STARRY_ID_DB;
   const owner = await db.prepare("SELECT userId FROM identities WHERE provider='google' AND providerSubject=?").bind(identity.subject).first('userId');
   if (owner && owner !== centralId) throw new HttpError(409, 'Google 身分已綁定其他會員，請聯絡管理員', 'IDENTITY_CONFLICT');
-  const denied = await db.prepare("SELECT 1 AS no FROM starry_app_access_decisions WHERE userId=? AND appId='echostars' AND decision='deny'").bind(centralId).first();
-  if (denied) throw new HttpError(403, '您尚未開通繁星回聲，請聯絡管理員', 'APP_DENIED');
+  await checkAccess(env, centralId);
   await db.batch([
     db.prepare(`INSERT INTO identities(provider,providerSubject,userId,providerEmail,emailVerified,createdAt,lastSeenAt) VALUES('google',?,?,?,1,?,?)
       ON CONFLICT(provider,providerSubject) DO UPDATE SET providerEmail=excluded.providerEmail,emailVerified=1,lastSeenAt=excluded.lastSeenAt`).bind(identity.subject, centralId, identity.email, now, now),
@@ -85,6 +91,13 @@ async function signInWithTicket(env: Env, code: string, headers: Headers): Promi
   const centralId = await env.STARRY_ID_DB.prepare("DELETE FROM starry_app_auth_codes WHERE codeHash=? AND appId='echostars' AND expiresAt>? RETURNING userId")
     .bind(await sha256(code), Date.now()).first('userId');
   if (!centralId) throw new HttpError(401, '登入憑證已失效，請重新登入', 'LOGIN_REQUIRED');
+  const viewer = await viewerOf(env, centralId);
+  await createSession(env, viewer.id, headers);
+  return viewer;
+}
+
+/** 中央會員 → 回聲會員；在回聲還沒有資料的，用中央的資料建立。停用的會員會被擋下。 */
+export async function viewerOf(env: Env, centralId: string): Promise<Viewer> {
   const central = await env.STARRY_ID_DB.prepare(`SELECT u.id,LOWER(TRIM(u.primaryEmail)) AS email,p.*,(SELECT sourceUserId FROM legacy_links WHERE sourceApp='echostars' AND userId=u.id LIMIT 1) AS localId
     FROM users u JOIN profiles p ON p.userId=u.id WHERE u.id=? AND u.status='active'`).bind(centralId).first();
   if (!central) throw new HttpError(403, '會員狀態不可用，請聯絡管理員', 'BLOCKED');
@@ -98,7 +111,6 @@ async function signInWithTicket(env: Env, code: string, headers: Headers): Promi
   }
   const viewer = user && !user.isBlocked ? await viewerFrom(env, user) : null;
   if (!viewer) throw new HttpError(403, '這個會員帳號目前已停用，請聯絡管理員', 'BLOCKED');
-  await createSession(env, user.id, headers);
   return viewer;
 }
 
@@ -133,15 +145,16 @@ export async function googleReturn(request: Request, env: Env): Promise<Response
 }
 
 async function toMe(env: Env, viewer: Viewer): Promise<Me> {
-  const [units, unread, missing] = await Promise.all([
+  const [units, unread, missing, linked] = await Promise.all([
     balanceOf(env, viewer.centralId),
     env.DB.prepare('SELECT COUNT(*) AS n FROM member_notifications WHERE userId=? AND readAt IS NULL').bind(viewer.id).first('n'),
-    missingProfile(env, viewer.centralId)
+    missingProfile(env, viewer.centralId),
+    env.STARRY_ID_DB.prepare(HGLOBAL_LINKED).bind(viewer.centralId).first('yes')
   ]);
   return {
     id: viewer.id, name: viewer.name, avatar: viewer.avatar, rank: viewer.rank, email: viewer.email, role: viewer.role, canUpload: viewer.canUpload,
     claimedRank: viewer.claimedRank, rankStatus: viewer.rankApproved ? 'approved' : 'pending', missingProfile: missing, batteries: toBatteries(units), unread: Number(unread || 0),
-    homeApps: viewer.homeApps, canEditTranscripts: viewer.canEditTranscripts
+    homeApps: viewer.homeApps, canEditTranscripts: viewer.canEditTranscripts, hglobalLinked: Boolean(linked)
   };
 }
 

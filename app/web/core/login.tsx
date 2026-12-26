@@ -1,7 +1,7 @@
-import { LogIn } from 'lucide-react';
+import { IdCard, LogIn } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '../../shared/types';
-import { Sheet, Spinner } from '../ui';
+import { Button, Sheet, Spinner } from '../ui';
 import { toast } from '../ui/feedback';
 import { api } from './api';
 import { refreshAll, refreshSession, useSession } from './query';
@@ -66,10 +66,32 @@ export function completeRedirectLogin() {
   let back = '/';
   try { back = sessionStorage.getItem(RETURN_KEY) || '/'; sessionStorage.removeItem(RETURN_KEY); } catch { /* 沒有就回首頁 */ }
   history.replaceState(null, '', back.startsWith('/') && !back.startsWith('//') ? back : '/');
-  setTimeout(() => result === 'ok' || result === 'new' ? void finish(result === 'new') : toast.error(result), 0);
+  setTimeout(() => {
+    if (result === 'linked') { void refreshAll(); toast.ok('已經連結寰宇帳號，以後兩種方式都能登入'); }
+    else if (result === 'ok' || result === 'new') void finish(result === 'new');
+    else toast.error(result);
+  }, 0);
 }
 
+/** 用寰宇帳號登入，或把它連到現在的帳號：直接前往會員中心，回來時由 completeRedirectLogin 顯示結果。 */
+export function useHglobal(link: boolean) {
+  const [busy, setBusy] = useState(false);
+  // 在會員中心按「上一頁」回來時，瀏覽器會還原離開前的畫面，按鈕要能再按
+  useEffect(() => { const back = () => setBusy(false); addEventListener('pageshow', back); return () => removeEventListener('pageshow', back); }, []);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const { url } = await api.post<{ url: string }>('/api/session/hglobal', { link });
+      try { sessionStorage.setItem(RETURN_KEY, location.pathname + location.search); } catch { /* 回首頁也可以 */ }
+      location.assign(url);
+    } catch (error) { setBusy(false); toast.error(error); }
+  };
+  return { busy, go };
+}
+export const HGLOBAL_NOTE = '會把你的會員編號、名字、大頭照給這個網站';
+
 export function LoginSheet() {
+  const hglobal = useHglobal(false);
   const { open, reason } = dialog.use(state => state);
   const clientId = useSession().data?.googleClientId;
   const host = useRef<HTMLDivElement>(null);
@@ -101,13 +123,17 @@ export function LoginSheet() {
 
   const failed = !['loading', 'ready', 'busy'].includes(state);
   return (
-    <Sheet open={open} onClose={() => dialog.set({ open: false })} title="登入繁星回聲" hint="第一次登入會自動建立會員，基本資料可以之後再填。">
+    <Sheet open={open} onClose={() => dialog.set({ open: false })} title="登入繁星回聲" hint="第一次登入會自動建立會員，基本資料可以之後再填。原本就有帳號的人，請先用原本的方式登入，再到「我的」連結寰宇帳號，不然會變成另一個新帳號。">
       <div className="grid justify-items-center gap-4 pb-4 text-center">
         <span className="grid size-16 place-items-center rounded-full bg-tint text-brand-ink"><LogIn className="size-8" aria-hidden /></span>
         <p>{reason}</p>
         {(state === 'loading' || state === 'busy') && <Spinner label={state === 'busy' ? '登入中' : '準備登入'} />}
         <div ref={host} className={state === 'busy' ? 'hidden' : 'min-h-11'} style={{ colorScheme: 'light' }} />
         {failed && <p role="alert" className="text-bad">{state}</p>}
+        {state !== 'busy' && <div className="grid w-full max-w-80 gap-1.5">
+          <Button block variant="outline" icon={IdCard} busy={hglobal.busy} onClick={() => void hglobal.go()}>用寰宇帳號登入</Button>
+          <p className="text-sm text-muted">{HGLOBAL_NOTE}</p>
+        </div>}
       </div>
     </Sheet>
   );

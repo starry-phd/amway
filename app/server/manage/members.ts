@@ -11,6 +11,7 @@ import { roleOf, type Viewer } from '../core/viewer';
 import { audit } from '../members/audit';
 import { logAdmin } from './log';
 import { setRank } from './ranks';
+import { realEmail } from '../../shared/hglobal';
 import { tablesWith } from './tables';
 
 // ── 名單 ────────────────────────────────────────────────────────────────────
@@ -34,7 +35,7 @@ function toRow(user: any, profile: any, full: boolean): MemberRow {
     },
     claimedRank: profile.rank || '無', rankApproved: Boolean(profile.rankApproved), role: roleOf(user), canUpload: Boolean(user.canUpload || user.isContributor), canEditTranscripts: Boolean(user.canEditTranscripts), blocked: Boolean(user.isBlocked),
     center: profile.center || '', joined: normalizeDate(user.registerDate), lastActive: normalizeDate(user.lastSeen || user.lastActive), finished: user.finished,
-    email: mine(user.email), phone: mine(profile.phone), amwayId: mine(profile.amwayId), residence: mine(profile.residence),
+    email: mine(realEmail(user.email)), phone: mine(profile.phone), amwayId: mine(profile.amwayId), residence: mine(profile.residence),
     sponsor: mine(relations[RELATIONS.sponsor]), platinumUpline: mine(relations[RELATIONS.platinumUpline]), diamondUpline: mine(relations[RELATIONS.diamondUpline]),
     lifeNumber: full ? numerology(profile.birthday)?.lifeNumber || 0 : 0, batteries: full ? toBatteries(profile.units || 0) : 0
   };
@@ -211,5 +212,5 @@ export async function removeMember(env: Env, viewer: Viewer, id: string) {
         WHERE json_valid(${column}) AND EXISTS(SELECT 1 FROM json_each(${column}) WHERE LOWER(value) IN (SELECT value FROM json_each(?1))) ${ONCE}`).bind(identities)),
     db.prepare('DELETE FROM users WHERE id=?').bind(id)
   ]);
-  await logAdmin(env, viewer, '刪除會員', `${name}（${email}）`);
+  await logAdmin(env, viewer, '刪除會員', `${name}${realEmail(email) && `（${email}）`}`);
 }
