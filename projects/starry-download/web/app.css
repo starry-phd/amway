@@ -820,7 +820,8 @@ body:has(.pending) { padding-bottom: 260px; }
 .sorting .places button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 11px 4px 7px; border: 0; border-radius: 11px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; font-weight: 700; line-height: 1.2; text-align: left; }
 .sorting .places .btn { padding: 4px 11px; color: var(--muted); }
 .sorting .places .last { display: flex; gap: 6px; margin-left: auto; }
-.sorting .places .btn.erase { box-shadow: none; background: none; color: var(--coral-text); }
+.sorting .places .btn.erase, .sorting .places .btn.plain { padding: 4px 9px; box-shadow: none; background: none; }
+.sorting .places .btn.erase { color: var(--coral-text); }
 .sorting .places .btn.sun { justify-content: center; min-width: 74px; background: var(--sun); box-shadow: none; color: var(--sun-ink); font-weight: 800; }
 .sorting .places .btn:disabled { opacity: .45; }
 .sorting .places b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--well); font-size: 12px; font-weight: 900; }
@@ -859,9 +860,16 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
 .pick-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px max(16px, calc(50vw - 470px)) max(14px, env(safe-area-inset-bottom)); border-top: 3px solid var(--blue); background: var(--card); box-shadow: 0 -8px 26px rgb(10 13 45 / .28); }
 .pick-bar > div { display: flex; align-items: center; gap: 12px; }
 .pick-bar strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-bar .link[hidden] { display: none; }
+.pick-bar strong + .link { margin-left: auto; }
+.pick-bar strong + .link:not([hidden]) + .erase { margin-left: 0; }
+.renames { display: grid; gap: 2px; margin: 14px 0; padding: 11px 14px; border-radius: 14px; background: var(--well); overflow-wrap: anywhere; }
+.renames dt { color: var(--muted); font-size: 13px; font-weight: 700; }
+.renames dd { margin: 0 0 6px; }
 .pick-bar .erase { margin-left: auto; color: var(--coral-text); }
 .erasing { display: grid; gap: 4px; margin: 0 0 16px; padding: 11px 14px; border-radius: 14px; background: var(--well); font-weight: 700; list-style: none; overflow-wrap: anywhere; }
 .dialog .erasing ~ .check { margin-top: 16px; }
+.erasing + .away { margin: 0 0 14px; color: var(--coral-text); font-weight: 700; }
 .erase-card { margin-bottom: 14px; border: 2px solid var(--coral); }
 .erase-card h3:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
 .erase-card ul { display: grid; gap: 8px; padding: 0; list-style: none; }

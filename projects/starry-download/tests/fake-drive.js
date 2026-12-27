@@ -71,6 +71,7 @@ export function fakeDrive({fail = {}} = {}) {
       return Response.json(add(JSON.parse(init.body)));
     }
     if (init.method === 'PATCH') {
+      if (drive.frozen) return refuse(500, 'backendError');
       drive.calls.push('move');
       const file = drive.files.find(item => item.id === id), to = url.searchParams.get('addParents');
       if (!file || file.deleted) return refuse(404, 'notFound');

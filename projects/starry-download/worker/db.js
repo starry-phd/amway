@@ -72,6 +72,10 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_rewrites (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, platform TEXT NOT NULL, cover INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
     doneAt INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY (sourceId, videoId, platform)) WITHOUT ROWID`,
+  // 擁有者改過的影片名稱（worker/rename.js）。filed 是雲端硬碟的檔案改好了沒。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_names (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, title TEXT NOT NULL, filed INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_names_filed ON downloadstarry_sync_names(sourceId, filed)',
   // 永久刪除的影片（worker/erase.js）。刪完只留編號，讀清單時才不會又存回來；work 是還沒刪完的檔案與平台，open 的意思見那裡。
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_erased (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', open INTEGER NOT NULL DEFAULT 2, at INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,

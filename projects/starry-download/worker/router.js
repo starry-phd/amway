@@ -8,6 +8,7 @@ import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
 import {changeErased, readErased} from './erase.js';
 import {readFields, saveMine} from './fields.js';
+import {changeName, readName} from './rename.js';
 import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
@@ -98,9 +99,9 @@ async function api(request, env, ctx, path) {
   const report = path.match(/^\/api\/reports\/([0-9a-f-]{36})$/);
   if (report && request.method === 'POST') return updateReport(request, env, ctx, await requireOwner(request, env), report[1]);
 
-  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch|cover|sort|rewrite))?$/) || [];
+  const [, sourceId, part = ''] = path.match(/^\/api\/sync\/([0-9a-f-]{36})(?:\/(lists|videos|repeats|tags|fields|shares|quality|privacy|preview|figures|titles|watch|cover|sort|rewrite|rename))?$/) || [];
   const action = sourceId && {
-    'GET ': readSource.bind(null, env), 'GET sort': readSort.bind(null, request, env), 'POST sort': changeSort.bind(null, request, env, ctx), 'GET rewrite': readSourceRewrites.bind(null, request, env), 'POST rewrite': changeSourceRewrites.bind(null, request, env, ctx), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET cover': showCover.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
+    'GET ': readSource.bind(null, env), 'GET sort': readSort.bind(null, request, env), 'GET rename': readName.bind(null, request, env), 'POST rename': changeName.bind(null, request, env, ctx), 'POST sort': changeSort.bind(null, request, env, ctx), 'GET rewrite': readSourceRewrites.bind(null, request, env), 'POST rewrite': changeSourceRewrites.bind(null, request, env, ctx), 'GET videos': readVideos.bind(null, request, env), 'GET repeats': readSourceRepeats.bind(null, env), 'GET titles': readTitles.bind(null, request, env), 'GET watch': watchVideo.bind(null, request, env), 'GET cover': showCover.bind(null, request, env), 'GET tags': readSourceTags.bind(null, request, env), 'GET fields': readSourceFields.bind(null, request, env),
     'POST ': changeSource.bind(null, request, env, ctx), 'POST lists': changeLists.bind(null, request, env), 'POST preview': previewSource.bind(null, request, env), 'POST figures': readFigures.bind(null, request, env), 'POST shares': buyShares.bind(null, request, env), 'POST quality': checkQuality.bind(null, request, env),
   }[`${request.method} ${part}`];
   if (action) return action(await requireOwner(request, env), sourceId);

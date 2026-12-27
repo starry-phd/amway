@@ -21,16 +21,20 @@ export const forgetBackup = (env, sourceId, videoId) => env.STARRY_ID_DB.batch([
   env.STARRY_ID_DB.prepare("UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.gdrive') WHERE sourceId = ? AND videoId = ?").bind(sourceId, videoId),
 ]);
 
+/** 擁有者剛改了名稱（worker/rename.js）、雲端硬碟還沒改好的，先用新的。原本的標題留在 guessed_title，才認得出以前上傳過的同一支。 */
+export const renamed = (draft, title, first = draft.guessed_title) => title ? {...draft, title, guessed_title: first || draft.title || ''} : draft;
+const NAME = '(SELECT n.title FROM downloadstarry_sync_names n WHERE n.sourceId = f.sourceId AND n.videoId = f.videoId AND n.filed = 0) AS name';
+
 /** 沒有備份或暫時讀不到時回傳 null，擁有者刪掉了則是 false。video 與 cover 的格式見 stream.js。標題與說明以影片旁邊的資料檔為準，沒有或改壞了才用資料庫裡的。 */
 export async function openBackup(env, sourceId, videoId) {
-  const row = await withDb(env, db => db.prepare("SELECT * FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ? AND fileId != ''").bind(sourceId, videoId).first());
+  const row = await withDb(env, db => db.prepare(`SELECT f.*, ${NAME} FROM downloadstarry_sync_files f WHERE f.sourceId = ? AND f.videoId = ? AND f.fileId != ''`).bind(sourceId, videoId).first());
   if (!row) return null;
   try {
     const [video, cover, record] = await Promise.all([
       openDriveVideo(env, row.fileId), readDriveCover(env, row.coverId).catch(error => { console.error('backup cover unavailable', error); return null; }),
       readRecordFile(env, row.dataId).catch(error => { console.error('data file unavailable', error); return ''; }),
     ]);
-    return {draft: {...JSON.parse(row.draft), ...readRecord(record)}, video, cover};
+    return {draft: renamed({...JSON.parse(row.draft), ...readRecord(record)}, row.name), video, cover};
   } catch (error) {
     console.error('backup unavailable', videoId, error);
     if (error.status !== 404) return null;
@@ -41,10 +45,10 @@ export async function openBackup(env, sourceId, videoId) {
 
 /** 只要標題、說明與封面，不打開影片，格式和 openBackup 相同。讀不到就丟出錯誤，不可以拿不完整的資料去蓋掉平台上的。 */
 export async function openDetails(env, sourceId, videoId) {
-  const row = await withDb(env, db => db.prepare('SELECT * FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ?').bind(sourceId, videoId).first());
+  const row = await withDb(env, db => db.prepare(`SELECT f.*, ${NAME} FROM downloadstarry_sync_files f WHERE f.sourceId = ? AND f.videoId = ?`).bind(sourceId, videoId).first());
   if (!row) return {draft: {}, cover: null};
   const [cover, record] = await Promise.all([readDriveCover(env, row.coverId).catch(error => { if (error.status === 404) return null; throw error; }), readRecordFile(env, row.dataId)]);
-  return {draft: {...JSON.parse(row.draft), ...readRecord(record)}, cover};
+  return {draft: renamed({...JSON.parse(row.draft), ...readRecord(record)}, row.name), cover};
 }
 
 /** 影片已經存進硬碟（fileId），再存封面，並記下上傳要用的資料。回傳封面的檔案編號。 */

@@ -77,6 +77,8 @@ const enlist = (db, id, ids, platforms, parts, now) => db.prepare(`INSERT INTO $
   RETURNING videoId`).bind(id, JSON.stringify(ids || []), JSON.stringify(platforms), parts, now);
 const wake = (db, id) => db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.stuck.rewrite') WHERE id = ?").bind(id);
 
+/** 改了影片名稱以後，平台的標題跟著換；封面和播放清單不動。 */
+export const followTitle = (db, id, videos, platforms, now) => [restart(db, id), enlist(db, id, videos, platforms, 0, now), wake(db, id)];
 /** 分類改名以後，Odysee 標題上的名稱跟著換。 */
 export const followName = (db, id, videos, now) => [restart(db, id), enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
 /** 改了分類以後，已經上傳的跟著換：YouTube 與乾淨世界只換播放清單；Odysee 的清單名稱寫在標題上，所以換標題。標題以外的內容照現在的設定。 */
