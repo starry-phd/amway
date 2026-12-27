@@ -322,18 +322,12 @@ const coverLane = ({backup: {done, covers}, now, settings}) => lane('cover', {do
 /** 每支存好的影片旁邊都有一個同名的資料檔。 */
 const recordLane = ({backup: {done, records}, now, settings}) => lane('json', {done: records, total: done}, {live: settings.backup && now?.kind === 'record'});
 
-/** 沒有分類的影片不會傳到影音平台（擁有者 2026-12-24 指定）：寫出還有幾支，按了直接去分類。都分好了就是 null。 */
-export function unsortedNote({id, indexed, excluded}, whose = '') {
-  if (!indexed || !excluded.unsorted) return null;
-  return h('p', {className: 'remind'}, h('span', {}, `${whose && `${whose} `}待分類 ${excluded.unsorted.toLocaleString()} 支，分類後才會傳`), h('a', {className: 'btn small', href: `/sort?source=${id}`}, '去分類'));
-}
-
 /** 進度下面的一排按鈕。 */
 function driveTools(source, redraw) {
   const {folder, backup} = source, link = (label, href, more = {}) => h('a', {className: 'btn small', href, ...more}, label);
   const again = button('檢查畫質', () => review(source, redraw).catch(error => toast(error.message, 'bad')), 'btn small');
   again.disabled = Boolean(reviews.get(source.id)?.busy);
-  return [link('影片庫', `/videos?source=${source.id}`), link('整理分類', `/sort?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source, redraw), repeatsButton(source)].filter(Boolean);
+  return [link('影片庫', `/videos?source=${source.id}`), link('播放清單', `/playlists?source=${source.id}`), folder && link('打開資料夾', folder.url, {target: '_blank', rel: 'noopener', 'aria-label': `打開雲端硬碟資料夾「${folder.name}」`}), backup.done > 0 && again, lowerButton(source, redraw), repeatsButton(source)].filter(Boolean);
 }
 
 /** 第一階段的說明。 */
@@ -345,7 +339,7 @@ const aboutDrive = ({backup: {done, covers, records}}) => [
 ];
 /** 第二階段的說明。 */
 const ABOUT_PUBLISH = [
-  '把雲端硬碟裡的影片傳到你選的平台，不花錢。每支影片都要有明確的分類才會傳，沒有分類的只存在雲端硬碟。', '先選好要傳哪些影片，再打開開關；打開前會再確認一次。',
+  '把雲端硬碟裡的影片傳到你選的平台，不花錢。影片要放進播放清單才會傳。', '先選好要傳哪些影片，再打開開關；打開前會再確認一次。',
   '標題、說明、標籤這些欄位，用的是每支影片自己的 .json。還沒有的，輪到它上傳時會先做好那一支再傳，所以不必等全部的 .json 都做完。',
   '傳過的都記得，關掉再打開會從那裡接著傳。之後的新影片，符合條件也會自動傳。關掉網頁也會繼續。',
   term('各平台的開關', '每個平台右邊都有開關，決定要不要傳到那裡，改之前會再確認一次。關掉只是先不傳，傳好的都會留著，再打開就接著傳。'),
@@ -392,7 +386,6 @@ function confirmPublish(source, run) {
   const cost = uploadCost(left), yes = button('開始同步', () => busy(yes, async () => { if (await agreeToSpend(cost)) { await run(); node.close(); } }), 'btn sun');
   const node = dialog('開始同步到影音平台', h('ul', {className: 'effects'},
     h('li', {}, `會傳：${settings.batches.length ? settings.batches.map(batch => sentence(batch, lists)).join('，再傳 ') + (settings.rest ? '，最後傳剩下的' : '') : '全部影片'}${limits(settings) && `（${limits(settings)}）`}${ticked < lists.length ? `，只傳勾選的 ${ticked} 個播放清單` : ''}，共 ${waiting.toLocaleString()} 支${over ? `，已經傳過的 ${over.toLocaleString()} 支不會再傳` : ''}。`),
-    source.excluded.unsorted > 0 && h('li', {}, `還沒分類的 ${source.excluded.unsorted.toLocaleString()} 支不會傳，分類後才會自動接著傳。`),
     h('li', {}, `還沒傳的：${perPlatform(left) || '沒有'}。`),
     h('li', {}, `影片會是「${PRIVACY[settings.privacy]}」。`),
     h('li', {}, settings.perDay ? `每天最多 ${settings.perDay} 支，大約 ${daysFor(source.count.waiting, settings.perDay)} 天傳完。` : `每天不限支數，大約 ${daysFor(source.count.waiting, 0, settings.targets)} 天傳完。`),
@@ -655,9 +648,8 @@ export function sourceCard(source, reload, redraw) {
     order.node));
   const lists = h('ul', {className: 'sync-lists'}), {node: listsBox, value: listsCount} = item('播放清單名稱', tip('播放清單名稱', '前面固定是「帳號名稱-」。要換的話，到「帳號名稱與資料夾」改帳號名稱，下面會一起變。', '只想改其中一個，直接點那個名稱來改。自己建立的分類可以改名和刪除。', '已經在平台上建立的清單，要到平台上改名。', '在 YouTube 刪掉的清單，新影片上傳時會重新建立；以前傳的影片，到「更新已上傳的影片」勾「播放清單」就會放回去。', '要傳哪些清單，在「要傳哪些影片」裡勾選。'), lists);
   const recent = h('ul', {className: 'sync-recent'}), {node: recentBox} = item('最近上傳', null, recent);
-  const unsortedBox = h('div', {className: 'problems'});
   const second = h('section', {className: 'stage'}, h('header', {}, h('b', {}, '2'), h('h4', {}, '同步到影音平台', tip('同步到影音平台', ...ABOUT_PUBLISH)), publish.node),
-    publishPanel.node, unsortedBox, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, pinned.nodes, renewing, options.node, listsBox, recentBox));
+    publishPanel.node, lanes, h('div', {className: 'items'}, filters.node, fieldList.node, pinned.nodes, renewing, options.node, listsBox, recentBox));
 
   let drawn = '';
   const draw = () => {
@@ -747,7 +739,6 @@ export function sourceCard(source, reload, redraw) {
     order.update(wanted.order);
     if (document.activeElement !== perDay) perDay.value = wanted.perDay;
     listsBox.hidden = !source.lists.length;
-    unsortedBox.replaceChildren(...[unsortedNote(source)].filter(Boolean));
     draw();
     recentBox.hidden = !source.recent.length;
     recent.replaceChildren(...source.recent.map(video => h('li', {dataset: {status: video.status}},

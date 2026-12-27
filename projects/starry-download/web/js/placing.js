@@ -1,4 +1,4 @@
-/** 放進分類用的視窗，整理分類和影片庫共用：選一個分類（也可以新增、改名、刪除），以及送出前列出「原本 → 改成」。 */
+/** 放進分類用的視窗，播放清單頁和影片庫共用：選一個分類（也可以新增、改名、刪除），以及送出前列出「原本 → 改成」。 */
 import {api} from './api.js';
 import {isVague, NOT_VAGUE} from './category.js';
 import {agreeToSpend, costBox, EACH} from './cost.js';
@@ -10,21 +10,8 @@ export const count = number => number.toLocaleString();
 /** 自己建立的分類，可以改名和刪除；微信的不行。 */
 export const isOwn = ({id}) => id.startsWith('own-');
 
-/**
- * 把分類分成幾區：我建立的、兩個以上視頻號都有的、只有這個視頻號的、只有別的視頻號的。每個都記著哪些視頻號有、各有幾支。
- * lists 是這個帳號的；others 是別的帳號 {account, lists: [{name, total}]}。名稱相同就算同一個，但每個帳號的內容各自分開。
- */
-export function shelvesOf(lists, others, account) {
-  const all = new Map(lists.map(list => [plain(list.name), {...list, here: true, from: list.draft ? [] : [[account, list.total]]}]));
-  for (const {account: whose, lists: theirs} of others) for (const {name, total} of theirs) {
-    const key = plain(name), one = all.get(key) || {id: `other:${key}`, name, from: []};
-    one.from.push([whose, total]);
-    all.set(key, one);
-  }
-  const every = [...all.values()], mine = one => one.here && (one.draft || isOwn(one)), rest = every.filter(one => !mine(one)), alone = whose => ({from}) => from.length === 1 && from[0][0] === whose;
-  return [{kind: 'mine', label: '我建立的', lists: every.filter(mine)}, {kind: 'shared', label: '兩個以上視頻號都有', lists: rest.filter(({from}) => from.length > 1)}, {kind: 'here', label: `只有${account}`, lists: rest.filter(alone(account))},
-    ...others.map(({account: whose}) => ({kind: 'there', label: `只有${whose}`, lists: rest.filter(alone(whose))}))].filter(({lists: found}) => found.length);
-}
+/** 選分類時分兩區：這個視頻號在微信原本的在前面，自己建立的在後面。別的視頻號的不列（擁有者 2026-12-27 指定），以後長期同步才不會亂。 */
+export const shelvesOf = (lists, account) => [{kind: 'here', label: `${account}在微信的`, lists: lists.filter(list => !list.draft && !isOwn(list))}, {kind: 'mine', label: '我建立的', lists: lists.filter(list => list.draft || isOwn(list))}].filter(({lists: found}) => found.length);
 
 /** 改名。list 是 {id, name}；after 收到改好以後的全部分類。 */
 export async function renameShelf(source, list, after) {
@@ -63,15 +50,15 @@ export async function dropShelf(source, list, after) {
 
 /**
  * 選分類的視窗，也可以新增。每支影片只能屬於一個播放清單，所以只能選一個。回傳編號，取消是 null。
- * source 是帳號 {id, name}；lists() 是這個帳號現在的分類（包含還沒送出的 draft），others 見 shelvesOf。
- * make(名稱, 從哪個視頻號來的) 新增一個還沒送出的，回傳編號；drop(編號) 拿掉還沒送出的；changed 在改名或刪除以後執行，參數見 dropShelf。
+ * source 是帳號 {id, name}；lists() 是這個帳號現在的分類（包含還沒送出的 draft）。
+ * make(名稱) 新增一個還沒送出的，回傳編號；drop(編號) 拿掉還沒送出的；changed 在改名或刪除以後執行，參數見 dropShelf。
  */
-export const pick = ({title, source, lists, others, chosen, make, drop, changed}) => new Promise(resolve => {
+export const pick = ({title, source, lists, chosen, make, drop, changed}) => new Promise(resolve => {
   let answer = null, picked = chosen || '';
   const box = h('div', {className: 'shelves'}), name = h('input', {type: 'text', maxLength: 30, placeholder: '新分類的名稱', 'aria-label': '新分類的名稱', enterKeyHint: 'done'});
-  const chip = ({id, name: label, from, draft}) => {
-    const input = h('input', {type: 'radio', name: 'place', checked: picked === id, 'aria-label': [label, ...from.map(([whose, total]) => `${whose} ${total} 支`)].join('，'), onchange: () => { picked = id; say(); }});
-    return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label, !draft && from.length > 1 && h('small', {}, from.map(([whose, total]) => h('u', {}, whose, h('b', {}, count(total)))))), (draft || from.length < 2) && h('b', {}, draft ? '新的' : count(from[0][1]))));
+  const chip = ({id, name: label, total, draft}) => {
+    const input = h('input', {type: 'radio', name: 'place', checked: picked === id, 'aria-label': draft ? label : `${label}，${total} 支`, onchange: () => { picked = id; say(); }});
+    return h('label', {className: 'list-chip'}, input, h('span', {}, icon('check'), h('i', {}, label), h('b', {}, draft ? '新的' : count(total))));
   };
   const after = async (rows, gone, total) => { if (gone === picked) picked = ''; await changed(rows, gone, total); draw(); };
   const mine = list => h('div', {className: 'mine'}, chip(list),
@@ -79,10 +66,9 @@ export const pick = ({title, source, lists, others, chosen, make, drop, changed}
     button('刪除', event => { if (!list.draft) return busy(event.currentTarget, () => dropShelf(source.id, list, after)); drop(list.id); if (picked === list.id) picked = ''; return draw(); }, 'btn small'));
   /** 還沒送出的：放回輸入框重打。 */
   const retype = list => { drop(list.id); if (picked === list.id) picked = ''; name.value = list.name; draw(); name.focus(); };
-  const ABOUT = {there: whose => tip(whose, `選了會在「${source.name}」建立同名的分類。每個視頻號各自分開，影片不會混在一起。`), shared: () => tip('兩個以上視頻號都有', '名稱相同，但每個視頻號各自分開，影片不會混在一起。數字是各有幾支。')};
   const draw = () => {
-    const groups = shelvesOf(lists(), others, source.name);
-    box.replaceChildren(...groups.map(({kind, label, lists: found}) => h('section', {dataset: {kind}}, (groups.length > 1 || kind === 'mine') && h('h3', {}, label, ABOUT[kind]?.(label)), h('div', {className: kind === 'mine' ? 'mines' : 'list-chips'}, found.map(kind === 'mine' ? mine : chip)))));
+    const groups = shelvesOf(lists(), source.name);
+    box.replaceChildren(...groups.map(({kind, label, lists: found}) => h('section', {dataset: {kind}}, (groups.length > 1 || kind === 'mine') && h('h3', {}, label), h('div', {className: kind === 'mine' ? 'mines' : 'list-chips'}, found.map(kind === 'mine' ? mine : chip)))));
     say();
   };
   const say = () => { yes.disabled = !picked; };
@@ -91,18 +77,14 @@ export const pick = ({title, source, lists, others, chosen, make, drop, changed}
     const label = name.value.replace(/\s+/g, ' ').trim();
     if (!plain(label)) return name.focus();
     if (isVague(label)) return toast(NOT_VAGUE, 'bad');
-    const same = shelvesOf(lists(), others, source.name).flatMap(({lists: found}) => found).find(list => plain(list.name) === plain(label));
+    const same = lists().find(list => plain(list.name) === plain(label));
     if (same) toast(`已經有「${same.name}」，幫你選好了`);
     picked = same?.id || make(label);
     name.value = '';
     draw();
     return show();
   };
-  const yes = h('button', {className: 'btn sun', type: 'button', onclick: () => {
-    const other = picked.startsWith('other:') && shelvesOf(lists(), others, source.name).flatMap(({lists: found}) => found).find(({id}) => id === picked);
-    answer = other ? make(other.name, other.from.map(([whose]) => whose).join('、')) : picked;
-    node.close();
-  }}, '放到這個分類');
+  const yes = h('button', {className: 'btn sun', type: 'button', onclick: () => { answer = picked; node.close(); }}, '放到這個分類');
   const node = dialog(title, box, h('form', {className: 'new-list', onsubmit: event => { event.preventDefault(); add(); }}, name, h('button', {className: 'btn small', type: 'submit'}, '新增分類')),
     h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   node.classList.add('picker');
@@ -110,10 +92,6 @@ export const pick = ({title, source, lists, others, chosen, make, drop, changed}
   draw();
   show();
 });
-/** 別的帳號有哪些分類，給 pick 的 others 用。sources 是 /api/sync 的帳號。 */
-export const othersOf = (sources, id) => sources.filter(one => one.id !== id).map(({name, lists}) => ({account: name, lists: lists.map(({name: label, all}) => ({name: label, total: all}))}));
-/** 從別的視頻號選來的分類，確認時要說清楚是另外建立的。 */
-export const aside = (list, account) => list.draft && list.from && `「${list.name}」會在「${account}」新建一個，和「${list.from}」的分開，影片不會混在一起。`;
 
 /** 列出「原本 → 改成」，按了確認才做。changes 是 [分類, 原本幾支, 改成幾支, 有哪些影片]；closed 是還沒勾選要傳的分類 [編號, 名稱, 勾了會多傳幾支（不知道就是 null）]，直接在這裡問要不要傳，run 收到勾了哪些。cost(勾了哪些) 是平台會用掉多少，見 cost.js。 */
 export const confirmChanges = (title, changes, notes, yes, run, closed = [], cost = () => null) => {

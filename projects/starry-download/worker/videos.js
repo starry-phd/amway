@@ -52,9 +52,9 @@ export async function readVideos(request, env, member, id) {
   if (!source) throw new HttpError(404, '找不到這個同步帳號');
   const settings = settingsOf(source.settings), drive = settings.backup ? ['gdrive'] : [];
   const query = new URL(request.url).searchParams, page = Math.min(10000, Math.max(1, Math.round(Number(query.get('page'))) || 1));
-  const status = query.get('status') || '', state = query.get('state') || '', raw = query.get('raw') === '1', low = query.get('low') === '1', sort = query.get('sort') || 'new', [least, most, light, heavy] = ['min', 'max', 'minMB', 'maxMB'].map(name => bound(query.get(name)));
+  const status = query.get('status') || '', wanted = (query.get('state') || '').split(',').filter(Boolean), raw = query.get('raw') === '1', low = query.get('low') === '1', sort = query.get('sort') || 'new', [least, most, light, heavy] = ['min', 'max', 'minMB', 'maxMB'].map(name => bound(query.get(name)));
   if (status && !STATUSES.includes(status)) throw new HttpError(400, `status 只能是 ${STATUSES.join('、')}`);
-  if (state && !STATES.includes(state)) throw new HttpError(400, `state 只能是 ${STATES.join('、')}`);
+  if (wanted.some(state => !STATES.includes(state))) throw new HttpError(400, `state 只能是 ${STATES.join('、')}`);
   if (!Object.hasOwn(SORTS, sort)) throw new HttpError(400, `sort 只能是 ${Object.keys(SORTS).join('、')}`);
   const order = `${SORTS[sort]}, publishedAt DESC, videoId DESC`;
   const values = [id, query.get('list') || '', await search(env, id, query.get('q')), JSON.stringify(settings.targets)];
@@ -68,15 +68,15 @@ export async function readVideos(request, env, member, id) {
   const [{results}, {results: groups}] = await withDb(env, db => db.batch([
     // 先選出這一頁，再查這一頁的合集與連結，不必每支影片都查。
     db.prepare(`${videos}, page AS (
-      SELECT * FROM videos WHERE (?5 = '' OR state = ?5) AND (?6 = '' OR CASE WHEN state IN ('excluded', 'unsorted') THEN 'skipped' ELSE status END = ?6) ORDER BY ${order} LIMIT ?7 OFFSET ?8)
+      SELECT * FROM videos WHERE (?5 = '[]' OR state IN (SELECT value FROM json_each(?5))) AND (?6 = '' OR CASE WHEN state IN ('excluded', 'unsorted') THEN 'skipped' ELSE status END = ?6) ORDER BY ${order} LIMIT ?7 OFFSET ?8)
       SELECT videoId, title, publishedAt, duration, size, better, kept, again, error, done, state, CASE WHEN state IN ('excluded', 'unsorted') THEN 'skipped' ELSE status END AS status,
         (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = page.sourceId AND m.videoId = page.videoId) AS lists,
         (SELECT url FROM downloadstarry_sync_shares s WHERE s.sourceId = page.sourceId AND s.videoId = page.videoId) AS share
         ${raw ? ', (SELECT data FROM downloadstarry_sync_raw r WHERE r.sourceId = page.sourceId AND r.videoId = page.videoId) AS raw' : ''}
-      FROM page ORDER BY ${order}`).bind(...values, state, status, SIZE + 1, (page - 1) * SIZE),
+      FROM page ORDER BY ${order}`).bind(...values, JSON.stringify(wanted), status, SIZE + 1, (page - 1) * SIZE),
     db.prepare(`${videos} SELECT state, COUNT(*) AS total, SUM(duration) AS seconds, SUM(size) AS bytes FROM videos GROUP BY state`).bind(...values),
   ]));
-  const sum = name => groups.reduce((total, group) => total + (!state || group.state === state ? group[name] : 0), 0);
+  const sum = name => groups.reduce((total, group) => total + (!wanted.length || wanted.includes(group.state) ? group[name] : 0), 0);
   const counts = Object.fromEntries(STATES.map(name => [name, groups.find(group => group.state === name)?.total || 0]));
   return json({
     videos: results.slice(0, SIZE).map(video => ({

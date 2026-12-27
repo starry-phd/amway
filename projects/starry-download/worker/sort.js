@@ -55,7 +55,7 @@ export async function readSort(request, env, member, id) {
   const about = ({videoId, title, publishedAt, duration, saved, fits, status, youtube, odysee}) => ({id: videoId, title: Array.from(title).slice(0, 80).join(''), publishedAt: publishedAt * 1000, duration, saved: Boolean(saved), fits: Boolean(fits), sent: status === 'done', ...(youtube && {youtube: true}), ...(odysee && {odysee: true})}); // 已經在這兩個平台的，改放時要用到額度或 LBC
   return json({
     lists: showLists(lists).map(list => ({...list, more: more.get(list.id) || 0})),
-    videos: [...suggest(lists.map(({listId, name}) => ({id: listId, name})), videos.filter(({spare: twin, lists: inside}) => !twin || inside.length))].map(([video, {level, picks}]) => {
+    videos: [...suggest(lists.map(({listId, name}) => ({id: listId, name, own: listId.startsWith(OWN)})), videos.filter(({spare: twin, lists: inside}) => !twin || inside.length))].map(([video, {level, picks}]) => {
       // 對得上的標籤排前面，其餘的補到 TAGS 個。
       const useful = [...new Set([...picks.flatMap(({tags}) => tags), ...video.tags.keys()])].slice(0, TAGS), shown = new Map(useful.map((from, to) => [from, to]));
       return {...about(video), tags: useful.map(index => video.tags[index]), level, picks: picks.map(({list, by, tags}) => ({list, by, tags: tags.filter(tag => shown.has(tag)).map(tag => shown.get(tag))}))};

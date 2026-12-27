@@ -3,11 +3,13 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, button, clock, day, h, keepFresh, lasting, sign, size, term, tip, toast} from './dom.js';
 import {confirmCost, EACH, sumCosts, uploadCost} from './cost.js';
-import {aside, confirmChanges, count, othersOf, pick, plain} from './placing.js';
+import {confirmChanges, count, pick} from './placing.js';
 import {buyShares} from './shares.js';
-import {LOGOS, NAMES, unsortedNote} from './sync-card.js';
+import {LOGOS, NAMES} from './sync-card.js';
 
-const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', unsorted: '待分類', excluded: '不同步'};
+/** 還沒放進播放清單的（unsorted）只在「播放清單」頁整理，其他頁面不提（擁有者 2026-12-27 指定）：這裡算在「未同步」裡。 */
+const STATES = {synced: '已同步', partial: '部分同步', waiting: '未同步', working: '同步中', failed: '異常', excluded: '不同步'};
+const asWaiting = ({unsorted = 0, ...counts}) => ({...counts, waiting: counts.waiting + unsorted});
 const RESULTS = {done: '已上傳', waiting: '還沒傳', working: '上傳中', failed: '上傳失敗'};
 /** 長度的選項：從幾秒到不滿幾秒。 */
 const LENGTHS = {'': '全部長度', '0-60': '不到 1 分鐘', '60-180': '1～3 分鐘', '180-600': '3～10 分鐘', '600-0': '10 分鐘以上', own: '自訂長度…'};
@@ -43,14 +45,14 @@ function row(video, source, choice, whose = '') {
   const results = Object.entries(video.platforms);
   const reasons = results.filter(([, item]) => item.error || item.note).map(([name, item]) => `${NAMES[name]}：${item.error || item.note}`);
   if (!reasons.length && video.error) reasons.push(video.error);
-  return h('li', {dataset: {state: video.state}},
+  return h('li', {dataset: {state: STATES[video.state] ? video.state : 'waiting'}},
     h('label', {className: 'name'}, h('input', {type: 'checkbox', disabled: !choice, checked: Boolean(choice?.on), 'aria-label': `勾選「${video.title}」`, onchange: event => choice.tick(event.target.checked)}), h('strong', {title: video.title}, video.title || '未命名影片')),
     url && h('a', {className: 'line', href: `https://line.me/R/share?text=${encodeURIComponent(`${video.title}\n${url}`)}`, target: '_blank', rel: 'noopener', 'aria-label': `把「${video.title}」分享到 LINE`}, 'LINE'),
     h('div', {className: 'about'},
-      h('span', {className: 'state'}, STATES[video.state]),
+      h('span', {className: 'state'}, STATES[video.state] || STATES.waiting),
       h('span', {className: 'when'}, [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, ''), video.size && size(video.size).replace(/(\d\d)\.\d/, '$1').replace(' ', '')].filter(Boolean).join(' ')),
       whose && h('span', {}, whose),
-      choice && h('button', {className: 'shelf', type: 'button', 'aria-label': `改「${video.title}」的分類，現在是${choice.named || '還沒有分類'}`, onclick: choice.change}, choice.named || '選分類'),
+      choice?.named && h('button', {className: 'shelf', type: 'button', 'aria-label': `改「${video.title}」的分類，現在是${choice.named}`, onclick: choice.change}, choice.named),
       h('ul', {className: 'results'}, wechat(video, source), results.map(([name, item]) => {
         const label = `${NAMES[name]}：${name === 'gdrive' && item.state === 'done' ? '已存好' : RESULTS[item.state]}`, logo = h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: label, title: label, width: 20, height: 20});
         return h('li', {dataset: {result: item.state}}, item.url ? h('a', {href: item.url, target: '_blank', rel: 'noopener'}, logo) : logo);
@@ -89,17 +91,15 @@ function library(sources, wanted) {
   const sort = h('select', {'aria-label': '排序', onchange: () => load()}, options(SORTS));
   if (Object.hasOwn(SORTS, wanted.get('sort') || '')) sort.value = wanted.get('sort');
   const list = h('select', {'aria-label': '播放清單', onchange: () => load()});
-  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value) || null; if (source) renew.href = `/rewrite?source=${source.id}`; ticked.clear(); fillLists(); remind(); void load(); }}, sources.length > 1 && h('option', {value: ALL}, '全部視頻號'), sources.map(({id, name}) => h('option', {value: id}, name)));
+  const account = h('select', {'aria-label': '同步帳號', hidden: sources.length < 2, onchange: () => { source = sources.find(({id}) => id === account.value) || null; if (source) renew.href = `/rewrite?source=${source.id}`; ticked.clear(); fillLists(); void load(); }}, sources.length > 1 && h('option', {value: ALL}, '全部視頻號'), sources.map(({id, name}) => h('option', {value: id}, name)));
   account.value = source?.id || ALL;
-  const fillLists = () => { const before = list.value; list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source ? source.lists.map(({id, title}) => h('option', {value: id}, title)) : [...new Map(sources.flatMap(({lists}) => lists).map(({name}) => [plain(name), name]))].map(([key, name]) => h('option', {value: `name:${key}`}, name))); list.value = before; if (list.selectedIndex < 0) list.value = ''; };
-  /** 選的播放清單在這個視頻號的編號；看全部時用名稱認，沒有同名的就是 null。 */
-  const listIn = one => list.value.startsWith('name:') ? one.lists.find(({name}) => `name:${plain(name)}` === list.value)?.id || null : list.value;
+  const fillLists = () => { const before = list.value; list.replaceChildren(h('option', {value: ''}, '全部播放清單'), ...source ? source.lists.map(({id, title}) => h('option', {value: id}, title)) : sources.filter(({lists}) => lists.length).map(one => h('optgroup', {label: one.name}, one.lists.map(({id, name}) => h('option', {value: `${one.id}/${id}`}, name))))); list.value = before; if (list.selectedIndex < 0) list.value = ''; };
+  /** 選的播放清單在這個視頻號的編號；看全部時選的是別的視頻號的，就是 null。 */
+  const listIn = one => source || !list.value ? list.value : list.value.startsWith(`${one.id}/`) ? list.value.slice(one.id.length + 1) : null;
   fillLists();
   if (wanted.get('list')) list.value = wanted.get('list');
   if (!list.value) list.value = '';
 
-  const reminder = h('div', {className: 'problems'}), remind = () => reminder.replaceChildren(...viewed().map(one => unsortedNote(one, source ? '' : one.name)).filter(Boolean));
-  remind();
   const tabs = h('div', {className: 'states', role: 'group', 'aria-label': '依狀況篩選'});
   const videos = h('ul', {className: 'videos'});
   const empty = h('p', {hidden: true}), sum = h('strong', {role: 'status'});
@@ -147,8 +147,8 @@ function library(sources, wanted) {
     let source = ownerOf(picked[0]);
     let drafts = [], touched = false;
     const lists = () => [...source.lists.map(({id, name, all: total, enabled}) => ({id, name, total, enabled})), ...drafts], same = new Set(picked.map(({lists: [now = '']}) => now));
-    const make = (name, from) => { const id = `new:${name}`; drafts.push({id, name, from, total: 0, enabled: false, draft: true}); return id; };
-    const answer = await pick({title: `${several ? `${source.name}：` : ''}${picked.length === 1 ? '改放到哪個分類？' : `這 ${count(picked.length)} 支改放到哪個分類？`}`, source, lists, others: othersOf(sources, source.id), chosen: same.size === 1 ? [...same][0] : '', make,
+    const make = name => { const id = `new:${name}`; drafts.push({id, name, total: 0, enabled: false, draft: true}); return id; };
+    const answer = await pick({title: `${several ? `${source.name}：` : ''}${picked.length === 1 ? '改放到哪個分類？' : `這 ${count(picked.length)} 支改放到哪個分類？`}`, source, lists, chosen: same.size === 1 ? [...same][0] : '', make,
       drop: id => { drafts = drafts.filter(one => one.id !== id); },
       changed: async (_, gone) => { touched = true; if (gone) for (const video of picked) video.lists = video.lists.filter(id => id !== gone); await refetch(); source = sources.find(({id}) => id === owner) || source; }});
     if (touched) await load(); // 分類改名或刪掉了
@@ -169,7 +169,6 @@ function library(sources, wanted) {
       '雲端硬碟裡的影片、封面、.json 會自動搬到新分類的資料夾，不花錢。',
       on('youtube') > 0 && `已經在 YouTube 的 ${count(on('youtube'))} 支，會換到新的播放清單，原本的會拿掉。`,
       on('odysee') > 0 && source.settings.privacy !== 'public' && `已經在 Odysee 的 ${count(on('odysee'))} 支，標題最前面會換成「${source.settings.prefix}${to.name}」。`,
-      aside(to, source.name),
       on('gjw') > 0 && '已經在乾淨世界的，原本的播放清單要自己移除。',
       unsent > 0 && !to.enabled && `還沒傳的 ${count(unsent)} 支，要勾下面的分類才會傳。`,
     ].filter(Boolean), '確認修改', async send => {
@@ -188,7 +187,6 @@ function library(sources, wanted) {
     sources = (await api('/api/sync')).sources.filter(({settings}) => !settings.hidden);
     if (source) source = sources.find(({id}) => id === source.id) || sources[0];
     fillLists();
-    remind();
   }
 
   const showTabs = counts => tabs.replaceChildren(...[['', '全部', counts.all], ...Object.entries(STATES).map(([name, label]) => [name, label, counts[name]])]
@@ -196,9 +194,9 @@ function library(sources, wanted) {
     .map(([name, label, total]) => h('button', {type: 'button', dataset: {state: name}, 'aria-pressed': String(state === name), onclick: () => { state = name; void load(); }}, h('strong', {}, total.toLocaleString()), label)));
 
   async function load(next = 1) {
-    const [min, max] = range(), [minMB, maxMB] = sizes(), turn = ++asked, query = new URLSearchParams({...(state && {state}), ...(words.value.trim() && {q: words.value.trim()}), ...(list.value && {list: list.value}), ...(min && {min}), ...(max && {max}), ...(minMB && {minMB}), ...(maxMB && {maxMB}), ...(weight.value === 'low' && {low: 1}), ...(sort.value !== 'new' && {sort: sort.value})});
+    const [min, max] = range(), [minMB, maxMB] = sizes(), turn = ++asked, query = new URLSearchParams({...(state && {state: state === 'waiting' ? 'waiting,unsorted' : state}), ...(words.value.trim() && {q: words.value.trim()}), ...(list.value && {list: list.value}), ...(min && {min}), ...(max && {max}), ...(minMB && {minMB}), ...(maxMB && {maxMB}), ...(weight.value === 'low' && {low: 1}), ...(sort.value !== 'new' && {sort: sort.value})});
     try {
-      if (next === 1) feeds = viewed().filter(one => listIn(one) !== null).map(({id, ...one}) => ({id, list: listIn(one), page: 0, waiting: [], more: true, first: null}));
+      if (next === 1) feeds = viewed().filter(one => listIn(one) !== null).map(one => ({id: one.id, list: listIn(one), page: 0, waiting: [], more: true, first: null}));
       // 每個視頻號各自排好了，看全部時再依同樣的順序合併：手上的用完就讀那個視頻號的下一頁。
       const mine = feeds, fresh = [], order = ORDERS[sort.value];
       while (fresh.length < PAGE) {
@@ -217,7 +215,7 @@ function library(sources, wanted) {
         fresh.push(best.waiting.shift());
       }
       const total = name => mine.reduce((sum, {first}) => sum + (first[name] || 0), 0);
-      const data = {videos: fresh, seconds: total('seconds'), bytes: total('bytes'), more: mine.some(feed => feed.waiting.length || feed.more), counts: Object.fromEntries(['all', ...Object.keys(STATES)].map(name => [name, mine.reduce((sum, {first}) => sum + first.counts[name], 0)]))};
+      const data = {videos: fresh, seconds: total('seconds'), bytes: total('bytes'), more: mine.some(feed => feed.waiting.length || feed.more), counts: Object.fromEntries(['all', ...Object.keys(STATES)].map(name => [name, mine.reduce((sum, {first}) => sum + asWaiting(first.counts)[name], 0)]))};
       page = next;
       showTabs(data.counts);
       renew.hidden = !source || !(data.counts.synced || data.counts.partial);
@@ -229,6 +227,7 @@ function library(sources, wanted) {
       sum.textContent = `${data.counts[state || 'all'].toLocaleString()} 支・${lasting(data.seconds)}${data.bytes ? `・${size(data.bytes)}` : ''}`;
       empty.textContent = words.value.trim() || min || max || weight.value ? '找不到符合的影片，換個條件試試看。' : '這裡沒有影片。';
       retry.hidden = state !== 'failed' || !data.counts.failed;
+      if (state) query.set('state', state);
       if (sources.length > 1) query.set('source', source?.id || ALL);
       history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
     } catch (error) { if (turn === asked) toast(error.message, 'bad'); }
@@ -237,13 +236,13 @@ function library(sources, wanted) {
   // 同步中的狀況會變，停在第一頁時自動更新。
   keepFresh(() => 60, () => { if (page === 1 && ![words, least, most, light, heavy].includes(document.activeElement)) void load(); });
 
-  return h('section', {className: 'box'}, tabs, reminder, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry, renew), allRow, videos, empty, more, bar);
+  return h('section', {className: 'box'}, tabs, h('div', {className: 'filters'}, words, account, list, length, weight, own, ownSize), h('div', {className: 'sum-line'}, sum, sort), h('div', {className: 'row'}, retry, renew), allRow, videos, empty, more, bar);
 }
 
 const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));
 
 setupTheme();
-$('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('unsorted', '待分類', '還沒有分類，放進分類後才會傳。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
+$('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。要放進播放清單才會傳，到「播放清單」頁整理。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
   '每支影片下面依序是狀況、發布日期、長度、檔案大小和分類。', term('改分類', '點影片下面的分類名稱就能改；要一次改很多支，先勾起來再按「改分類」。微信分好的也能改，每支影片只能有一個分類。已經上傳的會跟著換。'), '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');
