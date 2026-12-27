@@ -7,10 +7,10 @@ import {isVague, NOT_VAGUE} from '../web/js/category.js';
 import {withDb} from './db.js';
 import {HttpError, json, readJson, sha256} from './http.js';
 import {simplify} from './simplified.js';
-import {renameShelfFolder} from './drive.js';
+import {fileNameOf, renameShelfFolder} from './drive.js';
 import {followMoves, followName} from './rewrite.js';
 import {cleanName, owned, tickList} from './sources.js';
-import {suggest} from './suggest.js';
+import {explain, suggest} from './suggest.js';
 import {eligible, hurry, listTitle, MEMBERS, plain, settingsOf, spare, toTraditional, unfiled} from './sync.js';
 
 const CAPTION = 200; // 說明文字看前面幾個字
@@ -36,9 +36,21 @@ const rowsOf = (db, id, settings) => [
   db.prepare('SELECT videoId, listId, filed FROM downloadstarry_sync_sorted WHERE sourceId = ? AND gone = 0').bind(id),
 ];
 
-/** 全部分類、沒有分類的影片與建議、擁有者自己分好的影片。加上 ?list= 只看一個分類，改名、刪除、合併、要不要傳之前用。 */
+const known = lists => lists.map(({listId, name}) => ({id: listId, name, own: listId.startsWith(OWN)}));
+const usable = videos => videos.filter(({spare, lists}) => !spare || lists.length);
+
+/** 一支影片的判斷依據，讓擁有者自己看：檔名、完整的說明、# 標籤，以及每個建議對到哪些字、像哪幾支。點開才查，不查微信、不付費。 */
+async function reasons(env, id, videoId, lists, videos, wanted) {
+  const video = videos.find(one => one.videoId === videoId);
+  if (!video) throw new HttpError(404, '找不到這支影片');
+  const row = await env.STARRY_ID_DB.prepare("SELECT fileId, json_extract(draft, '$.caption') AS caption, json_extract(draft, '$.fields.\"微信合集\"') AS topic, json_extract(draft, '$.fields.\"標記地點\"') AS place FROM downloadstarry_sync_files WHERE sourceId = ? AND videoId = ?").bind(id, videoId).first();
+  const file = row?.fileId ? await fileNameOf(env, row.fileId).catch(() => null) : '';
+  return {id: videoId, file, title: video.title, caption: row?.caption || '', tags: video.tags, topic: row?.topic || '', place: row?.place || '', reasons: explain(known(lists), videos, video, wanted.filter(list => lists.some(({listId}) => listId === list)))};
+}
+
+/** 全部分類、沒有分類的影片與建議、擁有者自己分好的影片。加上 ?list= 只看一個分類，改名、刪除、合併、要不要傳之前用；加上 ?video= 只看一支影片的判斷依據。 */
 export async function readSort(request, env, member, id) {
-  const one = new URL(request.url).searchParams.get('list');
+  const query = new URL(request.url).searchParams, one = query.get('list'), asked = query.get('video');
   if (one) {
     await owned(env, member, id);
     const {listId, name, total, youtube, loose, odysee, youtubeId} = await shelfOf(env, id, one);
@@ -49,13 +61,14 @@ export async function readSort(request, env, member, id) {
   const inside = new Map(members.map(({videoId, lists: mine}) => [videoId, JSON.parse(mine)])), mine = new Map();
   for (const {videoId, listId, filed} of sorted) mine.set(videoId, {lists: [...mine.get(videoId)?.lists || [], listId], filed: Boolean(filed) && (mine.get(videoId)?.filed ?? true)});
   const videos = rows.map(row => ({...row, tags: JSON.parse(row.tags), caption: row.caption || '', lists: inside.get(row.videoId) || []}));
+  if (asked) return json({video: await reasons(env, id, asked, lists, usable(videos), (query.get('lists') || '').split(',').filter(Boolean).slice(0, 5))});
   // 分類還沒勾選要傳時，勾起來會多傳幾支：符合其他條件、還沒傳過，也沒有放在別的有勾選的分類裡。
   const open = new Set(lists.filter(({enabled}) => enabled).map(({listId}) => listId)), more = new Map();
   for (const video of videos) if (video.fits && video.status !== 'done' && !video.lists.some(list => open.has(list))) for (const list of video.lists) more.set(list, (more.get(list) || 0) + 1);
   const about = ({videoId, title, publishedAt, duration, saved, fits, status, youtube, odysee}) => ({id: videoId, title: Array.from(title).slice(0, 80).join(''), publishedAt: publishedAt * 1000, duration, saved: Boolean(saved), fits: Boolean(fits), sent: status === 'done', ...(youtube && {youtube: true}), ...(odysee && {odysee: true})}); // 已經在這兩個平台的，改放時要用到額度或 LBC
   return json({
     lists: showLists(lists).map(list => ({...list, more: more.get(list.id) || 0})),
-    videos: [...suggest(lists.map(({listId, name}) => ({id: listId, name, own: listId.startsWith(OWN)})), videos.filter(({spare: twin, lists: inside}) => !twin || inside.length))].map(([video, {level, picks}]) => {
+    videos: [...suggest(known(lists), usable(videos))].map(([video, {level, picks}]) => {
       // 對得上的標籤排前面，其餘的補到 TAGS 個。
       const useful = [...new Set([...picks.flatMap(({tags}) => tags), ...video.tags.keys()])].slice(0, TAGS), shown = new Map(useful.map((from, to) => [from, to]));
       return {...about(video), tags: useful.map(index => video.tags[index]), level, picks: picks.map(({list, by, tags}) => ({list, by, tags: tags.filter(tag => shown.has(tag)).map(tag => shown.get(tag))}))};

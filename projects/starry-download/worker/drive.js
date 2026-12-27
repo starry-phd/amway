@@ -218,6 +218,9 @@ function fileName({title, date, clock}, mimeType) {
   return `${[date, clock, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
 }
 
+/** 檔案現在的名稱，擁有者自己改過的也對。 */
+export const fileNameOf = async (env, fileId) => (await call(env, `/${encodeURIComponent(fileId)}`, {fields: 'name'})).name;
+
 /** 已經存過的檔案。kind 是 video 或 cover，key 是影片在來源的編號。 */
 const saved = async (env, kind, key) => key && (await call(env, '', {q: marked(kind, key), orderBy: 'createdTime', pageSize: 1, fields: 'files(id,webViewLink,size)'})).files[0];
 
