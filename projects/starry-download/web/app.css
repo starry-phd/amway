@@ -819,7 +819,9 @@ body:has(.pending) { padding-bottom: 260px; }
 .sorting .places { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .sorting .places button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 11px 4px 7px; border: 0; border-radius: 11px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; font-weight: 700; line-height: 1.2; text-align: left; }
 .sorting .places .btn { padding: 4px 11px; color: var(--muted); }
-.sorting .places .btn.sun { justify-content: center; min-width: 74px; margin-left: auto; background: var(--sun); box-shadow: none; color: var(--sun-ink); font-weight: 800; }
+.sorting .places .last { display: flex; gap: 6px; margin-left: auto; }
+.sorting .places .btn.erase { box-shadow: none; background: none; color: var(--coral-text); }
+.sorting .places .btn.sun { justify-content: center; min-width: 74px; background: var(--sun); box-shadow: none; color: var(--sun-ink); font-weight: 800; }
 .sorting .places .btn:disabled { opacity: .45; }
 .sorting .places b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--well); font-size: 12px; font-weight: 900; }
 .sorting .places .i { width: 15px; height: 15px; stroke-width: 3.4; }
@@ -857,6 +859,16 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
 .pick-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px max(16px, calc(50vw - 470px)) max(14px, env(safe-area-inset-bottom)); border-top: 3px solid var(--blue); background: var(--card); box-shadow: 0 -8px 26px rgb(10 13 45 / .28); }
 .pick-bar > div { display: flex; align-items: center; gap: 12px; }
 .pick-bar strong { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pick-bar .erase { margin-left: auto; color: var(--coral-text); }
+.erasing { display: grid; gap: 4px; margin: 0 0 16px; padding: 11px 14px; border-radius: 14px; background: var(--well); font-weight: 700; list-style: none; overflow-wrap: anywhere; }
+.dialog .erasing ~ .check { margin-top: 16px; }
+.erase-card { margin-bottom: 14px; border: 2px solid var(--coral); }
+.erase-card h3:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+.erase-card ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.erase-card li { display: grid; gap: 7px; padding: 11px 13px; border-radius: 14px; background: var(--well); overflow-wrap: anywhere; }
+.erase-card li p { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
+.erase-card .go { display: flex; flex-wrap: wrap; gap: 8px; }
+.erase-card .go .btn { display: inline-flex; align-items: center; gap: 7px; }
 .new-list { display: flex; gap: 8px; margin-top: 14px; }
 /* 選分類：分成幾區，寫出哪些視頻號有、各有幾支 */
 .shelves { display: grid; gap: 16px; }

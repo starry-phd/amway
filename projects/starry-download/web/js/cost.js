@@ -6,10 +6,10 @@
 import {api} from './api.js';
 import {busy, button, dialog, h} from './dom.js';
 
-/** 每支（或每次）用多少。YouTube 是額度的點數：寫入一次 50 點，讀取 1 點；Odysee 是 LBC（2026-12-25 抽 20 支公開的交易算的，說明越長越多）。 */
+/** 每支（或每次）用多少。YouTube 是額度的點數：寫入一次 50 點，讀取 1 點；Odysee 是 LBC（2026-12-25 抽 20 支公開的交易算的，說明越長越多）。刪除 Odysee 的還沒有實際量過，先用更新的手續費當上限；押金會退回來。 */
 export const EACH = {
-  youtube: {upload: 101, move: 102, rename: 51, info: 51, cover: 50, list: 50, privacy: 51},
-  odysee: {upload: 0.0018, update: 0.0007},
+  youtube: {upload: 101, move: 102, rename: 51, info: 51, cover: 50, list: 50, privacy: 51, erase: 50},
+  odysee: {upload: 0.0018, update: 0.0007, erase: 0.0007},
 };
 const DAY = {uploads: 99, points: 10000}; // YouTube 一天大約能用多少
 

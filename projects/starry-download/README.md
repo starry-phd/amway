@@ -211,6 +211,11 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 影片地點、字幕認證、自動章節、Shorts 重混、留言、片尾、資訊卡這些，YouTube 的 API 不能寫，只能請擁有者到 YouTube Studio 改。
   - 送 `status` 可能清掉「AI 聲明」（YouTube 讀取時不回報），所以沒有要改授權或嵌入時整個不送。
   - 不會動到：瀏覽權限、預約時間、影片分類，以及在 YouTube Studio 自己勾的「變造或合成內容」。乾淨世界的更新 API 要整份送，所以用建立時保存的完整資料改。
+- 永久刪除（`worker/erase.js`、`web/js/erase.js`，擁有者 2026-12-27 指定）：待分類每一列的「刪除」，以及待分類、影片庫勾選後的「永久刪除」。
+  - 雲端硬碟的影片、封面、`.json`（不留在垃圾桶）、資料庫裡的全部紀錄，以及已經上傳的影片一起刪。`GET`、`POST /api/sync/erase`，開始刪除只能由本人登入，要附上 `{"confirm": "永久刪除"}`，網頁一定先列出會刪掉什麼。
+  - YouTube 刪一支 50 點，Odysee 用 `stream_abandon`（押金退回，扣一點手續費）。乾淨世界的官方 API 沒有刪除（2026-12-27 查過），列在「還沒刪完」讓擁有者跳過去自己刪；不是繁星捕手傳的（`before`）也一樣，因為是用時間或標題認出來的，認錯救不回來。
+  - 按下確認就記進 `downloadstarry_sync_erased`，影片馬上從清單消失，由鎖定這個帳號的那一輪去刪（`hurry`），來不及的由排程接著做。YouTube 額度用完就等到重新計算；其他問題最多試 3 次，再不行就列給擁有者。
+  - 刪完只留影片編號，讀清單時用 `unerased()` 擋掉，才不會又存一次、又花錢。新增會存影片資料的地方時要一起擋；新增有 `videoId` 的表時要加進 `erase.js` 的 `TABLES`（`tests/sync.test.js` 會檢查）。
 - 全部改成私人：`POST /api/sync/{id}/privacy`，`{"action": "hide", "confirm": "全部改成私人"}`、`restore` 或 `stop`。
   - 只有本人登入網站才能用，API 金鑰會被拒絕；網頁有兩個確認視窗。
   - 開始後同步會暫停，之後上傳的也是私人。由排程分批處理，YouTube 改一支要 50 點，一天大約 200 支，和上傳共用額度。

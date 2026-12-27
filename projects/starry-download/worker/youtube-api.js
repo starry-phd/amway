@@ -173,6 +173,14 @@ export async function changePrivacy(access, videos) {
   return result;
 }
 
+/** 永久刪除影片，50 點額度。已經不在的也算完成。refused 是這支影片不能刪的原因；其他的拒絕要等一下再試。 */
+export async function deleteVideo(access, id) {
+  const response = await paid(fetch(`${API}/videos?${new URLSearchParams({id})}`, {method: 'DELETE', headers: bearer(access)}));
+  if (response.ok || response.status === 404) { await response.body?.cancel(); return {ok: true}; }
+  const refused = await refusal(response);
+  return wide(refused) ? refused : {ok: false, refused: whyNot(refused)};
+}
+
 const same = (one, other) => Array.isArray(one) ? [...one].sort().join('\n') === [...other || []].sort().join('\n') : one === other;
 /** next 裡有沒有和 now 不同的。 */
 const differs = (next, now) => Object.entries(next).some(([name, value]) => !same(value, now[name]));

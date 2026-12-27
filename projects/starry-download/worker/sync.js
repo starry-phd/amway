@@ -18,6 +18,7 @@ import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
 import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord, takeOutOfDrive} from './drive.js';
+import {erase, unerased} from './erase.js';
 import {endOnce, picked, sending} from './once.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
@@ -228,7 +229,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
         await run.start(upload);
         // 影音服務剛好重新啟動時只停一分鐘：等一下就回來接著存，不要整輪空著。
         const rest = run.state.stuck?.backup?.until, resting = rest > now && rest < deadline - MINUTE / 2;
-        if (run.late || resting || run.unwritten) again.push({id, changing}); else settled = true;
+        if (run.late || resting || run.unwritten || run.unerased) again.push({id, changing}); else settled = true;
         if (!(resting && rest > Date.now())) idle = false;
       });
       if (!mine && !only) again.push({id, changing}); // 上一次排程還在做這個帳號：等它做完馬上接手，中間不會空著
@@ -242,7 +243,7 @@ export async function tick(env, ctx, {budget = 8 * MINUTE, only = '', upload = t
 }
 
 /**
- * 擁有者正在等的「更新影片資訊」：馬上做，做到完或 budget 用完，不等五分鐘一次的排程。只改資訊：不讀清單（不會付費）、不上傳。
+ * 擁有者正在等的「更新影片資訊」與「永久刪除」：馬上做，做到完或 budget 用完，不等五分鐘一次的排程。只做這兩件：不讀清單（不會付費）、不上傳。
  * 別的執行正在處理這個帳號時，隔兩秒再看一次。
  */
 export async function hurry(env, ctx, id, budget = 20000) {
@@ -360,6 +361,7 @@ class Run {
         this.state.compared = true;
       } catch (error) { console.error('repeats not compared', error); } // 下一輪再比對
     }
+    await this.attempt('erase', () => erase(this)); // 最先做：之後的步驟才不會又存或又傳要刪的影片
     let reading = Boolean(backup || publishing);
     const lists = reading && this.attempt('read', () => this.readLists()).finally(() => { reading = false; });
     // 清單可能要讀一個多小時，下載網址卻會過期：一邊讀，一邊把已經讀到的存進雲端硬碟，不等整份讀完。
@@ -383,9 +385,10 @@ class Run {
     if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
   }
 
-  /** 只更新影片資訊，見 hurry。 */
+  /** 只做擁有者正在等的：永久刪除、更新影片資訊，見 hurry。 */
   async renew() {
     this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
+    await this.attempt('erase', () => erase(this, true));
     await this.attempt('rewrite', () => rewrite(this, true));
     await this.finish();
   }
@@ -499,9 +502,9 @@ class Run {
       this.state.queue.shift(); // 這個合集一直讀不到，先讀其他的，下次檢查再試
       return;
     }
-    const {videos, next} = page;
-    await this.keepLinks(videos);
-    const added = (await this.addVideos(videos, item.id)).length;
+    const {videos, next} = page, wanted = await unerased(this.env, this.id, videos);
+    await this.keepLinks(wanted);
+    const added = (await this.addVideos(wanted, item.id)).length;
     const last = item.buffer;
     let more = next && next !== last && ++item.pages < 200 ? next : '';
     if (item.mode === 'check') {
@@ -534,8 +537,9 @@ class Run {
       if (pass.empty > 1 && pass.read < pass.total * 0.9) throw new tikhub.TikhubError(0, `清單讀到 ${pass.read}／${pass.total} 支就中斷了，稍後會自動再試`, 20 * MINUTE);
       return;
     }
-    await this.keepLinks(videos);
-    const added = await this.addVideos(videos);
+    const wanted = await unerased(this.env, this.id, videos); // 永久刪除的不要再存回來
+    await this.keepLinks(wanted);
+    const added = await this.addVideos(wanted);
     if (added.length) this.state.found = true;
     // 每一頁都要付費：整頁都是上一頁或第一頁的影片，表示翻頁在原地打轉。
     const again = buffer && videos.every(({id}) => pass.last.includes(id) || pass.top.includes(id));
@@ -620,6 +624,7 @@ class Run {
     const youtube = this.targets.includes('youtube');
     if (youtube) await this.matchYouTube();
     while (!this.late && !this.stuck('upload') && await this.refresh('publish') && (this.matched || !youtube)) {
+      await this.attempt('erase', () => erase(this));
       const video = await this.next();
       if (!video) break;
       await this.process(video);

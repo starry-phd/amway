@@ -5,6 +5,7 @@ import {isVague, NOT_VAGUE} from './category.js';
 import {confirmCost, EACH, moreToSend, sumCosts, uploadCost} from './cost.js';
 import {$, busy, button, dialog, h, tip, toast} from './dom.js';
 import {confirmChanges, count, dropShelf, isOwn, pick, plain, renameShelf} from './placing.js';
+import {eraseCard} from './erase.js';
 import {sorter, sortTip} from './sort.js';
 
 const SORTS = {most: '影片多的在前面', least: '影片少的在前面', name: '依名稱'};
@@ -144,7 +145,7 @@ function page(sources, wanted) {
   say('sort', unsorted);
   sum(sources);
   show(location.hash === '#lists' || !unsorted ? 'lists' : 'sort');
-  return [h('div', {className: 'page-tabs', role: 'group', 'aria-label': '要看哪一個'}, Object.values(tabs)), body];
+  return [h('div', {className: 'page-tabs', role: 'group', 'aria-label': '要看哪一個'}, Object.values(tabs)), eraseCard(), body];
 }
 
 const notice = (title, text, label, href) => h('section', {className: 'box'}, h('h2', {}, title), h('p', {}, text), h('div', {className: 'row'}, h('a', {className: 'btn sun', href}, label)));

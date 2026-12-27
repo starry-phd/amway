@@ -6,6 +6,7 @@
 import {api} from './api.js';
 import {busy, button, clock, day, h, icon, sign, term, tip, toast} from './dom.js';
 import {EACH, sumCosts, uploadCost} from './cost.js';
+import {eraseVideos} from './erase.js';
 import {confirmChanges, count, pick} from './placing.js';
 
 const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
@@ -27,6 +28,7 @@ export const sortTip = () => tip('待分類',
   sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，要請你自己選。'),
   term('一次放很多支', '按「一鍵確認」，或勾選幾支再按下面的按鈕，會先列出放到哪裡、各幾支。'),
   term('放好以後', '會放進「帳號名稱-清單名稱」這個播放清單，雲端硬碟的檔案也會搬過去。放錯了，到「我放好的」移出來。'),
+  term('永久刪除', '雲端硬碟的檔案、清單紀錄，以及已經上傳的影片都會刪掉，拿不回來。按下去會先列出會刪掉什麼。'),
   term('改放已經上傳的', 'YouTube 會自動換到新的播放清單，Odysee 會換標題最前面的名稱。乾淨世界原本的播放清單要自己移除。'));
 
 /** sources 是 /api/sync 的帳號，first 是先看哪一個。changed 收到（還有幾支沒分類, 有沒有改了東西）。 */
@@ -65,9 +67,7 @@ export function sorter(sources, first, changed) {
   const group = h('select', {'aria-label': '分類', onchange: () => draw()});
   const all = h('input', {type: 'checkbox', onchange: () => {
     const on = all.checked;
-    for (const video of shown) tick(video, on, true);
-    const left = on ? shown.filter(({id}) => !ticked.has(id)).length : 0;
-    if (left) toast(`有 ${left} 支看不出來，請按「自己選…」`);
+    for (const video of shown) tick(video, on);
     draw(false);
   }}), allText = h('span', {role: 'status'}), allLabel = h('label', {className: 'check all'}, all, allText);
   /** 一鍵確認：全部一起看時只放很像的，選了某一種把握程度就是列出來的這些。 */
@@ -76,16 +76,11 @@ export function sorter(sources, first, changed) {
   const list = h('ul', {className: 'sorting'}), empty = h('p', {hidden: true}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
 
   // ---------- 下面固定的一條 ----------
-  const chosen = h('strong', {role: 'status'}), go = button('', () => old() ? takeOut() : putIn(rowsTicked()), 'btn sun'), other = button('改放到…', () => moveTicked(), 'btn');
-  const bar = h('div', {className: 'pick-bar', hidden: true}, h('div', {}, chosen, button('取消勾選', () => { ticked.clear(); draw(false); }, 'link')), h('div', {}, other, go));
+  const chosen = h('strong', {role: 'status'}), go = button('', () => old() ? takeOut() : putTicked(), 'btn sun'), other = button('改放到…', () => moveTicked(), 'btn');
+  const erasing = button('永久刪除', () => busy(erasing, () => wipe(rowsTicked())), 'link erase');
+  const bar = h('div', {className: 'pick-bar', hidden: true}, h('div', {}, chosen, erasing, button('取消勾選', () => { ticked.clear(); draw(false); }, 'link')), h('div', {}, other, go));
 
-  /** 勾選時一定要有地方放：看不出來的先問放到哪裡。 */
-  function tick(video, on, many = false) {
-    if (!on) return ticked.delete(video.id);
-    if (placesOf(video).length) return ticked.add(video.id);
-    if (!many) void choose([video], [], true);
-    return null;
-  }
+  const tick = (video, on) => on ? ticked.add(video.id) : ticked.delete(video.id);
   async function choose(videos, before = [], tick = false) {
     const answer = await ask(videos.length === 1 ? '放到哪個分類？' : `這 ${count(videos.length)} 支放到哪個分類？`, before[0]);
     if (answer) for (const video of videos) { places.set(video.id, [answer]); if (tick) ticked.add(video.id); }
@@ -93,7 +88,23 @@ export function sorter(sources, first, changed) {
     draw(false);
   }
   const rowsTicked = () => (old() ? data.sorted : data.videos).filter(({id}) => ticked.has(id));
+  /** 看不出來的先問放到哪裡，選好再按一次。 */
+  const putTicked = () => { const lost = rowsTicked().filter(video => !placesOf(video).length); return lost.length ? choose(lost, [], true) : putIn(rowsTicked()); };
   const moveTicked = () => old() ? moveOld(rowsTicked()) : choose(rowsTicked(), [], true);
+
+  /** 永久刪除：先列出會刪掉什麼，確認了才刪。 */
+  async function wipe(videos) {
+    const {id} = source;
+    if (!await eraseVideos(videos.map(video => ({source: id, id: video.id})))) return;
+    const gone = new Set(videos.map(video => video.id));
+    for (const video of gone) { places.delete(video); ticked.delete(video); }
+    for (const video of videos) for (const inside of video.lists || []) { const one = data.lists.find(list => list.id === inside); if (one) one.total = Math.max(0, one.total - 1); }
+    data.videos = data.videos.filter(video => !gone.has(video.id));
+    data.sorted = data.sorted.filter(video => !gone.has(video.id));
+    tell();
+    changed(total(), true);
+    draw(false);
+  }
 
   // ---------- 一支影片 ----------
   const read = new Map(); // 看過的依據，同一支不重讀
@@ -123,11 +134,13 @@ export function sorter(sources, first, changed) {
     const ranks = old() ? [] : video.picks.map(({list: id}) => id), level = levelOf(video);
     const yes = button('確認', () => busy(yes, () => putIn([video])), 'btn sun');
     yes.disabled = !where.length;
+    const drop = button('刪除', () => busy(drop, () => wipe([video])), 'btn erase');
+    drop.setAttribute('aria-label', `永久刪除「${video.title || '未命名影片'}」`);
     const about = [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, '')].filter(Boolean).join('・');
     return h('li', {dataset: {video: video.id, level: video.level ?? '', ...(on && {on: '1'})}},
       h('label', {className: 'what'}, box, h('span', {}, h('strong', {}, video.title || '未命名影片'), h('small', {}, !old() && h('em', {dataset: {look: LOOKS[level]}}, LEVELS[level]), about, tip(`「${video.title || '未命名影片'}」的判斷依據`, () => basis(video, old() ? video.lists : ranks))))),
       video.saved && h('a', {className: 'watch', href: `/api/sync/${source.id}/watch?id=${video.id}`, target: '_blank', rel: 'noopener', 'aria-label': `在雲端硬碟看「${video.title}」`}, h('img', {src: '/platforms/googledrive.svg', alt: '', width: 20, height: 20})),
-      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && [button(video.picks.length ? '其他…' : '自己選…', () => choose([video], where)), yes]));
+      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && button(video.picks.length ? '其他…' : '自己選…', () => choose([video], where)), h('div', {className: 'last'}, !old() && drop, !old() && yes, old() && drop)));
   }
   const redraw = video => { list.querySelector(`[data-video="${video.id}"]`)?.replaceWith(row(video)); drawBar(); };
 

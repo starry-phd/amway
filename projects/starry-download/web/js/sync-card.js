@@ -104,6 +104,7 @@ function driveState(source) {
   if (pause || problems.backup) return ['先停下來了', again(pause || problems.backup), 'bad'];
   if (now?.kind === 'record') return ['影片都存好了，正在補 .json', '', 'work'];
   if (now?.kind === 'tidy') return ['正在整理雲端硬碟', '', 'work'];
+  if (now?.kind === 'erase') return ['正在永久刪除影片', '', 'work'];
   if (!source.indexed && problems.read) return ['讀清單時停下來了', again(problems.read), 'bad'];
   if (!source.indexed && !backup.done && now?.kind !== 'backup') return ['正在讀取影片清單', '', 'work'];
   if (now?.kind === 'backup') return [source.indexed || resting(source) ? '正在存到雲端硬碟' : '一邊讀清單，一邊存到雲端硬碟', now.title, 'work'];

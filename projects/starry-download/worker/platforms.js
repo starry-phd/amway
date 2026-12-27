@@ -230,6 +230,15 @@ export async function odyseePrivacy(env, {claimId, privacy}) {
   return {old};
 }
 
+/** 永久刪除 Odysee 的影片，押金會退回來。again 是剛才試過一次、沒收到回應：這次找不到就是刪好了。 */
+export async function odyseeErase(env, {claimId, again}) {
+  const account = await env.PLATFORMS.odyseeTarget();
+  if (!account) return {ok: false, status: 401, error: ''};
+  if (!await odyseeClaim(account.token, claimId)) return again ? {ok: true} : {ok: false, refused: '在現在連接的 Odysee 帳號找不到，可能已經刪掉了'};
+  await odyseeCall(account.token, 'stream_abandon', {claim_id: claimId, blocking: true});
+  return {ok: true};
+}
+
 /** 擁有者指定的固定欄位（web/js/fields.js 的 FIXED）在 Odysee 怎麼寫，沒有指定的不寫。授權的名稱與網址照官網的 ui/constants/licenses.ts，另外兩項是標籤。 */
 const DEEDS = {by: 'Attribution', 'by-sa': 'Attribution-ShareAlike', 'by-nd': 'Attribution-NoDerivatives', 'by-nc': 'Attribution-NonCommercial', 'by-nc-sa': 'Attribution-NonCommercial-ShareAlike', 'by-nc-nd': 'Attribution-NonCommercial-NoDerivatives'};
 const PLAIN = {none: 'None', copyright: '版權所有', public: 'Public Domain'};

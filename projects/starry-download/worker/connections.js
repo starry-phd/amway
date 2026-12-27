@@ -86,6 +86,12 @@ export class YouTube {
     return account ? api.rewriteVideo(account.access, id, video) : EXPIRED;
   }
 
+  /** 永久刪除影片。 */
+  async deleteVideo({id, channel}) {
+    const account = await this.#tryOpen(channel);
+    return account ? api.deleteVideo(account.access, id) : EXPIRED;
+  }
+
   async listUploads({pageToken, channel} = {}) {
     const {access, id} = await this.#open(channel);
     return api.listUploads(access, id, pageToken);

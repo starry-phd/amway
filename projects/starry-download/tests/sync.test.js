@@ -28,7 +28,7 @@ const idOf = number => `1469${String(number).padStart(16, '0')}`;
 function world() {
   const w = {
     videos: [], collections: [], calls: [], jobs: [], uploads: {youtube: [], gjw: [], odysee: []}, filed: [], rpc: [], playlists: [{id: 'PLold', title: '微信安利君｜紐崔萊', privacy: 'unlisted'}],
-    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], renewed: [], dressed: [], quota: 0,
+    items: [], channel: [], connected: ['youtube'], refuse: {}, key: KEY, page: 2, drive: fakeDrive(), channels: [{id: '', name: '杜杜龍'}], asked: new Set(), privacy: {}, changes: [], renewed: [], dressed: [], erased: [], quota: 0,
   };
   w.add = (number, lists = [], more = {}) => {
     const video = {number, id: idOf(number), title: `影片${number}`, time: at(number), ...more};
@@ -130,6 +130,11 @@ function world() {
         w.items = w.items.filter(({playlistId, videoId}) => playlistId !== item.playlistId || videoId !== item.videoId);
         return {ok: true};
       },
+      deleteVideo: async ({id, channel}) => {
+        if (w.refuse.erase && w.quota-- <= 0) return {ok: false, ...w.refuse.erase};
+        w.erased.push(['youtube', id, channel]);
+        return {ok: true};
+      },
       setThumbnail: async item => { if (w.refuse.covers) return {ok: false, ...w.refuse.covers}; w.dressed.push(item); return {ok: true}; },
       rewrite: async video => {
         if (w.refuse.rewrite && w.quota-- <= 0) return {ok: false, ...w.refuse.rewrite};
@@ -189,6 +194,7 @@ function world() {
         const {tags, languages, license, license_url} = w.uploads.odysee[id.slice(2) - 1];
         return {claim_id: id, value: {tags, languages, ...(license && {license}), ...(license_url && {license_url})}};
       })}});
+      if (method === 'stream_abandon') { w.uploads.odysee[params.claim_id.slice(2) - 1] = null; w.erased.push(['odysee', params.claim_id]); return Response.json({result: {}}); }
       if (method === 'stream_update' && w.refuse.odysee) return Response.json({error: {message: w.refuse.odysee}});
       if (method === 'stream_update' && (params.title || params.license || params.languages)) w.renewed.push(['odysee', params]);
       if (method === 'stream_update') { for (const name of ['tags', 'languages', 'license', 'license_url']) if (name in params) w.uploads.odysee[params.claim_id.slice(2) - 1][name] = params[name]; w.changes.push(['odysee', params.claim_id, params.tags, params.clear_tags]); }
@@ -3405,4 +3411,101 @@ test('no query may read a whole account again for every video, because D1 bills 
   db.exec('CREATE TABLE downloadstarry_sync_videos (sourceId, videoId); CREATE TABLE downloadstarry_sync_files (sourceId, videoId)');
   assert.match(wasteful(db, 'SELECT 1 FROM downloadstarry_sync_videos v, downloadstarry_sync_files f'), /SCAN/); // JOIN 的內層整個讀
   assert.equal(wasteful(db, 'SELECT * FROM downloadstarry_sync_videos'), ''); // 只讀一遍的沒關係
+});
+
+// ---------- 永久刪除 ----------
+
+/** 所有記著這支影片的表。 */
+const traces = async number => {
+  const tables = (await w.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'downloadstarry_sync_%'")).map(({name}) => name), found = [];
+  for (const name of tables) if ((await w.rows(`SELECT name FROM pragma_table_info('${name}') WHERE name = 'videoId'`)).length && (await w.rows(`SELECT 1 FROM ${name} WHERE videoId = '${idOf(number)}'`)).length) found.push(name.replace('downloadstarry_sync_', ''));
+  return found;
+};
+const marksOf = number => w.drive.files.filter(({appProperties}) => Object.values(appProperties || {}).includes(idOf(number))).length;
+const wipe = (id, numbers, more = {confirm: '永久刪除'}) => w.api('POST', '/api/sync/erase', {videos: numbers.map(number => ({source: id, id: idOf(number)})), ...more});
+
+test('a video can be erased for good: Drive, records and platforms, and it never comes back or costs again', async () => {
+  w.connected.push('gdrive', 'odysee');
+  w.collection('健康说');
+  for (let number = 1; number <= 3; number++) w.add(number, ['健康说']);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat', publish: true});
+  await w.tick(); await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length, w.drive.videos().length], [3, 3, 3]);
+  const [{done}] = await w.rows(`SELECT done FROM downloadstarry_sync_videos WHERE videoId = '${idOf(2)}'`), {youtube, odysee} = JSON.parse(done), files = marksOf(2);
+  assert.ok(files >= 2, '影片和資料檔');
+  // 只有 videos：列出會刪掉什麼，什麼都不動。
+  const {code, total, titles, saved, auto, hand} = await wipe(id, [2], {});
+  assert.deepEqual([code, total, titles, saved, auto, hand], [200, 1, ['《影片2》'], 1, {youtube: 1, odysee: 1}, {youtube: 0, odysee: 0, gjw: 0}]);
+  assert.equal((await wipe(id, [2], {confirm: true})).code, 400);
+  assert.deepEqual([w.erased, marksOf(2)], [[], files]);
+
+  assert.equal((await wipe(id, [2])).code, 200);
+  assert.deepEqual(w.erased.sort(), [['odysee', odysee.id], ['youtube', youtube.id, youtube.channel || '']]);
+  assert.deepEqual([marksOf(2), await traces(2), (await w.api('GET', '/api/sync/erase')).videos], [0, ['erased'], []]);
+  assert.deepEqual(await w.rows('SELECT title, work, open FROM downloadstarry_sync_erased'), [{title: '', work: '{}', open: 0}], '只留編號');
+  assert.equal((await wipe(id, [2])).videos.length, 0, '再按一次不會出錯');
+
+  // 微信還是會列出它：不可以再存一次、傳一次。
+  const before = w.jobs.length;
+  w.add(4, ['健康说']);
+  await w.rows('UPDATE downloadstarry_sync_sources SET nextAt = 0 RETURNING 1');
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick(); await tomorrow(); await w.tick();
+  assert.deepEqual([await traces(2), marksOf(2), w.uploads.youtube.length, w.jobs.slice(before).filter(kind => kind === 'video').length], [['erased'], 0, 4, 1]);
+});
+
+test('erasing waits for the YouTube quota, and hands over what no program can delete', async () => {
+  w.connected.push('gdrive');
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({publish: true});
+  await w.tick(); await w.tick();
+  const put = (number, sql) => w.rows(`UPDATE downloadstarry_sync_videos SET done = ${sql} WHERE videoId = '${idOf(number)}' RETURNING 1`);
+  await put(2, `json_set(done, '$.gjw', json('{"id":"gj9","url":"https://www.ganjingworld.com/video/gj9"}'))`);
+  await put(3, `json_set(done, '$.youtube', json('{"id":"mine","url":"https://youtu.be/mine","before":true}'))`);
+  w.refuse.erase = {status: 403, error: 'quotaExceeded'};
+  w.quota = 1;
+  const {videos} = await wipe(id, [1, 2, 3]);
+  assert.equal(videos.length, 3);
+  const left = async () => (await w.api('GET', '/api/sync/erase')).videos.map(({id: video, title, working, hand}) => [video, title, working, hand.map(({platform, url}) => [platform, url])]).sort();
+  const now = await left();
+  assert.equal(now.filter(([,, working]) => working).length, 1, '額度只夠一支');
+  assert.deepEqual([marksOf(1), marksOf(2), marksOf(3), (await read()).pauses.map(({platform}) => platform)], [0, 0, 0, ['youtube']], '雲端硬碟不必等');
+  await w.tick();
+  assert.equal(w.erased.length, 1, '額度恢復以前不再試');
+  delete w.refuse.erase;
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.tick();
+  assert.equal(w.erased.length, 2);
+  assert.ok(!w.erased.some(([, video]) => video === 'mine'), '不是這裡傳的，不自動刪');
+  assert.deepEqual(await left(), [[idOf(2), '《影片2》', false, [['gjw', 'https://www.ganjingworld.com/video/gj9']]], [idOf(3), '《影片3》', false, [['youtube', 'https://studio.youtube.com/video/mine/edit']]]]);
+  // 擁有者自己刪好了。
+  assert.equal((await wipe(id, [], {finished: [{source: id, id: idOf(2)}, {source: id, id: idOf(3)}]})).videos.length, 0);
+  assert.deepEqual((await w.rows("SELECT 1 FROM downloadstarry_sync_erased WHERE title != '' OR open > 0")).length, 0);
+});
+
+test('erasing goes on by itself when the account is busy or Google is, and gives up after three tries', async () => {
+  w.connected.push('gdrive');
+  for (let number = 1; number <= 2; number++) w.add(number);
+  const id = await add();
+  await w.tick();
+  await w.busy();
+  await wipe(id, [1]);
+  assert.ok(marksOf(1) > 0, '別的執行正在處理');
+  assert.equal((await w.api('GET', `/api/sync/${id}/videos`)).videos.some(video => video.id === idOf(1)), false, '清單上馬上不見');
+  await w.open();
+  w.drive.stuck = true;
+  for (let round = 0; round < 5; round++) { await w.tick(); await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.pauses') RETURNING 1"); }
+  const [{working, hand}] = (await w.api('GET', '/api/sync/erase')).videos;
+  assert.deepEqual([working, hand[0].platform, /^https:\/\/drive\.google\.com/.test(hand[0].url)], [false, 'gdrive', true]);
+  assert.deepEqual([marksOf(2) > 0, await traces(1)], [true, ['erased']], '別支不受影響');
+});
+
+test('only the owner in person can erase, with the exact words', async () => {
+  w.add(1);
+  const id = await add(), body = JSON.stringify({videos: [{source: id, id: idOf(1)}], confirm: '永久刪除'}), {key} = await w.api('POST', '/api/keys', {name: '行動大學'});
+  const withKey = await handle(new Request('https://download.starry.phd/api/sync/erase', {method: 'POST', headers: {Authorization: `Bearer ${key}`}, body}), w.env, {waitUntil: () => {}});
+  assert.equal(withKey.status, 403);
+  assert.equal((await wipe('someone-else', [1])).code, 404);
+  assert.equal((await wipe(id, [])).code, 400);
+  assert.ok((await traces(1)).includes('videos'));
 });
