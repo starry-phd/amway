@@ -3,6 +3,7 @@ import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, button, clock, day, h, keepFresh, lasting, sign, size, term, tip, toast} from './dom.js';
 import {confirmCost, EACH, sumCosts, uploadCost} from './cost.js';
+import {eraseCard, eraseVideos} from './erase.js';
 import {confirmChanges, count, pick} from './placing.js';
 import {buyShares} from './shares.js';
 import {LOGOS, NAMES} from './sync-card.js';
@@ -119,7 +120,14 @@ function library(sources, wanted) {
   const nameOf = (source, id) => source.lists.find(one => one.id === id)?.name || '';
   const all = h('input', {type: 'checkbox', onchange: () => { for (const video of shown.filter(movable)) if (all.checked) ticked.set(video.id, video); else ticked.delete(video.id); drawRows(); }});
   const allText = h('span', {role: 'status'}), allRow = h('label', {className: 'check all', hidden: true}, all, allText);
-  const chosen = h('strong', {role: 'status'}), bar = h('div', {className: 'pick-bar', hidden: true}, h('div', {}, chosen, button('取消勾選', () => { ticked.clear(); drawRows(); }, 'link')),
+  const erasing = button('永久刪除', () => busy(erasing, async () => {
+    const picked = [...ticked.values()];
+    if (!await eraseVideos(picked.map(({owner, id}) => ({source: owner, id})))) return;
+    ticked.clear();
+    await refetch();
+    await load();
+  }), 'link erase');
+  const chosen = h('strong', {role: 'status'}), bar = h('div', {className: 'pick-bar', hidden: true}, h('div', {}, chosen, erasing, button('取消勾選', () => { ticked.clear(); drawRows(); }, 'link')),
     h('div', {}, button('改分類', () => changeAll([...ticked.values()]), 'btn sun')));
   const choiceOf = video => movable(video) ? {on: ticked.has(video.id), named: nameOf(ownerOf(video), video.lists[0]), change: () => change([video]), tick: on => { if (on) ticked.set(video.id, video); else ticked.delete(video.id); drawBar(); }} : null;
   const rowOf = video => row(video, video.owner, choiceOf(video), source ? '' : ownerOf(video).name);
@@ -243,13 +251,13 @@ const box = (title, text, label, href) => h('section', {className: 'box'}, h('h2
 
 setupTheme();
 $('h1').append(tip('影片庫', sign('synced', '已同步', '選的平台都傳好了。'), sign('partial', '部分同步', '有的平台還沒傳。'), sign('waiting', '未同步', '還沒傳。要放進播放清單才會傳，到「播放清單」頁整理。'), sign('working', '同步中', '正在上傳。'), sign('failed', '異常', '上傳失敗。'), sign('excluded', '不同步', '不符合你設定的條件，不會傳。'),
-  '每支影片下面依序是狀況、發布日期、長度、檔案大小和分類。', term('改分類', '點影片下面的分類名稱就能改；要一次改很多支，先勾起來再按「改分類」。微信分好的也能改，每支影片只能有一個分類。已經上傳的會跟著換。'), '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
+  '每支影片下面依序是狀況、發布日期、長度、檔案大小和分類。', term('改分類', '點影片下面的分類名稱就能改；要一次改很多支，先勾起來再按「改分類」。微信分好的也能改，每支影片只能有一個分類。已經上傳的會跟著換。'), term('永久刪除', '先勾起來再按「永久刪除」。雲端硬碟的檔案、清單紀錄，以及已經上傳的影片都會刪掉，拿不回來。'), '彩色圖示點一下就會打開，灰色是還沒傳到那個平台。', '微信圖示旁的「需付費」是取得這支影片的公開連結，每支只付一次，按下去會先顯示金額。'));
 const member = await loadSession();
 const root = $('#videos');
 if (!member?.isOwner) root.replaceChildren(member ? box('這裡只有頻道擁有者能用', '你的帳號可以正常下載和收藏。', '回首頁', '/') : box('請先登入', '登入擁有者帳號後，就能看到同步的影片。', '登入', '/auth/login'));
 else {
   try {
     const all = (await api('/api/sync')).sources, sources = all.filter(({settings}) => !settings.hidden);
-    root.replaceChildren(sources.length ? library(sources, new URLSearchParams(location.search)) : all.length ? box('帳號都隱藏了', '到「微信帳號」最下面的「已隱藏的帳號」，按「恢復顯示」。', '去恢復', '/accounts') : box('還沒有同步帳號', '加入一個視頻號帳號後，這裡就會列出每一支影片。', '去加入', '/accounts'));
+    root.replaceChildren(...sources.length ? [eraseCard(), library(sources, new URLSearchParams(location.search))] : [ all.length ? box('帳號都隱藏了', '到「微信帳號」最下面的「已隱藏的帳號」，按「恢復顯示」。', '去恢復', '/accounts') : box('還沒有同步帳號', '加入一個視頻號帳號後，這裡就會列出每一支影片。', '去加入', '/accounts')]);
   } catch (error) { root.replaceChildren(h('p', {}, error.message)); }
 }

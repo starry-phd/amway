@@ -6,6 +6,7 @@ import {connectCallback} from './connections.js';
 import {callContainer, containerRoute} from './container.js';
 import {openCopy} from './copies.js';
 import {listDetails, saveDetails} from './details.js';
+import {changeErased, readErased} from './erase.js';
 import {readFields, saveMine} from './fields.js';
 import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
@@ -66,6 +67,9 @@ const API = {
   'DELETE /api/sync/key': async (request, env) => { await requireOwnerLogin(request, env); return removeKey(env); },
   'GET /api/sync/overview': async (request, env) => readOverview(env, await requireOwner(request, env)),
   'POST /api/sync/overview': async (request, env) => changeOverview(request, env, await requireOwner(request, env)),
+  'GET /api/sync/erase': async (request, env) => readErased(env, await requireOwner(request, env)),
+  // 刪了就拿不回來，所以要本人登入，API 金鑰不能用。
+  'POST /api/sync/erase': async (request, env, ctx) => changeErased(request, env, ctx, await requireOwnerLogin(request, env)),
   'GET /api/sync/fields': async (request, env) => readFields(env, await requireOwner(request, env)),
   'POST /api/sync/fields': async (request, env) => saveMine(request, env, await requireOwner(request, env)),
   'GET /api/quota': async (request, env) => { await requireOwner(request, env); return readQuota(env); },

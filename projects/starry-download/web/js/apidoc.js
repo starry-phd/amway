@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2026-12-27
 最近更新：
+- 影片可以永久刪除（雲端硬碟、清單紀錄、YouTube、Odysee 一起刪），只能由擁有者本人在網站上按，API 金鑰不行；刪掉的影片會從 GET /api/sync/{id}/videos 消失，之後也不會再出現。GET /api/sync/erase 可以看還沒刪完的
 - 待分類的建議（GET /api/sync/{id}/sort 的 picks）改成以這個視頻號在微信原本的播放清單為主，自己新增的排在後面；GET /api/sync/{id}/videos 的 state 可以用逗號選好幾種。未分類的資訊請只放在一個地方，不要每一頁都顯示
 - 【要改程式】會用到 YouTube 額度或 Odysee LBC 的動作（上傳、打開平台、放寬條件、改分類、改名、更新影片資訊、改瀏覽權限、重試），請先顯示會用掉多少，擁有者確認了才送出。每支大約：YouTube 上傳 101 點、換播放清單 102 點、改資訊 51 點（換封面再加 50 點），Odysee 上傳 0.0018 LBC、修改 0.0007 LBC；還剩多少用 GET /api/quota
 - 新增播放清單的管理：POST /api/sync/{id}/sort 的 create（建立空的）與 merge（整個併到另一個，微信分好的也可以）；GET /api/sync/{id}/sort?list= 改成每個分類都能看
@@ -302,6 +303,8 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
     title 優先用創作者在微信填的標題，沒有填才是說明文字；加上 raw=1 會多一個 raw：微信回傳的完整資料（不含下載網址的授權），讀取不收費
     帳號裡的每一支影片，由新到舊，每頁 100 支；more 為 true 時用 ?page=2 取下一頁
     ?status= 篩選 waiting｜working｜done｜failed｜skipped（skipped 是圖文、重複的影片、還沒分類或沒有勾選的合集）；?list= 篩選合集 id（在 lists[].id）
+GET    /api/sync/erase       → {videos: [{source, account, id, title, working, hand: [{platform, url, why}]}]}，永久刪除還沒做完的：working 是正在自動刪，hand 是要擁有者自己到平台刪的。全部刪完的不列出
+    開始刪除是 POST /api/sync/erase，只能由擁有者本人登入網站操作，API 金鑰會回 403
 GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: 固定欄位 [{id, platform: youtube｜odysee, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}
 POST   /api/sync/fields      {"fields": {平台: [欄位 id]}, "extras": {ending, tags}, "fixed": {欄位 id: 值}} → {mine}，沒有送的照舊。存成預設，之後新加入的帳號都用這一份，不影響已經加入的帳號
 GET    /api/sync/{id}/fields → {sample: {id, title, caption, tags, fields: {中文欄位名稱: 內容}}, mine, have: {中文欄位名稱: 最近 1,000 支裡有幾支}}，拿一支存好的影片當範例，?skip= 從最新的往後數（不附 have）。讀取不收費

@@ -72,6 +72,10 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS downloadstarry_sync_rewrites (
     sourceId TEXT NOT NULL, videoId TEXT NOT NULL, platform TEXT NOT NULL, cover INTEGER NOT NULL DEFAULT 1, tries INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL,
     doneAt INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', PRIMARY KEY (sourceId, videoId, platform)) WITHOUT ROWID`,
+  // 永久刪除的影片（worker/erase.js）。刪完只留編號，讀清單時才不會又存回來；work 是還沒刪完的檔案與平台，open 的意思見那裡。
+  `CREATE TABLE IF NOT EXISTS downloadstarry_sync_erased (
+    sourceId TEXT NOT NULL, videoId TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', open INTEGER NOT NULL DEFAULT 2, at INTEGER NOT NULL, PRIMARY KEY (sourceId, videoId)) WITHOUT ROWID`,
+  'CREATE INDEX IF NOT EXISTS downloadstarry_sync_erased_open ON downloadstarry_sync_erased(sourceId, open)',
   // 在乾淨世界建立影片時送出的完整資料。它的更新 API 會清掉沒送的欄位，之後要改權限就得整份送回。
   `CREATE TABLE IF NOT EXISTS downloadstarry_gjw_records (contentId TEXT PRIMARY KEY, data TEXT NOT NULL, savedAt INTEGER NOT NULL)`,
   // YouTube 今天用掉多少額度（worker/quota.js）。day 是美國太平洋時間的日期，name 是 uploads（支數）或 units（點數）。

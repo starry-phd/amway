@@ -29,7 +29,7 @@ async function call(env, path, {method = 'GET', body, ...query} = {}) {
       method, headers: {...await authorization(env), ...(body && {'Content-Type': 'application/json'})}, ...(body && {body: JSON.stringify(body)}),
     });
     const text = await response.text();
-    if (response.ok) return JSON.parse(text);
+    if (response.ok) return text ? JSON.parse(text) : {}; // 刪除成功時沒有內容
     // 查詢可以放心重試；建立與修改只有在 Google 明確說太快時才重試，免得做兩次。
     const busy = response.status === 429 || /[rR]ateLimitExceeded/.test(text);
     if (attempt === 3 || !(busy || (method === 'GET' && response.status >= 500))) throw new RemoteError(response.status, text);
@@ -217,6 +217,11 @@ const stampOf = published => { const [date, time] = new Date((published + 8 * 36
 function fileName({title, date, clock}, mimeType) {
   return `${[date, clock, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
 }
+
+/** 一支影片的全部檔案：影片、封面、資料檔，在垃圾桶裡的也算。 */
+export const filesOf = async (env, key) => (await Promise.all(['video', 'cover', 'data'].map(kind => call(env, '', {q: marked(kind, key).replace('trashed = false and ', ''), pageSize: 100, fields: 'files(id)'})))).flatMap(({files}) => files.map(({id}) => id));
+/** 永久刪除，不經過垃圾桶，拿不回來。已經不在的也算完成。 */
+export const destroyFile = (env, id) => call(env, `/${encodeURIComponent(id)}`, {method: 'DELETE'}).catch(error => { if (error.status !== 404) throw error; });
 
 /** 檔案現在的名稱，擁有者自己改過的也對。 */
 export const fileNameOf = async (env, fileId) => (await call(env, `/${encodeURIComponent(fileId)}`, {fields: 'name'})).name;

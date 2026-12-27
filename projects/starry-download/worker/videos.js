@@ -5,6 +5,8 @@ import {simplify} from './simplified.js';
 import {TRIES} from './backup.js';
 import {chosen, kept, lower, MEMBERS, plain, settingsOf, spare, unsorted} from './sync.js';
 
+/** 正在永久刪除的（worker/erase.js），影片庫不再列出。 */
+export const ERASING = '正在永久刪除';
 const SIZE = 100;
 const STATUSES = ['waiting', 'working', 'done', 'failed', 'skipped'];
 /** synced 選的平台都有了、partial 只傳到一部分平台（例如有平台還沒連接）、unsorted 還沒有分類（分類後才會傳）、excluded 是不符合第二階段條件的（太短或太長、標題有不要的字、沒勾選的合集、不在任何一批裡、圖文）。雲端硬碟是第一階段，不影響狀況。 */
@@ -62,7 +64,7 @@ export async function readVideos(request, env, member, id) {
     SELECT v.*, MAX(0, COALESCE(f.size, 0)) AS size, CASE WHEN ${lower} OR ${kept} THEN v.best END AS better, ${kept} AS kept, COALESCE(f.tries, 0) < ${TRIES} AS again, CASE WHEN v.status = 'done' THEN CASE WHEN ${MISSING} THEN 'partial' ELSE 'synced' END WHEN v.status = 'skipped' OR ${spare} THEN 'excluded' WHEN ${unsorted} THEN 'unsorted' WHEN NOT ${chosen(settings)} THEN 'excluded'
       WHEN v.status IN ('failed', 'working') THEN v.status WHEN ${SOMEWHERE} THEN 'partial' ELSE 'waiting' END AS state
     FROM downloadstarry_sync_videos v LEFT JOIN downloadstarry_sync_files f ON f.sourceId = v.sourceId AND f.videoId = v.videoId
-    WHERE v.sourceId = ?1${low ? ` AND (${lower} OR ${kept})` : ''}${light ? ` AND f.size >= ${light * MB}` : ''}${heavy ? ` AND f.size > 0 AND f.size < ${heavy * MB}` : ''}${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
+    WHERE v.sourceId = ?1 AND v.error IS NOT '${ERASING}'${low ? ` AND (${lower} OR ${kept})` : ''}${light ? ` AND f.size >= ${light * MB}` : ''}${heavy ? ` AND f.size > 0 AND f.size < ${heavy * MB}` : ''}${least ? ` AND v.duration >= ${least}` : ''}${most ? ` AND v.duration > 0 AND v.duration < ${most}` : ''}
       AND (?2 = '' OR EXISTS (SELECT 1 FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId AND m.listId = ?2))
       AND (?3 IS NULL OR v.videoId IN (SELECT value FROM json_each(?3))))`;
   const [{results}, {results: groups}] = await withDb(env, db => db.batch([

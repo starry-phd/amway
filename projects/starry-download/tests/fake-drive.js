@@ -78,6 +78,12 @@ export function fakeDrive({fail = {}} = {}) {
       return Response.json({id, name: file.name, parents: file.parents});
     }
     const file = drive.files.find(item => item.id === id);
+    if (init.method === 'DELETE') {
+      if (drive.stuck) return refuse(500, 'backendError');
+      if (!file || file.deleted) return refuse(404, 'notFound');
+      drive.files = drive.files.filter(item => item !== file);
+      return new Response(null, {status: 204});
+    }
     if (id && (!file || file.deleted)) return refuse(404, 'notFound'); // 在垃圾桶裡的還讀得到
     if (url.searchParams.get('alt') === 'media') {
       const [, from, to] = new Headers(init.headers).get('Range')?.match(/^bytes=(\d+)-(\d+)$/) || [];
