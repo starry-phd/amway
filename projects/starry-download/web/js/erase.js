@@ -12,8 +12,8 @@ const count = number => number.toLocaleString();
 const listed = groups => Object.entries(groups).filter(([, total]) => total);
 let drawCard = () => {}, readCard = () => {};
 
-/** videos 是 {source, id}。真的送出刪除以後回傳 true。 */
-export async function eraseVideos(videos) {
+/** videos 是 {source, id}，away 是其中有幾支勾了、但不在現在的畫面上。真的送出刪除以後回傳 true。 */
+export async function eraseVideos(videos, away = 0) {
   if (videos.length > MOST) throw new Error(`一次最多刪 ${count(MOST)} 支，請分幾次`);
   const wanted = videos.map(({source, id}) => ({source, id})), {total, titles, saved, auto, hand} = await api('/api/sync/erase', {videos: wanted});
   if (!total) throw new Error('這些影片已經刪掉了，請重新整理');
@@ -36,7 +36,7 @@ export async function eraseVideos(videos) {
       toast(`${count(total)} 支開始刪除了`);
     }), 'btn coral');
     yes.disabled = true;
-    const node = dialog(`永久刪除 ${count(total)} 支影片？`, h('ul', {className: 'erasing'}, titles.map(title => h('li', {}, title || '未命名影片')), total > titles.length && h('li', {}, `…還有 ${count(total - titles.length)} 支`)),
+    const node = dialog(`永久刪除 ${count(total)} 支影片？`, h('ul', {className: 'erasing'}, titles.map(title => h('li', {}, title || '未命名影片')), total > titles.length && h('li', {}, `…還有 ${count(total - titles.length)} 支`)), away > 0 && h('p', {className: 'away'}, `其中 ${count(away)} 支不在現在的畫面上，是之前勾的。`),
       h('h3', {}, '會刪掉', tip('永久刪除', '刪掉以後，只留下影片的編號，用來認得它，才不會又下載一次、又花錢。', '如果有另一支和它重複、原本設定不傳的，刪掉這支以後，另一支會變成可以傳。', '以前在首頁貼連結下載的紀錄是分開的，不會動。')), h('ul', {className: 'effects'}, notes.filter(Boolean).map(note => h('li', {}, note))), costBox(cost),
       h('label', {className: 'check'}, sure, '我知道刪了就拿不回來'), h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
     node.addEventListener('close', () => resolve(done));

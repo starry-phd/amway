@@ -3509,3 +3509,70 @@ test('only the owner in person can erase, with the exact words', async () => {
   assert.equal((await wipe(id, [])).code, 400);
   assert.ok((await traces(1)).includes('videos'));
 });
+
+// ---------- 改名 ----------
+
+test('renaming a video changes its Drive files and data for good, and the platforms when asked', async () => {
+  w.connected.push('gdrive', 'odysee');
+  w.collection('健康说');
+  w.add(1, ['健康说'], {name: '微信標題'}); w.add(2, ['健康说']);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat', publish: true});
+  await w.tick(); await w.tick();
+  const look = () => w.api('GET', `/api/sync/${id}/rename?video=${idOf(1)}`), names = number => w.drive.files.filter(({appProperties}) => Object.values(appProperties || {}).includes(idOf(number))).map(({name}) => name).sort();
+  const {title, file, stamp, platforms} = await look(), other = names(2);
+  assert.equal(title, '微信標題');
+  assert.deepEqual([file, platforms], [`${stamp}微信標題.mp4`, ['youtube', 'odysee']]);
+  const change = body => w.api('POST', `/api/sync/${id}/rename`, {video: idOf(1), ...body});
+  for (const bad of [{title: ' '}, {title: '？'.repeat(101)}, {title: '好', platforms: ['gjw']}, {title: '/:'}]) assert.equal((await change(bad)).code, 400);
+  assert.equal((await change({video: '99', title: '好'})).code, 404);
+
+  // 只改雲端硬碟。
+  w.renewed = [];
+  assert.equal((await change({title: ' 早安：喝水/健康 '})).title, '早安：喝水/健康');
+  assert.deepEqual(names(1), [`${stamp}早安：喝水 健康-cover.jpg`, `${stamp}早安：喝水 健康.json`, `${stamp}早安：喝水 健康.mp4`].sort());
+  const data = () => JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(1)).bytes.toString()).中文欄位.標題;
+  assert.deepEqual([data(), w.renewed, names(2)], ['早安：喝水/健康', [], other]);
+  assert.deepEqual([(await look()).title, await w.rows('SELECT filed FROM downloadstarry_sync_names')], ['早安：喝水/健康', [{filed: 1}]]);
+
+  // 平台一起改。
+  await change({title: '新的名稱', platforms: ['youtube', 'odysee']});
+  assert.deepEqual(w.renewed.map(([name, {title: sent}]) => [name, sent]).sort(), [['odysee', '微信安利君-健康說 | 新的名稱'], ['youtube', '新的名稱']]);
+  assert.ok(w.renewed.every(([, {cover}]) => !cover), '封面不必重傳');
+
+  // 重讀微信清單，不可以改回去。
+  await w.rows("UPDATE downloadstarry_sync_videos SET status = 'waiting', nextAt = 9e15 RETURNING 1");
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick();
+  assert.deepEqual([(await look()).title, data()], ['新的名稱', '新的名稱']);
+});
+
+test('a name given before the video is saved is used for the file and the upload', async () => {
+  w.collection('健康说');
+  w.add(1, ['健康说']);
+  const id = await add();
+  await w.busy();
+  await w.api('POST', `/api/sync/${id}/rename`, {video: idOf(1), title: '先改好的名稱'});
+  await w.open();
+  w.connected.push('gdrive');
+  await start(id);
+  for (let round = 0; round < 3; round++) await w.tick();
+  assert.match(w.drive.videos()[0].name, /先改好的名稱\.mp4$/);
+  assert.deepEqual(w.uploads.youtube.map(({title}) => title), ['先改好的名稱']);
+});
+
+test('renaming waits while Google Drive is not reachable, and stops trying after a while', async () => {
+  w.connected.push('gdrive');
+  w.add(1);
+  const id = await add();
+  await w.tick();
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_set(state, '$.pauses.gdrive', json('{\"until\":9e15,\"reason\":\"x\"}')) RETURNING 1");
+  await w.api('POST', `/api/sync/${id}/rename`, {video: idOf(1), title: '等一下'});
+  assert.doesNotMatch(w.drive.videos()[0].name, /等一下/);
+  await w.rows("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.pauses') RETURNING 1");
+  await w.tick();
+  assert.match(w.drive.videos()[0].name, /等一下\.mp4$/);
+  w.drive.frozen = true;
+  await w.api('POST', `/api/sync/${id}/rename`, {video: idOf(1), title: '改不了'});
+  for (let round = 0; round < 25; round++) await w.tick();
+  assert.equal((await w.rows('SELECT tries FROM downloadstarry_sync_names'))[0].tries, 20);
+});

@@ -4,6 +4,7 @@
  * 權限是 drive.file：只碰得到這個程式建立的檔案。檔案與資料夾都用 appProperties 做記號（只有這個程式看得到），
  * 所以使用者可以自由改名或搬動，也不會重複上傳同一支影片。
  */
+import {fileTitle} from '../web/js/fields.js';
 import {sha256} from './http.js';
 import {countedBody, SourceError} from './stream.js';
 import {RemoteError, temporary} from './tus.js';
@@ -215,7 +216,15 @@ const stampOf = published => { const [date, time] = new Date((published + 8 * 36
 
 /** 檔名開頭是原發布日期與時間：在硬碟裡就會依時間排列，同名的影片也分得出來。同步到電腦時不能有的符號換成空白。 */
 function fileName({title, date, clock}, mimeType) {
-  return `${[date, clock, title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
+  return `${[date, clock, fileTitle(title)].filter(Boolean).join(' ')}.${EXTENSIONS[mimeType] || 'mp4'}`;
+}
+
+/** 檔名最前面的日期與時間，後面接名稱。 */
+export const stampName = published => { if (!published) return ''; const {date, clock} = stampOf(published); return `${date} ${clock} `; };
+/** 改檔名（stem 不含副檔名），原本的副檔名不變。 */
+export async function renameFile(env, id, stem) {
+  const old = await fileNameOf(env, id), name = `${stem}${old.match(/\.[a-z0-9]{2,5}$/i)?.[0] || ''}`;
+  if (name !== old) await renameFolder(env, id, name);
 }
 
 /** 一支影片的全部檔案：影片、封面、資料檔，在垃圾桶裡的也算。 */

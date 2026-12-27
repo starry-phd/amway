@@ -8,6 +8,7 @@ import {busy, button, clock, day, h, icon, sign, term, tip, toast} from './dom.j
 import {EACH, sumCosts, uploadCost} from './cost.js';
 import {eraseVideos} from './erase.js';
 import {confirmChanges, count, pick} from './placing.js';
+import {renameVideo} from './renaming.js';
 
 const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不出來'};
 const levelOf = video => video.level || 'none';
@@ -28,6 +29,7 @@ export const sortTip = () => tip('待分類',
   sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，要請你自己選。'),
   term('一次放很多支', '按「一鍵確認」，或勾選幾支再按下面的按鈕，會先列出放到哪裡、各幾支。'),
   term('放好以後', '會放進「帳號名稱-清單名稱」這個播放清單，雲端硬碟的檔案也會搬過去。放錯了，到「我放好的」移出來。'),
+  term('改名', '這裡的名稱、雲端硬碟的影片、封面和 .json 一起改；已經上傳的，可以選平台的標題要不要一起改。以後重讀微信清單也不會改回去。'),
   term('永久刪除', '雲端硬碟的檔案、清單紀錄，以及已經上傳的影片都會刪掉，拿不回來。按下去會先列出會刪掉什麼。'),
   term('改放已經上傳的', 'YouTube 會自動換到新的播放清單，Odysee 會換標題最前面的名稱。乾淨世界原本的播放清單要自己移除。'));
 
@@ -95,7 +97,7 @@ export function sorter(sources, first, changed) {
   /** 永久刪除：先列出會刪掉什麼，確認了才刪。 */
   async function wipe(videos) {
     const {id} = source;
-    if (!await eraseVideos(videos.map(video => ({source: id, id: video.id})))) return;
+    if (!await eraseVideos(videos.map(video => ({source: id, id: video.id})), videos.filter(({id: one}) => !shown.some(video => video.id === one)).length)) return;
     const gone = new Set(videos.map(video => video.id));
     for (const video of gone) { places.delete(video); ticked.delete(video); }
     for (const video of videos) for (const inside of video.lists || []) { const one = data.lists.find(list => list.id === inside); if (one) one.total = Math.max(0, one.total - 1); }
@@ -136,11 +138,19 @@ export function sorter(sources, first, changed) {
     yes.disabled = !where.length;
     const drop = button('刪除', () => busy(drop, () => wipe([video])), 'btn erase');
     drop.setAttribute('aria-label', `永久刪除「${video.title || '未命名影片'}」`);
+    const retitle = button('改名', () => busy(retitle, async () => {
+      const title = await renameVideo(source.id, video.id);
+      if (!title) return;
+      video.title = title;
+      for (const key of read.keys()) if (key.startsWith(`${source.id}/${video.id}/`)) read.delete(key);
+      redraw(video);
+    }), 'btn plain');
+    retitle.setAttribute('aria-label', `改「${video.title || '未命名影片'}」的名稱`);
     const about = [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, '')].filter(Boolean).join('・');
     return h('li', {dataset: {video: video.id, level: video.level ?? '', ...(on && {on: '1'})}},
       h('label', {className: 'what'}, box, h('span', {}, h('strong', {}, video.title || '未命名影片'), h('small', {}, !old() && h('em', {dataset: {look: LOOKS[level]}}, LEVELS[level]), about, tip(`「${video.title || '未命名影片'}」的判斷依據`, () => basis(video, old() ? video.lists : ranks))))),
       video.saved && h('a', {className: 'watch', href: `/api/sync/${source.id}/watch?id=${video.id}`, target: '_blank', rel: 'noopener', 'aria-label': `在雲端硬碟看「${video.title}」`}, h('img', {src: '/platforms/googledrive.svg', alt: '', width: 20, height: 20})),
-      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && button(video.picks.length ? '其他…' : '自己選…', () => choose([video], where)), h('div', {className: 'last'}, !old() && drop, !old() && yes, old() && drop)));
+      h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && button(video.picks.length ? '其他…' : '自己選…', () => choose([video], where)), h('div', {className: 'last'}, retitle, !old() && drop, !old() && yes, old() && drop)));
   }
   const redraw = video => { list.querySelector(`[data-video="${video.id}"]`)?.replaceWith(row(video)); drawBar(); };
 

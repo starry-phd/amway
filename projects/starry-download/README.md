@@ -211,6 +211,10 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 影片地點、字幕認證、自動章節、Shorts 重混、留言、片尾、資訊卡這些，YouTube 的 API 不能寫，只能請擁有者到 YouTube Studio 改。
   - 送 `status` 可能清掉「AI 聲明」（YouTube 讀取時不回報），所以沒有要改授權或嵌入時整個不送。
   - 不會動到：瀏覽權限、預約時間、影片分類，以及在 YouTube Studio 自己勾的「變造或合成內容」。乾淨世界的更新 API 要整份送，所以用建立時保存的完整資料改。
+- 改名稱（`worker/rename.js`、`web/js/renaming.js`，擁有者 2026-12-28 指定）：待分類每一列，或影片庫只勾一支時。`GET`、`POST /api/sync/{id}/rename`。
+  - 雲端硬碟的影片、封面、`.json` 三個檔名和 `.json` 裡的標題一起改，前面的發布時間留著；已經上傳的平台可以選，走「更新影片資訊」的排隊（`followTitle`）。
+  - 名稱記在 `downloadstarry_sync_names`：讀微信清單（`addVideos`）、重新下載（`readLink`）都不會改回去。`filed` 是 0 時雲端硬碟還沒改好，讀資料一律先用新的名稱（`backup.js` 的 `renamed`）；改好以後以 `.json` 為準。
+  - 原本的標題留在 `guessed_title`，才認得出以前手動上傳過的同一支。改不了檔名的最多試 20 次，再不行就通知擁有者。
 - 永久刪除（`worker/erase.js`、`web/js/erase.js`，擁有者 2026-12-27 指定）：待分類每一列的「刪除」，以及待分類、影片庫勾選後的「永久刪除」。
   - 雲端硬碟的影片、封面、`.json`（不留在垃圾桶）、資料庫裡的全部紀錄，以及已經上傳的影片一起刪。`GET`、`POST /api/sync/erase`，開始刪除只能由本人登入，要附上 `{"confirm": "永久刪除"}`，網頁一定先列出會刪掉什麼。
   - YouTube 刪一支 50 點，Odysee 用 `stream_abandon`（押金退回，扣一點手續費）。乾淨世界的官方 API 沒有刪除（2026-12-27 查過），列在「還沒刪完」讓擁有者跳過去自己刪；不是繁星捕手傳的（`before`）也一樣，因為是用時間或標題認出來的，認錯救不回來。

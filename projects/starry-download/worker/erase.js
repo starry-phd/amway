@@ -109,7 +109,7 @@ export async function unerased(env, id, videos) {
 }
 
 /** 每支影片各有一列（或好幾列）的表。 */
-const TABLES = ['videos', 'members', 'sorted', 'links', 'files', 'raw', 'shares', 'turns', 'rewrites', 'spares', 'picks', 'repeats'].map(name => `downloadstarry_sync_${name}`);
+const TABLES = ['videos', 'members', 'sorted', 'links', 'files', 'raw', 'shares', 'turns', 'rewrites', 'spares', 'picks', 'repeats', 'names'].map(name => `downloadstarry_sync_${name}`);
 
 /** 先記下要去哪裡刪，再把資料庫裡的紀錄全部清掉，同一個 batch：中途中斷也不會忘記還有檔案沒刪。 */
 async function forget(run, ids) {

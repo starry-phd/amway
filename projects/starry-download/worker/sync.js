@@ -13,12 +13,13 @@
  */
 import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, needsShelf, NOTHING, shelved, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
-import {forgetBackup, KEPT, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES} from './backup.js';
+import {forgetBackup, KEPT, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES, renamed} from './backup.js';
 import {callContainer} from './container.js';
 import {withDb} from './db.js';
 import {nextPaste} from './copies.js';
 import {fileInDrive, HOME, openHome, pairCovers, readRecordFile, replaceVideo, saveRecord, takeOutOfDrive} from './drive.js';
 import {erase, unerased} from './erase.js';
+import {rename} from './rename.js';
 import {endOnce, picked, sending} from './once.js';
 import {addToPlaylist, publishFrom} from './platforms.js';
 import {applyPrivacy} from './privacy.js';
@@ -127,7 +128,7 @@ export const MEMBERS = 'downloadstarry_sync_members m INDEXED BY downloadstarry_
 export const unfiled = (source, video) => `NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members o INDEXED BY downloadstarry_sync_members_video WHERE o.sourceId = ${source} AND o.videoId = ${video})`;
 /** 存好的影片寫資料檔、上傳時要用的全部資料。aboutOf 把一列整理成 record.js 要的樣子。 */
 export const ABOUT = `
-  SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw,
+  SELECT v.videoId, v.publishedAt, v.duration, v.best, f.fileId, f.coverId, f.dataId, f.draft, f.size, f.width, f.height, s.url AS share, r.data AS raw, (SELECT n.title FROM downloadstarry_sync_names n WHERE n.sourceId = f.sourceId AND n.videoId = f.videoId AND n.filed = 0) AS name,
     (SELECT json_group_array(l.name) FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = f.sourceId AND m.videoId = f.videoId) AS lists
   FROM downloadstarry_sync_files f JOIN downloadstarry_sync_videos v ON v.sourceId = f.sourceId AND v.videoId = f.videoId
     LEFT JOIN downloadstarry_sync_shares s ON s.sourceId = f.sourceId AND s.videoId = f.videoId LEFT JOIN downloadstarry_sync_raw r ON r.sourceId = f.sourceId AND r.videoId = f.videoId`;
@@ -362,6 +363,7 @@ class Run {
       } catch (error) { console.error('repeats not compared', error); } // 下一輪再比對
     }
     await this.attempt('erase', () => erase(this)); // 最先做：之後的步驟才不會又存或又傳要刪的影片
+    await this.attempt('rename', () => rename(this));
     let reading = Boolean(backup || publishing);
     const lists = reading && this.attempt('read', () => this.readLists()).finally(() => { reading = false; });
     // 清單可能要讀一個多小時，下載網址卻會過期：一邊讀，一邊把已經讀到的存進雲端硬碟，不等整份讀完。
@@ -385,10 +387,11 @@ class Run {
     if (this.paid) await reconcile(this.env, this.key).catch(problem => console.error('usage not reconciled', problem));
   }
 
-  /** 只做擁有者正在等的：永久刪除、更新影片資訊，見 hurry。 */
+  /** 只做擁有者正在等的：永久刪除、改名、更新影片資訊，見 hurry。 */
   async renew() {
     this.state.pauses = Object.fromEntries(Object.entries(this.state.pauses || {}).filter(([, {until}]) => until > Date.now()));
     await this.attempt('erase', () => erase(this, true));
+    await this.attempt('rename', () => rename(this));
     await this.attempt('rewrite', () => rewrite(this, true));
     await this.finish();
   }
@@ -567,7 +570,7 @@ class Run {
     this.room -= added.filter(({results}) => results.length).length;
     // 讀到創作者填的標題就換上；已經上傳的保留當時用的標題。
     const named = videos.filter(video => video.name);
-    if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ?", video.name, this.id, video.id, video.name)));
+    if (named.length) await db.batch(named.map(video => this.sql("UPDATE downloadstarry_sync_videos SET title = ? WHERE sourceId = ? AND videoId = ? AND status = 'waiting' AND title <> ? AND NOT EXISTS (SELECT 1 FROM downloadstarry_sync_names n WHERE n.sourceId = downloadstarry_sync_videos.sourceId AND n.videoId = downloadstarry_sync_videos.videoId)", video.name, this.id, video.id, video.name)));
     if (!listId) return added.flatMap(({results}) => results.map(row => row.videoId));
     const joined = await db.batch(videos.map(video => this.sql(`
       INSERT INTO downloadstarry_sync_members (sourceId, listId, videoId) SELECT ?1, ?2, ?3 WHERE ${unfiled('?1', '?3')} ON CONFLICT DO NOTHING RETURNING videoId
@@ -755,7 +758,7 @@ class Run {
     const write = async (video, say) => {
       const about = {...aboutOf(video), account: this.row.name, say};
       // 擁有者可能改過資料檔裡的標題或說明，更新時要保留。
-      const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), before = JSON.parse(video.draft), draft = enrich(edited || before, about, before);
+      const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), before = JSON.parse(video.draft), draft = enrich(renamed(edited || before, video.name, before.guessed_title), about, before);
       try {
         await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft), text: recordOf(draft, about), published: video.publishedAt}), draft);
       } catch (error) {
@@ -1029,8 +1032,9 @@ class Run {
 
   /** 影片資料與下載網址，來自讀清單時附上的網址。失效了就是失效了，不再付費查詢。 */
   async readLink(video) {
-    const {link} = await this.sql('SELECT link FROM downloadstarry_sync_links WHERE sourceId = ? AND videoId = ?', this.id, video.videoId).first() || {};
+    const {link, name} = await this.sql('SELECT l.link, n.title AS name FROM downloadstarry_sync_links l LEFT JOIN downloadstarry_sync_names n ON n.sourceId = l.sourceId AND n.videoId = l.videoId WHERE l.sourceId = ? AND l.videoId = ?', this.id, video.videoId).first() || {};
     const {duration, ...found} = await this.look(link);
+    found.draft = renamed(found.draft, name); // 擁有者改過名稱的，不用微信的標題
     if (!video.duration && duration) await this.update(video, {duration: Math.round(duration)});
     return found;
   }

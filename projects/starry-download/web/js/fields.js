@@ -150,6 +150,8 @@ export function fill(target, picked, {title, caption = '', tags = [], fields = {
   };
 }
 
+/** 檔名裡不能有的符號換成空白，同步到電腦時才不會出錯。 */
+export const fileTitle = title => title.replace(/[\\/:*?"|]+/g, ' ').replace(/\s+/g, ' ').trim();
 /**
  * Odysee 的播放清單只收公開的影片，所以不公開和私人的改把播放清單名稱寫在標題最前面（擁有者 2026-12-25 指定），
  * 例如「微信安利-企業實力 | 極地科考」。shelves 是播放清單的名稱，沒有就維持原樣。
