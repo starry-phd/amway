@@ -1,5 +1,5 @@
 import { toBatteries } from '../../shared/battery';
-import { NAMELESS, WAYS, WAY_NAMES, realEmail, type MergeOffer, type MergeSide } from '../../shared/logins';
+import { NAMELESS, WAYS, WAY_NAMES, realEmail, type MergeOffer, type MergeSide, type Way } from '../../shared/logins';
 import { APP_ID, type Env } from '../core/env';
 import { HttpError } from '../core/http';
 import { balanceOf, mergeable, moveBatteries } from '../core/ledger';
@@ -16,7 +16,7 @@ import { moveListens } from './listens';
  * 所以正式的帳號一定會留著。兩個都單純就留先建立的；兩個都不單純，牽涉太廣，請管理員處理。
  */
 type Account = { viewer: Viewer; simple: boolean; createdAt: number; side: MergeSide };
-export type MergePlan = { keep: Viewer; gone: Viewer; units: number; offer: Omit<MergeOffer, 'way'> };
+export type MergePlan = { keep: Viewer; gone: Viewer; units: number; offer: Omit<MergeOffer, 'way' | 'confirmed'> };
 
 async function look(env: Env, viewer: Viewer): Promise<Account> {
   const db = env.STARRY_ID_DB, id = viewer.centralId, units = await balanceOf(env, id);
@@ -39,11 +39,12 @@ async function look(env: Env, viewer: Viewer): Promise<Account> {
 
 const refuse = (message: string) => new HttpError(409, message, 'IDENTITY_CONFLICT');
 
-export async function planMerge(env: Env, one: Viewer, two: Viewer): Promise<MergePlan> {
+/** same：這一種登入方式雖然編號不同，但對方確認過是同一個人。 */
+export async function planMerge(env: Env, one: Viewer, two: Viewer, same?: Way): Promise<MergePlan> {
   if (one.centralId === two.centralId) throw refuse('這兩個本來就是同一個帳號，請重新整理');
   const accounts = await Promise.all([look(env, one), look(env, two)]);
-  const both = WAYS.find(way => accounts.every(account => account.side.logins.includes(way)));
-  if (both) throw refuse(`你的兩個帳號各自連結了不同的 ${WAY_NAMES[both].replace('帳號', '')} 帳號，沒辦法自動合併，請聯絡管理員`);
+  const both = WAYS.find(way => way !== same && accounts.every(account => account.side.logins.includes(way)));
+  if (both) throw refuse(`你的兩個帳號各自連結了不同的${both === 'hglobal' ? WAY_NAMES[both] : ` ${WAY_NAMES[both]} 帳號`}，沒辦法自動合併，請聯絡管理員`);
   const simple = accounts.filter(account => account.simple).sort((a, b) => b.createdAt - a.createdAt);
   if (!simple.length) throw refuse('你的兩個帳號都有正式資料，沒辦法自動合併，請聯絡管理員');
   const [gone] = simple, keep = accounts.find(account => account !== gone)!;
@@ -57,13 +58,40 @@ const RARE = '/* 整表：合併帳號時才跑一次 */';
 const FILL = ['avatar', 'phone', 'residence', 'center', 'joinReason', 'stayReason', 'birthday', 'motto', 'zodiac', 'talentNumber', 'lifeNumber', 'amwayId'];
 
 /**
- * 三步：搬站內紀錄 → 搬電池與登入方式 → 收掉空的帳號。每一步重做都沒關係，
+ * 合併前先把兩邊原本的資料存一份在備份儲存桶（只有管理員拿得到）：會員中心七天內可以拆回，萬一合錯了才還原得了。
+ * 併掉的帳號整份存；留下的帳號只存會被加總、補填的。存不成就不合併。
+ */
+async function keepRecord(env: Env, { keep, gone }: MergePlan, tables: { table: string; column: string }[]) {
+  const rows = async (db: any, list: [string, string, ...unknown[]][]) => {
+    const results = await db.batch(list.map(([, sql, ...values]) => db.prepare(sql).bind(...values)));
+    return Object.fromEntries(list.map(([name], index) => [name, results[index].results]));
+  };
+  const own = (id: string) => ['battery_transactions', 'member_relationships', 'non_distributor_ids', 'identities', 'profiles', 'users']
+    .map((table): [string, string, string] => [table, `SELECT * FROM ${table} WHERE ${table === 'users' ? 'id' : 'userId'}=?`, id]);
+  const listened = (id: string): [string, string, string][] => ['listens', 'listen_days'].map(table => [table, `SELECT * FROM ${table} WHERE listener=?`, id]);
+  const [local, central, kept, keptCentral] = await Promise.all([
+    rows(env.DB, [...listened(gone.id), ['users', 'SELECT * FROM users WHERE id=?', gone.id], ['comments', 'SELECT id FROM comments WHERE authorId=?', gone.id], ['tracks', 'SELECT id FROM tracks WHERE uploaderId=?', gone.id],
+      ['qa_claims', `SELECT commentId FROM qa_claims WHERE identity=? ${RARE}`, `member:${gone.id}`],
+      ...tables.filter(({ table }) => table !== 'auth_sessions').map(({ table, column }): [string, string, string] => [`${table}.${column}`, `SELECT * FROM "${table}" WHERE ${column}=? ${RARE}`, gone.id])]),
+    rows(env.STARRY_ID_DB, [...own(gone.centralId), ['related', 'SELECT * FROM member_relationships WHERE relatedUserId=?', gone.centralId]]),
+    rows(env.DB, listened(keep.id)),
+    rows(env.STARRY_ID_DB, own(keep.centralId).filter(([table]) => ['member_relationships', 'identities', 'profiles'].includes(table)))
+  ]);
+  const at = new Date().toISOString();
+  await env.BACKUP_BUCKET.put(`echo-merges/${at}-${gone.id}.json`, JSON.stringify({ at, gone: { id: gone.id, centralId: gone.centralId, local, central }, keep: { id: keep.id, centralId: keep.centralId, local: kept, central: keptCentral } }),
+    { httpMetadata: { contentType: 'application/json' } });
+}
+
+/**
+ * 先存紀錄，再分三步：搬站內紀錄 → 搬電池與登入方式 → 收掉空的帳號。每一步重做都沒關係，
  * 所以中途斷線時，兩個帳號都還能登入，再按一次就會接著做完。
  */
-export async function mergeMembers(env: Env, { keep, gone, units }: MergePlan) {
+export async function mergeMembers(env: Env, plan: MergePlan) {
+  const { keep, gone, units } = plan;
   const db = env.DB, central = env.STARRY_ID_DB, now = Date.now(), from = gone.id, into = keep.id;
   const tables = (await Promise.all(MEMBER_COLUMNS.map(async column => (await tablesWith(env, column)).map(table => ({ table, column }))))).flat()
     .filter(({ table }) => !['listens', 'listen_days'].includes(table));
+  await keepRecord(env, plan, tables);
   await db.batch([
     ...moveListens(env, from, into, true),
     // 兩邊都有的（例如同一場都按過讚）留原本的那一份

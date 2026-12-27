@@ -13,4 +13,4 @@ export const NAMELESS: Record<Way, string> = { google: 'Google 會員', line: 'L
 
 /** 兩個帳號都登入證明過是同一個人，問他要不要合併時給他看的內容。 */
 export type MergeSide = { name: string; avatar: string; batteries: number; listens: number; logins: Way[] };
-export type MergeOffer = { way: Way; keep: MergeSide; gone: MergeSide; /** 會搬過去幾顆電池：不含新會員送的、填資料送的，那些一個人只能拿一次 */ moving: number };
+export type MergeOffer = { way: Way; /** 會員中心說的：以前用過的另一個編號 */ confirmed: boolean; keep: MergeSide; gone: MergeSide; /** 會搬過去幾顆電池：不含新會員送的、填資料送的，那些一個人只能拿一次 */ moving: number };

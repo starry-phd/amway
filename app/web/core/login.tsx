@@ -56,10 +56,12 @@ function loadGoogle(): Promise<any> {
   return script;
 }
 
-async function finish(isNew: boolean, name?: string) {
+/** quiet：接著要在原地問合併，不跳提示，免得蓋住按鈕。 */
+async function finish(isNew: boolean, name?: string, quiet = false) {
   try { localStorage.removeItem(SKIP_SSO); } catch { /* 沒有儲存空間就算了 */ }
   dialog.set({ open: false });
   await refreshAll();
+  if (quiet) return;
   toast.ok(isNew ? '歡迎加入繁星回聲！到「我的」填寫基本資料可以拿到電池' : `歡迎回來${name ? `，${name}` : ''}`);
 }
 
@@ -86,7 +88,7 @@ export function MergeHere() {
   return (
     <ConfirmHere className="mb-3" yes="合併成一個" no="先不要" busy={busy} onYes={() => void answer(true)} onNo={() => void answer(false)}>
       <span className="grid gap-3">
-        <span>這個{gap}{name}{gap}是你的另一個帳號，要合併成一個嗎？</span>
+        <span>{offer.confirmed ? `你以前用另一個${name}登入過，那是你的另一個帳號，要合併成一個嗎？` : <>這個{gap}{name}{gap}是你的另一個帳號，要合併成一個嗎？</>}</span>
         <MergeCard title="留下" side={offer.keep} />
         <MergeCard title="併進去" side={offer.gone} />
         <span className="font-normal text-muted">收聽紀錄、收藏、心得{offer.moving > 0 && `和 ${formatBatteries(offer.moving)} 顆電池`}會搬到留下的帳號。{offer.moving < offer.gone.batteries && '新會員送的、填資料和獎銜送的電池，一個人只算一次。'}合併後不能再分開。</span>
@@ -115,14 +117,16 @@ export function completeRedirectLogin() {
   const result = new URLSearchParams(location.search).get('login');
   if (!result) return;
   // 連結的結果在「我的」。LINE 有時會用另一個瀏覽器回來，那裡沒有記住原本的頁面
-  let back = result === 'merge' || result.startsWith('linked:') ? '/me' : '/';
-  try { back = (result !== 'merge' && sessionStorage.getItem(RETURN_KEY)) || back; sessionStorage.removeItem(RETURN_KEY); } catch { /* 沒有就回首頁 */ }
+  let back = result === 'merge' || result === 'ok:merge' || result.startsWith('linked:') ? '/me' : '/';
+  try { back = (!result.endsWith('merge') && sessionStorage.getItem(RETURN_KEY)) || back; sessionStorage.removeItem(RETURN_KEY); } catch { /* 沒有就回首頁 */ }
   history.replaceState(null, '', back.startsWith('/') && !back.startsWith('//') ? back : '/');
   setTimeout(() => {
     const way = WAYS.find(way => result === `linked:${way}`);
     if (way) void linked(way);
     else if (result === 'merge') void refreshMerge();
     else if (result === 'ok' || result === 'new') void finish(result === 'new');
+    // 登入成功，另外有事要說：以前的編號有另一個帳號，問要不要合併，或說明為什麼不能合併
+    else if (result.startsWith('ok:')) void finish(false, '', result === 'ok:merge').then(() => { if (result !== 'ok:merge') toast.error(result.slice(3)); });
     else toast.error(result);
   }, 0);
 }
@@ -145,7 +149,7 @@ export function useWay(link: boolean) {
   };
   return { busy, go };
 }
-export const HGLOBAL_NOTE = '會把你的會員編號、名字、大頭照給這個網站';
+export const HGLOBAL_NOTE = '會把你的會員編號、名字、大頭照、登入信箱給這個網站';
 
 /** Google 規定一定要用它自己畫的按鈕。link 是把它連到現在的帳號。 */
 export function GoogleButton({ link = false, onDone }: { link?: boolean; onDone?: () => void }) {
@@ -198,7 +202,7 @@ export function LoginSheet() {
   return (
     <Sheet open={open} onClose={() => dialog.set({ open: false })} title="登入繁星回聲" hint="第一次登入會自動建立會員，基本資料可以之後再填。原本就有帳號的人，請先用原本的方式登入，再到「我的」的「登入方式」連結其他的。已經變成兩個帳號也沒關係，在那裡按「連結」就能合併。">
       <div className="grid justify-items-center gap-3 pb-4 text-center">
-        <span className="grid size-14 place-items-center rounded-full bg-tint text-brand-ink"><LogIn className="size-7" aria-hidden /></span>
+        <span className="grid size-14 place-items-center rounded-full bg-tint text-brand-ink [@media(max-height:640px)]:hidden"><LogIn className="size-7" aria-hidden /></span>
         <p>{reason}</p>
         <GoogleButton />
         <div className="grid w-full max-w-80 gap-3">
@@ -209,7 +213,8 @@ export function LoginSheet() {
             </button>
           ) : way === 'hglobal' && <div key={way} className="grid gap-1.5">
             <Button block variant="outline" icon={IdCard} disabled={Boolean(busy)} busy={busy === way} onClick={() => void go(way)}>用寰宇帳號登入</Button>
-            <p className="text-sm text-muted">{HGLOBAL_NOTE}</p>
+            <p className="break-keep text-sm text-muted">{HGLOBAL_NOTE}</p>
+            <p className="break-keep text-sm text-muted">以前用過？用原本的方式登入，再連結寰宇帳號</p>
           </div>)}
         </div>
       </div>

@@ -60,7 +60,10 @@ Google、LINE、Apple、寰宇帳號（擁有者 2026-12-26 指定），一位�
 - 合併（`app/server/members/merge.ts`）：登入著 A、又剛用 B 的方式登入過，才問；同意後紀錄、收藏、心得、電池、登入方式全部搬到留下的帳號，另一個在中央標成 `merged`。只有「單純」的帳號可以併掉（沒有 Email、不是管理員、獎銜沒審核、沒用過別的繁星 App、沒有共同經營者），正式的一定留著；兩個都正式、或兩邊各連了同一種的不同編號，請管理員處理。新會員、填資料、獎銜送的電池一個人只算一次。新增存會員資料的表時，欄位名稱用 `MEMBER_COLUMNS` 裡的，合併和刪除會員才會自動帶到。
 - 不存對方的憑證；授權碼不寫進紀錄（`wrangler.toml` 的 `redact_query_string`）。
 - 中央 `users.primaryEmail` 必填又不能重複，LINE、Apple、寰宇不給信箱，所以放代用值 `<編號>@<方式>.invalid`；之後連結 Google 就換成真的 Email。要顯示或給別的程式用的信箱一律經過 `realEmail()`，不可以寄信過去。
-- 寰宇照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰）。
+- 合併前先把兩邊原本的資料存在備份儲存桶的 `echo-merges/`（存不成就不合併），萬一要拆回才還原得了。
+- 寰宇照 <https://id.hglobal1985.com/handoff/echo>（代號 `echo`、不用金鑰；目前做到版本 2026-12-27.4）。
+- 寰宇會給登入信箱，存在 `identities.providerEmail`，只能拿來聯絡：不可以拿來認人、找舊帳號、合併，也不可以寫進紀錄或 `primaryEmail`。
+- 寰宇的 `previous_subs` 是會員中心確認過、同一個人以前的編號。只有一個編號有帳號，就登入那個並把現在的編號連上去（所以寰宇可以有一個以上的編號）；兩個都有，就登入 `sub` 的那個再問要不要合併。
 
 | 方式 | 對方後台登記的轉回網址 | Cloudflare 的 Secret（沒放齊就不出現） |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { exportJWK, exportPKCS8, generateKeyPair, jwtVerify, SignJWT } from 'jose';
 
-export type LoginPerson = { sub: string; name?: string; picture?: string };
+export type LoginPerson = { sub: string; name?: string; picture?: string; email?: string; email_verified?: boolean; previous_subs?: unknown };
 type Way = 'hglobal' | 'line' | 'apple';
 const ISSUER = 'https://id.hglobal1985.com';
 const CENTERS: Record<Way, { issuer: string; client: string; authorize: string }> = {
