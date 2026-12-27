@@ -40,7 +40,7 @@ test('前往會員中心的網址照說明：代號、轉回網址、PKCE，每�
   const app = await testApp();
   const first = await begin(app, 'phone'), query = new URL(first.data.url).searchParams;
   assert.ok(first.data.url.startsWith('https://id.hglobal1985.com/oauth/authorize?'));
-  assert.deepEqual(['client_id', 'redirect_uri', 'response_type', 'scope', 'code_challenge_method'].map(key => query.get(key)), ['echo', 'https://echo.starry.phd/auth/hglobal', 'code', 'openid profile', 'S256']);
+  assert.deepEqual(['client_id', 'redirect_uri', 'response_type', 'scope', 'code_challenge_method'].map(key => query.get(key)), ['echo', 'https://echo.starry.phd/auth/hglobal', 'code', 'openid profile email', 'S256']);
   const next = new URL((await begin(app, 'phone')).data.url).searchParams;
   for (const key of ['state', 'nonce', 'code_challenge']) assert.ok(query.get(key)!.length >= 40 && query.get(key) !== next.get(key), key);
   assert.match(first.headers.get('Set-Cookie')!, /^__Host-echo_login=.+Path=\/; Max-Age=600; HttpOnly; Secure; SameSite=Lax$/);
@@ -307,6 +307,85 @@ test('另一個帳號花得比賺得多：留下的帳號電池不會變少', as
   assert.equal((await offer(app, 'h')).moving, 0);
   assert.equal((await merge(app, 'h')).status, 200);
   assert.deepEqual([(await me(app, 'h')).id, (await me(app, 'h')).batteries], [keep, 6]);
+});
+
+const mailOf = (app: TestApp, sub: string) => app.central.rows('SELECT providerEmail AS email,emailVerified AS verified FROM identities WHERE providerSubject=?', sub)[0];
+
+test('寰宇給的登入信箱只存著聯絡用：不拿來認人、不顯示；換了會更新，沒有給不會清掉', async () => {
+  const app = await ready();
+  await app.member({ id: 'amy' });
+  assert.equal(await go(app, 'x', { sub: 'h-1', email: 'amy@example.com', email_verified: true }), 'new', '信箱一樣也是新的人');
+  assert.notEqual((await me(app, 'x')).id, 'amy');
+  assert.equal((await me(app, 'x')).email, '');
+  assert.deepEqual(mailOf(app, 'h-1'), { email: 'amy@example.com', verified: 1 });
+  await go(app, 'x', { sub: 'h-1', email: 'abc@privaterelay.appleid.com' });
+  assert.deepEqual(mailOf(app, 'h-1'), { email: 'abc@privaterelay.appleid.com', verified: 0 });
+  await go(app, 'x', { sub: 'h-1' }); await go(app, 'x', { sub: 'h-1', email: '壞掉的 信箱' });
+  assert.equal(mailOf(app, 'h-1').email, 'abc@privaterelay.appleid.com');
+  assert.equal(app.db.rows("SELECT COUNT(*) AS n FROM users WHERE email='amy@example.com'")[0].n, 1);
+  await go(app, 'y', { sub: 'h-2' });
+  assert.deepEqual(mailOf(app, 'h-2'), { email: null, verified: 0 });
+});
+
+test('以前的編號：只有一個有帳號就直接用那個，現在的編號也連上去', async () => {
+  const app = await ready();
+  await go(app, 'a', { sub: 'old', name: '小寰' });
+  const { id } = await me(app, 'a');
+  assert.equal(await go(app, 'b', { sub: 'now', previous_subs: ['old', 'now', 'never', 7, '壞 的'] }), 'ok');
+  assert.deepEqual([(await me(app, 'b')).id, (await me(app, 'b')).logins], [id, ['hglobal']]);
+  assert.deepEqual(new Set(links(app).map(([sub]: any) => sub)), new Set(['old', 'now']));
+  assert.equal(await go(app, 'c', { sub: 'now' }), 'ok');
+  assert.equal((await me(app, 'c')).id, id, '之後沒有給以前的編號，也是同一個人');
+  // 沒有給以前的編號，就還是不同的人；欄位格式不對當作沒有
+  assert.equal(await go(app, 'd', { sub: 'z', previous_subs: 'old' }), 'new');
+  // 正在連結：以前的編號是自己的，現在的也連得上
+  await go(app, 'e', { sub: 'e-old' });
+  assert.equal(await go(app, 'e', { sub: 'e-now', previous_subs: ['e-old'] }, true), 'linked:hglobal');
+  assert.match((await go(app, 'e', { sub: 'e-other' }, true))!, /不能再連第二個/);
+});
+
+test('以前的編號：兩個都有帳號就登入現在的，再問要不要合併；先不要就不動，同意才合併並留下紀錄', async () => {
+  const app = await ready();
+  await go(app, 'n', { sub: 'now', name: '現在' }); await go(app, 'o', { sub: 'old', name: '以前' });
+  const [now, old] = [(await me(app, 'n')).id, (await me(app, 'o')).id];
+  app.central.rows('UPDATE users SET createdAt=1 WHERE id=?', now);
+  app.track({ id: 't-1' });
+  app.db.insert('listens', { trackId: 't-1', listener: old, position: 10, duration: 100, heard: 10, progress: 10, opens: 1, firstAt: 5, lastAt: 5 });
+  const person = { sub: 'now', previous_subs: ['old'] };
+  assert.equal(await go(app, 'p', person), 'ok:merge');
+  assert.equal((await me(app, 'p')).id, now);
+  const asked = await offer(app, 'p');
+  assert.deepEqual([asked.confirmed, asked.keep.name, asked.gone.name], [true, '現在', '以前']);
+  await app.call('DELETE', '/api/session/merge', { as: 'p' });
+  assert.deepEqual([(await me(app, 'p')).id, (await merge(app, 'p')).status, app.db.rows('SELECT id FROM users').length], [now, 409, 2]);
+
+  assert.equal(await go(app, 'p', person), 'ok:merge');
+  const put = app.backups.put; app.backups.put = async () => { throw new Error('r2'); };
+  const { error } = console; console.error = () => {};
+  try { assert.equal((await merge(app, 'p')).status, 500); } finally { app.backups.put = put; console.error = error; }
+  assert.equal(app.db.rows('SELECT listener FROM listens')[0].listener, old, '紀錄存不成就不合併');
+  assert.equal((await merge(app, 'p')).status, 200);
+  assert.equal(app.db.rows('SELECT listener FROM listens')[0].listener, now);
+  assert.deepEqual(links(app).map(([, user]: any) => user), [now, now]);
+  assert.equal(await go(app, 'q', person), 'ok', '合併過就不再問');
+  const [key] = [...app.backups.files.keys()].filter(key => key.startsWith('echo-merges/'));
+  const text = new TextDecoder().decode(app.backups.files.get(key)!.bytes), saved = JSON.parse(text);
+  assert.deepEqual([saved.gone.id, saved.keep.id, saved.gone.local.listens[0].trackId, saved.gone.central.identities[0].providerSubject, saved.gone.central.profiles[0].name], [old, now, 't-1', 'old', '以前']);
+  assert.ok(!text.includes('tokenHash'), '不存登入狀態');
+});
+
+test('以前的編號：不能合併也照樣登入，並說明原因；沒有會員中心確認，不同編號不能合併', async () => {
+  const app = await ready();
+  for (const id of ['amy', 'bob']) { await app.member({ id }); await go(app, id, { sub: `h-${id}` }, true); }
+  assert.match((await go(app, 'p', { sub: 'h-amy', previous_subs: ['h-bob'] }))!, /^ok:.*兩個帳號都有正式資料/);
+  assert.equal((await me(app, 'p')).id, 'amy');
+  app.db.rows("UPDATE users SET isBlocked=1 WHERE id='bob'");
+  assert.equal(await go(app, 'p', { sub: 'h-amy', previous_subs: ['h-bob'] }), 'ok');
+  // 沒有會員中心確認，兩個不同的寰宇編號不能合併
+  await go(app, 'x', { sub: 'x-1' }); await go(app, 'y', { sub: 'y-1' });
+  assert.match((await go(app, 'x', { sub: 'y-1' }, true))!, /不同的寰宇帳號/);
+  assert.equal(await go(app, 'x', { sub: 'y-1', previous_subs: ['x-1'] }, true), 'merge');
+  assert.equal((await offer(app, 'x')).confirmed, true);
 });
 
 test('正式的帳號一定留著：從新帳號連結 Google 或原本的寰宇，都併進原本的，電池、獎銜不變', async () => {

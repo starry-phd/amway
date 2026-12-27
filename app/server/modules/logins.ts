@@ -14,6 +14,8 @@ import { GOOGLE_LINK, GOOGLE_OWNERS, GOOGLE_PENDING, checkAccess, memberFor, one
  * - 認人只看對方給的固定編號，記在中央會員資料庫的 identities，主鍵保證一個編號只屬於一位會員。
  * - 絕不用名字或信箱合併帳號；原本就有帳號的人，登入後自己到「我的」連結。
  * - 要連結的編號已經是另一個帳號的：這時兩個帳號他都剛登入過，證明是同一個人，就問他要不要合併，他按了才合併。
+ * - 寰宇的會員可能換過編號：會員中心給的「以前的編號」確認過是同一個人，照那些編號找到他的帳號。
+ * - 對方給的信箱只存著聯絡用，絕不拿來認人。
  * - 登入成功就用回聲自己的登入狀態，不存對方的任何憑證，所以對方連不上也不會有人被登出。
  */
 const COOKIE = '__Host-echo_login';
@@ -32,28 +34,36 @@ const ownerOf = (env: Env, way: Way, subject: string): Promise<string | null> =>
 /** 這位會員有沒有連結某一種。「+provider」是要資料庫用會員代碼的索引；不加的話會把用那種方式的會員全部讀一遍。 */
 export const HAS_WAY = 'SELECT 1 FROM identities WHERE userId=?1 AND +provider=?2';
 
-/** 把編號記到這位會員。同時有兩個請求也不會錯：編號已經有主人，或會員已經有同一種的別的編號，就不寫入。 */
-async function claim(env: Env, way: Way, subject: string, centralId: string): Promise<boolean> {
+/** 這幾個編號分別是哪些會員的，照編號的順序，不重複。 */
+async function ownersOf(env: Env, way: Way, subjects: string[]): Promise<string[]> {
+  const { results } = await env.STARRY_ID_DB.prepare('SELECT providerSubject AS subject,userId FROM identities WHERE provider=? AND providerSubject IN (SELECT value FROM json_each(?))').bind(way, JSON.stringify(subjects)).all();
+  return [...new Set(subjects.flatMap(subject => results.find((row: any) => row.subject === subject)?.userId ?? []))] as string[];
+}
+
+/** 把編號記到這位會員。同時有兩個請求也不會錯：編號已經有主人，或會員已經有同一種的別的編號，就不寫入。previous 是同一個人以前的編號，不算別的。 */
+async function claim(env: Env, way: Way, subject: string, centralId: string, previous: string[] = []): Promise<boolean> {
   await env.STARRY_ID_DB.prepare(`INSERT INTO identities(provider,providerSubject,userId,providerEmail,emailVerified,createdAt,lastSeenAt)
-    SELECT ?2,?3,?1,NULL,0,?4,?4 WHERE NOT EXISTS(${HAS_WAY}) ON CONFLICT DO NOTHING`).bind(centralId, way, subject, Date.now()).run();
+    SELECT ?2,?3,?1,NULL,0,?4,?4 WHERE NOT EXISTS(${HAS_WAY} AND providerSubject NOT IN (SELECT value FROM json_each(?5))) ON CONFLICT DO NOTHING`).bind(centralId, way, subject, Date.now(), JSON.stringify(previous)).run();
   return await ownerOf(env, way, subject) === centralId;
 }
 
 const taken = (way: Way) => new HttpError(409, `這個${label(way)}${way === 'hglobal' ? '' : '帳號'}已經連到另一位會員，不能再連到這裡`, 'IDENTITY_CONFLICT');
 const another = (way: Way) => new HttpError(409, `你的帳號已經連結了另一個${label(way)}${way === 'hglobal' ? '' : '帳號'}，不能再連第二個`, 'IDENTITY_CONFLICT');
-async function claimFor(env: Env, way: Way, subject: string, viewer: Viewer) {
-  if (!await claim(env, way, subject, viewer.centralId)) throw await ownerOf(env, way, subject) ? taken(way) : another(way);
+async function claimFor(env: Env, way: Way, subject: string, viewer: Viewer, previous: string[] = []) {
+  if (!await claim(env, way, subject, viewer.centralId, previous)) throw await ownerOf(env, way, subject) ? taken(way) : another(way);
 }
 
 // ── 合併兩個帳號 ─────────────────────────────────────────────────────────────
 
 const MERGE = '__Host-echo_merge', MERGE_SECONDS = 600;
+/** 會員中心確認過兩個帳號是同一個人。寫在代碼最前面，代碼整個雜湊過才存，所以改不了。 */
+const CONFIRMED = 'same~';
 /** 記住「他剛才也登入了另一個帳號」：代碼雜湊後存進登入狀態，十分鐘內有效，而且只認現在登入的這個人。 */
-async function offerMerge(env: Env, viewer: Viewer, other: string, way: Way, headers: Headers): Promise<'merge'> {
+async function offerMerge(env: Env, viewer: Viewer, other: string, way: Way, headers: Headers, confirmed = false): Promise<'merge'> {
   await checkAccess(env, other);
   const owner = await viewerOf(env, other); // 停用的會員在這裡擋下
-  await planMerge(env, viewer, owner); // 不能合併的，現在就說清楚
-  const token = randomToken(), now = Date.now();
+  await planMerge(env, viewer, owner, confirmed ? way : undefined); // 不能合併的，現在就說清楚
+  const token = `${confirmed ? CONFIRMED : ''}${randomToken()}`, now = Date.now();
   await env.DB.prepare('INSERT INTO auth_sessions(tokenHash,userId,expiresAt,createdAt) VALUES(?,?,?,?)').bind(await sha256(token), owner.id, now + MERGE_SECONDS * 1000, now).run();
   headers.append('Set-Cookie', oneTimeCookie(MERGE, `${token}.${way}.${viewer.id}`, MERGE_SECONDS));
   return 'merge';
@@ -64,7 +74,9 @@ async function pendingMerge(request: Request, env: Env, viewer: Viewer) {
   if (!token || !kind || forWhom !== viewer.id) return null;
   const hash = await sha256(token);
   const row = await env.DB.prepare('SELECT u.centralId FROM auth_sessions s JOIN users u ON u.id=s.userId WHERE s.tokenHash=? AND s.expiresAt>?').bind(hash, Date.now()).first();
-  return row?.centralId ? { hash, way: kind, owner: await viewerOf(env, row.centralId) } : null;
+  if (!row?.centralId) return null;
+  const confirmed = token.startsWith(CONFIRMED);
+  return { hash, way: kind, confirmed, plan: await planMerge(env, viewer, await viewerOf(env, row.centralId), confirmed ? kind : undefined) };
 }
 
 async function endMerge(env: Env, hash: string | undefined, headers: Headers) {
@@ -73,10 +85,11 @@ async function endMerge(env: Env, hash: string | undefined, headers: Headers) {
 }
 
 /** 名字只補「還沒有名字」的；大頭照只換沒有設定過、或本來就是同一家的，自己上傳的不動。 */
-async function refresh(env: Env, way: RedirectWay, centralId: string, { subject, name, picture }: Identity) {
+async function refresh(env: Env, way: RedirectWay, centralId: string, { subject, name, picture, email, emailVerified }: Identity) {
   const now = Date.now(), db = env.STARRY_ID_DB;
   await db.batch([
     db.prepare('UPDATE identities SET lastSeenAt=? WHERE provider=? AND providerSubject=?').bind(now, way, subject),
+    ...(email ? [db.prepare('UPDATE identities SET providerEmail=?,emailVerified=? WHERE provider=? AND providerSubject=?').bind(email, Number(emailVerified), way, subject)] : []),
     db.prepare("UPDATE profiles SET name=?1,updatedAt=?2 WHERE userId=?3 AND ?1<>'' AND COALESCE(name,'') IN ('',?4,?5,?6)").bind(name, now, centralId, NAMELESS.hglobal, NAMELESS.line, NAMELESS.apple),
     db.prepare(`UPDATE profiles SET avatar=?1,updatedAt=?2 WHERE userId=?3 AND ?1<>'' AND COALESCE(avatar,'')<>?1
       AND (COALESCE(avatar,'') IN ('','👤') OR avatar LIKE ?4)`).bind(picture, now, centralId, `${PROVIDERS[way].pictures}%`)
@@ -95,14 +108,21 @@ async function register(env: Env, way: RedirectWay, { subject, name, picture }: 
   return centralId;
 }
 
-async function signIn(env: Env, way: RedirectWay, identity: Identity, headers: Headers): Promise<boolean> {
-  const known = await ownerOf(env, way, identity.subject);
+async function signIn(env: Env, way: RedirectWay, identity: Identity, headers: Headers): Promise<string> {
+  const { subject, previous } = identity, [known, other] = await ownersOf(env, way, [subject, ...previous]);
   const centralId = known || await register(env, way, identity);
   await checkAccess(env, centralId);
   const viewer = await viewerOf(env, centralId); // 停用的會員在這裡擋下
+  // 只有以前的編號有帳號：直接用那個帳號，現在的編號也連上去
+  if (known && previous.length) await claim(env, way, subject, known, previous);
   await refresh(env, way, centralId, identity);
+  // 兩個編號各有帳號：先登入現在這個，再問要不要合併。不能合併也不影響登入，說明原因就好
+  const result = other ? await offerMerge(env, viewer, other, way, headers, true).then(() => 'ok:merge', error => {
+    if (!(error instanceof HttpError)) throw error;
+    return error.code === 'IDENTITY_CONFLICT' ? `ok:${error.message}` : 'ok';
+  }) : known ? 'ok' : 'new';
   await createSession(env, viewer.id, headers);
-  return !known;
+  return result;
 }
 
 /**
@@ -162,12 +182,12 @@ export async function loginReturn(request: Request, env: Env, url: URL, way: Way
     if (problem === 'server_error' || problem === 'temporarily_unavailable') throw unavailable(way);
     if (problem || !query.get('code')) throw expired();
     const identity = await identify(env, attempt, query.get('code')!, query.get('user'));
-    if (!attempt.link) return go(headers, await signIn(env, way, identity, headers) ? 'new' : 'ok');
+    if (!attempt.link) return go(headers, await signIn(env, way, identity, headers));
     const viewer = await loadViewer(request, env, new Headers());
     if (viewer?.id !== attempt.link) throw new HttpError(401, '請先用原本的方式登入，再連結', 'LOGIN_REQUIRED');
-    const owner = await ownerOf(env, way, identity.subject);
-    if (owner && owner !== viewer.centralId) return go(headers, await offerMerge(env, viewer, owner, way, headers));
-    await claimFor(env, way, identity.subject, viewer);
+    const { subject, previous } = identity, owners = await ownersOf(env, way, [subject, ...previous]), owner = owners.find(id => id !== viewer.centralId);
+    if (owner) return go(headers, await offerMerge(env, viewer, owner, way, headers, owners.includes(viewer.centralId)));
+    await claimFor(env, way, subject, viewer, previous);
     await refresh(env, way, viewer.centralId, identity);
     return go(headers, `linked:${way}`);
   } catch (error) { return go(headers, explain(way, error)); }
@@ -192,15 +212,15 @@ export const logins: Module = {
     // 連結時發現那是自己的另一個帳號：看內容、合併、先不要
     route('GET', '/api/session/merge', 'member', {}, async ({ env, viewer, request }): Promise<{ offer: MergeOffer | null }> => {
       const pending = await pendingMerge(request, env, viewer);
-      return { offer: pending && { way: pending.way, ...(await planMerge(env, viewer, pending.owner)).offer } };
+      return { offer: pending && { way: pending.way, confirmed: pending.confirmed, ...pending.plan.offer } };
     }),
     route('POST', '/api/session/merge', 'member', {}, async ({ env, viewer, request, headers }) => {
       const pending = await pendingMerge(request, env, viewer);
       if (!pending) throw new HttpError(409, '等太久了，請再按一次連結', 'LOGIN_REQUIRED');
-      await mergeMembers(env, await planMerge(env, viewer, pending.owner));
+      await mergeMembers(env, pending.plan);
       await endMerge(env, pending.hash, headers);
     }),
-    route('DELETE', '/api/session/merge', 'member', {}, async ({ env, viewer, request, headers }) => endMerge(env, (await pendingMerge(request, env, viewer))?.hash, headers)),
+    route('DELETE', '/api/session/merge', 'member', {}, async ({ env, viewer, request, headers }) => endMerge(env, (await pendingMerge(request, env, viewer).catch(() => null))?.hash, headers)),
     // iPhone 的 Google 登入會整頁跳走，先記下「這次是要連結」
     route('POST', '/api/session/google/start', 'member', {}, async ({ headers }) => { headers.append('Set-Cookie', oneTimeCookie(GOOGLE_LINK, '1', 600, 'None')); }),
     // 拿到要前往的網址；link 是登入中的會員要連結自己的帳號

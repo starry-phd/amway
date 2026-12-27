@@ -8,7 +8,11 @@ import { HttpError, base64Url, randomToken } from './http';
  * 寰宇的串接說明：https://id.hglobal1985.com/handoff/echo
  */
 export type RedirectWay = Exclude<Way, 'google'>;
-export type Identity = { subject: string; name: string; picture: string };
+export type Identity = {
+  subject: string; name: string; picture: string;
+  /** 只拿來聯絡，不可以拿來認人、找舊帳號或合併；很多人沒有 */ email: string; emailVerified: boolean;
+  /** 會員中心確認過是同一個人、以前在這裡用過的其他編號（他在會員中心合併過帳號才有） */ previous: string[];
+};
 /** 按下登入時產生，只放在那個瀏覽器的 Cookie，回來就清掉，所以只能用一次。link 是正在連結的會員代碼。 */
 export type Attempt = { way: RedirectWay; state: string; nonce: string; verifier: string; link: string };
 
@@ -35,7 +39,7 @@ async function appleSecret(env: Env) {
 export const PROVIDERS: Record<RedirectWay, Provider> = {
   hglobal: {
     issuer: CENTER, authorize: `${CENTER}/oauth/authorize`, token: `${CENTER}/oauth/token`, userinfo: `${CENTER}/oauth/userinfo`, probe: `${CENTER}/.well-known/openid-configuration`,
-    pictures: `${CENTER}/`, scope: 'openid profile', pkce: true, client: () => 'echo',
+    pictures: `${CENTER}/`, scope: 'openid profile email', pkce: true, client: () => 'echo',
     verify: (token, _, options) => jwtVerify(token, centerKeys, { ...options, algorithms: ['RS256'] })
   },
   line: {
@@ -92,6 +96,8 @@ function appleName(raw: string | null): string {
   } catch { return ''; }
 }
 
+const SUBJECT = /^[\w.:|-]{1,150}$/;
+
 /** 拿登入碼換身分。認人只看 subject；名字和大頭照沒有也能登入。 */
 export async function identify(env: Env, attempt: Attempt, code: string, user: string | null): Promise<Identity> {
   const { way } = attempt, provider = PROVIDERS[way], client = provider.client(env);
@@ -108,12 +114,17 @@ export async function identify(env: Env, attempt: Attempt, code: string, user: s
     const unreachable = !(error instanceof errors.JOSEError) || ['ERR_JWKS_TIMEOUT', 'ERR_JOSE_GENERIC', 'ERR_JWKS_INVALID'].includes(error.code);
     throw unreachable ? unavailable(way) : rejected(way);
   });
-  if (payload.nonce !== attempt.nonce || !/^[\w.:|-]{1,150}$/.test(payload.sub)) throw rejected(way);
+  if (payload.nonce !== attempt.nonce || !SUBJECT.test(payload.sub)) throw rejected(way);
   let profile = payload;
-  if (provider.userinfo && (!payload.name || !payload.picture) && tokens.access_token) {
+  if (provider.userinfo && (!payload.name || !payload.picture || !payload.email) && tokens.access_token) {
     const more: any = await ask(way, provider.userinfo, { headers: { Authorization: `Bearer ${tokens.access_token}` } }).then(answer => answer.ok ? answer.json() : null).catch(() => null);
     if (more?.sub === payload.sub) profile = { ...more, ...payload };
   }
   const picture = String(profile.picture || ''), name = String(profile.name || (way === 'apple' ? appleName(user) : ''));
-  return { subject: payload.sub, name: name.trim().slice(0, 60), picture: /^https:\/\/\S{1,2000}$/.test(picture) ? picture : '' };
+  const email = String(profile.email || '').trim(), previous = Array.isArray(profile.previous_subs) ? profile.previous_subs : [];
+  return {
+    subject: payload.sub, email: /^[^\s@]{1,64}@[^\s@]{1,190}$/.test(email) ? email : '', emailVerified: profile.email_verified === true,
+    previous: [...new Set(previous.filter((sub: unknown): sub is string => typeof sub === 'string' && SUBJECT.test(sub) && sub !== payload.sub))].slice(0, 20),
+    name: name.trim().slice(0, 60), picture: /^https:\/\/\S{1,2000}$/.test(picture) ? picture : ''
+  };
 }

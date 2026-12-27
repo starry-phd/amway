@@ -88,7 +88,7 @@ function LoginWays({ mine, open }: { mine: Way[]; open: Way[] }) {
               : <Button size="sm" variant="outline" aria-label={`連結 ${WAY_NAMES[way]}`} aria-expanded={way === 'google' ? google : undefined} disabled={Boolean(busy)} busy={busy === way} onClick={() => way === 'google' ? setGoogle(!google) : void go(way)}>連結</Button>}
           </div>
           {way === 'google' && google && !mine.includes(way) && <div className="pt-2"><GoogleButton link onDone={() => setGoogle(false)} /></div>}
-          {way === 'hglobal' && !mine.includes(way) && <p className="mt-1 text-sm text-muted">{HGLOBAL_NOTE}</p>}
+          {way === 'hglobal' && !mine.includes(way) && <p className="mt-1 break-keep text-sm text-muted">{HGLOBAL_NOTE}</p>}
         </li>)}
       </ul>
     </Card>
