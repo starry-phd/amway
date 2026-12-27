@@ -94,7 +94,7 @@ function batchDialog(id, title, batch, lists, preview, onsave) {
   h('div', {className: 'row ends'}, button('取消', () => node.close()), save)));
 }
 
-const REASONS = {twins: '重複，改傳另一支', unsorted: '還沒分類', short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
+const REASONS = {twins: '重複，改傳另一支', short: '太短', long: '太長', words: '標題有不要的字', tags: '標籤有不要的字', lists: '清單沒勾', batches: '不符合條件'};
 /** 這裡管的設定，改了就自動儲存。其他設定還是要按「確認修改」。 */
 const OWN = ['skipSeconds', 'maxSeconds', 'without', 'withoutTags', 'batches', 'rest'];
 const pick = (from, names) => Object.fromEntries(names.map(name => [name, from[name]]));
@@ -242,7 +242,7 @@ export function filterBox(id, apply) {
 
   const left = h('p', {className: 'left-out'}), see = h('a', {className: 'btn small', href: `/videos?source=${id}&state=excluded`}, '看不傳的影片');
   const clear = button('清除全部篩選', () => change({skipSeconds: 0, maxSeconds: 0, without: '', withoutTags: '', batches: [], rest: false}, source.lists.map(({id: list}) => [list, true])), 'btn small');
-  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '「會傳」是還沒傳的，已經傳過的不算。', '拖動時間軸選長度。上面的長條是各種長度還有幾支沒傳，亮的會傳，暗的不傳。', '只傳有分類的影片，而且分類要勾起來。還沒分類的，先到「整理分類」放進分類。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
+  const {node, value} = item('要傳哪些影片', tip('要傳哪些影片', '改了就自動儲存，按「復原」回到上一次。', '「會傳」是還沒傳的，已經傳過的不算。', '拖動時間軸選長度。上面的長條是各種長度還有幾支沒傳，亮的會傳，暗的不傳。', '影片要在「播放清單」裡，而且那個清單要勾起來才會傳。', '第 2 階段打開時，改好就照新的條件傳。已經傳出去的影片不會撤下來。'),
     bar, span.node, titles.node, listBox, more.node, left, h('div', {className: 'acts'}, see, clear));
   node.addEventListener('toggle', () => { read(); });
 
@@ -296,7 +296,7 @@ export function filterBox(id, apply) {
     if (document.activeElement !== unwanted.input) unwanted.input.value = now.withoutTags;
     more.value.textContent = [now.without && '標題', now.withoutTags && '標籤', batches.length && `${batches.length} 批`].filter(Boolean).join('、') || '沒有設定';
 
-    const none = Object.entries(excluded).filter(([, number]) => number), missed = none.reduce((all, [, number]) => all + number, 0);
+    const none = Object.entries(excluded).filter(([name, number]) => number && REASONS[name]), missed = none.reduce((all, [, number]) => all + number, 0);
     left.textContent = missed ? `不傳 ${missed.toLocaleString()} 支：${none.map(([name, number]) => `${REASONS[name]} ${number.toLocaleString()}`).join('、')}` : '';
     left.hidden = see.hidden = !missed;
     clear.hidden = !limits(now) && !batches.length && on.size === source.lists.length;

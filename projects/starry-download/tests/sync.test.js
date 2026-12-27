@@ -12,6 +12,7 @@ import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
+import {suggest} from '../worker/suggest.js';
 import {createD1, wasteful} from './d1.js';
 import {fakeDrive} from './fake-drive.js';
 
@@ -1261,6 +1262,17 @@ test('videos without a collection get three suggestions: hashtags first, then th
   assert.deepEqual(picks(byName)[0], ['小故事', 'title'], '還沒有影片的分類，標題寫到名稱也會建議');
   assert.deepEqual([found.get(nothing).level, picks(nothing)], ['', []], '看不出來就不亂猜');
   assert.equal(w.calls.filter(call => call === 'fetch_collection_videos').length, 3 + 0, '建議不查 TikHub');
+});
+
+test('suggestions come from the lists this channel already had on WeChat; the owner\'s own lists only fill in', () => {
+  const lists = ['一', '二', '三'].map(id => ({id, name: `清單${id}`})), mine = {id: 'own-1', name: '海外研討會', own: true};
+  const video = (tags, ...inside) => ({tags: tags.split(' '), title: '', caption: '', lists: inside});
+  const known = [...lists.flatMap(({id}) => [video(`標籤${id}`, id), video(`標籤${id}`, id)]), video('海外 研討', 'own-1'), video('海外 研討', 'own-1')];
+  const ask = (tags, all = [mine, ...lists]) => { const asked = video(tags); return suggest(all, [...known, asked]).get(asked).picks.map(({list}) => list); };
+  assert.deepEqual(ask('標籤二'), ['二'], '沒有線索的不湊數');
+  assert.deepEqual(ask('海外 研討 標籤一 標籤二 標籤三').at(-1), 'own-1', '自己建立的最像，也排在微信的後面');
+  assert.deepEqual([ask('海外 研討 標籤一 標籤二 標籤三').length, ask('海外 標籤一 標籤二 標籤三').includes('own-1')], [3, false], '沒有比微信的像，就不佔前三名');
+  assert.deepEqual(ask('海外 研討'), ['own-1'], '只有自己的有線索');
 });
 
 test('the owner files videos into old and new categories, and Google Drive, the data file and the playlists follow', async () => {

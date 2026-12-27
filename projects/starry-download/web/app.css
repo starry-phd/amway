@@ -634,15 +634,12 @@ body:has(.pending) { padding-bottom: 260px; }
 .twins .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .twins .poster em { position: absolute; z-index: 1; top: 6px; left: 6px; display: flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 9px; background: #5b6496; color: #fff; font-size: 13px; font-style: normal; font-weight: 800; }
 .twins .poster em[data-send="yes"] { background: #0b7f69; }
-.twins .poster em[data-send="wait"] { background: #a34a00; }
 .twins .poster .i { width: 14px; height: 14px; stroke-width: 3.6; }
 .twins .inside i { margin-right: 6px; color: var(--muted); font-style: normal; }
 .twins .inside { color: var(--ink); }
-.twins .inside a { color: var(--coral-text); font-weight: 800; }
 .twins .pick { justify-self: start; }
 .sign i[data-look="send"] { --tint: #0b7f69; }
 .sign i[data-look="hold"] { --tint: #5b6496; }
-.sign i[data-look="hanging"] { --tint: #a34a00; }
 .twins b { color: var(--blue); font-size: 14px; font-weight: 800; }
 .twins strong { display: -webkit-box; overflow: hidden; font-size: 15px; font-weight: 700; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .twins span { color: var(--muted); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -663,12 +660,6 @@ body:has(.pending) { padding-bottom: 260px; }
 .finder input { flex-basis: 100%; }
 .finder select[hidden] { display: none; }
 .shelves-page .part-head { justify-content: space-between; margin: 14px 0 10px; }
-.shelves-page .problems { margin-top: 14px; }
-.holders { display: grid; gap: 8px; margin: 0; padding: 0 12px 12px; list-style: none; }
-.holders li { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--well); }
-.holders .whose { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
-.holders .whose strong { flex: 1 1 auto; font-weight: 800; }
-.holders .whose span { color: var(--muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .every { padding: 0 12px 12px; }
 .library-row strong { font-size: 19px; font-weight: 800; }
 .library-row span { grid-column: 1; color: var(--muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -705,7 +696,6 @@ body:has(.pending) { padding-bottom: 260px; }
 .states strong { display: block; font-size: 19px; font-weight: 900; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .states [aria-pressed="true"] { box-shadow: 0 0 0 3px var(--blue); }
 .states [data-state="excluded"], .videos [data-state="excluded"] { --tone: var(--line); }
-.states [data-state="unsorted"], .videos [data-state="unsorted"] { --tone: #b18cf5; --on-tone: #1c0a45; }
 .states [data-state="waiting"], .videos [data-state="waiting"] { --tone: #a9b4d6; --on-tone: #10173a; }
 .states [data-state="synced"], .videos [data-state="synced"] { --tone: var(--mint); --on-tone: #00201a; }
 .states [data-state="partial"], .videos [data-state="partial"] { --tone: #8fdccb; --on-tone: #00201a; }
@@ -781,9 +771,27 @@ body:has(.pending) { padding-bottom: 260px; }
 .fields-row span span { gap: 4px; }
 .fields-row span img { width: 17px; height: 17px; }
 .fields-row > .i { order: 1; width: 17px; height: 17px; margin-right: -1px; color: var(--muted); stroke-width: 3; }
-/* 整理分類：每支影片一格，勾選、標題、標籤、前三個分類 */
+/* 播放清單頁：兩個分頁，下面是選視頻號 */
+.page-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; padding: 5px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); }
+.page-tabs button { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; gap: 0 7px; min-height: 46px; padding: 6px 8px; border: 0; border-radius: 14px; background: none; font-size: 17px; font-weight: 800; }
+.page-tabs strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .8; }
+.page-tabs [aria-pressed="true"] { background: var(--blue); color: var(--card); }
+.accounts { display: flex; flex-wrap: wrap; gap: 7px; }
+.accounts[hidden] { display: none; }
+.accounts button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 12px; border: 0; border-radius: 12px; background: var(--well); font-size: 15px; font-weight: 700; }
+.accounts b { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: .75; }
+.accounts [aria-pressed="true"] { background: var(--blue); color: var(--card); }
+.all-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.all-row[hidden], .all-row .btn[hidden] { display: none; }
+.shelf-groups { display: grid; gap: 22px; }
+.shelf-groups h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 9px; font-size: 19px; }
+.shelf-groups h2 span { color: var(--muted); font-size: 14px; font-weight: 600; }
+.shelf-groups .acts { align-items: center; padding: 0 12px 12px; }
+/* 每支影片一格：勾選、標題、前三個播放清單、確認 */
 .sort-page .check.all { gap: 10px; min-height: 40px; font-weight: 800; }
 .sort-page .filters select { grid-column: 1 / -1; }
+.sorter .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sorter .filters :is(input, select) { grid-column: auto; }
 .sorting { display: grid; gap: 8px; }
 .sorting > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 11px 13px; border-radius: 16px; background: var(--well); box-shadow: inset 0 0 0 2px transparent; }
 .sorting > li[data-on] { box-shadow: inset 0 0 0 2px var(--blue); }
@@ -794,6 +802,7 @@ body:has(.pending) { padding-bottom: 260px; }
 .sorting .what input, .sort-page .check.all input { width: 21px; height: 21px; margin: 2px 0 0; }
 .sorting strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 16px; font-weight: 700; line-height: 1.38; overflow-wrap: anywhere; }
 .sorting small { color: var(--muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sorting .what small em { margin-right: 7px; padding: 1px 7px; border-radius: 7px; background: var(--tint); color: #10173a; font-size: 12px; font-style: normal; font-weight: 800; white-space: nowrap; }
 .sorting .watch { display: grid; place-items: center; align-self: start; width: 38px; height: 38px; border-radius: 11px; background: var(--card); }
 .sorting .why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; font-size: 13px; line-height: 1.45; }
 .sorting .why em { padding: 1px 7px; border-radius: 7px; background: var(--tint); color: #10173a; font-size: 12px; font-style: normal; font-weight: 800; white-space: nowrap; }
@@ -803,10 +812,11 @@ body:has(.pending) { padding-bottom: 260px; }
 .remind > span { min-width: 0; text-wrap: balance; }
 .remind > .btn { flex: none; }
 .sorting .why span { color: var(--muted); font-weight: 600; overflow-wrap: anywhere; }
-.sorting .why [data-hit] { color: var(--blue); font-weight: 800; }
 .sorting .places { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .sorting .places button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 4px 11px 4px 7px; border: 0; border-radius: 11px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; font-weight: 700; line-height: 1.2; text-align: left; }
 .sorting .places .btn { padding: 4px 11px; color: var(--muted); }
+.sorting .places .btn.sun { justify-content: center; min-width: 74px; margin-left: auto; background: var(--sun); box-shadow: none; color: var(--sun-ink); font-weight: 800; }
+.sorting .places .btn:disabled { opacity: .45; }
 .sorting .places b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--well); font-size: 12px; font-weight: 900; }
 .sorting .places .i { width: 15px; height: 15px; stroke-width: 3.4; }
 .sorting .places [aria-pressed="true"] { background: var(--blue); box-shadow: none; color: var(--card); }
@@ -849,10 +859,6 @@ a.fields-row em, button.fields-row em { color: var(--muted); font-size: 14px; fo
 .shelves h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 15px; }
 .shelves .mines { display: grid; gap: 6px; }
 .shelves .mine { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px; }
-.shelves [data-kind="shared"] .list-chips { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); }
-.shelves small { display: grid; gap: 1px; margin-top: 2px; }
-.shelves u { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: none; }
-.shelves u b { color: var(--ink); }
 
 /* 會用掉多少額度、多少 LBC */
 .costs { margin-top: 14px; padding: 11px 13px; border-radius: 13px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); }

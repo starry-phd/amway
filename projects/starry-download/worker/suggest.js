@@ -60,7 +60,10 @@ function closest(near, long, own, most) {
 }
 
 /**
- * lists 是全部分類 [{id, name}]，videos 是全部影片 [{tags, title, caption, lists: [分類編號]}]。
+ * 建議以這個視頻號在微信原本的播放清單為主（擁有者 2026-12-27 指定），以後長期同步才有依據：前兩名一定是微信的，
+ * 自己建立的（own）只有比微信的都像、或微信的不到三個時才列出來，而且排在後面。別的視頻號的清單完全不看。
+ *
+ * lists 是同一個視頻號的全部分類 [{id, name, own}]，videos 是全部影片 [{tags, title, caption, lists: [分類編號]}]。
  * 回傳 Map：沒有分類的影片 → {level, picks: [{list, by, tags}]}，picks 最多三個，最適合的在前面；
  * by 是主要的依據，tags 是對得上的標籤是第幾個；level 是第一名有多少把握（high、maybe、low）。
  */
@@ -83,19 +86,20 @@ export function suggest(lists, everything) {
     return Math.sqrt(sum) || 1;
   });
   for (const [word, indexes] of holders) holders.set(word, Int32Array.from(indexes));
+  const own = new Set(lists.filter(one => one.own).map(({id}) => id)), theirs = Math.min(3, lists.length - own.size), most = Math.min(3, lists.length);
   const names = lists.map(({id, name}) => [id, clean(name)]).filter(([, name]) => name.length > 1);
 
   const near = new Float64Array(examples.length), judge = video => {
     const mine = [...wordsOf(video)].map(([word, [weight, kind, tag]]) => [word, (weight * (rare.get(word) ?? unseen)) ** 2, kind, tag]).filter(([, value]) => value);
     near.fill(0);
-    let own = 0;
+    let size = 0;
     for (const [word, value] of mine) {
-      own += value;
+      size += value;
       const indexes = holders.get(word);
       if (indexes) for (let at = 0; at < indexes.length; at++) near[indexes[at]] += value;
     }
-    own = Math.sqrt(own) || 1;
-    let found = closest(near, long, own, NEAR);
+    size = Math.sqrt(size) || 1;
+    let found = closest(near, long, size, NEAR);
 
     const votes = new Map(), vote = (list, points, about) => {
       if (!votes.has(list)) votes.set(list, {points: 0, kinds: [0, 0, 0], tags: new Set()});
@@ -109,15 +113,17 @@ export function suggest(lists, everything) {
       if (kind >= 0) vote(list, WEIGHTS[kind] * NAMED, one => { one.kinds[kind] += 1e6; video.tags.forEach((tag, index) => { if (cleanTag(tag).includes(name)) one.tags.add(index); }); });
     }
     // 最像的幾支都在同一兩個分類時，再往下找，湊滿三個。
-    for (let index = 0; index < NEAR || votes.size < 3; index++) {
-      if (index === NEAR) found = closest(near, long, own, near.length);
+    const few = () => votes.size < most || [...votes.keys()].filter(list => !own.has(list)).length < theirs;
+    for (let index = 0; index < NEAR || few(); index++) {
+      if (index === NEAR) found = closest(near, long, size, near.length);
       if (index >= found.length) break;
       const [like, which] = found[index], shared = mine.filter(([word]) => words[which].has(word));
       for (const list of examples[which].lists) {
         vote(list, like * like, one => { for (const [, value, kind, tag] of shared) { one.kinds[kind] += value * like; if (tag >= 0) one.tags.add(tag); } });
       }
     }
-    const order = [...votes].sort(([, one], [, other]) => other.points - one.points), all = order.reduce((sum, [, {points}]) => sum + points, 0);
+    const ranked = [...votes].sort(([, one], [, other]) => other.points - one.points), wechat = ranked.filter(([list]) => !own.has(list)), made = ranked.filter(([list]) => own.has(list));
+    const order = made.length && ranked[0] === made[0] ? [...wechat.slice(0, 2), made[0]] : [...wechat, ...made], all = ranked.reduce((sum, [, {points}]) => sum + points, 0);
     const sure = all && order[0][1].points / all * Math.min(1, Math.max((found[0]?.[0] || 0) * 2, order[0][1].kinds.some(value => value >= 1e6) ? 0.5 : 0));
     return {
       level: order.length ? LEVELS.find(([least]) => sure >= least)[1] : '',

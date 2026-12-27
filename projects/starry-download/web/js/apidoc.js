@@ -86,8 +86,9 @@ export function guide(origin, key) {
 
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
-更新日期：2026-12-25
+更新日期：2026-12-27
 最近更新：
+- 待分類的建議（GET /api/sync/{id}/sort 的 picks）改成以這個視頻號在微信原本的播放清單為主，自己新增的排在後面；GET /api/sync/{id}/videos 的 state 可以用逗號選好幾種。未分類的資訊請只放在一個地方，不要每一頁都顯示
 - 【要改程式】會用到 YouTube 額度或 Odysee LBC 的動作（上傳、打開平台、放寬條件、改分類、改名、更新影片資訊、改瀏覽權限、重試），請先顯示會用掉多少，擁有者確認了才送出。每支大約：YouTube 上傳 101 點、換播放清單 102 點、改資訊 51 點（換封面再加 50 點），Odysee 上傳 0.0018 LBC、修改 0.0007 LBC；還剩多少用 GET /api/quota
 - 新增播放清單的管理：POST /api/sync/{id}/sort 的 create（建立空的）與 merge（整個併到另一個，微信分好的也可以）；GET /api/sync/{id}/sort?list= 改成每個分類都能看
 - 自己建立的分類可以改名和刪除：POST /api/sync/{id}/sort 的 rename 與 delete，GET /api/sync/{id}/sort?list= 先看會影響幾支
@@ -264,7 +265,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
         youtubeChannel：YouTube 頻道 id（見 GET /api/youtube/channels），空字串是主要頻道。odyseeChannel：Odysee 頻道 id（見 GET /api/platforms/odysee），沒有指定時先不傳 Odysee，指定後自動補傳
         fixed：YouTube 和 Odysee 的固定欄位 {欄位 id: 值}，空字串是不指定，可以填的用 GET /api/sync/fields 查。改了只影響之後上傳的，已經上傳的用 /rewrite 寫進去
         extras：每支影片固定加上的 {ending: 說明最後的一段文字, tags: [標籤]}，所有平台都一樣，只送要改的就好
-        每個分類（微信的合集，或自己用 /sort 新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
+        每個分類（微信的合集，或自己新增的）就是一個播放清單，名稱是「帳號名稱-分類名稱」，開頭（settings.prefix）不能自訂。沒有分類的影片一律不傳
     第一階段：backup：{total, done, left: 還有幾支要存, lost: 存不了幾支, refused: 其中微信不提供的幾支（重試、付費都拿不到，只能 skip）, lower: 不是最高畫質的幾支, kept: 不是最高畫質、但已經略過不再提醒的幾支（不算在 lower 裡）, unsure: 微信沒有列出各種畫質、也不是作者原檔，無法核對的幾支, covers: 幾支有封面圖, records: 幾支已經有同名的 .json 資料檔, hourly: 照最近的速度一小時約存幾支, bytes: 還要大約多少空間}；folder：{name, url} 或 null
     第二階段：count：{total: 符合條件的有幾支, done: 已經傳過（連接中的平台都有了）, waiting: 還沒傳, filing: 已經傳過、只差放進播放清單（也算在 done 裡）, failed, today, short: 不傳的短影片, seconds: 還沒傳的總長度}；excluded：不傳的數量 {unsorted: 還沒分類, short, long, words, tags, lists: 清單沒勾選, batches: 不符合任何一批}；lengths：全部影片裡不到 1 分鐘、1～3 分鐘、3～10 分鐘、10 分鐘以上各幾支；lists 的 done 是已經傳過的、total 是符合條件的、all 是清單全部；platforms：{youtube: {total, done, failed}, …}；batches：每一批的 {total, done, platforms: {youtube: 傳好幾支, …}}，最後一個是不符合的
         resumeAt：每天的數量用完時，什麼時候繼續（毫秒，0 是沒有用完）
@@ -276,7 +277,7 @@ POST   /api/sync/{id}        {"action": start｜pause｜once｜check｜resume｜
 POST   /api/sync/{id}/preview {"settings": {…}, "changes": [{"id", "enabled"}]} → {settings, count, excluded, lists, batches, platforms}，換成這些設定會傳哪些影片，只計算、不儲存、不收費
 POST   /api/sync/{id}/figures {"settings": {without, withoutTags, batches}} → {lists: [合集 id], keys: [影片編號，和 videos 同樣順序], videos: [[長度（秒）, 不傳的原因：0 沒有｜1 標題｜2 標籤, 第幾批, 狀態：0 等待｜1 已傳｜2 失敗, …合集在 lists 的位置（-1 是不在裡面）]]}。長度與合集改變時在自己的程式裡重算；標題、標籤或分批改變時才重新讀取
 GET    /api/sync/{id}/titles → {videos: [[影片編號, 標題（最多 80 個字）, 發布時間（秒）, 有沒有存在雲端硬碟（1、0）]]}，?after=編號 只拿之後新增的
-GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個 [{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
+GET    /api/sync/{id}/sort → {lists: [{id, name, total, enabled: 要不要同步, own: 是不是自己新增的, more: 還沒勾選的分類，勾了會多傳幾支}], videos: 沒有分類的影片 [{id, title, publishedAt（毫秒）, duration, saved, fits: 長度等條件符不符合, sent: 傳過了沒, tags, level: 第一名有多少把握 high｜maybe｜low｜空字串（看不出來）, picks: 最多三個，只會是這個視頻號自己的，微信原本的優先（自己新增的比微信的都像才排在第三個）[{list, by: 主要依據 tags｜title｜caption, tags: 對得上的是 tags 的第幾個}]}], sorted: 自己分好的 [{id, title, …, lists: [分類 id], filed: 雲端硬碟的檔案搬好了沒}]}。用已經存好的資料算，不付費；影片多時要幾秒，不要自動重複查詢
 POST   /api/sync/{id}/sort {"add": [{"list": "分類 id", "videos": ["影片 id"]}, {"name": "新分類的名稱", "send": true, "videos": […]}], "remove": [{"list": "分類 id", "videos": […]}]} → {added, removed, to: add 依序放到哪個分類的 id, lists}。同名的用現有的分類。每支影片只能屬於一個分類：已經有分類的要改放，add 加上 "move": true（微信分好的也可以），回傳多了 moved，已經上傳的平台會跟著換，Odysee 每支約扣 0.0007 LBC 手續費，請先讓擁有者確認。remove 只能移出自己分的。
        {"rename": {"list", "name"}} 改自己建立的分類的名稱，雲端硬碟的資料夾、YouTube 播放清單、Odysee 標題會跟著改；{"delete": "分類 id"} 刪除，裡面的影片變成沒有分類，平台上的不動。一次一個，回傳 {lists, note: 沒有改成功的事}。微信的分類不能改也不能刪（409）
        {"create": "名稱"} 建立一個空的分類，預設不傳，已經有同名的回 409；{"merge": {"list": "分類 id", "to": "另一個分類 id", "send": true}} 把裡面的影片全部改放過去，to 可以換成 "name": "新分類的名稱"，回傳和 add 相同，花費也和 move 相同
@@ -290,9 +291,9 @@ POST   /api/sync/{id}/rewrite {"videos": ["影片 id"], "platforms": ["youtube",
 GET    /api/sync/{id}/watch?video=影片編號（titles 的編號，或用 ?id=影片 id） → 302，轉到雲端硬碟裡的那支影片；還沒存的回 404
 POST   /api/sync/{id}/lists  {"changes": [{"id", "enabled", "title"}]}，已經建立的播放清單不能改 title
 GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, state, status, error, platforms, lists: [合集 id], links: [{platform, url}]}], counts, page, more}
-    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜unsorted 待分類（分類後才會傳）｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
+    state：synced 已同步｜partial 部分平台已同步（其他平台還沒連接或還沒傳）｜waiting 未同步｜working 同步中｜failed 異常｜unsorted 還沒放進播放清單（放進去才會傳）｜excluded 不同步（不符合條件、短影片、圖文、重複的影片或沒有勾選的合集）
     platforms：{youtube: {state: done｜waiting｜working｜failed, url, privacy, error, note}, …}，gdrive 是存在雲端硬碟的檔案；counts：{all, synced, partial, waiting, working, failed, unsorted, excluded}，是符合 q 和 list 的數量
-    ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選
+    ?q= 搜尋標題，繁體簡體都可以，空格分開的字詞都要符合；?state= 依狀況篩選，可以用逗號選好幾種，例如 waiting,unsorted
     ?min=、?max= 影片長度（秒），至少 min、不到 max；?sort= new（預設）｜old｜longest｜shortest｜largest｜smallest。seconds 是符合的影片總長度
     size：雲端硬碟裡實際檔案的大小（bytes），還沒存是 null；?minMB=、?maxMB= 依這個大小篩選，至少 minMB、不到 maxMB。bytes 是符合的影片總大小
     share：微信視頻號連結，null 是還沒取得，要用 POST /api/sync/{id}/shares 付費取得，空字串是微信不給

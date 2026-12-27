@@ -7,7 +7,6 @@ import {paid} from './pay.js';
 import {buyShares} from './shares.js';
 
 const PAGE = 12;
-const STUCK = 'stuck'; // 不是一種重複：要傳的那支還沒分類，所以整組都還不會傳
 const KINDS = {
   both: ['兩個帳號都有', '不同的視頻號在 30 天內發布，長度差不多，標題和說明也很像。常常只是多幾秒片頭，內容是同一支。'],
   again: ['同帳號重發', '同一個視頻號發了兩次，標題或說明的開頭相同，長度也差不多。'],
@@ -28,7 +27,7 @@ function table(accounts) {
   return h('div', {className: 'compare'}, h('table', {},
     h('thead', {}, h('tr', {}, h('td'), accounts.map(({name, hidden}) => h('th', {scope: 'col'}, name, hidden && h('small', {}, '已隱藏'))), several && h('th', {scope: 'col'}, '合計'))),
     h('tbody', {}, row('影片', ({videos}) => videos), row('已存雲端硬碟', ({saved}) => saved), row('佔用空間', ({bytes}) => bytes, size), row('總長度', ({seconds}) => seconds, hours),
-      row('最早發布', ({first}) => first, date, false), row('最新發布', ({last}) => last, date, false), row('播放清單', ({lists}) => lists), row('還沒分類', ({unsorted}) => unsorted),
+      row('最早發布', ({first}) => first, date, false), row('最新發布', ({last}) => last, date, false), row('播放清單', ({lists}) => lists),
       names.map(name => row(`已傳 ${PLATFORMS[name]}`, ({platforms}) => platforms[name] || 0)),
       several && row('別的帳號也有', ({shared}) => shared, count, false), several && row('只有這裡有', ({videos, shared}) => videos - shared, count, false))));
 }
@@ -42,8 +41,7 @@ export function overviewRow() {
   const pressed = h('div', {className: 'states', role: 'group', 'aria-label': '哪一種重複'}), list = h('ul', {className: 'twins'}), end = h('li', {className: 'end', 'aria-hidden': 'true'});
   const watcher = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting) next(); }, {rootMargin: '700px'});
 
-  const waiting = group => group.kind !== 'title' && group.kind !== 'file' && group.choice !== 'all' && group.videos.every(({send, lists, platforms}) => !send || !lists.length && !Object.keys(platforms).length);
-  const inside = group => kind === STUCK ? waiting(group) : group.kind === kind;
+  const inside = group => group.kind === kind;
   const uploaded = ({platforms}) => Object.keys(platforms).map(name => PLATFORMS[name] || name);
   /** 改要傳哪一支：先列出「原本 → 改成」，按了確認才存。 */
   const change = (group, video, keep) => {
@@ -63,10 +61,10 @@ export function overviewRow() {
     const buy = button(paid('視頻號連結'), () => busy(buy, () => buyShares([{source: video.source, id: video.id}], (_, links) => { video.share = links[video.id]; list.querySelector(`[data-group="${group.key}"]`)?.replaceWith(card(group)); })), 'btn small');
     const sent = Object.entries(video.platforms);
     return h('div', {},
-      h('span', {className: 'poster'}, h('em', {dataset: {send: !video.send ? 'no' : uploaded(video).length || video.lists.length ? 'yes' : 'wait'}}, !video.send ? '不傳' : uploaded(video).length ? [icon('check'), '已傳'] : video.lists.length ? [icon('check'), '會傳'] : '等分類'), video.cover && h('img', {src: `/api/sync/${video.source}/cover?id=${video.id}`, alt: '', loading: 'lazy', onerror: event => event.target.remove()})),
+      h('span', {className: 'poster'}, h('em', {dataset: {send: video.send ? 'yes' : 'no'}}, !video.send ? '不傳' : uploaded(video).length ? [icon('check'), '已傳'] : [icon('check'), '會傳']), video.cover && h('img', {src: `/api/sync/${video.source}/cover?id=${video.id}`, alt: '', loading: 'lazy', onerror: event => event.target.remove()})),
       h('b', {}, video.account), h('strong', {}, video.title || '未命名影片'),
       h('span', {}, [day(video.publishedAt * 1000), long(video.duration), video.size > 0 && size(video.size), video.width > 0 && `${video.width}×${video.height}`].filter(Boolean).join('・')),
-      h('span', {className: 'inside'}, h('i', {}, '播放清單'), video.lists.length ? video.lists.join('、') : h('a', {href: `/sort?source=${video.source}`}, '還沒分類')),
+      video.lists.length > 0 && h('span', {className: 'inside'}, h('i', {}, '播放清單'), video.lists.join('、')),
       h('p', {}, open('雲端硬碟', video.url), open('視頻號', video.share), !video.url && video.share === null && buy, sent.map(([name, url]) => open(`已傳 ${PLATFORMS[name] || name}`, url)), !video.url && h('small', {}, '沒有存')),
       group.kind !== 'file' && group.videos.some(one => one !== video && one.send) && button(video.send ? '只傳這支' : '改傳這支', () => change(group, video, 'only'), 'btn small pick'));
   };
@@ -98,16 +96,16 @@ export function overviewRow() {
     data = found;
     data.groups.forEach((group, index) => { group.key = String(index); });
     label(data.accounts.reduce((sum, {videos}) => sum + videos, 0));
-    const {spare, groups, accounts} = data, kinds = Object.keys(KINDS).filter(name => groups.some(group => group.kind === name)), stuck = groups.filter(waiting).length;
-    pressed.replaceChildren(...[...kinds, stuck > 0 && STUCK].filter(Boolean).map(name => h('button', {type: 'button', value: name, onclick: () => pick(name)}, h('strong', {}, count(name === STUCK ? stuck : groups.filter(group => group.kind === name).length)), name === STUCK ? '要先分類' : accounts.length > 2 && name === 'both' ? '好幾個帳號都有' : KINDS[name][0])));
+    const {spare, groups, accounts} = data, kinds = Object.keys(KINDS).filter(name => groups.some(group => group.kind === name));
+    pressed.replaceChildren(...kinds.map(name => h('button', {type: 'button', value: name, onclick: () => pick(name)}, h('strong', {}, count(groups.filter(group => group.kind === name).length)), accounts.length > 2 && name === 'both' ? '好幾個帳號都有' : KINDS[name][0])));
     body.replaceChildren(...[table(accounts),
       h('div', {className: 'part-head'}, h('strong', {}, '重複的影片', tip('重複的影片', '文字相符 80% 以上的，自動只傳一支：已經傳過的優先，再來是檔案較大的。其餘的都會傳，你可以自己改。',
-        sign('send', '會傳', '這一組要傳的那支。帳號的篩選條件仍然有效。'), sign('hanging', '等分類', '選了它，但是還沒分類，分類後才會傳。'), sign('hold', '不傳', '和另一支重複。檔案留在雲端硬碟，不會刪掉。'),
-        ...Object.values(KINDS).map(([name, text]) => term(name, text)), term('要先分類', '要傳的那支還沒分類，另一支又不傳，所以整組都在等你分類。'), term('文字相符', '標題和說明有多少字一樣，越高越可能是同一支。'))), h('small', {}), again),
+        sign('send', '會傳', '這一組要傳的那支。要放進播放清單，也符合帳號的篩選條件才會傳。'), sign('hold', '不傳', '和另一支重複。檔案留在雲端硬碟，不會刪掉。'),
+        ...Object.values(KINDS).map(([name, text]) => term(name, text)), term('文字相符', '標題和說明有多少字一樣，越高越可能是同一支。'))), h('small', {}), again),
       kinds.length ? h('p', {className: 'spare'}, '重複的只傳一支，少傳 ', h('b', {}, `${count(spare.videos)} 支`)) : h('p', {}, '沒有找到重複的影片。'),
       kinds.length > 0 && pressed, kinds.length > 0 && list].filter(Boolean));
     if (!kinds.length) return;
-    pick(kinds.includes(kind) || kind === STUCK && stuck ? kind : kinds[0]);
+    pick(kinds.includes(kind) ? kind : kinds[0]);
     while (drawn < seen && drawn < shown.length) next();
     if (seen) scrollTo(0, at);
   }
