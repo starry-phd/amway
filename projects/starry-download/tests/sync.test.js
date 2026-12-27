@@ -12,7 +12,7 @@ import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
 import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
-import {suggest} from '../worker/suggest.js';
+import {explain, suggest} from '../worker/suggest.js';
 import {createD1, wasteful} from './d1.js';
 import {fakeDrive} from './fake-drive.js';
 
@@ -1261,6 +1261,10 @@ test('videos without a collection get three suggestions: hashtags first, then th
   assert.deepEqual(picks(byTitle)[0], ['紐崔萊', 'title']);
   assert.deepEqual(picks(byName)[0], ['小故事', 'title'], '還沒有影片的分類，標題寫到名稱也會建議');
   assert.deepEqual([found.get(nothing).level, picks(nothing)], ['', []], '看不出來就不亂猜');
+  const {video} = await w.api('GET', `/api/sync/${id}/sort?video=${byTag}&lists=${found.get(byTag).picks.map(({list}) => list)},x`);
+  assert.deepEqual([video.title, video.tags, video.reasons.length === found.get(byTag).picks.length, video.reasons[0].words], [found.get(byTag).title, ['安利', '控糖'], true, ['控糖']], '每一列的判斷依據');
+  assert.match(video.reasons[0].like[0], /運動之後要吃什麼|运动之后要吃什么/);
+  assert.equal((await w.api('GET', `/api/sync/${id}/sort?video=999`)).code, 404);
   assert.equal(w.calls.filter(call => call === 'fetch_collection_videos').length, 3 + 0, '建議不查 TikHub');
 });
 
@@ -1273,6 +1277,8 @@ test('suggestions come from the lists this channel already had on WeChat; the ow
   assert.deepEqual(ask('海外 研討 標籤一 標籤二 標籤三').at(-1), 'own-1', '自己建立的最像，也排在微信的後面');
   assert.deepEqual([ask('海外 研討 標籤一 標籤二 標籤三').length, ask('海外 標籤一 標籤二 標籤三').includes('own-1')], [3, false], '沒有比微信的像，就不佔前三名');
   assert.deepEqual(ask('海外 研討'), ['own-1'], '只有自己的有線索');
+  const asked = {...video('標籤二'), title: '清單三的故事'};
+  assert.deepEqual(explain(lists, [...known, asked], asked, ['二', '三', '一']).map(({list, named, words}) => [list, named, words]), [['二', false, ['標籤二']], ['三', true, []], ['一', false, []]], '對到哪些字、有沒有寫到名稱');
 });
 
 test('the owner files videos into old and new categories, and Google Drive, the data file and the playlists follow', async () => {
@@ -1284,6 +1290,7 @@ test('the owner files videos into old and new categories, and Google Drive, the 
   const inside = number => JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(number)).bytes.toString())['分類'] ?? JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(number)).bytes.toString());
   await w.tick(); await w.tick();
   assert.deepEqual([where(2), w.uploads.youtube.length, w.items.length], [Array(3).fill('未分類/2026-08'), 1, 1]);
+  assert.match((await w.api('GET', `/api/sync/${id}/sort?video=${idOf(2)}`)).video.file, /^2026-08-\d\d \d\d\.\d\d .+\.mp4$/, '判斷依據裡的檔名是雲端硬碟裡的');
   const old = (await look()).lists[0].id, calls = w.calls.length;
 
   for (const [body, code] of [[{}, 400], [{add: [{list: 'x', videos: [idOf(2)]}]}, 404], [{add: [{name: ' ', videos: [idOf(2)]}]}, 400], [{add: [{list: old, videos: []}]}, 400], [{add: [{list: old, videos: ['a']}]}, 400]]) assert.equal((await sort(body)).code, code, JSON.stringify(body));

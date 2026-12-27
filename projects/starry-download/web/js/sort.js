@@ -12,11 +12,17 @@ const LEVELS = {high: '很像', maybe: '可能', low: '沒把握', none: '看不
 const levelOf = video => video.level || 'none';
 const LOOKS = {high: 'done', maybe: 'working', low: 'waiting', none: 'failed'};
 const PAGE = 60;
+/** 把對到的字標出來。 */
+const marked = (text, words) => {
+  const found = [...words].sort((one, other) => other.length - one.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return found.length ? text.split(new RegExp(`(${found.join('|')})`, 'gi')).map((part, index) => index % 2 ? h('mark', {}, part) : part) : text;
+};
 
 /** 「!」的說明。 */
 export const sortTip = () => tip('待分類',
   '微信那邊沒有分類的影片，每支列出最適合的前三個播放清單，第 1 個先幫你選好。對的就按「確認」，不對就點別的，或按「其他…」。',
   term('只列自己的', '只列這個視頻號的播放清單，微信原本就有的優先，不會混到別的視頻號。你自己建立的，比微信的都像才會排在第 3 個。'),
+  term('每一列的「!」', '看這支的檔名、標題、標籤、說明，以及為什麼建議這三個。'),
   term('依據', '先看 # 標籤，再看標題，最後看說明，和已經分好的影片比對。全部用已經存好的資料算，不查微信、不花錢。'),
   sign('done', '很像', '拿已經分好的影片試過，第 1 個大約十支對九支以上。'), sign('working', '可能', '大約十支對七、八支，看一下標題再決定。'), sign('waiting', '沒把握', '大約對一半，請自己選。'), sign('failed', '看不出來', '標題、標籤、說明都沒有線索，要請你自己選。'),
   term('一次放很多支', '按「一鍵確認」，或勾選幾支再按下面的按鈕，會先列出放到哪裡、各幾支。'),
@@ -90,6 +96,19 @@ export function sorter(sources, first, changed) {
   const moveTicked = () => old() ? moveOld(rowsTicked()) : choose(rowsTicked(), [], true);
 
   // ---------- 一支影片 ----------
+  const read = new Map(); // 看過的依據，同一支不重讀
+  /** 「!」：判斷的依據，給擁有者自己看。點開才讀。 */
+  async function basis(video, ids) {
+    const key = `${source.id}/${video.id}/${ids}`;
+    if (!read.has(key)) read.set(key, api(`/api/sync/${source.id}/sort?video=${video.id}&lists=${ids.map(encodeURIComponent)}`).catch(error => { read.delete(key); throw error; }));
+    const {video: {file, title, caption, tags, topic, place, reasons}} = await read.get(key), hits = reasons[0]?.words || [];
+    const text = (label, words, whole) => words && h('p', {className: 'basis'}, h('b', {}, label), whole ? words : marked(words, hits));
+    return [
+      ...reasons.map(({list: id, named, words: same, like}, index) => h('div', {className: 'reason-of'}, h('p', {}, h('b', {}, old() ? nameOf(id) : `${index + 1} ${nameOf(id)}`)),
+        named && h('p', {}, '有寫到這個清單的名稱'), same.length > 0 && h('p', {}, `對到的字：${same.join('、')}`), like.length > 0 && h('p', {}, `最像的影片：${like.map(name => `「${name || '未命名影片'}」`).join('')}`), !named && !same.length && h('p', {}, '沒有找到線索'))),
+      text('檔名', file || (file === null ? '現在讀不到，等一下再看' : '還沒存到雲端硬碟'), !file), text('標題', title || '沒有標題'), text('# 標籤', tags.length ? tags.map(tag => `#${tag.replace(/^[#＃]/, '')}`).join(' ') : '沒有標籤', !tags.length), text('說明', caption.trim() || '沒有說明', !caption.trim()),
+      text('微信合集', topic), text('標記地點', place), hits.length > 0 && h('p', {className: 'basis'}, h('mark', {}, '這個顏色'), old() ? ' 是對到的字。' : ' 是第 1 名對到的字。')];
+  }
   function row(video) {
     const on = ticked.has(video.id), where = placesOf(video);
     const box = h('input', {type: 'checkbox', checked: on, 'aria-label': `勾選「${video.title}」`, onchange: () => { tick(video, box.checked); redraw(video); }});
@@ -106,7 +125,7 @@ export function sorter(sources, first, changed) {
     yes.disabled = !where.length;
     const about = [day(video.publishedAt), video.duration && clock(video.duration).replace(/^0(?=\d:)/, '')].filter(Boolean).join('・');
     return h('li', {dataset: {video: video.id, level: video.level ?? '', ...(on && {on: '1'})}},
-      h('label', {className: 'what'}, box, h('span', {}, h('strong', {}, video.title || '未命名影片'), h('small', {}, !old() && h('em', {dataset: {look: LOOKS[level]}}, LEVELS[level]), about))),
+      h('label', {className: 'what'}, box, h('span', {}, h('strong', {}, video.title || '未命名影片'), h('small', {}, !old() && h('em', {dataset: {look: LOOKS[level]}}, LEVELS[level]), about, tip(`「${video.title || '未命名影片'}」的判斷依據`, () => basis(video, old() ? video.lists : ranks))))),
       video.saved && h('a', {className: 'watch', href: `/api/sync/${source.id}/watch?id=${video.id}`, target: '_blank', rel: 'noopener', 'aria-label': `在雲端硬碟看「${video.title}」`}, h('img', {src: '/platforms/googledrive.svg', alt: '', width: 20, height: 20})),
       h('div', {className: 'places'}, ranks.map((id, index) => choice(id, index + 1)), where.filter(id => !ranks.includes(id)).map(id => choice(id)), !old() && [button(video.picks.length ? '其他…' : '自己選…', () => choose([video], where)), yes]));
   }

@@ -79,7 +79,7 @@ function placeNote() {
 
 /**
  * 每個區塊標題旁的小圖示「!」。說明平常不顯示，點了才浮在頁面上面，不佔位置；再點一次、點旁邊或按 Esc 收起來。
- * content 是文字或節點，每個一段；給函式時，打開的當下才算，內容會跟著現在的狀況。
+ * content 是文字或節點，每個一段；給函式時，打開的當下才算，內容會跟著現在的狀況。函式回傳 Promise 時，先寫「讀取中…」，讀到了再換上。
  */
 export function tip(label, ...content) {
   const button = h('button', {className: 'tip', type: 'button', 'aria-label': `${label}：看說明`, 'aria-expanded': 'false', onclick: event => {
@@ -88,8 +88,10 @@ export function tip(label, ...content) {
     const again = note?.button === button;
     closeNote();
     if (again) return;
+    const show = part => typeof part === 'string' ? h('p', {}, part) : part;
+    const later = found => { const spot = h('p', {}, '讀取中…'); found.catch(error => error.message).then(ready => { spot.replaceWith(...[ready].flat().filter(Boolean).map(show)); if (note?.node === node) placeNote(); }); return spot; };
     const parts = content.flatMap(part => typeof part === 'function' ? part() : part).filter(Boolean), stop = new AbortController(), {signal} = stop;
-    const node = h('div', {className: 'tip-text', role: 'status'}, parts.map(part => typeof part === 'string' ? h('p', {}, part) : part));
+    const node = h('div', {className: 'tip-text', role: 'status'}, parts.map(part => part instanceof Promise ? later(part) : show(part)));
     note = {button, node, stop};
     button.setAttribute('aria-expanded', 'true');
     (button.closest('dialog') || document.body).append(node); // 視窗會蓋住整個頁面，說明要放在視窗裡面

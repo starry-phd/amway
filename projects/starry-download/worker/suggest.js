@@ -68,7 +68,36 @@ function closest(near, long, own, most) {
  * by 是主要的依據，tags 是對得上的標籤是第幾個；level 是第一名有多少把握（high、maybe、low）。
  */
 export function suggest(lists, everything) {
-  const videos = everything.map(video => ({...video, title: said(video.title), caption: said(video.caption), of: video}));
+  const judge = judging(lists, everything);
+  return new Map(everything.filter(video => !video.lists.length).map(video => [video, judge(video)]));
+}
+
+/** 對到的字在原文裡是哪幾段：兩個字一組的接起來，才看得懂。 */
+function runs(text, words) {
+  const low = clean(text), from = low.length === text.length ? text : low, marked = new Uint8Array(low.length), found = [];
+  for (const word of words) for (let at = low.indexOf(word); at >= 0; at = low.indexOf(word, at + 1)) marked.fill(1, at, at + word.length);
+  for (let at = 0; at < low.length; at++) if (marked[at]) { const start = at; while (marked[at]) at++; found.push(from.slice(start, at)); }
+  return found;
+}
+
+/**
+ * 給擁有者自己判斷用：這支影片和 wanted 裡的每個分類為什麼像。
+ * 回傳 [{list, named: 有沒有直接寫到分類的名稱, words: 對到的字，最有分辨力的幾個, like: 那個分類裡最像的幾支的標題}]。
+ */
+export function explain(lists, everything, video, wanted) {
+  const about = judging(lists, everything.filter(one => one !== video))(video, true);
+  return wanted.map(list => {
+    const one = about.get(list);
+    if (!one) return {list, named: false, words: [], like: []};
+    const best = [...one.words].sort(([, a], [, b]) => b - a).slice(0, 12).map(([word]) => word.replace(/^#/, '')), words = [];
+    for (const text of [...video.tags.map(tag => tag.replace(/^[#＃]/, '')), said(video.title), said(video.caption)]) for (const run of runs(text, best)) if (!words.some(word => clean(word).includes(clean(run)))) words.push(run);
+    return {list, named: one.named, words: words.slice(0, 8), like: one.like.slice(0, 3)};
+  });
+}
+
+/** 讀完範例，回傳判斷一支影片的函式。whole 是要全部的依據，不只前三名。 */
+function judging(lists, everything) {
+  const bare = video => ({...video, title: said(video.title), caption: said(video.caption)}), videos = everything.map(bare);
   const examples = videos.filter(video => video.lists.length), words = examples.map(wordsOf), total = new Map(), holders = new Map();
   for (const mine of words) for (const word of mine.keys()) total.set(word, (total.get(word) || 0) + 1);
   // 越少見的字詞越有分辨力。
@@ -89,7 +118,8 @@ export function suggest(lists, everything) {
   const own = new Set(lists.filter(one => one.own).map(({id}) => id)), theirs = Math.min(3, lists.length - own.size), most = Math.min(3, lists.length);
   const names = lists.map(({id, name}) => [id, clean(name)]).filter(([, name]) => name.length > 1);
 
-  const near = new Float64Array(examples.length), judge = video => {
+  const near = new Float64Array(examples.length), judge = (asked, whole) => {
+    const video = bare(asked);
     const mine = [...wordsOf(video)].map(([word, [weight, kind, tag]]) => [word, (weight * (rare.get(word) ?? unseen)) ** 2, kind, tag]).filter(([, value]) => value);
     near.fill(0);
     let size = 0;
@@ -102,7 +132,7 @@ export function suggest(lists, everything) {
     let found = closest(near, long, size, NEAR);
 
     const votes = new Map(), vote = (list, points, about) => {
-      if (!votes.has(list)) votes.set(list, {points: 0, kinds: [0, 0, 0], tags: new Set()});
+      if (!votes.has(list)) votes.set(list, {points: 0, kinds: [0, 0, 0], tags: new Set(), named: false, words: new Map(), like: []});
       const one = votes.get(list);
       one.points += points;
       about(one);
@@ -110,7 +140,7 @@ export function suggest(lists, everything) {
     const text = [video.tags.map(cleanTag).join(' '), clean(video.title), clean(video.caption)];
     for (const [list, name] of names) {
       const kind = text.findIndex(part => part.includes(name));
-      if (kind >= 0) vote(list, WEIGHTS[kind] * NAMED, one => { one.kinds[kind] += 1e6; video.tags.forEach((tag, index) => { if (cleanTag(tag).includes(name)) one.tags.add(index); }); });
+      if (kind >= 0) vote(list, WEIGHTS[kind] * NAMED, one => { one.named = true; one.kinds[kind] += 1e6; video.tags.forEach((tag, index) => { if (cleanTag(tag).includes(name)) one.tags.add(index); }); });
     }
     // 最像的幾支都在同一兩個分類時，再往下找，湊滿三個。
     const few = () => votes.size < most || [...votes.keys()].filter(list => !own.has(list)).length < theirs;
@@ -119,9 +149,13 @@ export function suggest(lists, everything) {
       if (index >= found.length) break;
       const [like, which] = found[index], shared = mine.filter(([word]) => words[which].has(word));
       for (const list of examples[which].lists) {
-        vote(list, like * like, one => { for (const [, value, kind, tag] of shared) { one.kinds[kind] += value * like; if (tag >= 0) one.tags.add(tag); } });
+        vote(list, like * like, one => {
+          for (const [word, value, kind, tag] of shared) { one.kinds[kind] += value * like; if (tag >= 0) one.tags.add(tag); if (whole) one.words.set(word, (one.words.get(word) || 0) + value * like); }
+          if (whole) one.like.push(examples[which].title);
+        });
       }
     }
+    if (whole) return votes;
     const ranked = [...votes].sort(([, one], [, other]) => other.points - one.points), wechat = ranked.filter(([list]) => !own.has(list)), made = ranked.filter(([list]) => own.has(list));
     const order = made.length && ranked[0] === made[0] ? [...wechat.slice(0, 2), made[0]] : [...wechat, ...made], all = ranked.reduce((sum, [, {points}]) => sum + points, 0);
     const sure = all && order[0][1].points / all * Math.min(1, Math.max((found[0]?.[0] || 0) * 2, order[0][1].kinds.some(value => value >= 1e6) ? 0.5 : 0));
@@ -130,5 +164,5 @@ export function suggest(lists, everything) {
       picks: order.slice(0, 3).map(([list, {kinds, tags}]) => ({list, by: KINDS[kinds.indexOf(Math.max(...kinds))], tags: [...tags].sort((one, other) => one - other)})),
     };
   };
-  return new Map(videos.filter(video => !video.lists.length).map(video => [video.of, judge(video)]));
+  return judge;
 }
