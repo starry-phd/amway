@@ -265,7 +265,7 @@ export async function changeSort(request, env, ctx, member, id) {
     moved.length ? [
       db.prepare(`DELETE FROM downloadstarry_sync_lists WHERE sourceId = ?1 AND listId LIKE '${OWN}%' AND youtubeId = '' AND NOT EXISTS (SELECT 1 FROM downloadstarry_sync_members m WHERE m.sourceId = ?1 AND m.listId = downloadstarry_sync_lists.listId)
         AND listId IN (SELECT s.listId FROM json_each(?2) j CROSS JOIN downloadstarry_sync_sorted s ON s.sourceId = ?1 AND s.videoId = j.value AND s.gone = 1)`).bind(id, JSON.stringify(moved)),
-      ...followMoves(db, id, moved, now),
+      ...followMoves(db, id, moved, now, settingsOf(row.settings).extras.shelf !== 'none'),
     ] : [],
   ];
   const results = await withDb(env, () => db.batch(parts.flat()));

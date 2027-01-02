@@ -11,7 +11,7 @@
  * 影片只從兩個地方取得：雲端硬碟，或讀清單時附上的下載網址。都沒有時也不能再付費查詢。
  * 影片可能已經傳上去卻沒收到回應時，不自動重傳：YouTube 會先查頻道，其他平台交給使用者確認。
  */
-import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, needsShelf, NOTHING, shelved, UNFIXED} from '../web/js/fields.js';
+import {cleanExtras, cleanFields, cleanFixed, FACTORY, fill, fixedOf, needsShelf, NOTHING, shelfTags, shelved, UNFIXED} from '../web/js/fields.js';
 import {NEARLY, enrich, foreign, readable, readRecord, recordOf} from './record.js';
 import {forgetBackup, KEPT, measureSaved, missBackup, openBackup, openDetails, saveBackup, TRIES, renamed} from './backup.js';
 import {callContainer} from './container.js';
@@ -52,6 +52,7 @@ export const AHEAD = 600;
 export const SAVED = 70;
 const SIDE = 2; // 其他帳號還在存影片時，資料檔一次只寫幾個，連線留給影片
 const RECORDS = 200; // 一次讀幾支的資料來寫資料檔，一支大約 12 KB
+const STYLE = 1; // 雲端硬碟的說明與 .json 的寫法，改了就加一，全部會重寫
 const SHELF = 100; // 一輪最多把幾個已經存好的檔案搬進合集的資料夾，免得耽誤還沒存的影片
 export const LOOSE = '-'; // 沒有合集的影片放好以後，記在 done.gdrive.lists 的代號
 export const UNSORTED = '未分類'; // 它們的資料夾，裡面再照發布月份分
@@ -82,9 +83,13 @@ export const prefixOf = name => `${name}-`;
 /** 一個平台的欄位對應濃縮成幾個字，記在上傳好的影片上：和現在的不同，就知道是用舊的設定傳的。 */
 export function formOf({fields, extras, privacy}, name) {
   let hash = 0x811c9dc5;
-  for (const character of JSON.stringify([fields[name], extras.ending, extras.tags, ...(needsShelf(name, privacy) ? ['shelf'] : [])])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
+  for (const character of JSON.stringify([fields[name], extras.ending, extras.tags, extras.shelf, ...(needsShelf(name, privacy) ? ['shelf'] : [])])) hash = Math.imul(hash ^ character.codePointAt(0), 0x01000193) >>> 0;
   return hash.toString(36);
 }
+/** 影片的分類變成標籤要用的名稱，見 web/js/fields.js 的 shelfTags。name 是分類名稱。 */
+export const topicOf = ({prefix}, name) => name ? {account: prefix.replace(/-$/, ''), list: name} : undefined;
+/** 分類變成的標籤，記在上傳好的影片上：改了分類或名稱，就知道平台上的是舊的。 */
+export const markOf = (settings, name) => shelfTags(settings.extras, topicOf(settings, name)).join();
 /** 影片在雲端硬碟裡固定存放的資料夾。沒有取名就和帳號同名。 */
 export const homeOf = settings => settings.driveFolder || settings.prefix.replace(/-$/, '') || HOME;
 /** 開頭用符號結尾時（例如「微信安利君-」）直接接上名稱，不加空格。 */
@@ -469,7 +474,7 @@ class Run {
   async readCollections() {
     Object.assign(this.state, {listedAt: Date.now(), relist: undefined});
     const found = await tikhub.collections(this.pay('lists'), this.row.username);
-    const {results} = await this.sql('SELECT listId, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
+    const {results} = await this.sql('SELECT listId, name, seen, cursor FROM downloadstarry_sync_lists WHERE sourceId = ?', this.id).all();
     const known = new Map(results.map(list => [list.listId, list]));
     if (found.length) {
       const names = await toTraditional(this.env, found.map(({topic}) => topic)); // 暫時轉不了的，下次檢查會更新
@@ -477,6 +482,9 @@ class Run {
         INSERT INTO downloadstarry_sync_lists (sourceId, listId, topic, topicType, name, total, position) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(sourceId, listId) DO UPDATE SET topic = excluded.topic, name = excluded.name, total = excluded.total, position = excluded.position
       `, this.id, id, topic, type, names[position], total, position)));
+      // 對方改了合集的名稱：資料檔裡的分類與標籤要更新。
+      const retitled = found.filter(({id}, position) => known.has(id) && known.get(id).name !== names[position]).map(({id}) => id);
+      if (retitled.length) await this.sql('UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE sourceId = ?1 AND videoId IN (SELECT m.videoId FROM json_each(?2) j CROSS JOIN downloadstarry_sync_members m ON m.sourceId = ?1 AND m.listId = j.value)', this.id, JSON.stringify(retitled)).run();
       // 第一次讀清單不算新的；之後對方多開了合集就通知使用者。
       const added = known.size ? names.filter((_name, position) => !known.has(found[position].id)).map(name => listTitle(this.settings, {name})) : [];
       if (added.length) {
@@ -756,11 +764,11 @@ class Run {
   async record(only = '', lanes = () => LANES) {
     const keep = (video, dataId, draft) => this.sql('UPDATE downloadstarry_sync_files SET dataId = ?, draft = ?, recordedAt = ? WHERE sourceId = ? AND videoId = ?', dataId, JSON.stringify(draft), Date.now(), this.id, video.videoId).run();
     const write = async (video, say) => {
-      const about = {...aboutOf(video), account: this.row.name, say};
+      const about = {...aboutOf(video), account: this.row.name, say, extras: this.settings.extras, topic: topicOf(this.settings, JSON.parse(video.lists)[0])};
       // 擁有者可能改過資料檔裡的標題或說明，更新時要保留。
       const edited = video.dataId && readRecord(await readRecordFile(this.env, video.dataId)), before = JSON.parse(video.draft), draft = enrich(renamed(edited || before, video.name, before.guessed_title), about, before);
       try {
-        await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft), text: recordOf(draft, about), published: video.publishedAt}), draft);
+        await keep(video, await saveRecord(this.env, {fileId: video.fileId, dataId: video.dataId, key: video.videoId, description: readable(draft, about), text: recordOf(draft, about), published: video.publishedAt}), draft);
       } catch (error) {
         if (error.status === 404) return forgetBackup(this.env, this.id, video.videoId); // 擁有者刪掉了
         if (![400, 403].includes(error.status) || /[lL]imit|[qQ]uota/.test(error.detail)) throw error;
@@ -768,6 +776,13 @@ class Run {
         await keep(video, video.dataId, draft); // 只有這個檔案不能改，不要擋住其他的
       }
     };
+    // 標籤的設定或帳號名稱改了，全部重寫一次。分類的名稱改了只重寫那個分類的，見 readCollections 與 sort.js。
+    const {extras: {shelf, tags}, prefix} = this.settings, style = JSON.stringify([STYLE, shelf, tags, shelf === 'both' ? prefix : '']);
+    if (!only && this.state.style !== style) {
+      await this.sql('UPDATE downloadstarry_sync_files SET recordedAt = 0 WHERE sourceId = ? AND recordedAt > 0', this.id).run();
+      this.state.style = style;
+      await this.saveState();
+    }
     for (let more = true; more && !this.late;) {
       const {results: videos} = await this.sql(`
         ${ABOUT}
@@ -1078,7 +1093,7 @@ class Run {
 
   /** 上傳到一個平台時要填的資料，欄位和 POST /api/publish 相同。雲端硬碟只給自己看，照原廠設定。cover 是要不要放封面圖。 */
   request(name, draft, lists = [], privacy = this.settings.privacy) {
-    const {fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, shelf = needsShelf(name, privacy), {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], draft, extras);
+    const {fields, extras, fixed, youtubeChannel, odyseeChannel} = this.settings, shelf = needsShelf(name, privacy), {published, cut, ...filled} = name === 'gdrive' ? fill('youtube', FACTORY.youtube, draft) : fill(name, fields[name], {...draft, topic: topicOf(this.settings, lists[0]?.name)}, extras);
     return {
       ...filled, publishedAt: published ? Date.parse(`${published.replace(' ', 'T')}+08:00`) / 1000 : 0, privacy, patience: 5 * MINUTE,
       // 不公開的影片進不了 Odysee 的清單，名稱寫在標題最前面；網址還是只用原本的標題。
@@ -1092,7 +1107,7 @@ class Run {
   settle(name, result, done, {privacy}, lists, tries = 0) {
     if (result.type === 'done') {
       done[name] = {id: result.videoId || result.id || '', url: name === 'youtube' ? `https://youtu.be/${result.videoId}` : result.url || '',
-        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name)}), ...(needsShelf(name, privacy) && {shelf: lists[0]?.listId || ''}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote}),
+        lists: result.playlist ? lists.map(({listId}) => listId) : [], privacy: name === 'gdrive' ? 'private' : privacy, ...(name !== 'gdrive' && {form: formOf(this.settings, name), mark: markOf(this.settings, lists[0]?.name)}), ...(needsShelf(name, privacy) && {shelf: lists[0]?.listId || ''}), ...(name === 'youtube' && this.where), ...(fixedOf(this.settings.fixed, name) && {fixed: fixedOf(this.settings.fixed, name)}), ...(result.playlistNote && {note: result.playlistNote}),
         ...(name === 'youtube' && result.cover === false && {bare: true})}; // 影片傳好了，封面沒有換上（多半是額度剛好用完），見 dress
     } else if (result.code === 'check') {
       // YouTube 可以自己查有沒有傳上去，下次再確認；其他平台交給使用者。雲端硬碟上傳前會先找有沒有同一支，直接再試就好。

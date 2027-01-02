@@ -2,7 +2,7 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {isVague, NOT_VAGUE} from './category.js';
-import {confirmCost, EACH, moreToSend, sumCosts, uploadCost} from './cost.js';
+import {confirmCost, EACH, moreToSend, moveCost, retagNote, sumCosts, uploadCost} from './cost.js';
 import {$, busy, button, dialog, h, tip, toast} from './dom.js';
 import {confirmChanges, count, dropShelf, isOwn, pick, plain, renameShelf} from './placing.js';
 import {eraseCard} from './erase.js';
@@ -65,13 +65,14 @@ function manager(sources, changed) {
       '雲端硬碟裡的影片、封面、.json 會自動搬到那個資料夾，不花錢。',
       youtube > 0 && `已經在 YouTube 的 ${count(youtube)} 支，會換到新的播放清單。`,
       titled > 0 && `已經在 Odysee 的 ${count(titled)} 支，標題最前面會換成「${prefix}${to.name}」。`,
+      retagNote(whose.settings, youtube + odysee),
       isOwn(list) ? '合併以後，空的播放清單會自動拿掉；YouTube 上已經建立的會留著。' : '這是微信的播放清單，合併以後會變成 0 支，名稱還在。',
       list.enabled && !to.enabled && '還沒傳的，要勾下面的播放清單才會傳。',
     ].filter(Boolean), '確認合併', async chosen => {
       await api(`/api/sync/${whose.id}/sort`, {merge: {list: list.id, ...to.draft ? {name: to.name} : {to: to.id}, ...(chosen.has(to.id) && {send: true})}});
       toast(`${count(moved)} 支改好了，雲端硬碟和平台幾分鐘內會跟著換`);
       await refresh();
-    }, to.enabled ? [] : [[to.id, to.name, null]], chosen => sumCosts({youtube: youtube * EACH.youtube.move, odysee: titled * EACH.odysee.update},
+    }, to.enabled ? [] : [[to.id, to.name, null]], chosen => sumCosts({youtube: youtube * moveCost(whose.settings), odysee: odysee * EACH.odysee.update},
       publish && fresh > 0 && (to.enabled || chosen.has(to.id)) && uploadCost(Object.fromEntries(targets.map(name => [name, fresh])))));
   }
 

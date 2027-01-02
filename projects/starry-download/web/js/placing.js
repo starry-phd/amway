@@ -15,7 +15,7 @@ export const shelvesOf = (lists, account) => [{kind: 'here', label: `${account}�
 
 /** 改名。list 是 {id, name}；after 收到改好以後的全部分類。 */
 export async function renameShelf(source, list, after) {
-  const {list: {odysee, made}} = await api(`/api/sync/${source}/sort?list=${list.id}`);
+  const {list: {odysee, youtube, made}} = await api(`/api/sync/${source}/sort?list=${list.id}`);
   const cost = {youtube: made ? EACH.youtube.rename : 0, odysee: odysee * EACH.odysee.update};
   const name = h('input', {type: 'text', maxLength: 30, value: list.name, 'aria-label': '新的名稱', oninput: () => { yes.disabled = !plain(name.value) || name.value.trim() === list.name; }});
   const yes = button('確認修改', () => busy(yes, async () => {
@@ -28,7 +28,7 @@ export async function renameShelf(source, list, after) {
   }), 'btn sun');
   yes.disabled = true;
   const node = dialog('改分類的名稱', h('form', {className: 'asking', onsubmit: event => { event.preventDefault(); if (!yes.disabled) yes.click(); }}, h('label', {className: 'field'}, h('span', {}, `「${list.name}」改成`), name)),
-    h('ul', {className: 'effects'}, ['雲端硬碟的資料夾會一起改名。', made && 'YouTube 的播放清單會一起改名。', odysee > 0 && `已經在 Odysee 的 ${count(odysee)} 支，標題最前面會一起換。`].filter(Boolean).map(note => h('li', {}, note))),
+    h('ul', {className: 'effects'}, ['雲端硬碟的資料夾會一起改名。', made && 'YouTube 的播放清單會一起改名。', odysee > 0 && `已經在 Odysee 的 ${count(odysee)} 支，標題最前面和 # 標籤會一起換。`, youtube > 0 && `已經在 YouTube 的 ${count(youtube)} 支，# 標籤不會自動換，免得用掉很多額度。要換的到「更新影片資訊」選。`].filter(Boolean).map(note => h('li', {}, note))),
     costBox(cost), h('div', {className: 'row ends'}, button('取消', () => node.close()), yes));
   name.select();
 }

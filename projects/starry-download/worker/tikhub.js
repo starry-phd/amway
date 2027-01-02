@@ -3,6 +3,7 @@
  * 微信沒有對外提供帳號的影片清單；分享連結一次只能看到一支。每次查詢 0.01 美元，失敗不收費。
  * 欄位以官方規格 https://api.tikhub.io/openapi.json 為準；影片用 raw 格式，才有封面與各種畫質。
  */
+import {hashtags} from '../web/js/fields.js';
 const BASE = 'https://api.tikhub.io/api/v1';
 /**
  * 微信沒有公布下載網址能用多久（其他供應商說約一天），所以不自己設期限，直接試。
@@ -87,9 +88,6 @@ export function archive(value, name = '') {
   return Object.fromEntries(Object.entries(value).filter(([key]) => !PRIVATE.test(key)).map(([key, item]) => [key, archive(item, key)])
     .filter(([, item]) => item !== null && item !== '' && !(typeof item === 'object' && !Object.keys(item).length)));
 }
-
-/** 說明裡的 # 標籤，規則和 server/youtube_draft.py 的 hashtags 相同。 */
-export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
 
 /** 微信列出的最高畫質檔案有多大（bytes），下載後用來核對；0 是沒有寫。先比解析度（差不到 3% 算一樣大，和 server/wechat_quality.py 相同），再比大小，HEVC 同樣畫質的檔案比較小。 */
 export const bestSize = specs => bestSpec(specs).size;

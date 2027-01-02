@@ -4,7 +4,7 @@
  * - video 是檔案與帳號，wechat 是微信給的全部欄位。
  * 雲端硬碟的「說明」只是給人看的，不會拿來同步。資料庫另外留一份，檔案不見或改壞時使用。
  */
-import {LINES} from '../web/js/fields.js';
+import {LINES, NOTHING, tagLine, tagsOf} from '../web/js/fields.js';
 
 const taipei = seconds => seconds ? new Date((seconds + 28800) * 1000).toISOString().replace('.000Z', '+08:00') : '';
 const megabytes = bytes => `${(bytes / 1048576).toFixed(1)} MB`;
@@ -84,18 +84,25 @@ export function enrich(draft, about = {}, before = draft) {
   };
 }
 
-/** 雲端硬碟的「說明」：看得懂的都放，只給人看。 */
-export const readable = ({caption, notes, technical, fields}) => [caption, notes, written('互動數字（讀取清單時）', fields, ({group}) => group === 'stats'), technical].filter(Boolean).join('\n\n');
+/** 雲端硬碟的「說明」：看得懂的都放，只給人看。about 的 extras 與 topic 見 web/js/fields.js 的 tagsOf。 */
+export const readable = ({caption, tags, notes, technical, fields}, {extras = NOTHING, topic} = {}) => [caption, tagLine(tagsOf(extras, {tags, topic}), caption), notes, written('互動數字（讀取清單時）', fields, ({group}) => group === 'stats'), technical].filter(Boolean).join('\n\n');
 
 /** 檔案比微信列出的最高版本小超過這個比例，就算不是最高畫質。 */
 export const NEARLY = 0.995;
 
 const [FORMAT, OLD] = ['starry-download/video/2', 'starry-download/video/1'];
+/** 系統自動加上的標籤另外列在這一項，讀回來時才分得出哪些是作者寫的：換了播放清單，舊的名稱才不會留著。 */
+const ADDED = '自動加上的標籤';
+const plainTag = tag => tag.replace(/^[#＃]+/, '').trim(), key = tag => tag.toLowerCase();
+function hashed(author, extras, topic) {
+  const mine = new Set(author.map(key)), all = tagsOf(extras, {tags: author, topic}), added = all.filter(tag => !mine.has(key(tag))), write = tags => tags.map(tag => `#${tag}`);
+  return {標籤: write(all), ...(added.length && {[ADDED]: write(added)})};
+}
 /** 資料檔的內容。 */
-export const recordOf = (draft, {id, raw, share, size, best, width, height, duration, published, account, lists, fileId, coverId}) => `${JSON.stringify({
+export const recordOf = (draft, {id, raw, share, size, best, width, height, duration, published, account, lists, fileId, coverId, extras = NOTHING, topic}) => `${JSON.stringify({
   format: FORMAT,
   readme: '繁星捕手的影片資料，同步到影音平台時讀「中文欄位」這一段。要改標題、說明文字或任何一項，改裡面的文字就好；格式改壞時會改用資料庫裡的備份。',
-  中文欄位: {標題: draft.title, 說明文字: draft.caption || '', 標籤: draft.tags || [], ...Object.fromEntries(LINES.filter(({name}) => draft.fields[name]).map(({name}) => [name, draft.fields[name]]))},
+  中文欄位: {標題: draft.title, 說明文字: draft.caption || '', ...hashed(draft.tags || [], extras, topic), ...Object.fromEntries(LINES.filter(({name}) => draft.fields[name]).map(({name}) => [name, draft.fields[name]]))},
   video: {
     id, account, publishedAt: taipei(published), duration, lists, wechatUrl: share || '',
     file: {drive: fileId, cover: coverId, bytes: size, width, height, isBest: !best || size >= best * NEARLY},
@@ -112,7 +119,8 @@ export function readRecord(text) {
     const {upload} = found;
     return upload && words(upload.title) && upload.title.trim() && words(upload.caption) && words(upload.notes) && Array.isArray(upload.tags) && upload.tags.every(words) ? upload : null;
   }
-  const {標題: title, 說明文字: caption, 標籤: tags, ...fields} = found?.中文欄位 || {};
-  if (found?.format !== FORMAT || !words(title) || !title.trim() || !words(caption) || !Array.isArray(tags) || !tags.every(words) || !Object.values(fields).every(words)) return null;
-  return {title, caption, tags, fields};
+  const {標題: title, 說明文字: caption, 標籤: tags, [ADDED]: added = [], ...fields} = found?.中文欄位 || {};
+  if (found?.format !== FORMAT || !words(title) || !title.trim() || !words(caption) || !Array.isArray(tags) || !tags.every(words) || !Array.isArray(added) || !added.every(words) || !Object.values(fields).every(words)) return null;
+  const ours = new Set(added.map(tag => key(plainTag(tag))));
+  return {title, caption, tags: [...new Set(tags.map(plainTag).filter(tag => tag && !ours.has(key(tag))))], fields};
 }

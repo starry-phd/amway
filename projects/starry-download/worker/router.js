@@ -9,6 +9,7 @@ import {listDetails, saveDetails} from './details.js';
 import {changeErased, readErased} from './erase.js';
 import {readFields, saveMine} from './fields.js';
 import {changeName, readName} from './rename.js';
+import {changeTags, readTags} from './tags.js';
 import {changeGuard, readGuard, requireRunning} from './guard.js';
 import {HttpError, json, requireSameOrigin} from './http.js';
 import {bearer, CORS, createKey, listKeys, revokeKey} from './keys.js';
@@ -73,6 +74,8 @@ const API = {
   'POST /api/sync/erase': async (request, env, ctx) => changeErased(request, env, ctx, await requireOwnerLogin(request, env)),
   'GET /api/sync/fields': async (request, env) => readFields(env, await requireOwner(request, env)),
   'POST /api/sync/fields': async (request, env) => saveMine(request, env, await requireOwner(request, env)),
+  'GET /api/sync/tags': async (request, env) => readTags(env, await requireOwner(request, env)),
+  'POST /api/sync/tags': async (request, env) => changeTags(request, env, await requireOwner(request, env)),
   'GET /api/quota': async (request, env) => { await requireOwner(request, env); return readQuota(env); },
   'GET /api/guard': async (request, env) => { await requireOwner(request, env); return readGuard(env); },
   'POST /api/guard': async (request, env) => { await requireOwnerLogin(request, env); return changeGuard(request, env); },
