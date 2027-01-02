@@ -16,6 +16,14 @@ export const moveCost = ({extras}) => EACH.youtube.move + (extras.shelf === 'non
 /** 改分類時，平台上跟著換的不只播放清單：按下去之前要說清楚。 */
 export const retagNote = ({extras}, total) => total > 0 && extras.shelf !== 'none' && '已經上傳的，# 標籤會跟著換；標題、說明、日期也會換成現在的「欄位對應」，在平台上自己改過的會被蓋掉。';
 const DAY = {uploads: 99, points: 10000}; // YouTube 一天大約能用多少
+/** 大約要分幾天。slow 是慢慢更新：每天只用自動作業的那一份。完全不自動用時是 0。 */
+function daysOf({youtube = 0, uploads = 0, slow}, tube) {
+  const part = slow ? shareOf(tube, slow.channel) / 100 : 1, left = ({limit, used}) => Math.max(0, limit * part - used);
+  return part && Math.max(1, Math.ceil(Math.max((youtube - left(tube.units)) / (DAY.points * part), (uploads - left(tube.uploads)) / (DAY.uploads * part))));
+}
+/** 這個頻道的自動作業每天最多用幾 % 的點數：全部頻道和單一頻道的規則取小的。 */
+const shareOf = ({rules}, channel = '') => Math.min(rules.all.units, rules.channels[channel]?.units ?? 100);
+const pace = (tube, {channel}, days) => days ? `每天最多用 ${shareOf(tube, channel)}%，其餘留給你自己用，大約 ${count(days)} 天更新完` : '你設定了不自動使用額度，要先到「設定 → YouTube 額度」調高';
 
 let asked = null, until = 0;
 /** 各平台今天還剩多少（/api/quota），一分鐘最多讀一次，fresh 是現在就重讀。讀不到是 null。 */
@@ -49,9 +57,8 @@ export function costBox(cost) {
   const [mine, tube] = row('youtube', `約 ${count(youtube)} 點額度`), [theirs, coins] = row('odysee', `約 ${lbc(odysee)}`);
   readQuota().then(quota => {
     if (!quota) return;
-    const points = quota.youtube.units.limit - quota.youtube.units.used, short = youtube > points || uploads > quota.youtube.left;
-    const days = Math.max(1, Math.ceil(Math.max((youtube - points) / DAY.points, (uploads - quota.youtube.left) / DAY.uploads)));
-    mine.textContent = short ? `今天只剩 ${count(points)} 點，不夠的會自動分到之後大約 ${count(days)} 天` : `今天還剩 ${count(points)} 點`;
+    const points = quota.youtube.units.limit - quota.youtube.units.used, short = youtube > points || uploads > quota.youtube.left, days = daysOf(cost, quota.youtube);
+    mine.textContent = cost.slow ? pace(quota.youtube, cost.slow, days) : short ? `今天只剩 ${count(points)} 點，不夠的會自動分到之後大約 ${count(days)} 天` : `今天還剩 ${count(points)} 點`;
     const {balance} = quota.odysee;
     if (balance === null) return;
     theirs.textContent = odysee > balance ? `只剩 ${balance.toFixed(2)} LBC，不夠` : `還剩 ${balance.toFixed(2)} LBC`;
@@ -62,16 +69,17 @@ export function costBox(cost) {
 
 const HOW = {uploads: ['youtube', 'YouTube 上傳次數', number => `${count(number)} 次`], points: ['youtube', 'YouTube 點數', number => `${count(number)} 點`], coins: ['odysee', 'Odysee 的幣', number => lbc(number)]};
 /** 三種額度各一列：會用掉、還剩、用完後剩。不會用到的也寫出來。 */
-export async function spendTable({youtube = 0, uploads = 0, odysee = 0}) {
+export async function spendTable(cost) {
+  const {youtube = 0, uploads = 0, odysee = 0, slow} = cost;
   const quota = await readQuota(true), tube = quota?.youtube, rest = name => Math.max(0, tube[name].limit - tube[name].used);
   const left = {uploads: tube ? rest('uploads') : null, points: tube ? rest('units') : null, coins: quota?.odysee.balance ?? null}, use = {uploads, points: youtube, coins: odysee};
-  const days = tube && Math.max(1, Math.ceil(Math.max((youtube - left.points) / DAY.points, (uploads - left.uploads) / DAY.uploads)));
+  const days = tube && daysOf(cost, tube);
   const figure = (label, text) => h('span', {}, label, h('b', {}, text));
   return h('ul', {className: 'spend'}, Object.entries(HOW).map(([name, [platform, label, write]]) => {
     const used = use[name], has = left[name], short = has !== null && used > has, remains = number => name === 'coins' ? `${number.toFixed(2)} LBC` : write(number);
     return h('li', {dataset: {...(!used && {idle: ''}), ...(short && {short: ''})}}, h('img', {src: `/platforms/${platform}.svg`, alt: '', width: 20, height: 20}), h('strong', {}, label),
       h('div', {}, figure(used && name !== 'uploads' ? '會用掉（約）' : '會用掉', used ? write(used) : '不會用到'), figure(name === 'coins' ? '還剩' : '今天還剩', has === null ? '查不到' : remains(has)), used > 0 && has !== null && figure('用完後剩', remains(Math.max(0, has - used)))),
-      short && h('p', {}, name === 'coins' ? '不夠，要先補 LBC，不然會傳到一半停下來。' : `今天不夠，剩下的會自動接著做，大約還要 ${count(days)} 天。`));
+      slow && name === 'points' && used > 0 && tube ? h('p', {}, `${pace(tube, slow, days)}。`) : short && h('p', {}, name === 'coins' ? '不夠，要先補 LBC，不然會傳到一半停下來。' : `今天不夠，剩下的會自動接著做，大約還要 ${count(days)} 天。`));
   }));
 }
 

@@ -5,6 +5,7 @@ import {curl, guide, KEY_NAME, KEY_PLACEHOLDER} from './apidoc.js';
 import {$, channelText, h, icon, say, section, size, term, toast} from './dom.js';
 import {guardSection} from './guard.js';
 import {adoptChannel, TIKHUB} from './sync.js';
+import {quotaSection} from './quota-card.js';
 import {tagSection} from './tags-card.js';
 import {googleLogin} from './sync-card.js';
 import {usageSection} from './usage.js';
@@ -320,7 +321,7 @@ function jumpTo(id) {
 if (location.hash === '#sync') location.replace('/accounts'); // 以前的通知與書籤
 setupTheme();
 const member = await loadSession();
-root.replaceChildren(...(member?.isOwner ? [pages, platformSection(returned), tagSection(), guardSection(), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
+root.replaceChildren(...(member?.isOwner ? [pages, platformSection(returned), tagSection(), quotaSection(), guardSection(), usageSection(), providerSection(), sharperSection(), detailsSection(), ...apiSection()] : [h('section', {className: 'box'}, h('h2', {}, member ? '這裡只有頻道擁有者能用' : '請先登入'),
   h('p', {}, member ? '你的帳號可以正常下載和收藏，不需要額外設定。' : '登入擁有者帳號後，就能產生 API 金鑰。'),
   h('div', {className: 'row'}, h('a', {className: 'btn sun', href: member ? '/' : '/auth/login'}, member ? '回首頁' : '登入')))]));
 if (member?.isOwner && location.hash) jumpTo(location.hash.slice(1));

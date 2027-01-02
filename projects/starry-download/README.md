@@ -215,6 +215,7 @@ res-downloader 的做法來自 [res-downloader](https://github.com/putyy/res-dow
   - 雲端硬碟的影片、封面、`.json` 三個檔名和 `.json` 裡的標題一起改，前面的發布時間留著；已經上傳的平台可以選，走「更新影片資訊」的排隊（`followTitle`）。
   - 名稱記在 `downloadstarry_sync_names`：讀微信清單（`addVideos`）、重新下載（`readLink`）都不會改回去。`filed` 是 0 時雲端硬碟還沒改好，讀資料一律先用新的名稱（`backup.js` 的 `renamed`）；改好以後以 `.json` 為準。
   - 原本的標題留在 `guessed_title`，才認得出以前手動上傳過的同一支。改不了檔名的最多試 20 次，再不行就通知擁有者。
+- YouTube 額度留一半給擁有者（擁有者 2027-01-02 指定，`worker/quota.js` 的 `savedFor()`、`web/js/quota-card.js`）：第二階段的自動上傳，和「慢慢更新」的影片，點數或上傳次數用到 50% 就停到隔天。全部頻道合計、單一頻道可以在設定頁分開改，兩個上限先到的先停。用量在 `downloadstarry_quota` 記合計和各頻道兩份。一鍵上傳、單次同步、改名、改分類是擁有者自己按的，不受限。
 - # 標籤（擁有者 2027-01-02 指定）：影片的播放清單、固定的標籤、作者寫的，合成一份（`web/js/fields.js` 的 `tagsOf`），寫在兩個地方：說明裡寫成「#標籤」，平台自己的標籤欄位也放一份（不含 #，平台的標籤本來就不用寫）。
   - 播放清單怎麼變成標籤由 `extras.shelf` 決定：`list` 清單名稱（預設）、`both` 帳號名稱和清單名稱、`none` 不加。符號和空格會拿掉，標籤才不會斷。設定頁的「# 標籤」（`worker/tags.js`、`web/js/tags-card.js`）一次改全部視頻號。
   - 雲端硬碟的說明與 `.json` 也有，設定改了自動重寫一次（`state.style`），不花錢。`.json` 的「標籤」每個都有 #，系統加的另外列在「自動加上的標籤」，讀回來時會拿掉：換了播放清單，舊的名稱才不會留著。

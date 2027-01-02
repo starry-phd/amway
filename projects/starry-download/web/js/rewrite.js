@@ -41,14 +41,15 @@ function confirmRewrite(source, chosenVideos, run) {
   const parts = h('fieldset', {className: 'parts'}, h('legend', {}, '更新哪些內容'), h('label', {className: 'check'}, info, '標題、說明、標籤、日期'), covers,
     h('label', {className: 'check'}, lists, '播放清單', tip('播放清單', '把影片放進它的分類的播放清單，名稱是「帳號名稱-分類名稱」。',
       term('在 YouTube 刪掉了清單', '勾這個就會重新建立，再把影片放回去。'), term('已經在清單裡', '不會重複放。'), term('不會移出來', '影片如果也在別的清單裡，會留在那裡。'), term('Odysee', '只有公開的影片能放進播放清單。'))));
+  const slow = check(true), slowly = h('label', {className: 'check'}, slow, '慢慢更新', tip('慢慢更新', 'YouTube 每天只用一部分額度，其餘留給你自己用。每個頻道要用多少、留多少，到「設定 → YouTube 額度」改。', '沒有勾：今天的額度全部可以用，會比較快更新完。'));
   const pinning = h('label', {className: 'check'}, pin, '固定欄位', tip('固定欄位', '你指定的這幾項，每支影片都填一樣。改這幾項和改標題算同一次，不會多花額度。', ...names.flatMap(name => pins[name].map(([field, text]) => term(`${PLATFORMS[name]} ${field}`, text))))); // 改一次 50 點，不管改幾項
-  parts.append(pinning);
+  parts.append(pinning, slowly);
   const pinned = () => pin.checked ? picked().filter(name => pins[name].length) : [], aims = () => info.checked || lists.checked ? picked() : pinned(); // 有指定固定欄位的平台才改
   const effects = h('ul', {className: 'effects'}), spent = h('div', {}), tabs = h('div', {className: 'tabs', role: 'tablist'}), title = h('strong'), result = h('dl', {className: 'outcome'});
   let shown = names[0], index = 0, sample = null, playlists = null; // YouTube 頻道上現在有的播放清單，null 是還沒讀到
   const other = button('看下一支', () => busy(other, () => load(index + 1)), 'btn small');
   let cost = null;
-  const yes = button('', () => busy(yes, async () => { if (!await agreeToSpend(cost)) return; await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned().length > 0}); node.close(); }), 'btn sun');
+  const yes = button('', () => busy(yes, async () => { if (!await agreeToSpend(cost)) return; await run({platforms: picked(), info: info.checked, cover: info.checked && cover.checked, lists: lists.checked, fixed: pinned().length > 0, slow: slow.checked}); node.close(); }), 'btn sun');
 
   /** 這個分類在 YouTube 上的清單。被刪掉的會用現在的帳號名稱重建，見 worker/sync.js 的 fileYouTube。 */
   function onYouTube(list, video) {
@@ -74,6 +75,7 @@ function confirmRewrite(source, chosenVideos, run) {
     yes.disabled = !chosen.length;
     yes.textContent = yes.disabled && picked().length ? '至少選一項內容' : chosen.length ? `確認更新 ${count(videos.filter(({platforms}) => chosen.some(name => platforms[name])).length)} 支` : '至少選一個平台';
     pinning.hidden = !picked().some(name => pins[name].length);
+    slowly.hidden = !chosen.includes('youtube');
     covers.hidden = !info.checked || !chosen.some(name => fields[name].includes('cover'));
     effects.replaceChildren(...[
       info.checked && '平台上現在的標題、說明、標籤和日期，會被蓋掉，換成最新的「欄位對應」。你在平台上自己改過的也會蓋掉。',
@@ -83,7 +85,7 @@ function confirmRewrite(source, chosenVideos, run) {
       `影片不重新上傳。網址、觀看次數、誰看得到${info.checked ? '' : '、標題、說明、封面'}${lists.checked ? '' : '、播放清單'}都不變。`,
       `${odysee ? '不會另外收錢' : '不花錢'}，關掉網頁也會繼續。`,
     ].filter(Boolean).map(line => h('li', {}, line)));
-    cost = {youtube: points, odysee: odysee * EACH.odysee.update};
+    cost = {youtube: points, odysee: odysee * EACH.odysee.update, slow: slow.checked && {channel: source.settings.youtubeChannel}};
     spent.replaceChildren(costBox(cost) || '');
     if (!open.includes(shown)) shown = open[0] || shown;
     tabs.replaceChildren(...open.map(name => h('button', {type: 'button', role: 'tab', 'aria-selected': String(name === shown), onclick: () => { shown = name; draw(); }}, logo(name), PLATFORMS[name])));
