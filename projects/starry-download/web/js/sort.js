@@ -5,7 +5,7 @@
  */
 import {api} from './api.js';
 import {busy, button, clock, day, h, icon, sign, term, tip, toast} from './dom.js';
-import {EACH, sumCosts, uploadCost} from './cost.js';
+import {EACH, moveCost, retagNote, sumCosts, uploadCost} from './cost.js';
 import {eraseVideos} from './erase.js';
 import {confirmChanges, count, pick} from './placing.js';
 import {renameVideo} from './renaming.js';
@@ -287,12 +287,12 @@ export function sorter(sources, first, changed) {
     confirmChanges(`改放 ${count(videos.length)} 支影片`, [
       ...from.map(([one, mine]) => [one.name, one.total, one.total - mine.length, mine.map(({title}) => title)]),
       ...into.map(([one, mine]) => [one.draft ? `${one.name}（新分類）` : one.name, one.total, one.total + mine.length, mine.map(({title}) => title)]),
-    ], [...notes], '確認改放', async chosen => {
+    ], [...notes, retagNote(source.settings, videos.filter(({youtube, odysee}) => youtube || odysee).length)].filter(Boolean), '確認改放', async chosen => {
       await send({add: addOf(into, chosen).map(change => ({...change, move: true}))}, `${count(videos.length)} 支改放好了`);
       await load(view);
     }, closed, chosen => {
       const total = sending + closed.filter(([id]) => chosen.has(id)).reduce((sum, [, , more]) => sum + more, 0);
-      return sumCosts({youtube: videos.filter(({youtube}) => youtube).length * EACH.youtube.move, odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}, publish && uploadCost(Object.fromEntries(targets.map(name => [name, total]))));
+      return sumCosts({youtube: videos.filter(({youtube}) => youtube).length * moveCost(source.settings), odysee: videos.filter(({odysee}) => odysee).length * EACH.odysee.update}, publish && uploadCost(Object.fromEntries(targets.map(name => [name, total]))));
     });
   }
   /** 移出分類。選了某一個分類時，只從那個分類移出來。 */

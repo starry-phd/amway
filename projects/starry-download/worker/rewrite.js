@@ -17,7 +17,7 @@ import {addToPlaylist, odyseeRewrite, Refused, savedRecord, saveRecord} from './
 import {pauseFor} from './privacy.js';
 import {notify} from './push.js';
 import {linksOf, taipei} from './videos.js';
-import {formOf, listTitle, MEMBERS, nextQuotaReset, settingsOf} from './sync.js';
+import {formOf, listTitle, markOf, MEMBERS, nextQuotaReset, settingsOf} from './sync.js';
 import {GONE, wide} from './youtube-api.js';
 import {cleanMetadata} from './youtube.js';
 
@@ -51,16 +51,17 @@ export async function readRewrites(env, row, brief = false) {
   const settings = settingsOf(row.settings), {results} = await withDb(env, db => db.prepare(`
     SELECT v.videoId, v.title, v.publishedAt, v.duration, v.done,
       (SELECT json_group_object(r.platform, json_array(r.doneAt, r.error, r.note)) FROM ${WORK} r WHERE r.sourceId = v.sourceId AND r.videoId = v.videoId) AS work,
-      (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists
+      (SELECT json_group_array(m.listId) FROM ${MEMBERS} WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId) AS lists,
+      (SELECT l.name FROM ${MEMBERS} CROSS JOIN downloadstarry_sync_lists l ON l.sourceId = m.sourceId AND l.listId = m.listId WHERE m.sourceId = v.sourceId AND m.videoId = v.videoId ORDER BY l.enabled DESC, l.position LIMIT 1) AS shelf
     FROM downloadstarry_sync_videos v WHERE v.sourceId = ? AND (${NAMES.map(name => `json_extract(v.done, '$.${name}.id') > ''`).join(' OR ')}) ORDER BY v.publishedAt DESC, v.videoId DESC`).bind(row.id).all());
   const forms = Object.fromEntries(NAMES.map(name => [name, formOf(settings, name)])), pins = Object.fromEntries(NAMES.map(name => [name, fixedOf(settings.fixed, name)]));
   return json({
     progress: await describeRewrites(env, row.id, JSON.parse(row.state)),
     videos: results.map(video => {
-      const done = JSON.parse(video.done), work = JSON.parse(video.work), links = Object.fromEntries(linksOf(video.done).map(({platform, url}) => [platform, url]));
-      return {id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, lists: JSON.parse(video.lists), platforms: Object.fromEntries(NAMES.filter(name => done[name]?.id).map(name => {
-        const [doneAt, error, note] = work[name] || [1, '', ''], dated = done[name].form !== forms[name] || Boolean(done[name].shelf) && !JSON.parse(video.lists).includes(done[name].shelf), unfixed = Boolean(pins[name]) && done[name].fixed !== pins[name]; // 指定的固定欄位還沒填上
-        return [name, {url: links[name] || '', state: !doneAt ? 'waiting' : error ? 'failed' : dated || unfixed ? 'old' : 'fresh', ...(dated && {dated}), ...(unfixed && {unfixed}), ...(done[name].renewed && {at: done[name].renewed}), ...(error && {error}), ...(note && {note}), ...(name === 'youtube' && (done.youtube.channel || '') !== settings.youtubeChannel && {elsewhere: true})}];
+      const done = JSON.parse(video.done), work = JSON.parse(video.work), links = Object.fromEntries(linksOf(video.done).map(({platform, url}) => [platform, url])), mark = markOf(settings, video.shelf), lists = JSON.parse(video.lists);
+      return {id: video.videoId, title: video.title, publishedAt: taipei(video.publishedAt), duration: video.duration || null, lists, platforms: Object.fromEntries(NAMES.filter(name => done[name]?.id).map(name => {
+        const [doneAt, error, note] = work[name] || [1, '', ''], dated = done[name].form !== forms[name] || (done[name].mark ?? mark) !== mark || Boolean(done[name].shelf) && !lists.includes(done[name].shelf), unfixed = Boolean(pins[name]) && done[name].fixed !== pins[name]; // 指定的固定欄位還沒填上
+        return [name, {url: links[name] || '', covered: Boolean(done[name].form && !done[name].bare), filed: lists.every(list => done[name].lists?.includes(list)), state: !doneAt ? 'waiting' : error ? 'failed' : dated || unfixed ? 'old' : 'fresh', ...(dated && {dated}), ...(unfixed && {unfixed}), ...(done[name].renewed && {at: done[name].renewed}), ...(error && {error}), ...(note && {note}), ...(name === 'youtube' && (done.youtube.channel || '') !== settings.youtubeChannel && {elsewhere: true})}];
       }))};
     }),
   });
@@ -68,10 +69,10 @@ export async function readRewrites(env, row, brief = false) {
 
 /** 上一次的都做完了，進度就重新算；還沒做完的，新選的接在後面。 */
 const restart = (db, id) => db.prepare(`DELETE FROM ${WORK} WHERE sourceId = ?1 AND NOT EXISTS (SELECT 1 FROM ${WORK} WHERE sourceId = ?1 AND doneAt = 0)`).bind(id);
-/** 排進去，只排已經傳到那個平台的。ids 是 null 時是全部。還在排隊的，兩次選的都要做。 */
-const enlist = (db, id, ids, platforms, parts, now) => db.prepare(`INSERT INTO ${WORK} (sourceId, videoId, platform, cover, at)
+/** 排進去，只排已經傳到那個平台的。ids 是 null 時是全部。還在排隊的，兩次選的都要做。ours 是 true 只排資訊由我們寫的，false 只排擁有者以前自己上傳的。 */
+const enlist = (db, id, ids, platforms, parts, now, ours) => db.prepare(`INSERT INTO ${WORK} (sourceId, videoId, platform, cover, at)
   SELECT v.sourceId, v.videoId, p.value, ?4, ?5 FROM ${ids ? 'json_each(?2) j CROSS JOIN downloadstarry_sync_videos v ON v.videoId = j.value' : 'downloadstarry_sync_videos v'} CROSS JOIN json_each(?3) p
-  WHERE v.sourceId = ?1 AND ?2 > '' AND json_extract(v.done, '$.' || p.value || '.id') > ''
+  WHERE v.sourceId = ?1 AND ?2 > '' AND json_extract(v.done, '$.' || p.value || '.id') > ''${ours === undefined ? '' : ` AND json_extract(v.done, '$.' || p.value || '.form') IS ${ours ? 'NOT ' : ''}NULL`}
   ON CONFLICT DO UPDATE SET at = excluded.at, tries = 0, doneAt = 0, error = '', note = '', cover = CASE
     WHEN doneAt > 0 THEN excluded.cover ELSE (cover | excluded.cover) & (~${BARE} | (cover & excluded.cover)) END
   RETURNING videoId`).bind(id, JSON.stringify(ids || []), JSON.stringify(platforms), parts, now);
@@ -81,8 +82,11 @@ const wake = (db, id) => db.prepare("UPDATE downloadstarry_sync_sources SET stat
 export const followTitle = (db, id, videos, platforms, now) => [restart(db, id), enlist(db, id, videos, platforms, 0, now), wake(db, id)];
 /** 分類改名以後，Odysee 標題上的名稱跟著換。 */
 export const followName = (db, id, videos, now) => [restart(db, id), enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
-/** 改了分類以後，已經上傳的跟著換：YouTube 與乾淨世界只換播放清單；Odysee 的清單名稱寫在標題上，所以換標題。標題以外的內容照現在的設定。 */
-export const followMoves = (db, id, videos, now) => [restart(db, id), enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now), enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
+/**
+ * 改了分類以後，已經上傳的跟著換：播放清單、由分類變成的標籤，以及 Odysee 標題上的清單名稱。其他內容照現在的設定，封面不動。
+ * 播放清單不當標籤時（tagged 是 false），以及擁有者以前自己上傳的，YouTube 與乾淨世界只換播放清單。
+ */
+export const followMoves = (db, id, videos, now, tagged) => [restart(db, id), ...tagged ? [enlist(db, id, videos, ['youtube', 'gjw'], LISTS, now, true), enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now, false)] : [enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now)], enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
 
 /** 排進去（start）、停止，或重試失敗的；go 是不改排隊的內容，請伺服器馬上接著做。回傳做了哪一種。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是固定欄位（省略時和 info 相同）。 */
 export async function changeRewrites(request, env, {id, settings}) {
@@ -241,7 +245,7 @@ async function renew(run, platform, shown, video, {cover, pinned}, found) {
   const lists = await run.listsOf(video), shelves = lists.length ? lists : await run.listsOf(video, true);
   const draft = run.draftOf(video, found.draft), {cover: wanted, publishedAt, fixed, ...body} = run.request(platform, draft, shelves, shown.privacy || run.settings.privacy), image = cover && wanted ? found.cover : null;
   const result = await steps[platform](run.env, shown, cleanMetadata({...body, ...(pinned && {fixed})}), image, publishedAt);
-  return {...result, draft, shelf: shelves[0]?.listId || '', ...(result.ok && cover && wanted && !image && {note: '雲端硬碟裡沒有封面，沿用原本的封面'})};
+  return {...result, draft, mark: markOf(run.settings, shelves[0]?.name), shelf: shelves[0]?.listId || '', ...(result.ok && cover && wanted && !image && {note: '雲端硬碟裡沒有封面，沿用原本的封面'})};
 }
 
 /** 改一支影片在一個平台上的資訊、固定欄位與播放清單，並記下結果。parts 見 COVER、LISTS、BARE、FIXED。 */
@@ -275,8 +279,8 @@ async function one(run, video, {platform, cover: parts, tries}, found) {
     const [form, now] = [formOf(run.settings, platform), Date.now()], shelf = needsShelf(platform, shown.privacy || run.settings.privacy) ? result.shelf : null;
     await db.batch([
       set("doneAt = ?, error = '', note = ?", now, [result.note, placed.problem].filter(Boolean).join('；')),
-      db.prepare(`UPDATE downloadstarry_sync_videos SET title = ?, tags = ?, done = json_set(done, '$.${platform}.form', ?, '$.${platform}.renewed', ?${shelf === null ? '' : `, '$.${platform}.shelf', ?`}) WHERE sourceId = ? AND videoId = ?`)
-        .bind(result.draft.title, JSON.stringify(result.draft.tags || []), form, now, ...(shelf === null ? [] : [shelf]), id, videoId),
+      db.prepare(`UPDATE downloadstarry_sync_videos SET title = ?, tags = ?, done = json_set(done, '$.${platform}.form', ?, '$.${platform}.renewed', ?, '$.${platform}.mark', ?${shelf === null ? '' : `, '$.${platform}.shelf', ?`}) WHERE sourceId = ? AND videoId = ?`)
+        .bind(result.draft.title, JSON.stringify(result.draft.tags || []), form, now, result.mark, ...(shelf === null ? [] : [shelf]), id, videoId),
     ]);
     return;
   }

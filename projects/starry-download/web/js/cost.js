@@ -11,6 +11,10 @@ export const EACH = {
   youtube: {upload: 101, move: 102, rename: 51, info: 51, cover: 50, list: 50, privacy: 51, erase: 50},
   odysee: {upload: 0.0018, update: 0.0007, erase: 0.0007},
 };
+/** 改一支影片的分類，YouTube 要幾點：換播放清單；播放清單也當標籤時，標籤要一起換。 */
+export const moveCost = ({extras}) => EACH.youtube.move + (extras.shelf === 'none' ? 0 : EACH.youtube.info);
+/** 改分類時，平台上跟著換的不只播放清單：按下去之前要說清楚。 */
+export const retagNote = ({extras}, total) => total > 0 && extras.shelf !== 'none' && '已經上傳的，# 標籤會跟著換；標題、說明、日期也會換成現在的「欄位對應」，在平台上自己改過的會被蓋掉。';
 const DAY = {uploads: 99, points: 10000}; // YouTube 一天大約能用多少
 
 let asked = null, until = 0;

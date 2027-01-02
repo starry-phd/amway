@@ -34,7 +34,9 @@ function confirmRewrite(source, chosenVideos, run) {
   const inputs = names.map(name => h('input', {type: 'checkbox', value: name, checked: true, onchange: () => draw()})), picked = () => inputs.filter(({checked}) => checked).map(({value}) => value);
   // 只差固定欄位還沒填時，先只勾那一項：標題、封面、清單都已經是最新的，不必重寫一次。
   const states = videos.flatMap(({platforms}) => Object.values(platforms)), onlyPins = states.some(({unfixed}) => unfixed) && !states.some(({dated, state}) => dated || state === 'failed');
-  const check = (checked = !onlyPins) => h('input', {type: 'checkbox', checked, onchange: () => draw()}), info = check(), cover = check(), lists = check(), pin = check(true);
+  // 封面、播放清單都已經放好的先不勾，額度只用在有變的內容上。
+  const some = name => videos.some(({platforms}) => Object.values(platforms).some(one => !one[name]));
+  const check = (checked = !onlyPins) => h('input', {type: 'checkbox', checked, onchange: () => draw()}), info = check(), cover = check(!onlyPins && some('covered')), lists = check(!onlyPins && some('filed')), pin = check(true);
   const covers = h('label', {className: 'check'}, cover, '封面', tip('封面', '換成雲端硬碟裡那支影片旁邊的 -cover 圖檔。', 'YouTube 換封面要多花一倍的額度。封面沒有要改時可以不勾，一天能更新的支數會多一倍。'));
   const parts = h('fieldset', {className: 'parts'}, h('legend', {}, '更新哪些內容'), h('label', {className: 'check'}, info, '標題、說明、標籤、日期'), covers,
     h('label', {className: 'check'}, lists, '播放清單', tip('播放清單', '把影片放進它的分類的播放清單，名稱是「帳號名稱-分類名稱」。',

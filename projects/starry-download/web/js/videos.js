@@ -2,7 +2,7 @@
 import {loadSession, setupTheme} from './account.js';
 import {api} from './api.js';
 import {$, busy, button, clock, day, h, keepFresh, lasting, sign, size, term, tip, toast} from './dom.js';
-import {confirmCost, EACH, sumCosts, uploadCost} from './cost.js';
+import {confirmCost, EACH, moveCost, retagNote, sumCosts, uploadCost} from './cost.js';
 import {eraseCard, eraseVideos} from './erase.js';
 import {renameVideo} from './renaming.js';
 import {confirmChanges, count, pick} from './placing.js';
@@ -174,7 +174,7 @@ function library(sources, wanted) {
     const from = new Map();
     for (const video of moved) from.set(video.lists[0] || '', [...from.get(video.lists[0] || '') || [], video]);
     const on = name => moved.filter(({platforms}) => platforms[name]?.state === 'done').length, unsent = moved.filter(({state: now}) => !['synced', 'partial'].includes(now)).length;
-    const {publish, targets, privacy} = source.settings, titled = privacy === 'public' ? 0 : on('odysee');
+    const {publish, targets} = source.settings;
     // 原本沒有分類、或分類沒有勾的，改放以後會開始傳。
     const fresh = moved.filter(({state: now, lists: [list]}) => !['synced', 'partial'].includes(now) && !source.lists.find(one => one.id === list)?.enabled).length;
     let done = false;
@@ -185,6 +185,7 @@ function library(sources, wanted) {
       '雲端硬碟裡的影片、封面、.json 會自動搬到新分類的資料夾，不花錢。',
       on('youtube') > 0 && `已經在 YouTube 的 ${count(on('youtube'))} 支，會換到新的播放清單，原本的會拿掉。`,
       on('odysee') > 0 && source.settings.privacy !== 'public' && `已經在 Odysee 的 ${count(on('odysee'))} 支，標題最前面會換成「${source.settings.prefix}${to.name}」。`,
+      retagNote(source.settings, on('youtube') + on('gjw') + on('odysee')),
       on('gjw') > 0 && '已經在乾淨世界的，原本的播放清單要自己移除。',
       unsent > 0 && !to.enabled && `還沒傳的 ${count(unsent)} 支，要勾下面的分類才會傳。`,
     ].filter(Boolean), '確認修改', async send => {
@@ -194,7 +195,7 @@ function library(sources, wanted) {
       for (const {id} of moved) ticked.delete(id);
       await refetch();
       await load();
-    }, to.enabled ? [] : [[to.id, to.name, null]], send => sumCosts({youtube: on('youtube') * EACH.youtube.move, odysee: titled * EACH.odysee.update},
+    }, to.enabled ? [] : [[to.id, to.name, null]], send => sumCosts({youtube: on('youtube') * moveCost(source.settings), odysee: on('odysee') * EACH.odysee.update},
       publish && fresh > 0 && (to.enabled || send.has(to.id)) && uploadCost(Object.fromEntries(targets.map(name => [name, fresh])))));
     return new Promise(resolve => node.addEventListener('close', () => resolve(done)));
   }

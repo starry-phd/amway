@@ -1,7 +1,7 @@
 /** 欄位對應的視窗：每個欄位在各平台放到哪裡、要不要放，所有平台固定加上什麼，下面直接看得到上傳後的樣子。 */
 import {api} from './api.js';
 import {busy, button, dialog, h, icon, sign, tip, toast} from './dom.js';
-import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, needsShelf, NOTHING, placeOf, shelved, TARGETS, UNFIXED} from './fields.js';
+import {cleanExtras, cleanFields, difference, FACTORY, FIELDS, fill, GROUPS, isOwn, must, needsShelf, NOTHING, placeOf, SHELF_TAGS, shelved, TARGETS, UNFIXED} from './fields.js';
 import {fixedLines} from './fixed-card.js';
 import {LOGOS} from './sync-card.js';
 
@@ -10,7 +10,7 @@ const logo = name => h('img', {src: `/platforms/${LOGOS[name]}.svg`, alt: '', wi
 
 /** 上傳後的樣子，一項一列。filled 是 fields.js 的 fill 算出來的內容，加上這個帳號的固定欄位 fixed；art 是有放封面時要寫的字。 */
 export function outcome(target, {title, description, tags, cover, cut, published, recordingDate, containsSyntheticMedia, fixed = {}}, art = '放上去') {
-  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.join('、')], target === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ...fixedLines(fixed, target), ['說明', description]];
+  const rows = [['標題', title], ['封面', cover ? art : '不放，平台自己選一張畫面'], target !== 'gjw' && ['標籤', tags.map(tag => `#${tag}`).join(' ')], target === 'youtube' && ['拍攝日期', recordingDate], containsSyntheticMedia && ['AI 聲明', '有，YouTube 會在影片上標示'], target === 'odysee' && ['發布日期', published || '上傳的時間'], ...fixedLines(fixed, target), ['說明', description]];
   return rows.filter(Boolean).map(([name, text]) => h('div', {}, h('dt', {}, name), h('dd', {}, text || '空白', name === '說明' && cut && h('em', {}, '太長，說明文字會縮短'))));
 }
 
@@ -83,6 +83,8 @@ export function fieldDialog(source, settings, onsave) {
   const ending = h('textarea', {rows: 3, maxLength: 500, placeholder: '例如：喜歡這支影片，歡迎訂閱頻道', oninput: () => type({ending: ending.value}), onblur: () => draw()});
   const tags = h('input', {type: 'text', maxLength: 300, placeholder: '例如：安利 健康生活', oninput: () => type({tags: tags.value}), onblur: () => draw()});
 
+  const shelving = h('select', {onchange: () => type({shelf: shelving.value})}, Object.entries(SHELF_TAGS).map(([value, label]) => h('option', {value}, label)));
+
   const about = h('div', {className: 'sample'}), result = h('dl', {className: 'outcome'});
   const tabs = NAMES.map(target => h('button', {type: 'button', role: 'tab', value: target, onclick: () => { shown = target; draw(); }}, logo(target), TARGETS[target]));
   const other = button('換一支', event => busy(event.currentTarget, () => load(1 + Math.floor(Math.random() * (source.backup.done - 1)))), 'btn small');
@@ -98,6 +100,7 @@ export function fieldDialog(source, settings, onsave) {
     for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.value === shown));
     if (document.activeElement !== ending) ending.value = chosen.extras.ending;
     if (document.activeElement !== tags) tags.value = chosen.extras.tags.join(' ');
+    shelving.value = chosen.extras.shelf;
     result.hidden = !sample;
     if (!sample) return;
     about.replaceChildren(h('p', {}, '範例：', h('strong', {}, sample.title)), h('div', {className: 'row'}, full, source.backup.done > 1 && other));
@@ -112,8 +115,8 @@ export function fieldDialog(source, settings, onsave) {
     draw();
   };
   const node = dialog('欄位對應', about, presets, table,
-    h('section', {className: 'preview', 'aria-label': '所有平台固定加上的內容'}, h('h3', {}, '每支影片固定加上', tip('每支影片固定加上', '這裡填的內容，每一支影片傳到每一個平台都會加上，以後新增的平台也一樣。')),
-      h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags),
+    h('section', {className: 'preview', 'aria-label': '所有平台固定加上的內容'}, h('h3', {}, '每支影片固定加上', tip('每支影片固定加上', '這裡填的內容，每一支影片傳到每一個平台都會加上，以後新增的平台也一樣。', '標籤會在說明裡寫成「#標籤」，平台自己的標籤欄位也放一份（那裡不用 #）。要一次改全部視頻號，到「設定 → # 標籤」。')),
+      h('label', {className: 'field'}, h('span', {}, '說明最後加一段文字'), ending), h('label', {className: 'field'}, h('span', {}, '標籤（用空格分開）'), tags), h('label', {className: 'field'}, h('span', {}, '播放清單自動變成標籤'), shelving),
       h('h3', {}, '上傳後的樣子'), h('div', {className: 'tabs', role: 'tablist', 'aria-label': '看哪個平台'}, tabs), result),
     h('footer', {className: 'row ends'}, keep, button('取消', () => node.close()), button('確定', () => { onsave(chosen); node.close(); }, 'btn sun')));
   node.classList.add('wide');

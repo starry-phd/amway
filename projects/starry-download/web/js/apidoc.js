@@ -86,8 +86,11 @@ export function guide(origin, key) {
 
 網址：${origin}
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
-更新日期：2026-12-28
+更新日期：2027-01-02
 最近更新：
+- 影片的播放清單會自動變成 # 標籤：說明裡寫成「#標籤」，YouTube、Odysee 的標籤欄位也放一份（不含 #）。settings.extras 多了 shelf：list 播放清單名稱（預設）、both 帳號名稱和播放清單名稱、none 不加
+- 雲端硬碟 .json 的「標籤」每一個前面都有 #；系統加的另外列在「自動加上的標籤」
+- 新增 GET、POST /api/sync/tags：一次改全部視頻號的 # 標籤設定
 - 影片可以改名稱：GET、POST /api/sync/{id}/rename，雲端硬碟的影片、封面、.json 一起改，平台的標題可以選；改過以後重讀微信清單也不會改回去
 - 影片可以永久刪除（雲端硬碟、清單紀錄、YouTube、Odysee 一起刪），只能由擁有者本人在網站上按，API 金鑰不行；刪掉的影片會從 GET /api/sync/{id}/videos 消失，之後也不會再出現。GET /api/sync/erase 可以看還沒刪完的
 - 待分類的建議（GET /api/sync/{id}/sort 的 picks）改成以這個視頻號在微信原本的播放清單為主，自己新增的排在後面；GET /api/sync/{id}/videos 的 state 可以用逗號選好幾種。未分類的資訊請只放在一個地方，不要每一頁都顯示
@@ -307,6 +310,8 @@ GET    /api/sync/{id}/videos → {videos: [{id, title, publishedAt, duration, st
 GET    /api/sync/{id}/rename?video= → {title, file, stamp, platforms}：現在的名稱、雲端硬碟的檔名（空字串是還沒存，null 是暫時讀不到）、檔名前面固定的發布時間、已經傳到哪些平台
 POST   /api/sync/{id}/rename {"video": 影片 id, "title": 新的名稱，最多 100 個字, "platforms": [標題要一起改的平台，可省略]} → {title}
     馬上開始改雲端硬碟，來不及的幾分鐘內接著做。YouTube 每支約 51 點、Odysee 約 0.0007 LBC，平台的說明和標籤也會換成現在的設定；乾淨世界不用額度
+GET    /api/sync/tags → {options: {shelf 的值: 名稱}, mine: 以後加入的視頻號用的 {shelf, tags}, sources: [{id, name, hidden, shelf, tags, old: {平台: 已經上傳、還沒換成現在設定的有幾支}}]}
+POST   /api/sync/tags {"shelf": "list｜both｜none", "tags": [每支都加的標籤]} → 同上。全部視頻號一起改，只送要改的；雲端硬碟自動重寫、不花錢，已經上傳到平台的要另外用 /rewrite 更新
 GET    /api/sync/erase       → {videos: [{source, account, id, title, working, hand: [{platform, url, why}]}]}，永久刪除還沒做完的：working 是正在自動刪，hand 是要擁有者自己到平台刪的。全部刪完的不列出
     開始刪除是 POST /api/sync/erase，只能由擁有者本人登入網站操作，API 金鑰會回 403
 GET    /api/sync/fields      → {targets, groups, fields: [{id, name, group, places: {平台: 放到哪裡}, must: [一定要放的平台]}], fixed: 固定欄位 [{id, platform: youtube｜odysee, name, options: {值: 名稱}, blank: 沒有指定時上傳會填的值}], factory: {fields, extras, fixed} 原廠設定, mine: 擁有者存的預設或 null}

@@ -14,7 +14,7 @@ const every = place => Object.fromEntries(Object.keys(TARGETS).map(name => [name
 export const FIELDS = [
   {id: 'title', name: '標題', group: 'main', own: every('標題'), must: every('每支影片都要有標題')},
   {id: 'caption', name: '說明文字', group: 'main', on: true},
-  {id: 'tags', name: '標籤', group: 'main', on: true, own: {youtube: '標籤', odysee: '標籤'}},
+  {id: 'tags', name: '標籤', group: 'main', on: true, own: {youtube: '標籤', odysee: '標籤'}, also: ['youtube', 'odysee']},
   {id: 'cover', name: '封面圖', group: 'main', on: true, own: {youtube: '縮圖', gjw: '封面', odysee: '縮圖'}, must: {gjw: '乾淨世界規定一定要有封面'}},
   {id: 'published', name: '原發布時間', group: 'main', on: true, own: {youtube: '拍攝日期', odysee: '發布日期'}, also: ['youtube'], must: {youtube: '靠這一行認出傳過的影片，才不會重複上傳'}},
   {id: 'source', name: '來源', group: 'origin', on: true},
@@ -67,12 +67,14 @@ export const cleanFields = (input, current) => Object.fromEntries(Object.keys(TA
 /** 原廠設定。 */
 export const FACTORY = cleanFields({}, Object.fromEntries(Object.keys(TARGETS).map(target => [target, FIELDS.filter(({on}) => on === true || on?.includes(target)).map(({id}) => id)])));
 
+/** 播放清單要不要自動變成標籤（擁有者 2027-01-02 指定，預設要）。 */
+export const SHELF_TAGS = {list: '播放清單名稱', both: '帳號名稱和播放清單名稱', none: '不加'};
 /**
- * 每支影片固定加上的內容：說明最後的一段文字，以及標籤。所有平台強制共用同一份，之後新增的平台也一樣（擁有者 2026-12-25 指定）。
+ * 每支影片固定加上的內容：說明最後的一段文字、標籤，以及播放清單要不要當標籤（shelf）。所有平台強制共用同一份，之後新增的平台也一樣（擁有者 2026-12-25 指定）。
  * input 沒有寫的用 current。舊的格式是每個平台各一份 {平台: {ending, tags}}，取第一個有填的。
  */
 const together = (input, key) => {
-  if (!input || Object.hasOwn(input, 'ending') || Object.hasOwn(input, 'tags')) return input?.[key];
+  if (!input || ['ending', 'tags', 'shelf'].some(name => Object.hasOwn(input, name))) return input?.[key];
   const each = Object.values(input).filter(part => part && typeof part === 'object').map(part => part[key]);
   return each.find(value => String(value ?? '')) ?? each.find(value => value !== undefined);
 };
@@ -80,8 +82,30 @@ const words = input => [...new Set((Array.isArray(input) ? input : String(input 
 export const cleanExtras = (input, current) => ({
   ending: Array.from(String(together(input, 'ending') ?? current.ending).replace(/[<>]/g, '')).slice(0, 500).join('').trim(),
   tags: words(together(input, 'tags') ?? current.tags),
+  shelf: [together(input, 'shelf'), current.shelf].find(value => Object.hasOwn(SHELF_TAGS, value ?? '')) || 'list',
 });
-export const NOTHING = {ending: '', tags: []};
+export const NOTHING = {ending: '', tags: [], shelf: 'list'};
+
+// ---------- # 標籤 ----------
+
+/** 文字裡的 # 標籤，不含 #。規則和 server/youtube_draft.py 的 hashtags 相同。 */
+export const hashtags = text => [...new Set(Array.from(String(text ?? '').matchAll(/[#＃]([^\s#＃,，。、；;！!？?<>]+)/g), ([, tag]) => tag))];
+/** 名稱變成標籤：空格和符號會讓平台的標籤斷掉，所以拿掉。 */
+const asTag = name => Array.from(String(name ?? '').replace(/[^\p{L}\p{M}\p{N}_]+/gu, '')).slice(0, 30).join('');
+/** 影片的分類變成的標籤。topic 是 {account: 帳號名稱, list: 分類名稱}，沒有分類就沒有。 */
+export const shelfTags = ({shelf}, topic) => topic?.list && shelf !== 'none' ? [...shelf === 'both' ? [topic.account] : [], topic.list].map(asTag).filter(Boolean) : [];
+/** 一支影片的全部標籤，不含 #：播放清單、固定的、作者寫的。自動加的放前面，平台有數量限制時才不會被擠掉；只差大小寫的算同一個。 */
+export function tagsOf(extras, {tags = [], topic} = {}) {
+  const all = new Map();
+  for (const tag of [...shelfTags(extras, topic), ...extras.tags, ...tags]) if (!all.has(tag.toLowerCase())) all.set(tag.toLowerCase(), tag);
+  return [...all.values()];
+}
+const MOST_HASHTAGS = 60; // 說明裡超過 60 個，YouTube 會全部不算
+/** 說明裡的那一行「#標籤 #標籤」。written 是已經寫好的文字，裡面有的不重複。 */
+export function tagLine(tags, written = '') {
+  const there = new Set(hashtags(written).map(tag => tag.toLowerCase()));
+  return tags.filter(tag => !there.has(tag.toLowerCase())).slice(0, Math.max(0, MOST_HASHTAGS - there.size)).map(tag => `#${tag.replace(/\s+/g, '')}`).join(' ');
+}
 
 /**
  * 固定欄位：微信沒有的資料，由擁有者指定一次，每支影片都填一樣。target 是哪個平台的，blank 是不指定時上傳會填的內容，空白的欄位就是空白。
@@ -133,16 +157,17 @@ function shorten(text, room) {
 }
 
 /**
- * 一支影片在一個平台上實際要填的內容。draft 是 {title, caption, tags, fields, recording_date}，fields 是 {中文欄位名稱: 值}；
+ * 一支影片在一個平台上實際要填的內容。標籤在說明裡寫成「#標籤」，有標籤欄位的平台也放一份。draft 是 {title, caption, tags, fields, recording_date, topic}，fields 是 {中文欄位名稱: 值}；
  * picked 是這個平台要放的欄位，最後一個是固定加上的內容。說明太長時只縮短說明文字，後面的資料不會被切掉；cut 表示有縮短。
  */
-export function fill(target, picked, {title, caption = '', tags = [], fields = {}, recording_date: day = ''}, {ending, tags: fixed} = NOTHING) {
+export function fill(target, picked, {title, caption = '', tags = [], fields = {}, recording_date: day = '', topic}, extras = NOTHING) {
+  const {ending} = extras;
   const has = id => picked.includes(id), published = has('published') && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(fields['原發布時間']) ? fields['原發布時間'] : '';
-  // 固定的標籤放前面，平台有數量限制時才不會被擠掉。沒有標籤欄位的平台寫在說明，說明文字裡已經有的不重複。
-  const text = has('caption') ? caption : '', all = [...new Set([...fixed, ...has('tags') ? tags : []])], own = isOwn(FIELDS.find(({id}) => id === 'tags'), target);
-  const values = {...fields, 標籤: all.filter(tag => !text.includes(tag) && !ending.includes(tag)).map(tag => `#${tag}`).join(' ')};
-  const rows = LINES.filter(field => (has(field.id) || field.id === 'tags') && !['title', 'caption', 'cover'].includes(field.id) && placeOf(field, target).endsWith(NOTE) && values[field.name]).map(({name}) => `${name}：${values[name]}`);
-  const rest = [ending, rows.length && `【原始資料】\n${rows.join('\n')}`].filter(Boolean).join('\n\n'), room = LIMIT - bytes(rest) - 2, kept = bytes(text) > room ? shorten(text, room) : text;
+  const text = has('caption') ? caption : '', all = tagsOf(extras, {tags: has('tags') ? tags : [], topic}), own = isOwn(FIELDS.find(({id}) => id === 'tags'), target);
+  const rows = LINES.filter(field => has(field.id) && !['title', 'caption', 'tags', 'cover'].includes(field.id) && placeOf(field, target).endsWith(NOTE) && fields[field.name]).map(({name}) => `${name}：${fields[name]}`);
+  const after = line => [line, ending, rows.length && `【原始資料】\n${rows.join('\n')}`].filter(Boolean).join('\n\n'), whole = after(tagLine(all, `${text}\n${ending}`)), fits = bytes(text) <= LIMIT - bytes(whole) - 2;
+  // 說明文字縮短時，寫在裡面的標籤可能被切掉，所以全部寫一次。
+  const rest = fits ? whole : after(tagLine(all, ending)), kept = fits ? text : shorten(text, LIMIT - bytes(rest) - 2);
   return {
     title, description: [kept, rest].filter(Boolean).join('\n\n'), cut: kept !== text, tags: own ? all : [], cover: has('cover'),
     published, recordingDate: target === 'youtube' && has('published') ? published.slice(0, 10) || day : '',
@@ -169,6 +194,7 @@ export function difference(before, after) {
   });
   const shared = [
     old.ending !== next.ending && ['所有平台的固定結尾', old.ending || '沒有', next.ending || '沒有'],
+    old.shelf !== next.shelf && ['播放清單變成標籤', SHELF_TAGS[old.shelf], SHELF_TAGS[next.shelf]],
     String(old.tags) !== String(next.tags) && ['所有平台的固定標籤', hashed(old.tags), hashed(next.tags)],
   ].filter(Boolean);
   return [...targets, ...shared, ...PINNABLE.flatMap(target => fixedChanges(cleanFixed(before.fixed), cleanFixed(after.fixed), target).map(([name, from, to]) => [`${TARGETS[target]} 的${name}`, from, to]))];

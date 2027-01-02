@@ -6,11 +6,11 @@ import {cleanSettings} from '../worker/sources.js';
 import {batchOf, chosen, listTitle, nextQuotaReset, plain, tick} from '../worker/sync.js';
 import {openDirect} from '../worker/direct.js';
 import {chooseOne, findRepeats} from '../worker/overview.js';
-import {cleanExtras, difference, FACTORY, FIELDS, fill, NOTHING, shelved, TARGETS} from '../web/js/fields.js';
+import {cleanExtras, difference, FACTORY, FIELDS, fill, hashtags, NOTHING, shelved, TARGETS} from '../web/js/fields.js';
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
-import {bestSize, hashtags, parse, toVideo} from '../worker/tikhub.js';
+import {bestSize, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
 import {explain, suggest} from '../worker/suggest.js';
 import {createD1, wasteful} from './d1.js';
@@ -1994,7 +1994,7 @@ test('every saved video has a data file next to it, which is what the platforms 
   assert.deepEqual(Object.keys(sent).sort(), ['《影片2》', '《影片3》', '我改的標題']);
   assert.ok(sent['我改的標題'].description.endsWith(`【原始資料】\n原作者：我改的作者\n原發布時間：${stamp(at(1))}\n影片編號：${idOf(1)}`));
   assert.ok(sent['《影片2》'].description.endsWith(`【原始資料】\n原作者：安利\n原發布時間：${stamp(at(2))}\n影片編號：${idOf(2)}`), '沒有勾的不帶');
-  assert.deepEqual([sent['《影片2》'].tags, sent['《影片2》'].recordingDate], [undefined, stamp(at(2)).slice(0, 10)]);
+  assert.deepEqual([sent['《影片2》'].tags, sent['《影片2》'].recordingDate], [['日常'], stamp(at(2)).slice(0, 10)]);
 });
 
 test('each platform gets the fields that were chosen, in its own fields when it has them', async () => {
@@ -2007,14 +2007,14 @@ test('each platform gets the fields that were chosen, in its own fields when it 
   const {sample, mine, have} = await w.api('GET', `/api/sync/${id}/fields`);
   assert.deepEqual([sample.id, sample.title, sample.fields.原作者, mine, have.來源, have.背景音樂], [idOf(1), '《影片1》', '安利', null, 1, undefined]);
   const {settings} = await w.api('POST', `/api/sync/${id}`, {settings: {fields: chosen, extras}, action: 'start'});
-  assert.deepEqual(settings.extras, {ending: '歡迎訂閱 b', tags: ['安利', '健康']}, '所有平台共用一份');
+  assert.deepEqual(settings.extras, {ending: '歡迎訂閱 b', tags: ['安利', '健康'], shelf: 'list'}, '所有平台共用一份');
   assert.deepEqual(settings.fields, {youtube: ['title', 'caption', 'tags', 'cover', 'published', 'number'], gjw: ['title', 'cover', 'published'], odysee: ['title', 'tags', 'published']}, '一定要放的會補上');
   await w.tick();
   const [youtube, gjw, odysee] = ['youtube', 'gjw', 'odysee'].map(name => w.uploads[name][0]);
-  assert.match(youtube.description, /\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n影片編號：1469/);
-  assert.deepEqual([youtube.recordingDate, youtube.tags], ['2026-08-02', ['安利', '健康']], '固定的標籤放前面，不重複');
-  assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n標籤：#安利 #健康', true]);
-  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['歡迎訂閱 b', at(1), ['安利', '健康', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted'], undefined]);
+  assert.match(youtube.description, /\n\n#日常[^\n]*\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01\n影片編號：1469/);
+  assert.deepEqual([youtube.recordingDate, youtube.tags], ['2026-08-02', ['日常', '安利', '健康']], '自動加的標籤放前面，不重複');
+  assert.deepEqual([gjw.description, Boolean(gjw.cover)], ['#日常 #安利 #健康\n\n歡迎訂閱 b\n\n【原始資料】\n原發布時間：2026-08-02 07:00:01', true]);
+  assert.deepEqual([odysee.description, odysee.release_time, odysee.tags, odysee.thumbnail_url], ['#日常 #安利 #健康\n\n歡迎訂閱 b', at(1), ['日常', '安利', '健康', 'c:disable-comments', 'c:disable-reactions-video', 'c:unlisted'], undefined]);
 });
 
 test('YouTube is told when WeChat says a video is made with AI', async () => {
@@ -2034,7 +2034,7 @@ test('YouTube is told when WeChat says a video is made with AI', async () => {
 test('the choice of fields can be kept as the default, which new accounts start with', async () => {
   const mine = {youtube: ['caption'], gjw: ['caption', 'music'], odysee: []};
   const saved = await w.api('POST', '/api/sync/fields', {fields: mine, extras: {ending: '再見'}});
-  assert.deepEqual(saved.mine.extras, {ending: '再見', tags: []});
+  assert.deepEqual(saved.mine.extras, {ending: '再見', tags: [], shelf: 'list'});
   assert.deepEqual(saved.mine.fields, {youtube: ['title', 'caption', 'published'], gjw: ['title', 'caption', 'cover', 'music'], odysee: ['title']});
   // 只存固定欄位時，其他的照舊。
   const {mine: kept} = await w.api('POST', '/api/sync/fields', {fixed: {audio: 'zh-CN'}});
@@ -2049,9 +2049,9 @@ test('the choice of fields can be kept as the default, which new accounts start 
 
 test('the text for a platform fits, and never loses the time it was published', () => {
   const draft = {title: '標題', caption: '說明 #健康', tags: ['健康', '安利'], fields: {來源: '微信視頻號', 原作者: '安利', 原發布時間: '2026-08-01 07:00:01', 讚: '1,234'}};
-  assert.equal(fill('youtube', FACTORY.youtube, draft).description, '說明 #健康\n\n【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-01 07:00:01');
-  // 乾淨世界沒有標籤欄位：說明文字裡已經有的不重複寫。
-  assert.deepEqual([fill('gjw', FACTORY.gjw, draft).tags, fill('gjw', FACTORY.gjw, draft).description.includes('標籤：#安利\n') || fill('gjw', FACTORY.gjw, draft).description.endsWith('標籤：#安利')], [[], true]);
+  assert.equal(fill('youtube', FACTORY.youtube, draft).description, '說明 #健康\n\n#安利\n\n【原始資料】\n來源：微信視頻號\n原作者：安利\n原發布時間：2026-08-01 07:00:01');
+  // 乾淨世界沒有標籤欄位，只寫在說明；說明文字裡已經有的不重複寫。
+  assert.deepEqual([fill('gjw', FACTORY.gjw, draft).tags, fill('gjw', FACTORY.gjw, draft).description.startsWith('說明 #健康\n\n#安利\n\n')], [[], true]);
   const long = fill('youtube', FACTORY.youtube, {...draft, caption: '長'.repeat(3000)});
   assert.ok(long.cut && Buffer.byteLength(long.description) <= 5000 && long.description.endsWith('原發布時間：2026-08-01 07:00:01'));
   assert.equal(fill('youtube', FACTORY.youtube, {...draft, fields: {原發布時間: '昨天'}}).recordingDate, '', '改壞的日期不送');
@@ -2071,10 +2071,10 @@ test('what is added to every video is the same on every platform, new ones inclu
     assert.ok(description.includes('歡迎訂閱') && (tags.includes('安麗') || description.includes('#安麗')), target);
   }
   // 以前每個平台各存一份：取第一個有填的；只送一個平台的，也是全部平台一起改。
-  assert.deepEqual(cleanExtras({youtube: {ending: '', tags: []}, gjw: {ending: '甲', tags: []}, odysee: {ending: '乙', tags: ['丙']}}, NOTHING), {ending: '甲', tags: ['丙']});
-  assert.deepEqual(cleanExtras({odysee: {tags: ['丁']}}, extras), {ending: '歡迎訂閱', tags: ['丁']});
-  assert.deepEqual(cleanExtras({youtube: {ending: ''}}, extras), {ending: '', tags: ['安麗']});
-  assert.deepEqual([cleanExtras(undefined, extras), cleanExtras({}, extras), cleanExtras({tags: []}, extras)], [extras, extras, {ending: '歡迎訂閱', tags: []}]);
+  assert.deepEqual(cleanExtras({youtube: {ending: '', tags: []}, gjw: {ending: '甲', tags: []}, odysee: {ending: '乙', tags: ['丙']}}, NOTHING), {ending: '甲', tags: ['丙'], shelf: 'list'});
+  assert.deepEqual(cleanExtras({odysee: {tags: ['丁']}}, extras), {ending: '歡迎訂閱', tags: ['丁'], shelf: 'list'});
+  assert.deepEqual(cleanExtras({youtube: {ending: ''}}, extras), {ending: '', tags: ['安麗'], shelf: 'list'});
+  assert.deepEqual([cleanExtras(undefined, extras), cleanExtras({}, extras), cleanExtras({tags: []}, extras)], [extras, extras, {ending: '歡迎訂閱', tags: [], shelf: 'list'}]);
   assert.deepEqual(difference({fields: FACTORY, extras: {youtube: extras, gjw: extras, odysee: extras}}, {fields: FACTORY, extras}), [], '合併成一份不算改過');
 });
 
@@ -3098,7 +3098,7 @@ test('uploaded videos get the newest field settings without being uploaded or pa
   assert.deepEqual([page.progress.done, page.progress.left, page.progress.failed], [6, 0, 0]);
   assert.deepEqual(await states(), ['fresh,fresh,fresh', 'old,fresh,fresh', 'fresh,fresh,fresh']);
   const [first] = renewed('youtube');
-  assert.deepEqual([first.id, first.title, first.tags, first.channel, first.cover.mimeType], ['yt1', '《影片3》', ['安利'], '', 'image/jpeg']);
+  assert.deepEqual([first.id, first.title, first.tags, first.channel, first.cover.mimeType], ['yt1', '《影片3》', ['日常', '安利'], '', 'image/jpeg']);
   assert.match(first.description, /歡迎訂閱/);
   assert.equal(publishedIn(first.description), at(3)); // 還認得出是哪一支，之後不會重複上傳
   assert.doesNotMatch(first.description, /畫質：/);
@@ -3575,4 +3575,79 @@ test('renaming waits while Google Drive is not reachable, and stops trying after
   await w.api('POST', `/api/sync/${id}/rename`, {video: idOf(1), title: '改不了'});
   for (let round = 0; round < 25; round++) await w.tick();
   assert.equal((await w.rows('SELECT tries FROM downloadstarry_sync_names'))[0].tries, 20);
+});
+
+// ---------- # 標籤 ----------
+
+test('hashtags go in the description with their #, and in the tag field of the platforms that have one', () => {
+  const draft = {title: '標題', caption: '說明 #Health', tags: ['Health', '水'], fields: {}, topic: {account: '微信安利', list: 'AI 小板凳・微課!'}}, extras = cleanExtras({tags: '安麗 health'}, NOTHING);
+  const lines = target => fill(target, FACTORY[target], draft, extras).description.split('\n\n');
+  for (const target of Object.keys(TARGETS)) assert.deepEqual(lines(target).slice(0, 2), ['說明 #Health', '#AI小板凳微課 #安麗 #水'], target);
+  assert.deepEqual(['youtube', 'odysee', 'gjw'].map(target => fill(target, FACTORY[target], draft, extras).tags), [['AI小板凳微課', '安麗', 'health', '水'], ['AI小板凳微課', '安麗', 'health', '水'], []]);
+  const tags = shelf => fill('youtube', FACTORY.youtube, draft, cleanExtras({shelf, tags: []}, NOTHING)).tags;
+  assert.deepEqual([tags('both'), tags('none'), tags('x')], [['微信安利', 'AI小板凳微課', 'Health', '水'], ['Health', '水'], ['AI小板凳微課', 'Health', '水']]);
+  // 提到同樣的字、但不是 # 標籤，也要寫；說明太長被切掉的標籤會補回來；超過 60 個 YouTube 會全部不算。
+  assert.match(fill('youtube', FACTORY.youtube, {...draft, caption: '喝水'}).description, /#水/);
+  const long = fill('youtube', FACTORY.youtube, {...draft, caption: `${'長'.repeat(3000)} #水`}).description;
+  assert.ok(Buffer.byteLength(long) <= 5000 && long.includes('#水'));
+  assert.equal(hashtags(fill('youtube', FACTORY.youtube, {...draft, tags: Array.from({length: 90}, (_, index) => `t${index}`)}).description).length, 60);
+});
+
+test('the playlist becomes a hashtag in Google Drive, the data file and on the platforms, also for videos saved before', async () => {
+  Object.assign(w, {connected: ['youtube', 'gjw', 'odysee', 'gdrive']});
+  w.collection('健康说'); w.collection('企業');
+  w.add(1, ['健康说'], {tags: '#水'}); w.add(2, ['健康说']); w.add(3, ['企業']);
+  const id = await add({targets: ['youtube', 'gjw', 'odysee'], odyseeChannel: 'wechat'});
+  await start(id);
+  await w.tick(); await w.tick();
+  const of = (kind, number) => w.drive.files.find(({appProperties}) => appProperties?.[kind] === idOf(number)), data = number => JSON.parse(of('data', number).bytes).中文欄位;
+  assert.deepEqual([data(1).標籤, data(1).自動加上的標籤], [['#健康說', '#水'], ['#健康說']]);
+  assert.match(of('video', 1).description, /#健康說/);
+  const upload = (name, title) => w.uploads[name].find(video => video.title.endsWith(title));
+  assert.deepEqual([upload('youtube', '《影片1》').tags, upload('odysee', '《影片1》').tags.slice(0, 2)], [['健康說', '水'], ['健康說', '水']]);
+  for (const name of ['youtube', 'gjw', 'odysee']) assert.match(upload(name, '《影片1》').description, /#健康說/);
+  const states = async number => Object.fromEntries(Object.entries((await w.api('GET', `/api/sync/${id}/rewrite`)).videos.find(video => video.id === idOf(number)).platforms).map(([name, {state, covered}]) => [name, `${state} ${covered}`]));
+  assert.deepEqual(await states(1), {youtube: 'fresh true', gjw: 'fresh true', odysee: 'fresh true'});
+
+  // 改了分類：標籤跟著換，舊的不會留著；擁有者以前自己上傳的，標題和說明不動。
+  await w.rows(`UPDATE downloadstarry_sync_videos SET done = json_remove(done, '$.youtube.form') WHERE videoId = '${idOf(2)}' RETURNING 1`);
+  w.renewed = [];
+  const firm = (await read()).lists.find(({name}) => name === '企業').id;
+  await w.api('POST', `/api/sync/${id}/sort`, {add: [{list: firm, videos: [idOf(1), idOf(2)], move: true}]});
+  await w.tick();
+  assert.deepEqual([data(1).標籤, data(1).自動加上的標籤], [['#企業', '#水'], ['#企業']]);
+  const renewedTags = w.renewed.filter(([name]) => name === 'youtube').map(([, {tags, cover}]) => [tags, cover]);
+  assert.deepEqual(renewedTags, [[['企業', '水'], null]]);
+  assert.deepEqual(await states(1), {youtube: 'fresh true', gjw: 'fresh true', odysee: 'fresh true'});
+
+  // 微信自己改了合集的名稱：雲端硬碟重寫，平台上的標成可以更新。
+  await w.rows(`UPDATE downloadstarry_sync_lists SET name = '舊名' WHERE listId = '${firm}' RETURNING 1`);
+  await w.api('POST', `/api/sync/${id}`, {action: 'check', pay: true});
+  await w.tick();
+  assert.deepEqual(data(3).標籤, ['#企業', '#健康']);
+  await w.rows(`UPDATE downloadstarry_sync_lists SET name = '新名' WHERE listId = '${firm}' RETURNING 1`);
+  assert.match((await states(1)).youtube, /^old/);
+});
+
+test('the hashtag setting is changed for every account at once, and files are written again only once', async () => {
+  Object.assign(w, {connected: ['youtube', 'gdrive']});
+  w.collection('健康说');
+  w.add(1, ['健康说'], {tags: ''});
+  const id = await add({targets: ['youtube']});
+  await start(id);
+  await w.tick(); await w.tick();
+  let page = await w.api('GET', '/api/sync/tags');
+  assert.deepEqual(page.sources.map(({name, shelf, tags, old}) => [name, shelf, tags, old]), [['微信安利君', 'list', [], {youtube: 0, gjw: 0, odysee: 0}]]);
+  for (const body of [{}, {shelf: 'x'}]) assert.equal((await w.api('POST', '/api/sync/tags', body)).code, 400);
+  await w.api('POST', `/api/sync/${id}`, {settings: {extras: {ending: '再見'}}});
+  page = await w.api('POST', '/api/sync/tags', {shelf: 'both', tags: '#安麗'});
+  assert.deepEqual([page.sources[0].old.youtube, page.mine], [1, {shelf: 'both', tags: ['安麗']}]);
+  assert.deepEqual([(await read()).settings.extras, (await w.api('GET', '/api/sync/fields')).mine.extras], [{ending: '再見', tags: ['安麗'], shelf: 'both'}, {ending: '', tags: ['安麗'], shelf: 'both'}]);
+  const data = () => JSON.parse(w.drive.files.find(({appProperties}) => appProperties?.data === idOf(1)).bytes).中文欄位, times = async () => (await w.rows('SELECT recordedAt FROM downloadstarry_sync_files'))[0].recordedAt;
+  await w.tick();
+  assert.deepEqual(data().標籤, ['#微信安利君', '#健康說', '#安麗']);
+  const at = await times();
+  await w.tick();
+  assert.equal(await times(), at, '沒有再改就不重寫');
+  assert.equal(w.uploads.youtube.length, 1);
 });
