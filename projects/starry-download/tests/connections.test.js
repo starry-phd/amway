@@ -536,12 +536,13 @@ test('every YouTube call is counted, and what is left today can be read', async 
   await env.YOUTUBE.createSession({fileSize: 1, title: 'a', description: ''});
   await env.YOUTUBE.status();
   await env.YOUTUBE.setThumbnail({videoId: 'v', image: new Uint8Array(1), mimeType: 'image/jpeg'});
-  assert.deepEqual(await used(), {uploads: 1, units: 51});
+  assert.deepEqual(await used(), {uploads: 1, units: 51, 'uploads/': 1, 'units/': 51}, '合計一份，頻道一份');
   assert.deepEqual([quotaDay(Date.parse('2026-12-25T07:59:00Z')), quotaDay(Date.parse('2026-12-25T08:01:00Z'))], ['2026-12-24', '2026-12-25'], '台灣時間下午 4 點換日');
   await db.prepare("UPDATE downloadstarry_quota SET used = used + 40 WHERE name = 'uploads'").run();
-  const read = async () => (await (await import('../worker/quota.js')).readQuota(env)).json();
+  const read = async () => (await (await import('../worker/quota.js')).readQuota(env, {id: 'u'})).json();
   let quota = await read();
   assert.deepEqual([quota.youtube.left, quota.youtube.uploads, quota.youtube.units, quota.gjw.limit, quota.odysee.balance], [59, {used: 41, limit: 100}, {used: 51, limit: 10000}, null, null]);
+  assert.deepEqual([quota.youtube.rules, quota.youtube.channels], [{all: {units: 50, uploads: 50}, channels: {}}, {'': {units: 51, uploads: 1}}], '自動作業預設只用一半');
   await db.prepare("UPDATE downloadstarry_quota SET used = 9000 WHERE name = 'units'").run();
   assert.equal((await read()).youtube.left, 9, '點數先用完');
 

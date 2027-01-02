@@ -26,6 +26,7 @@ import {applyPrivacy} from './privacy.js';
 import {notify} from './push.js';
 import {keepSettled} from './overview.js';
 import {compare, compareAll, shareLists} from './repeats.js';
+import {heldBack, savedFor} from './quota.js';
 import {rewrite} from './rewrite.js';
 import {forms} from './simplified.js';
 import {openDirect} from './direct.js';
@@ -670,8 +671,17 @@ class Run {
     if (!this.targets.length) throw failure('選擇的平台都還不能上傳，請先連接平台、選好 Odysee 頻道');
   }
 
+  /** 第二階段自動上傳每天只用 YouTube 額度的一部分，其餘留給擁有者（quota.js）。單次同步是擁有者自己按的，不受限。 */
+  async leaveQuota() {
+    const {pauses} = this.state;
+    if (pauses.youtube && !pauses.youtube.saved) return;
+    const pause = this.settings.publish && this.targets?.includes('youtube') && heldBack(await savedFor(this.env, this.row.userId, ['uploads', 'units']), this.settings.youtubeChannel);
+    if (pause) pauses.youtube = {...pause, saved: true}; else delete pauses.youtube; // 擁有者可能剛把比例調高
+  }
+
   /** 新發布的影片優先，而且不受每天上限限制。已經傳過的影片只是補傳到其他平台，也不受限制。YouTube 休息時，其他平台還沒有的照樣先傳，YouTube 之後再補。 */
   async next(now = Date.now()) {
+    await this.leaveQuota();
     const {perDay, targets} = this.settings, youtube = targets.includes('youtube');
     const {used} = await this.sql('SELECT COUNT(*) AS used FROM downloadstarry_sync_videos WHERE sourceId = ? AND fresh = 0 AND uploadedAt > ?', this.id, now - DAY).first();
     const again = `(v.uploadedAt > 0${youtube ? " AND json_extract(v.done, '$.youtube.id') IS NOT NULL" : ''})`;

@@ -10,6 +10,7 @@ import {cleanExtras, difference, FACTORY, FIELDS, fill, hashtags, NOTHING, shelv
 import {autoTitle, lineUp, tally} from '../web/js/tally.js';
 import {enrich, foreign, readRecord, recordOf} from '../worker/record.js';
 import {traditional} from '../worker/simplified.js';
+import {quotaDay} from '../worker/quota.js';
 import {bestSize, parse, toVideo} from '../worker/tikhub.js';
 import {publishedIn} from '../worker/youtube.js';
 import {explain, suggest} from '../worker/suggest.js';
@@ -161,7 +162,7 @@ function world() {
       status: async () => ({...Object.fromEntries(['gjw', 'odysee'].map(name => [name, {connected: w.connected.includes(name), name, channel: 'main', ...(name === 'gjw' && {playlists: !w.noLists})}])), gdrive: await w.env.PLATFORMS.driveStatus()}),
       ...w.drive.platform, driveStatus: async () => ({...await w.drive.platform.driveStatus(), connected: w.connected.includes('gdrive')}),
       odyseeTarget: async () => ({token: 'OD', channelId: 'main'}), odyseeChannels: async () => ({channel: 'main', channels: [{id: 'main', name: '杜杜龍'}, {id: 'wechat', name: '微信專用'}]}),
-      tikhubKey: async () => w.key, saveTikhub: async ({key}) => { w.key = key; }, removeTikhub: async () => { w.key = ''; },
+      odyseeFunds: async () => 5, tikhubKey: async () => w.key, saveTikhub: async ({key}) => { w.key = key; }, removeTikhub: async () => { w.key = ''; },
       createGjw: async video => w.refuse.gjw ? {ok: false, ...w.refuse.gjw} : {ok: true, contentId: `gj${w.uploads.gjw.push(video)}`, channelId: 'ch', uploadId: 'u', record: {title: video.title, visibility: video.privacy, poster_url: 'p'}},
       gjwToken: async () => 'up', finishGjw: async () => ({ok: true}),
       addGjwPlaylist: async item => { if (w.refuse.filing) return {ok: false}; w.filed.push([item.contentId, item.playlist.title, item.playlist.privacy]); return {ok: true}; },
@@ -3650,4 +3651,59 @@ test('the hashtag setting is changed for every account at once, and files are wr
   await w.tick();
   assert.equal(await times(), at, '沒有再改就不重寫');
   assert.equal(w.uploads.youtube.length, 1);
+});
+
+// ---------- YouTube 額度留一半給擁有者 ----------
+
+const spend = (name, used) => w.rows(`INSERT INTO downloadstarry_quota (day, name, used) VALUES ('${quotaDay()}', '${name}', ${used}) ON CONFLICT DO UPDATE SET used = excluded.used RETURNING 1`);
+
+test('slow updates stop at half of the YouTube quota, and what the owner asks for now still goes on', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 3; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat'});
+  await start(id);
+  await w.tick();
+  await w.api('POST', `/api/sync/${id}`, {action: 'pause'});
+  await spend('units', 5000);
+  w.renewed = [];
+  let page = await renew(id, {videos: 'all', cover: false, slow: true});
+  await w.tick();
+  assert.deepEqual([renewed('youtube').length, renewed('odysee').length], [0, 3], 'Odysee 不受影響');
+  page = await w.api('GET', `/api/sync/${id}/rewrite`);
+  assert.deepEqual([page.progress.left, page.progress.pauses.map(({platform, reason}) => [platform, /50%/.test(reason)])], [3, [['youtube', true]]]);
+  // 擁有者自己按的不受限，而且原本慢慢更新的那一支也變成馬上做。
+  await renew(id, {videos: [idOf(2)], platforms: ['youtube'], cover: false});
+  await w.tick();
+  assert.deepEqual(renewed('youtube').map(({id: video}) => video), ['yt2']);
+  // 調高比例就接著做；做到一半用到上限也會停。
+  for (const body of [{}, {channel: 'all'}, {channel: 'all', units: 101, uploads: 50}, {channel: 'all', units: '5', uploads: 50}, {channel: 'UCnobody', units: 5, uploads: 5}, {channel: 'all', follow: true}]) assert.equal((await w.api('POST', '/api/quota', body)).code, 400);
+  const change = async body => (await w.api('POST', '/api/quota', body)).youtube.rules;
+  assert.deepEqual(await change({channel: 'all', units: 75, uploads: 50}), {all: {units: 75, uploads: 50}, channels: {}});
+  // 單一頻道另外設上限：合計還有，這個頻道自己的到了也要停；別的頻道不受影響。
+  await spend('units/', 1000);
+  await change({channel: '', units: 10, uploads: 50});
+  await w.tick();
+  assert.equal(renewed('youtube').length, 1);
+  assert.match((await w.api('GET', `/api/sync/${id}/rewrite`)).progress.pauses[0].reason, /這個頻道.*10%/);
+  assert.deepEqual(await change({channel: '', follow: true}), {all: {units: 75, uploads: 50}, channels: {}});
+  await w.tick();
+  assert.equal(renewed('youtube').length, 3);
+  assert.equal((await w.api('GET', `/api/sync/${id}/rewrite`)).progress.left, 0);
+});
+
+test('automatic uploads leave half of the YouTube quota to the owner, other platforms go on', async () => {
+  Object.assign(w, {connected: ['youtube', 'odysee', 'gdrive']});
+  for (let number = 1; number <= 2; number++) w.add(number);
+  const id = await add({targets: ['youtube', 'odysee'], odyseeChannel: 'wechat'});
+  await w.tick();
+  await spend('uploads', 50);
+  await start(id);
+  await w.tick();
+  assert.deepEqual([w.uploads.youtube.length, w.uploads.odysee.length], [0, 2]);
+  assert.match((await read()).pauses.find(({platform}) => platform === 'youtube').reason, /留給你/);
+  await spend('uploads', 49);
+  await w.rows('UPDATE downloadstarry_sync_videos SET nextAt = 0 RETURNING 1');
+  await w.tick();
+  assert.equal(w.uploads.youtube.length, 2);
+  assert.deepEqual((await read()).pauses, []);
 });

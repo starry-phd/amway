@@ -88,6 +88,7 @@ export function guide(origin, key) {
 最新版說明：${origin}/api/docs（不需要金鑰，功能有更新時這裡會同步更新）
 更新日期：2027-01-02
 最近更新：
+- YouTube 額度可以留一部分給自己：自動上傳和慢慢更新（/rewrite 的 slow）每天最多用 50%，全部頻道和單一頻道可以分開設定，用 POST /api/quota 改
 - 影片的播放清單會自動變成 # 標籤：說明裡寫成「#標籤」，YouTube、Odysee 的標籤欄位也放一份（不含 #）。settings.extras 多了 shelf：list 播放清單名稱（預設）、both 帳號名稱和播放清單名稱、none 不加
 - 雲端硬碟 .json 的「標籤」每一個前面都有 #；系統加的另外列在「自動加上的標籤」
 - 新增 GET、POST /api/sync/tags：一次改全部視頻號的 # 標籤設定
@@ -243,7 +244,8 @@ POST /api/publish/{gjw｜odysee｜gdrive}   {"jobId", "coverJobId", "title", "de
 每 5 分鐘在背景處理一批。讀取影片清單需要 TikHub 金鑰（付費，在設定頁貼上）。分成兩個獨立的階段：
     第一階段 settings.backup：把帳號的全部影片存到 Google 雲端硬碟，不篩選，預設打開
     第二階段 settings.publish：把符合條件的影片從雲端硬碟傳到 YouTube、乾淨世界、Odysee，預設關閉。關掉再打開會從上次的進度接著傳，不會重複
-GET    /api/quota            → {youtube: {left: 今天還能傳約幾支, uploads: {used, limit}, units: {used, limit}, resetAt: 什麼時候重新計算（毫秒）}, odysee: {limit: null 沒有每日上限, balance: 還能用的 LBC, each: 傳一支大約多少 LBC, left: 還夠傳約幾支}, gjw: {limit: null 沒有公布}}。YouTube 是自己記的估計值，實際以 YouTube 的回應為準
+POST   /api/quota {"channel": "all｜YouTube 頻道 id，主要頻道是空字串", "units": 0～100, "uploads": 0～100} → 同下。自動作業每天最多用幾 % 的點數、上傳次數，其餘留給擁有者；0 是不自動用，100 是不限，預設 50。單一頻道送 {"channel", "follow": true} 是照全部頻道
+GET    /api/quota            → {youtube: {rules: {all: {units, uploads}, channels: {頻道 id: {units, uploads}}}, channels: {頻道 id: 今天用掉的 {units, uploads}}, left: 今天還能傳約幾支, uploads: {used, limit}, units: {used, limit}, resetAt: 什麼時候重新計算（毫秒）}, odysee: {limit: null 沒有每日上限, balance: 還能用的 LBC, each: 傳一支大約多少 LBC, left: 還夠傳約幾支}, gjw: {limit: null 沒有公布}}。YouTube 是自己記的估計值，實際以 YouTube 的回應為準
 GET    /api/sync             → {connected, sources: [{id, name, status, settings, indexed, reading, listing, running, now, problems, pauses, backup, folder, count, platforms, batches, repeats, resumeAt, lists, recent, news, checkedAt, nextAt, privacy, rewrite}]}
 POST   /api/sync             {"channelId", "pay": true, "name": 帳號名稱, 任何一項 settings} 加入帳號並讀清單，一邊讀一邊把影片存到雲端硬碟。要付費，見「會花錢的操作」。除了 channelId 與 pay 都可以省略
     channelId：這個帳號任何一支影片的分享連結（https://weixin.qq.com/sph/…，建議），或 sph 開頭的影音號 ID（有些帳號會查不到）

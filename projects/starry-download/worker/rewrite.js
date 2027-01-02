@@ -6,6 +6,7 @@
  * 也可以一起（或只）填 YouTube 和 Odysee 的固定欄位（settings.fixed，微信沒有的資料，每支都一樣）：只動指定的那幾項，標題、說明、標籤都不變。
  * 擁有者選好影片就記進 downloadstarry_sync_rewrites，由排程（sync.js 的 start）一支一支改，doneAt 是 0 表示還沒改。
  * YouTube 改一支要 50 點額度，換封面再加 50 點，和上傳共用一天 10,000 點；用完就停到額度重新計算，再接著改。
+ * 排進去時選「慢慢更新」（slow）的，YouTube 每天只用自動作業的那一份額度（quota.js 的 savedFor），而且排在擁有者正在等的後面。
  * Odysee 改一支會從帳號裡扣一點 LBC 手續費（2026-12-25 實測約 0.0007 LBC），不夠時也是先停下來。
  */
 import {isVague} from '../web/js/category.js';
@@ -16,6 +17,7 @@ import {HttpError, json, readJson} from './http.js';
 import {addToPlaylist, odyseeRewrite, Refused, savedRecord, saveRecord} from './platforms.js';
 import {pauseFor} from './privacy.js';
 import {notify} from './push.js';
+import {heldBack, savedFor} from './quota.js';
 import {linksOf, taipei} from './videos.js';
 import {formOf, listTitle, markOf, MEMBERS, nextQuotaReset, settingsOf} from './sync.js';
 import {GONE, wide} from './youtube-api.js';
@@ -24,8 +26,8 @@ import {cleanMetadata} from './youtube.js';
 const MINUTE = 60000, HOUR = 60 * MINUTE;
 const TRIES = 3, MOST = 10000;
 const WORK = 'downloadstarry_sync_rewrites';
-/** 記在 cover 欄位，可以相加：換封面、放進播放清單、標題等資訊與封面都不動（只做其他選的）、填固定欄位。 */
-const COVER = 1, LISTS = 2, BARE = 4, FIXED = 8;
+/** 記在 cover 欄位，可以相加：換封面、放進播放清單、標題等資訊與封面都不動（只做其他選的）、填固定欄位、慢慢更新。 */
+const COVER = 1, LISTS = 2, BARE = 4, FIXED = 8, SLOW = 16;
 const NAMES = Object.keys(TARGETS);
 /** 只填固定欄位時，要改哪些平台：有指定的才改。 */
 const pinnedOn = (settings, platforms) => platforms.filter(name => fixedOf(settings.fixed, name));
@@ -35,13 +37,15 @@ const pinnedOn = (settings, platforms) => platforms.filter(name => fixedOf(setti
 /** 進度：共幾項、改好幾項、失敗幾項（一支影片在一個平台算一項）。沒有排過，或做完超過一天，就是 null。 */
 export async function describeRewrites(env, id, state, now = Date.now()) {
   const {results} = await withDb(env, db => db.prepare(`
-    SELECT platform, COUNT(*) AS total, SUM(doneAt > 0 AND error = '') AS done, SUM(error != '') AS failed, MAX(doneAt) AS last FROM ${WORK} WHERE sourceId = ? GROUP BY platform`).bind(id).all());
+    SELECT platform, COUNT(*) AS total, SUM(doneAt > 0 AND error = '') AS done, SUM(error != '') AS failed, MAX(doneAt) AS last, SUM(doneAt = 0 AND NOT cover & ${SLOW}) AS urgent FROM ${WORK} WHERE sourceId = ? GROUP BY platform`).bind(id).all());
   const sum = name => results.reduce((total, row) => total + row[name], 0), left = sum('total') - sum('done') - sum('failed');
   if (!results.length || (!left && Math.max(...results.map(({last}) => last)) < now - 24 * HOUR)) return null;
   const waiting = new Set(results.filter(({total, done, failed}) => total > done + failed).map(({platform}) => platform)), stuck = state.stuck?.rewrite;
+  // 留給擁有者的額度只擋慢慢更新的；自動上傳因此暫停，也不影響這裡。
+  const resting = {...(state.slow && !results.find(({platform}) => platform === 'youtube')?.urgent && {youtube: state.slow}), ...state.rests, ...Object.fromEntries(Object.entries(state.pauses || {}).filter(([, {saved}]) => !saved))};
   return {
     total: sum('total'), done: sum('done'), failed: sum('failed'), left, platforms: Object.fromEntries(results.map(({platform, total, done, failed}) => [platform, {total, done, failed}])),
-    pauses: [...Object.entries({...state.rests, ...state.pauses}).filter(([name]) => waiting.has(name)), ...(left && stuck ? [['', stuck]] : [])].filter(([, {until}]) => until > now).map(([platform, pause]) => ({platform, ...pause})),
+    pauses: [...Object.entries(resting).filter(([name]) => waiting.has(name)), ...(left && stuck ? [['', stuck]] : [])].filter(([, {until}]) => until > now).map(([platform, pause]) => ({platform, ...pause})),
   };
 }
 
@@ -74,7 +78,7 @@ const enlist = (db, id, ids, platforms, parts, now, ours) => db.prepare(`INSERT 
   SELECT v.sourceId, v.videoId, p.value, ?4, ?5 FROM ${ids ? 'json_each(?2) j CROSS JOIN downloadstarry_sync_videos v ON v.videoId = j.value' : 'downloadstarry_sync_videos v'} CROSS JOIN json_each(?3) p
   WHERE v.sourceId = ?1 AND ?2 > '' AND json_extract(v.done, '$.' || p.value || '.id') > ''${ours === undefined ? '' : ` AND json_extract(v.done, '$.' || p.value || '.form') IS ${ours ? 'NOT ' : ''}NULL`}
   ON CONFLICT DO UPDATE SET at = excluded.at, tries = 0, doneAt = 0, error = '', note = '', cover = CASE
-    WHEN doneAt > 0 THEN excluded.cover ELSE (cover | excluded.cover) & (~${BARE} | (cover & excluded.cover)) END
+    WHEN doneAt > 0 THEN excluded.cover ELSE (cover | excluded.cover) & (~${BARE | SLOW} | (cover & excluded.cover)) END
   RETURNING videoId`).bind(id, JSON.stringify(ids || []), JSON.stringify(platforms), parts, now);
 const wake = (db, id) => db.prepare("UPDATE downloadstarry_sync_sources SET state = json_remove(state, '$.rests', '$.stuck.rewrite') WHERE id = ?").bind(id);
 
@@ -88,9 +92,9 @@ export const followName = (db, id, videos, now) => [restart(db, id), enlist(db, 
  */
 export const followMoves = (db, id, videos, now, tagged) => [restart(db, id), ...tagged ? [enlist(db, id, videos, ['youtube', 'gjw'], LISTS, now, true), enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now, false)] : [enlist(db, id, videos, ['youtube', 'gjw'], BARE | LISTS, now)], enlist(db, id, videos, ['odysee'], LISTS, now), wake(db, id)];
 
-/** 排進去（start）、停止，或重試失敗的；go 是不改排隊的內容，請伺服器馬上接著做。回傳做了哪一種。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是固定欄位（省略時和 info 相同）。 */
+/** 排進去（start）、停止，或重試失敗的；go 是不改排隊的內容，請伺服器馬上接著做。回傳做了哪一種。videos 是影片編號，或 'all' 是傳過的全部；platforms 省略就是傳過的都改。info 是標題等資訊，cover 是封面，lists 是播放清單，fixed 是固定欄位（省略時和 info 相同）。slow 是慢慢更新。 */
 export async function changeRewrites(request, env, {id, settings}) {
-  const {action = 'start', videos, platforms = NAMES, info = true, cover = true, lists = false, fixed = info} = await readJson(request), db = env.STARRY_ID_DB, now = Date.now();
+  const {action = 'start', videos, platforms = NAMES, info = true, cover = true, lists = false, fixed = info, slow = false} = await readJson(request), db = env.STARRY_ID_DB, now = Date.now();
   if (!['start', 'stop', 'retry', 'go'].includes(action)) throw new HttpError(400, '不支援的操作');
   if (action === 'go') return action;
   if (action === 'stop') {
@@ -104,7 +108,7 @@ export async function changeRewrites(request, env, {id, settings}) {
     if (!Array.isArray(platforms) || !platforms.length || platforms.some(name => !NAMES.includes(name))) throw new HttpError(400, `platforms 只能是 ${NAMES.join('、')}`);
     const filling = fixed ? pinnedOn(settingsOf(settings), platforms) : [];
     if (info === false && !lists && !filling.length) throw new HttpError(400, fixed ? '這些平台還沒有指定固定欄位' : '至少選一項要更新的內容');
-    const parts = (info === false ? BARE : cover === false ? 0 : COVER) | (lists ? LISTS : 0) | (filling.length ? FIXED : 0);
+    const parts = (info === false ? BARE : cover === false ? 0 : COVER) | (lists ? LISTS : 0) | (filling.length ? FIXED : 0) | (slow === true ? SLOW : 0);
     const where = info === false && !lists ? filling : platforms;
     const [, {results}] = await withDb(env, () => db.batch([restart(db, id), enlist(db, id, every ? null : ids, where, parts, now)]));
     if (!results.length) throw new HttpError(400, '選的影片還沒有上傳到這些平台');
@@ -144,24 +148,32 @@ export async function rewrite(run, alone = false) {
   const {env, id, state} = run, db = env.STARRY_ID_DB, until = alone ? run.deadline : Date.now() + (run.deadline - Date.now()) / 2;
   run.unwritten = false;
   state.rests = Object.fromEntries(Object.entries(state.rests || {}).filter(([, rest]) => rest.until > Date.now()));
-  const held = name => Boolean(state.rests[name] || state.pauses[name]), free = NAMES.filter(name => !held(name));
+  const held = name => Boolean(state.rests[name] || state.pauses[name] && !state.pauses[name].saved), free = NAMES.filter(name => !held(name));
   if (!free.length) return;
-  // 先看有哪些要改，只讀一次；剛試過失敗的排後面。
+  // 今天留給擁有者的額度，慢慢更新的不可以用。每支影片看它傳在哪個頻道。
+  let budget;
+  const later = ({platform, cover}, channel) => platform === 'youtube' && Boolean(cover & SLOW && heldBack(budget, channel || ''));
+  const save = async () => { budget = await savedFor(env, run.row.userId); state.slow = heldBack(budget, run.settings.youtubeChannel) || undefined; };
+  await save();
+  const full = budget.all ? '1' : `COALESCE(json_extract(v.done, '$.youtube.channel'), '') IN (SELECT value FROM json_each(?2))`;
+  // 先看有哪些要改，只讀一次；擁有者正在等的先做，剛試過失敗的排後面。
   const {results: jobs} = await withDb(env, () => db.prepare(`
-    SELECT r.videoId, r.platform FROM ${WORK} r CROSS JOIN downloadstarry_sync_videos v ON v.sourceId = r.sourceId AND v.videoId = r.videoId
-    WHERE r.sourceId = ? AND r.doneAt = 0 AND r.platform IN (${free.map(name => `'${name}'`).join()}) ORDER BY r.tries, v.publishedAt DESC, v.videoId DESC, r.platform LIMIT 2000`).bind(id).all());
+    SELECT r.videoId, r.platform, r.cover, json_extract(v.done, '$.youtube.channel') AS channel FROM ${WORK} r CROSS JOIN downloadstarry_sync_videos v ON v.sourceId = r.sourceId AND v.videoId = r.videoId
+    WHERE r.sourceId = ?1 AND ?2 > '' AND r.doneAt = 0 AND r.platform IN (${free.map(name => `'${name}'`).join()}) AND NOT (r.platform = 'youtube' AND r.cover & ${SLOW} AND ${full}) ORDER BY r.cover & ${SLOW}, r.tries, v.publishedAt DESC, v.videoId DESC, r.platform LIMIT 2000`).bind(id, JSON.stringify(Object.keys(budget.channels))).all());
   if (!jobs.length) return;
   const groups = new Map();
-  for (const {videoId, platform} of jobs) groups.set(videoId, [...groups.get(videoId) || [], platform]);
+  for (const job of jobs) groups.set(job.videoId, [...groups.get(job.videoId) || [], job]);
 
-  for (const [videoId, platforms] of groups) {
+  for (const [videoId, chosen] of groups) {
+    const platforms = chosen.map(({platform}) => platform);
     if (Date.now() >= until) { run.unwritten = true; break; }
-    if (!platforms.some(name => !held(name))) continue;
+    if (chosen.some(job => job.platform === 'youtube' && job.cover & SLOW && !later(job, job.channel))) await save();
+    if (!chosen.some(job => !held(job.platform) && !later(job, job.channel))) continue;
     await run.refresh('publish'); // 拿最新的欄位對應
     if (run.settings.hidden) return;
     const video = await db.prepare('SELECT * FROM downloadstarry_sync_videos WHERE sourceId = ? AND videoId = ?').bind(id, videoId).first();
     // 可能剛按了停止。
-    const {results: wanted} = await db.prepare(`SELECT * FROM ${WORK} WHERE sourceId = ? AND videoId = ? AND doneAt = 0`).bind(id, videoId).all(), mine = wanted.filter(({platform}) => platforms.includes(platform) && !held(platform));
+    const {results: wanted} = await db.prepare(`SELECT * FROM ${WORK} WHERE sourceId = ? AND videoId = ? AND doneAt = 0`).bind(id, videoId).all(), mine = wanted.filter(job => platforms.includes(job.platform) && !held(job.platform) && !later(job, chosen[0].channel));
     if (!video || !mine.length) continue;
     await run.show({kind: 'rewrite', title: video.title});
     let found = null;
